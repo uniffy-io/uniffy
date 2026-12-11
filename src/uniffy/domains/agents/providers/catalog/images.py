@@ -16,7 +16,7 @@ ASPECT_RATIO_KNOB = "aspect_ratio"
 
 # Ascending cost order, used to clamp against the org ceiling. A model whose
 # enum omits a tier simply never sees it.
-RESOLUTION_ORDER = ("512px", "1K", "2K", "4K")
+RESOLUTION_ORDER = ("512px", "1K", "2K", "4K", "8K")
 QUALITY_ORDER = ("low", "medium", "high", "xhigh", "max")
 
 

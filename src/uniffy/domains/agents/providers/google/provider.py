@@ -33,7 +33,13 @@ DEFAULT_ASPECT_RATIO = "1:1"
 
 # The API rejects a lowercase tier silently: the request succeeds and comes
 # back at the default size, so the mapping must preserve the uppercase K.
-_IMAGE_SIZES = {"512px": "512px", "1K": "1K", "2K": "2K", "4K": "4K"}
+_IMAGE_SIZES = {
+    "512px": "512px",
+    "1K": "1K",
+    "2K": "2K",
+    "4K": "4K",
+    "8K": "8K",
+}
 
 
 def to_image_size(resolution: str | None) -> str:
