@@ -23,6 +23,16 @@ MODULE = "uniffy.domains.projects.time.timesheets"
 PERIOD_START = date(2026, 10, 12)
 PERIOD_END = date(2026, 10, 18)
 
+# Relative anchors for tests that assert on "the period is still open" or
+# "within the lock delay". Hardcoding dates makes those tests expire once
+# the lock-delay window slides past today.
+_TODAY = date.today()
+_THIS_MONDAY = _TODAY - timedelta(days=_TODAY.weekday())
+_THIS_PERIOD_START = _THIS_MONDAY
+_THIS_PERIOD_END = _THIS_MONDAY + timedelta(days=6)
+_LAST_PERIOD_START = _THIS_MONDAY - timedelta(days=7)
+_LAST_PERIOD_END = _THIS_MONDAY - timedelta(days=1)
+
 
 async def _requirements(session, organization_id, user_ids, start, end, policy):  # noqa: ANN001
     return {
@@ -42,13 +52,15 @@ def _policy(**overrides) -> ResolvedTimePolicy:  # noqa: ANN003
     return ResolvedTimePolicy(organization_id=ORG, **{"approvals_enabled": True, **overrides})
 
 
-def _sheet(status: TimesheetStatus, **fields) -> Timesheet:  # noqa: ANN003
+def _sheet(  # noqa: ANN003
+    status: TimesheetStatus, *, period_start: date = PERIOD_START, period_end: date = PERIOD_END, **fields
+) -> Timesheet:
     return Timesheet(
         id=uuid4(),
         organization_id=ORG,
         user_id=WORKER,
-        period_start=PERIOD_START,
-        period_end=PERIOD_END,
+        period_start=period_start,
+        period_end=period_end,
         status=status,
         **fields,
     )
@@ -194,10 +206,16 @@ async def test_submit_refuses_a_pending_sheet_a_closed_period_and_approvals_off(
 
 
 async def test_recall_reopens_a_submitted_sheet_only() -> None:
-    sheet = _sheet(TimesheetStatus.SUBMITTED, submitted_by_user_id=WORKER, submit_comment="x")
+    sheet = _sheet(
+        TimesheetStatus.SUBMITTED,
+        submitted_by_user_id=WORKER,
+        submit_comment="x",
+        period_start=_LAST_PERIOD_START,
+        period_end=_LAST_PERIOD_END,
+    )
     env = _env(sheet, policy=_policy(period_lock_delay_days=30))
     with env.stack:
-        view = await env.ops.recall(WORKER, ORG, None, date(2026, 10, 16))
+        view = await env.ops.recall(WORKER, ORG, None, _LAST_PERIOD_START)
     assert sheet.status == TimesheetStatus.OPEN
     assert sheet.submitted_by_user_id is None
     assert sheet.submit_comment == ""
@@ -251,7 +269,11 @@ async def test_reject_needs_a_reason_and_reopens_a_locked_period_for_the_delay()
 
 
 async def test_reject_leaves_grace_alone_while_the_period_is_still_open() -> None:
-    sheet = _sheet(TimesheetStatus.SUBMITTED)
+    sheet = _sheet(
+        TimesheetStatus.SUBMITTED,
+        period_start=_THIS_PERIOD_START,
+        period_end=_THIS_PERIOD_END,
+    )
     env = _env(sheet, policy=_policy(period_lock_delay_days=30))
     with env.stack:
         await env.ops.reject(REVIEWER, ORG, sheet.id, comment="Missing Friday")
