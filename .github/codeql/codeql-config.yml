@@ -1,0 +1,18 @@
+# Shared CodeQL configuration for .github/workflows/codeql.yml.
+name: Uniffy CodeQL config
+
+paths-ignore:
+  # Generated protobuf bindings across all languages; scanning them adds noise,
+  # not signal. The schemas in src/proto/schema are not analyzed languages.
+  - src/proto/gen
+  # Test fixtures (proto files and generated stubs) are not application code.
+  - src/proto/tests/fixtures
+  # Build and tooling output.
+  - src/ui/dist
+  - src/mobile/dist
+  - src/landing/dist
+  - src/e2e/test-results
+  - src/e2e/playwright-report
+  # Local virtualenvs and caches never committed, but be explicit.
+  - .venv
+  - "**/node_modules"

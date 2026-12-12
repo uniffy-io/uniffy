@@ -1,0 +1,54 @@
+name: CodeQL
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly sweep of main, Monday 05:30 UTC (after the weekend lull).
+    - cron: "30 5 * * 1"
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+# A new push to a pull request cancels that pull request's in-flight scan.
+# Scheduled runs on main always complete.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          # Go is intentionally not scanned yet: the only hand-written Go is
+          # src/unictl, currently a placeholder CLI. Re-add with build-mode
+          # manual (Go does not support none), running actions/setup-go
+          # BEFORE codeql-action/init so its build tracing wraps the toolchain.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # CodeQL history-aware analysis on scheduled main runs; shallow is fine for PRs.
+          fetch-depth: ${{ github.event_name == 'schedule' && 0 || 1 }}
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: "/language:${{ matrix.language }}"
