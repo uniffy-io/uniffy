@@ -14,12 +14,14 @@ import type { LaunchStep } from "@/features/onboarding/components/steps/LaunchSt
 import { OnboardingPage } from "@/features/onboarding/pages/OnboardingPage";
 import { onboardingReducer } from "@/features/onboarding/store/onboardingSlice";
 import { fetchOnboarding, finishOnboarding } from "@/features/onboarding/store/onboardingThunks";
+import type { OnboardingStepId } from "@/features/onboarding/steps";
 
 const mocks = vi.hoisted(() => ({
   finish: vi.fn(),
   navigate: vi.fn(),
   portal: vi.fn(),
   launch: null as ComponentProps<typeof LaunchStep> | null,
+  billingEnabled: false as boolean | null,
 }));
 
 vi.mock("@/config/api", () => ({ unaryTransport: {}, transport: {} }));
@@ -42,6 +44,13 @@ vi.mock("@/features/onboarding/components/steps/LaunchStep", () => ({
     return null;
   },
 }));
+vi.mock("@/features/billing/hooks/useBillingEnabled", () => ({
+  useBillingEnabled: () => mocks.billingEnabled,
+}));
+vi.mock("@/features/billing/hooks/useBilling", () => ({
+  useBillingSummary: () => ({ account: null, plans: [], usage: null, refreshQuietly: vi.fn() }),
+}));
+vi.mock("@/features/onboarding/components/steps/PlanStep", () => ({ PlanStep: () => "plan step" }));
 vi.mock("@/features/onboarding/components/steps/AgentsStep", () => ({ AgentsStep: () => null }));
 vi.mock("@/features/onboarding/components/steps/AppearanceStep", () => ({
   AppearanceStep: () => null,
@@ -53,7 +62,7 @@ vi.mock("@/features/onboarding/components/steps/MentionsStep", () => ({
   MentionsStep: () => null,
 }));
 vi.mock("@/features/onboarding/components/steps/SharingStep", () => ({ SharingStep: () => null }));
-vi.mock("@/features/onboarding/components/steps/TeamStep", () => ({ TeamStep: () => null }));
+vi.mock("@/features/onboarding/components/steps/TeamStep", () => ({ TeamStep: () => "team step" }));
 vi.mock("@/features/onboarding/components/steps/WelcomeStep", () => ({ WelcomeStep: () => null }));
 
 const completed = create(FinishOnboardingResponseSchema, {
@@ -70,7 +79,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function makeStore() {
+function makeStore(currentStep: OnboardingStepId = "launch") {
   const store = configureStore({
     reducer: {
       auth: () => ({
@@ -86,15 +95,26 @@ function makeStore() {
       onboarding: onboardingReducer,
     },
   });
-  store.dispatch(
-    fetchOnboarding.fulfilled({ pending: true, currentStep: "launch" }, "seed", "org"),
-  );
+  store.dispatch(fetchOnboarding.fulfilled({ pending: true, currentStep }, "seed", "org"));
   return store;
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.portal.mockResolvedValue(undefined);
+  mocks.billingEnabled = false;
+});
+
+it.each([
+  [true, "plan step"],
+  [null, "plan step"],
+  [false, "team step"],
+] as const)("a flow stored on the plan step with billing %s shows the %s", (enabled, shown) => {
+  mocks.billingEnabled = enabled;
+  const markup = renderToStaticMarkup(
+    createElement(Provider, { store: makeStore("plan"), children: createElement(OnboardingPage) }),
+  );
+  expect(markup).toContain(shown);
 });
 
 it.each([false, true])(

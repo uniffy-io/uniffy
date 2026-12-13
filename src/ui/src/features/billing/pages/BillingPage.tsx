@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { CheckoutReturnNotices } from "@/features/billing/components/CheckoutReturnNotices";
 import { CurrentPlanCard } from "@/features/billing/components/CurrentPlanCard";
 import { InvoicesSection } from "@/features/billing/components/InvoicesSection";
 import { PlanTiles } from "@/features/billing/components/PlanTiles";
@@ -101,31 +102,7 @@ function BillingContent() {
         </p>
       )}
 
-      {canceled && (
-        <BillingNotice tone="neutral" testId="billing-checkout-canceled">
-          Checkout was canceled. Nothing was charged.
-        </BillingNotice>
-      )}
-
-      {phase === "other_organization" && (
-        <BillingNotice tone="neutral" testId="billing-checkout-other-organization">
-          This payment belongs to another organization. Switch to it to see its plan.
-        </BillingNotice>
-      )}
-
-      {phase === "timed_out" && (
-        <BillingNotice
-          tone="neutral"
-          title="Payment still processing"
-          action={
-            <Button variant="outline" size="md" onClick={() => void refresh()}>
-              Refresh
-            </Button>
-          }
-        >
-          Stripe has not confirmed the payment yet. Your plan updates here once it does.
-        </BillingNotice>
-      )}
+      <CheckoutReturnNotices phase={phase} canceled={canceled} onRefresh={() => void refresh()} />
 
       {isActivating(phase) ? (
         <ActivationCard />

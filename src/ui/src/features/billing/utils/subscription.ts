@@ -66,6 +66,13 @@ export function findOffer(
 }
 
 /** Plan names come from the server catalog, so a renamed plan reads the same on every page. */
+const PLAN_ORDER: Record<BillingPlanId, number> = { free: 0, team: 1, business: 2 };
+
+/** Free first, then the paid plans from the smallest up. */
+export function orderedOffers(plans: readonly BillingPlanOfferInfo[]): BillingPlanOfferInfo[] {
+  return [...plans].sort((a, b) => PLAN_ORDER[a.plan] - PLAN_ORDER[b.plan]);
+}
+
 export function planName(plan: BillingPlanId, plans: readonly BillingPlanOfferInfo[]): string {
   return findOffer(plans, plan)?.name || "Unknown plan";
 }

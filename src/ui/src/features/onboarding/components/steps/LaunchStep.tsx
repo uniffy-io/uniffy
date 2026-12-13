@@ -22,6 +22,8 @@ interface LaunchStepProps {
   sharing: SharingPreset;
   provider: string | null;
   mentionDisplay: MentionDisplayMode;
+  /** The plan line; null without billing. */
+  plan: string | null;
   invited: number;
   launching: boolean;
   onLaunch: (destination: string) => void;
@@ -54,6 +56,7 @@ export function LaunchStep({
   sharing,
   provider,
   mentionDisplay,
+  plan,
   invited,
   launching,
   onLaunch,
@@ -64,7 +67,6 @@ export function LaunchStep({
   useEffect(() => {
     preloadDestination("/");
   }, []);
-  const moves = stagger(8);
   const sharingTitle = SHARING_OPTIONS.find((option) => option.id === sharing)?.title ?? "";
 
   const summary: Summary[] = [
@@ -78,6 +80,7 @@ export function LaunchStep({
     provider
       ? { done: true, label: `${providerBrand(provider)?.label ?? provider} powers NavigatorAgent` }
       : { done: false, label: "AI is off until you add a provider key" },
+    ...(plan ? [{ done: true, label: plan }] : []),
     invited > 0
       ? {
           done: true,
@@ -85,6 +88,9 @@ export function LaunchStep({
         }
       : { done: false, label: "Nobody invited yet" },
   ];
+
+  // The first moves enter right after the last summary row.
+  const moves = stagger(3 + summary.length);
 
   const firstMoves: { icon: Icon; title: string; hint: string; to: string }[] = [
     { icon: ChatCircleDots, title: "Say hello", hint: "#general", to: "/chat" },

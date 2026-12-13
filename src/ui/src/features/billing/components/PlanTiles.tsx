@@ -3,7 +3,7 @@ import { ArrowRight, CheckCircle, Database, Users } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { BillingPill } from "@/features/billing/components/BillingPill";
-import { SeatStepper } from "@/features/billing/components/SeatStepper";
+import { SeatPicker } from "@/features/billing/components/SeatPicker";
 import type { BillingAction } from "@/features/billing/store/billingSlice";
 import {
   FREE_PLAN_ID,
@@ -14,23 +14,16 @@ import {
   type SubscriptionChange,
 } from "@/features/billing/types/billing";
 import { formatMinorUnits } from "@/shared/utils/currencyFormatting";
-import {
-  clampSeats,
-  countLabel,
-  seatBounds,
-  seatRangeNote,
-  seatRefusal,
-} from "@/features/billing/utils/seats";
+import { clampSeats, countLabel, seatBounds, seatRefusal } from "@/features/billing/utils/seats";
 import {
   catalogCurrency,
   hasLiveSubscription,
   holdsPlan,
+  orderedOffers,
   subscribedPriceBehind,
 } from "@/features/billing/utils/subscription";
 import { cn } from "@/shared/utils/cn";
 import { formatFileSize } from "@/shared/utils/dateFormatting";
-
-const PLAN_ORDER: Record<BillingPlanId, number> = { free: 0, team: 1, business: 2 };
 
 interface PlanTilesProps {
   account: BillingAccountInfo;
@@ -51,7 +44,7 @@ export function PlanTiles({
   onCheckout,
   onSwitch,
 }: PlanTilesProps) {
-  const ordered = [...plans].sort((a, b) => PLAN_ORDER[a.plan] - PLAN_ORDER[b.plan]);
+  const ordered = orderedOffers(plans);
   // Which tile asked for Checkout, so only its button shows progress.
   const [checkoutPlan, setCheckoutPlan] = useState<BillingPlanId | null>(null);
   // Free shows its price in the same money as the plans sold next to it.
@@ -286,7 +279,6 @@ function CheckoutPicker({
   const [picked, setPicked] = useState<number | null>(null);
   const [entryValid, setEntryValid] = useState(true);
   const seats = clampSeats(picked ?? bounds.min, bounds);
-  const stepperId = `billing-seats-${offer.plan}`;
 
   if (!bounds.selectable) {
     return <p className="text-xs text-muted-foreground">{seatRefusal(bounds.min, offer, usage)}</p>;
@@ -294,34 +286,16 @@ function CheckoutPicker({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor={stepperId} className="text-sm text-muted-foreground">
-          Seats
-        </label>
-        <SeatStepper
-          id={stepperId}
-          value={seats}
-          min={bounds.min}
-          max={bounds.max}
-          onChange={setPicked}
-          onValidityChange={setEntryValid}
-          disabled={pendingAction !== null}
-        />
-      </div>
-      {!entryValid ? (
-        <p className="text-xs text-red-600 dark:text-red-400" role="alert">
-          {seatRangeNote(offer.name, bounds.min, bounds.max)}
-        </p>
-      ) : (
-        offer.unitAmount !== null && (
-          <p className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-muted-foreground">Monthly total</span>
-            <span className="font-medium tabular-nums text-foreground">
-              {formatMinorUnits(seats * offer.unitAmount, offer.currency)}
-            </span>
-          </p>
-        )
-      )}
+      <SeatPicker
+        id={`billing-seats-${offer.plan}`}
+        offer={offer}
+        bounds={bounds}
+        seats={seats}
+        valid={entryValid}
+        onSeatsChange={setPicked}
+        onValidityChange={setEntryValid}
+        disabled={pendingAction !== null}
+      />
       <Button
         variant="default"
         size="md"
