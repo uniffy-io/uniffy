@@ -4,6 +4,7 @@ import {
   BillingPaymentIssue as ProtoPaymentIssue,
   BillingPlan as ProtoPlan,
   BillingStatus as ProtoStatus,
+  CheckoutReturn as ProtoCheckoutReturn,
 } from "@uniffy/proto/billing/v1/billing_pb";
 import type {
   BillingAccount as ProtoAccount,
@@ -24,6 +25,7 @@ import {
   type BillingPlanOfferInfo,
   type BillingStatusId,
   type BillingUsageInfo,
+  type CheckoutReturnId,
   type PaymentIssueId,
   type SubscriptionPreviewInfo,
   type SubscriptionUpdateResult,
@@ -40,6 +42,11 @@ export const PLAN_TO_PROTO: Record<BillingPlanId, ProtoPlan> = {
   free: ProtoPlan.FREE,
   team: ProtoPlan.TEAM,
   business: ProtoPlan.BUSINESS,
+};
+
+export const CHECKOUT_RETURN_TO_PROTO: Record<CheckoutReturnId, ProtoCheckoutReturn> = {
+  billing: ProtoCheckoutReturn.BILLING,
+  onboarding: ProtoCheckoutReturn.ONBOARDING,
 };
 
 const STATUS_FROM_PROTO: Record<ProtoStatus, BillingStatusId> = {

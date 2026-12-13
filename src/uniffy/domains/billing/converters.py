@@ -8,12 +8,14 @@ from uniffy_proto.billing.v1.billing_pb import BillingPlan as BillingPlanProto
 from uniffy_proto.billing.v1.billing_pb import BillingPlanOffer as BillingPlanOfferProto
 from uniffy_proto.billing.v1.billing_pb import BillingStatus as BillingStatusProto
 from uniffy_proto.billing.v1.billing_pb import BillingUsage as BillingUsageProto
+from uniffy_proto.billing.v1.billing_pb import CheckoutReturn as CheckoutReturnProto
 from uniffy_proto.billing.v1.billing_pb import PreviewSubscriptionChangeResponse
 
 from uniffy.core.converters.proto import datetime_to_timestamp, optional_timestamp
 from uniffy.core.models.billing import BillingPlan, BillingStatus
 from uniffy.domains.billing.calls import Invoice, InvoiceStatus, SubscriptionPreview
 from uniffy.domains.billing.catalog import BILLING_CATALOG, GIB
+from uniffy.domains.billing.config import CheckoutReturn
 from uniffy.domains.billing.overview import AccountState, BillingUsage, PlanOffer
 from uniffy.domains.billing.pending import PaymentIssue
 
@@ -38,6 +40,11 @@ STATUS_TO_PROTO: dict[BillingStatus, BillingStatusProto] = {
     BillingStatus.PAUSED: BillingStatusProto.PAUSED,
 }
 
+_CHECKOUT_RETURN_FROM_PROTO: dict[CheckoutReturnProto, CheckoutReturn] = {
+    CheckoutReturnProto.BILLING: CheckoutReturn.BILLING,
+    CheckoutReturnProto.ONBOARDING: CheckoutReturn.ONBOARDING,
+}
+
 _INVOICE_STATUS_TO_PROTO: dict[InvoiceStatus, BillingInvoiceStatusProto] = {
     InvoiceStatus.DRAFT: BillingInvoiceStatusProto.DRAFT,
     InvoiceStatus.OPEN: BillingInvoiceStatusProto.OPEN,
@@ -55,6 +62,11 @@ _PAYMENT_ISSUE_TO_PROTO: dict[PaymentIssue, BillingPaymentIssueProto] = {
 def plan_from_proto(value: BillingPlanProto) -> BillingPlan | None:
     """None for UNSPECIFIED and for a value this server does not know."""
     return PLAN_FROM_PROTO.get(value)
+
+
+def checkout_return_from_proto(value: CheckoutReturnProto) -> CheckoutReturn:
+    """UNSPECIFIED and a value this server does not know return to the billing page."""
+    return _CHECKOUT_RETURN_FROM_PROTO.get(value, CheckoutReturn.BILLING)
 
 
 def account_to_proto(state: AccountState) -> BillingAccountProto:

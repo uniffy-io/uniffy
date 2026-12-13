@@ -254,6 +254,58 @@ func (BillingPaymentIssue) EnumDescriptor() ([]byte, []int) {
 	return file_billing_v1_billing_proto_rawDescGZIP(), []int{3}
 }
 
+// The app page Stripe sends the owner back to after Checkout.
+type CheckoutReturn int32
+
+const (
+	// The billing page.
+	CheckoutReturn_CHECKOUT_RETURN_UNSPECIFIED CheckoutReturn = 0
+	CheckoutReturn_CHECKOUT_RETURN_BILLING     CheckoutReturn = 1
+	// The plan step of the entry flow, which a pending flow keeps the owner inside.
+	CheckoutReturn_CHECKOUT_RETURN_ONBOARDING CheckoutReturn = 2
+)
+
+// Enum value maps for CheckoutReturn.
+var (
+	CheckoutReturn_name = map[int32]string{
+		0: "CHECKOUT_RETURN_UNSPECIFIED",
+		1: "CHECKOUT_RETURN_BILLING",
+		2: "CHECKOUT_RETURN_ONBOARDING",
+	}
+	CheckoutReturn_value = map[string]int32{
+		"CHECKOUT_RETURN_UNSPECIFIED": 0,
+		"CHECKOUT_RETURN_BILLING":     1,
+		"CHECKOUT_RETURN_ONBOARDING":  2,
+	}
+)
+
+func (x CheckoutReturn) Enum() *CheckoutReturn {
+	p := new(CheckoutReturn)
+	*p = x
+	return p
+}
+
+func (x CheckoutReturn) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CheckoutReturn) Descriptor() protoreflect.EnumDescriptor {
+	return file_billing_v1_billing_proto_enumTypes[4].Descriptor()
+}
+
+func (CheckoutReturn) Type() protoreflect.EnumType {
+	return &file_billing_v1_billing_proto_enumTypes[4]
+}
+
+func (x CheckoutReturn) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CheckoutReturn.Descriptor instead.
+func (CheckoutReturn) EnumDescriptor() ([]byte, []int) {
+	return file_billing_v1_billing_proto_rawDescGZIP(), []int{4}
+}
+
 type BillingAccount struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The plan the caps follow. With an active comp and a subscription that is
@@ -910,6 +962,7 @@ type StartCheckoutRequest struct {
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	Plan           BillingPlan            `protobuf:"varint,2,opt,name=plan,proto3,enum=billing.v1.BillingPlan" json:"plan,omitempty"`
 	Seats          int32                  `protobuf:"varint,3,opt,name=seats,proto3" json:"seats,omitempty"`
+	ReturnTo       CheckoutReturn         `protobuf:"varint,4,opt,name=return_to,json=returnTo,proto3,enum=billing.v1.CheckoutReturn" json:"return_to,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -963,6 +1016,13 @@ func (x *StartCheckoutRequest) GetSeats() int32 {
 		return x.Seats
 	}
 	return 0
+}
+
+func (x *StartCheckoutRequest) GetReturnTo() CheckoutReturn {
+	if x != nil {
+		return x.ReturnTo
+	}
+	return CheckoutReturn_CHECKOUT_RETURN_UNSPECIFIED
 }
 
 type StartCheckoutResponse struct {
@@ -1975,11 +2035,12 @@ const file_billing_v1_billing_proto_rawDesc = "" +
 	"\x05plans\x18\x02 \x03(\v2\x1c.billing.v1.BillingPlanOfferR\x05plans\x12.\n" +
 	"\x05usage\x18\x03 \x01(\v2\x18.billing.v1.BillingUsageR\x05usage\x12\x1d\n" +
 	"\n" +
-	"can_manage\x18\x04 \x01(\bR\tcanManage\"\x82\x01\n" +
+	"can_manage\x18\x04 \x01(\bR\tcanManage\"\xbb\x01\n" +
 	"\x14StartCheckoutRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12+\n" +
 	"\x04plan\x18\x02 \x01(\x0e2\x17.billing.v1.BillingPlanR\x04plan\x12\x14\n" +
-	"\x05seats\x18\x03 \x01(\x05R\x05seats\":\n" +
+	"\x05seats\x18\x03 \x01(\x05R\x05seats\x127\n" +
+	"\treturn_to\x18\x04 \x01(\x0e2\x1a.billing.v1.CheckoutReturnR\breturnTo\":\n" +
 	"\x15StartCheckoutResponse\x12!\n" +
 	"\fcheckout_url\x18\x01 \x01(\tR\vcheckoutUrl\"`\n" +
 	"\x16ConfirmCheckoutRequest\x12'\n" +
@@ -2067,7 +2128,11 @@ const file_billing_v1_billing_proto_rawDesc = "" +
 	"\x13BillingPaymentIssue\x12%\n" +
 	"!BILLING_PAYMENT_ISSUE_UNSPECIFIED\x10\x00\x121\n" +
 	"-BILLING_PAYMENT_ISSUE_AUTHENTICATION_REQUIRED\x10\x01\x12\"\n" +
-	"\x1eBILLING_PAYMENT_ISSUE_DECLINED\x10\x022\xde\a\n" +
+	"\x1eBILLING_PAYMENT_ISSUE_DECLINED\x10\x02*n\n" +
+	"\x0eCheckoutReturn\x12\x1f\n" +
+	"\x1bCHECKOUT_RETURN_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17CHECKOUT_RETURN_BILLING\x10\x01\x12\x1e\n" +
+	"\x1aCHECKOUT_RETURN_ONBOARDING\x10\x022\xde\a\n" +
 	"\x0eBillingService\x12K\n" +
 	"\n" +
 	"GetBilling\x12\x1d.billing.v1.GetBillingRequest\x1a\x1e.billing.v1.GetBillingResponse\x12T\n" +
@@ -2093,94 +2158,96 @@ func file_billing_v1_billing_proto_rawDescGZIP() []byte {
 	return file_billing_v1_billing_proto_rawDescData
 }
 
-var file_billing_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_billing_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_billing_v1_billing_proto_goTypes = []any{
 	(BillingPlan)(0),                          // 0: billing.v1.BillingPlan
 	(BillingStatus)(0),                        // 1: billing.v1.BillingStatus
 	(BillingInvoiceStatus)(0),                 // 2: billing.v1.BillingInvoiceStatus
 	(BillingPaymentIssue)(0),                  // 3: billing.v1.BillingPaymentIssue
-	(*BillingAccount)(nil),                    // 4: billing.v1.BillingAccount
-	(*BillingPlanOffer)(nil),                  // 5: billing.v1.BillingPlanOffer
-	(*BillingUsage)(nil),                      // 6: billing.v1.BillingUsage
-	(*BillingInvoice)(nil),                    // 7: billing.v1.BillingInvoice
-	(*GetBillingRequest)(nil),                 // 8: billing.v1.GetBillingRequest
-	(*GetBillingResponse)(nil),                // 9: billing.v1.GetBillingResponse
-	(*StartCheckoutRequest)(nil),              // 10: billing.v1.StartCheckoutRequest
-	(*StartCheckoutResponse)(nil),             // 11: billing.v1.StartCheckoutResponse
-	(*ConfirmCheckoutRequest)(nil),            // 12: billing.v1.ConfirmCheckoutRequest
-	(*ConfirmCheckoutResponse)(nil),           // 13: billing.v1.ConfirmCheckoutResponse
-	(*PreviewSubscriptionChangeRequest)(nil),  // 14: billing.v1.PreviewSubscriptionChangeRequest
-	(*PreviewSubscriptionChangeResponse)(nil), // 15: billing.v1.PreviewSubscriptionChangeResponse
-	(*UpdateSubscriptionRequest)(nil),         // 16: billing.v1.UpdateSubscriptionRequest
-	(*UpdateSubscriptionResponse)(nil),        // 17: billing.v1.UpdateSubscriptionResponse
-	(*DiscardPendingChangeRequest)(nil),       // 18: billing.v1.DiscardPendingChangeRequest
-	(*DiscardPendingChangeResponse)(nil),      // 19: billing.v1.DiscardPendingChangeResponse
-	(*CancelSubscriptionRequest)(nil),         // 20: billing.v1.CancelSubscriptionRequest
-	(*CancelSubscriptionResponse)(nil),        // 21: billing.v1.CancelSubscriptionResponse
-	(*ResumeSubscriptionRequest)(nil),         // 22: billing.v1.ResumeSubscriptionRequest
-	(*ResumeSubscriptionResponse)(nil),        // 23: billing.v1.ResumeSubscriptionResponse
-	(*CreatePortalSessionRequest)(nil),        // 24: billing.v1.CreatePortalSessionRequest
-	(*CreatePortalSessionResponse)(nil),       // 25: billing.v1.CreatePortalSessionResponse
-	(*ListInvoicesRequest)(nil),               // 26: billing.v1.ListInvoicesRequest
-	(*ListInvoicesResponse)(nil),              // 27: billing.v1.ListInvoicesResponse
-	(*timestamppb.Timestamp)(nil),             // 28: google.protobuf.Timestamp
+	(CheckoutReturn)(0),                       // 4: billing.v1.CheckoutReturn
+	(*BillingAccount)(nil),                    // 5: billing.v1.BillingAccount
+	(*BillingPlanOffer)(nil),                  // 6: billing.v1.BillingPlanOffer
+	(*BillingUsage)(nil),                      // 7: billing.v1.BillingUsage
+	(*BillingInvoice)(nil),                    // 8: billing.v1.BillingInvoice
+	(*GetBillingRequest)(nil),                 // 9: billing.v1.GetBillingRequest
+	(*GetBillingResponse)(nil),                // 10: billing.v1.GetBillingResponse
+	(*StartCheckoutRequest)(nil),              // 11: billing.v1.StartCheckoutRequest
+	(*StartCheckoutResponse)(nil),             // 12: billing.v1.StartCheckoutResponse
+	(*ConfirmCheckoutRequest)(nil),            // 13: billing.v1.ConfirmCheckoutRequest
+	(*ConfirmCheckoutResponse)(nil),           // 14: billing.v1.ConfirmCheckoutResponse
+	(*PreviewSubscriptionChangeRequest)(nil),  // 15: billing.v1.PreviewSubscriptionChangeRequest
+	(*PreviewSubscriptionChangeResponse)(nil), // 16: billing.v1.PreviewSubscriptionChangeResponse
+	(*UpdateSubscriptionRequest)(nil),         // 17: billing.v1.UpdateSubscriptionRequest
+	(*UpdateSubscriptionResponse)(nil),        // 18: billing.v1.UpdateSubscriptionResponse
+	(*DiscardPendingChangeRequest)(nil),       // 19: billing.v1.DiscardPendingChangeRequest
+	(*DiscardPendingChangeResponse)(nil),      // 20: billing.v1.DiscardPendingChangeResponse
+	(*CancelSubscriptionRequest)(nil),         // 21: billing.v1.CancelSubscriptionRequest
+	(*CancelSubscriptionResponse)(nil),        // 22: billing.v1.CancelSubscriptionResponse
+	(*ResumeSubscriptionRequest)(nil),         // 23: billing.v1.ResumeSubscriptionRequest
+	(*ResumeSubscriptionResponse)(nil),        // 24: billing.v1.ResumeSubscriptionResponse
+	(*CreatePortalSessionRequest)(nil),        // 25: billing.v1.CreatePortalSessionRequest
+	(*CreatePortalSessionResponse)(nil),       // 26: billing.v1.CreatePortalSessionResponse
+	(*ListInvoicesRequest)(nil),               // 27: billing.v1.ListInvoicesRequest
+	(*ListInvoicesResponse)(nil),              // 28: billing.v1.ListInvoicesResponse
+	(*timestamppb.Timestamp)(nil),             // 29: google.protobuf.Timestamp
 }
 var file_billing_v1_billing_proto_depIdxs = []int32{
 	0,  // 0: billing.v1.BillingAccount.effective_plan:type_name -> billing.v1.BillingPlan
 	0,  // 1: billing.v1.BillingAccount.plan:type_name -> billing.v1.BillingPlan
 	1,  // 2: billing.v1.BillingAccount.status:type_name -> billing.v1.BillingStatus
-	28, // 3: billing.v1.BillingAccount.current_period_end:type_name -> google.protobuf.Timestamp
+	29, // 3: billing.v1.BillingAccount.current_period_end:type_name -> google.protobuf.Timestamp
 	0,  // 4: billing.v1.BillingAccount.comp_plan:type_name -> billing.v1.BillingPlan
-	28, // 5: billing.v1.BillingAccount.comp_until:type_name -> google.protobuf.Timestamp
-	28, // 6: billing.v1.BillingAccount.special_until:type_name -> google.protobuf.Timestamp
+	29, // 5: billing.v1.BillingAccount.comp_until:type_name -> google.protobuf.Timestamp
+	29, // 6: billing.v1.BillingAccount.special_until:type_name -> google.protobuf.Timestamp
 	0,  // 7: billing.v1.BillingAccount.pending_plan:type_name -> billing.v1.BillingPlan
-	28, // 8: billing.v1.BillingAccount.pending_expires_at:type_name -> google.protobuf.Timestamp
+	29, // 8: billing.v1.BillingAccount.pending_expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 9: billing.v1.BillingPlanOffer.plan:type_name -> billing.v1.BillingPlan
 	2,  // 10: billing.v1.BillingInvoice.status:type_name -> billing.v1.BillingInvoiceStatus
-	28, // 11: billing.v1.BillingInvoice.created_at:type_name -> google.protobuf.Timestamp
-	28, // 12: billing.v1.BillingInvoice.period_start:type_name -> google.protobuf.Timestamp
-	28, // 13: billing.v1.BillingInvoice.period_end:type_name -> google.protobuf.Timestamp
-	4,  // 14: billing.v1.GetBillingResponse.account:type_name -> billing.v1.BillingAccount
-	5,  // 15: billing.v1.GetBillingResponse.plans:type_name -> billing.v1.BillingPlanOffer
-	6,  // 16: billing.v1.GetBillingResponse.usage:type_name -> billing.v1.BillingUsage
+	29, // 11: billing.v1.BillingInvoice.created_at:type_name -> google.protobuf.Timestamp
+	29, // 12: billing.v1.BillingInvoice.period_start:type_name -> google.protobuf.Timestamp
+	29, // 13: billing.v1.BillingInvoice.period_end:type_name -> google.protobuf.Timestamp
+	5,  // 14: billing.v1.GetBillingResponse.account:type_name -> billing.v1.BillingAccount
+	6,  // 15: billing.v1.GetBillingResponse.plans:type_name -> billing.v1.BillingPlanOffer
+	7,  // 16: billing.v1.GetBillingResponse.usage:type_name -> billing.v1.BillingUsage
 	0,  // 17: billing.v1.StartCheckoutRequest.plan:type_name -> billing.v1.BillingPlan
-	4,  // 18: billing.v1.ConfirmCheckoutResponse.account:type_name -> billing.v1.BillingAccount
-	0,  // 19: billing.v1.PreviewSubscriptionChangeRequest.plan:type_name -> billing.v1.BillingPlan
-	0,  // 20: billing.v1.PreviewSubscriptionChangeResponse.plan:type_name -> billing.v1.BillingPlan
-	28, // 21: billing.v1.PreviewSubscriptionChangeResponse.next_at:type_name -> google.protobuf.Timestamp
-	0,  // 22: billing.v1.UpdateSubscriptionRequest.plan:type_name -> billing.v1.BillingPlan
-	4,  // 23: billing.v1.UpdateSubscriptionResponse.account:type_name -> billing.v1.BillingAccount
-	3,  // 24: billing.v1.UpdateSubscriptionResponse.payment_issue:type_name -> billing.v1.BillingPaymentIssue
-	4,  // 25: billing.v1.DiscardPendingChangeResponse.account:type_name -> billing.v1.BillingAccount
-	4,  // 26: billing.v1.CancelSubscriptionResponse.account:type_name -> billing.v1.BillingAccount
-	4,  // 27: billing.v1.ResumeSubscriptionResponse.account:type_name -> billing.v1.BillingAccount
-	7,  // 28: billing.v1.ListInvoicesResponse.invoices:type_name -> billing.v1.BillingInvoice
-	8,  // 29: billing.v1.BillingService.GetBilling:input_type -> billing.v1.GetBillingRequest
-	10, // 30: billing.v1.BillingService.StartCheckout:input_type -> billing.v1.StartCheckoutRequest
-	12, // 31: billing.v1.BillingService.ConfirmCheckout:input_type -> billing.v1.ConfirmCheckoutRequest
-	14, // 32: billing.v1.BillingService.PreviewSubscriptionChange:input_type -> billing.v1.PreviewSubscriptionChangeRequest
-	16, // 33: billing.v1.BillingService.UpdateSubscription:input_type -> billing.v1.UpdateSubscriptionRequest
-	18, // 34: billing.v1.BillingService.DiscardPendingChange:input_type -> billing.v1.DiscardPendingChangeRequest
-	20, // 35: billing.v1.BillingService.CancelSubscription:input_type -> billing.v1.CancelSubscriptionRequest
-	22, // 36: billing.v1.BillingService.ResumeSubscription:input_type -> billing.v1.ResumeSubscriptionRequest
-	24, // 37: billing.v1.BillingService.CreatePortalSession:input_type -> billing.v1.CreatePortalSessionRequest
-	26, // 38: billing.v1.BillingService.ListInvoices:input_type -> billing.v1.ListInvoicesRequest
-	9,  // 39: billing.v1.BillingService.GetBilling:output_type -> billing.v1.GetBillingResponse
-	11, // 40: billing.v1.BillingService.StartCheckout:output_type -> billing.v1.StartCheckoutResponse
-	13, // 41: billing.v1.BillingService.ConfirmCheckout:output_type -> billing.v1.ConfirmCheckoutResponse
-	15, // 42: billing.v1.BillingService.PreviewSubscriptionChange:output_type -> billing.v1.PreviewSubscriptionChangeResponse
-	17, // 43: billing.v1.BillingService.UpdateSubscription:output_type -> billing.v1.UpdateSubscriptionResponse
-	19, // 44: billing.v1.BillingService.DiscardPendingChange:output_type -> billing.v1.DiscardPendingChangeResponse
-	21, // 45: billing.v1.BillingService.CancelSubscription:output_type -> billing.v1.CancelSubscriptionResponse
-	23, // 46: billing.v1.BillingService.ResumeSubscription:output_type -> billing.v1.ResumeSubscriptionResponse
-	25, // 47: billing.v1.BillingService.CreatePortalSession:output_type -> billing.v1.CreatePortalSessionResponse
-	27, // 48: billing.v1.BillingService.ListInvoices:output_type -> billing.v1.ListInvoicesResponse
-	39, // [39:49] is the sub-list for method output_type
-	29, // [29:39] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	4,  // 18: billing.v1.StartCheckoutRequest.return_to:type_name -> billing.v1.CheckoutReturn
+	5,  // 19: billing.v1.ConfirmCheckoutResponse.account:type_name -> billing.v1.BillingAccount
+	0,  // 20: billing.v1.PreviewSubscriptionChangeRequest.plan:type_name -> billing.v1.BillingPlan
+	0,  // 21: billing.v1.PreviewSubscriptionChangeResponse.plan:type_name -> billing.v1.BillingPlan
+	29, // 22: billing.v1.PreviewSubscriptionChangeResponse.next_at:type_name -> google.protobuf.Timestamp
+	0,  // 23: billing.v1.UpdateSubscriptionRequest.plan:type_name -> billing.v1.BillingPlan
+	5,  // 24: billing.v1.UpdateSubscriptionResponse.account:type_name -> billing.v1.BillingAccount
+	3,  // 25: billing.v1.UpdateSubscriptionResponse.payment_issue:type_name -> billing.v1.BillingPaymentIssue
+	5,  // 26: billing.v1.DiscardPendingChangeResponse.account:type_name -> billing.v1.BillingAccount
+	5,  // 27: billing.v1.CancelSubscriptionResponse.account:type_name -> billing.v1.BillingAccount
+	5,  // 28: billing.v1.ResumeSubscriptionResponse.account:type_name -> billing.v1.BillingAccount
+	8,  // 29: billing.v1.ListInvoicesResponse.invoices:type_name -> billing.v1.BillingInvoice
+	9,  // 30: billing.v1.BillingService.GetBilling:input_type -> billing.v1.GetBillingRequest
+	11, // 31: billing.v1.BillingService.StartCheckout:input_type -> billing.v1.StartCheckoutRequest
+	13, // 32: billing.v1.BillingService.ConfirmCheckout:input_type -> billing.v1.ConfirmCheckoutRequest
+	15, // 33: billing.v1.BillingService.PreviewSubscriptionChange:input_type -> billing.v1.PreviewSubscriptionChangeRequest
+	17, // 34: billing.v1.BillingService.UpdateSubscription:input_type -> billing.v1.UpdateSubscriptionRequest
+	19, // 35: billing.v1.BillingService.DiscardPendingChange:input_type -> billing.v1.DiscardPendingChangeRequest
+	21, // 36: billing.v1.BillingService.CancelSubscription:input_type -> billing.v1.CancelSubscriptionRequest
+	23, // 37: billing.v1.BillingService.ResumeSubscription:input_type -> billing.v1.ResumeSubscriptionRequest
+	25, // 38: billing.v1.BillingService.CreatePortalSession:input_type -> billing.v1.CreatePortalSessionRequest
+	27, // 39: billing.v1.BillingService.ListInvoices:input_type -> billing.v1.ListInvoicesRequest
+	10, // 40: billing.v1.BillingService.GetBilling:output_type -> billing.v1.GetBillingResponse
+	12, // 41: billing.v1.BillingService.StartCheckout:output_type -> billing.v1.StartCheckoutResponse
+	14, // 42: billing.v1.BillingService.ConfirmCheckout:output_type -> billing.v1.ConfirmCheckoutResponse
+	16, // 43: billing.v1.BillingService.PreviewSubscriptionChange:output_type -> billing.v1.PreviewSubscriptionChangeResponse
+	18, // 44: billing.v1.BillingService.UpdateSubscription:output_type -> billing.v1.UpdateSubscriptionResponse
+	20, // 45: billing.v1.BillingService.DiscardPendingChange:output_type -> billing.v1.DiscardPendingChangeResponse
+	22, // 46: billing.v1.BillingService.CancelSubscription:output_type -> billing.v1.CancelSubscriptionResponse
+	24, // 47: billing.v1.BillingService.ResumeSubscription:output_type -> billing.v1.ResumeSubscriptionResponse
+	26, // 48: billing.v1.BillingService.CreatePortalSession:output_type -> billing.v1.CreatePortalSessionResponse
+	28, // 49: billing.v1.BillingService.ListInvoices:output_type -> billing.v1.ListInvoicesResponse
+	40, // [40:50] is the sub-list for method output_type
+	30, // [30:40] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_billing_v1_billing_proto_init() }
@@ -2201,7 +2268,7 @@ func file_billing_v1_billing_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_billing_v1_billing_proto_rawDesc), len(file_billing_v1_billing_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,

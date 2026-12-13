@@ -14,6 +14,7 @@ from uniffy.domains.billing.config import (
     WEBHOOK_SECRET_ENV,
     BillingConfigError,
     BillingTaxMode,
+    CheckoutReturn,
     billing_enabled,
     checkout_cancel_url,
     checkout_success_url,
@@ -158,11 +159,25 @@ class TestReturnUrls:
         monkeypatch.setenv("UNIFFY_BASE_URL", "https://cloud.example.test/")
         organization_id = generate_id()
 
-        assert checkout_success_url(organization_id) == (
+        assert checkout_success_url(organization_id, CheckoutReturn.BILLING) == (
             "https://cloud.example.test/admin/billing"
             f"?checkout=success&org={organization_id}&session_id={{CHECKOUT_SESSION_ID}}"
         )
-        assert checkout_cancel_url(organization_id) == (
+        assert checkout_cancel_url(organization_id, CheckoutReturn.BILLING) == (
             f"https://cloud.example.test/admin/billing?checkout=cancel&org={organization_id}"
         )
         assert portal_return_url() == "https://cloud.example.test/admin/billing"
+
+    def test_an_onboarding_checkout_returns_to_the_entry_flow(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("UNIFFY_BASE_URL", "https://cloud.example.test")
+        organization_id = generate_id()
+
+        assert checkout_success_url(organization_id, CheckoutReturn.ONBOARDING) == (
+            "https://cloud.example.test/onboarding"
+            f"?checkout=success&org={organization_id}&session_id={{CHECKOUT_SESSION_ID}}"
+        )
+        assert checkout_cancel_url(organization_id, CheckoutReturn.ONBOARDING) == (
+            f"https://cloud.example.test/onboarding?checkout=cancel&org={organization_id}"
+        )

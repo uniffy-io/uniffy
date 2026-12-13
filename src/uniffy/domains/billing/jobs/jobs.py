@@ -6,7 +6,7 @@ from uuid import UUID
 from loguru import logger
 
 from uniffy.core.models.billing import BillingPlan
-from uniffy.domains.billing.config import load_billing_config
+from uniffy.domains.billing.config import CheckoutReturn, load_billing_config
 from uniffy.domains.billing.errors import BillingReason
 from uniffy.domains.billing.jobs import checkout, invoices, prices, subscription
 from uniffy.domains.billing.jobs.common import refusal, run_call
@@ -26,7 +26,12 @@ logger = logger.bind(component="billing.jobs.jobs")
 
 
 async def create_checkout(
-    ctx: dict[str, Any], organization_id: str, actor_user_id: str, plan: str, seats: int
+    ctx: dict[str, Any],
+    organization_id: str,
+    actor_user_id: str,
+    plan: str,
+    seats: int,
+    return_to: str = CheckoutReturn.BILLING.value,
 ) -> CreateCheckoutOutcome:
     config = load_billing_config()
     if config is None:
@@ -34,7 +39,13 @@ async def create_checkout(
     return await run_call(
         "create_checkout",
         checkout.start_checkout(
-            ctx, config, UUID(organization_id), UUID(actor_user_id), plan, seats
+            ctx,
+            config,
+            UUID(organization_id),
+            UUID(actor_user_id),
+            plan,
+            seats,
+            _checkout_return(return_to),
         ),
     )
 
@@ -176,3 +187,11 @@ async def close_stale_checkout(
     if refused is not None:
         logger.warning("Stale checkout not closed", organization_id=organization_id, reason=refused)
     return outcome
+
+
+def _checkout_return(value: str) -> CheckoutReturn:
+    """A target this worker does not know yet, from a newer API mid deploy, returns to billing."""
+    try:
+        return CheckoutReturn(value)
+    except ValueError:
+        return CheckoutReturn.BILLING

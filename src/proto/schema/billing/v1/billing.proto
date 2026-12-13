@@ -187,10 +187,20 @@ message GetBillingResponse {
   bool can_manage = 4;
 }
 
+// The app page Stripe sends the owner back to after Checkout.
+enum CheckoutReturn {
+  // The billing page.
+  CHECKOUT_RETURN_UNSPECIFIED = 0;
+  CHECKOUT_RETURN_BILLING = 1;
+  // The plan step of the entry flow, which a pending flow keeps the owner inside.
+  CHECKOUT_RETURN_ONBOARDING = 2;
+}
+
 message StartCheckoutRequest {
   string organization_id = 1;
   BillingPlan plan = 2;
   int32 seats = 3;
+  CheckoutReturn return_to = 4;
 }
 
 message StartCheckoutResponse {

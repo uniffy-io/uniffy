@@ -63,6 +63,8 @@ export type {
   BillingPlanOfferInfo,
   BillingStatusId,
   BillingUsageInfo,
+  CheckoutRequest,
+  CheckoutReturnId,
   PaymentHoldInfo,
   PaymentIssueId,
   SubscriptionChange,

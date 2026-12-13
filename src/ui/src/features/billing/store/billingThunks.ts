@@ -6,6 +6,7 @@ import { authApi } from "@/features/auth/api/authApi";
 import { billingApi } from "@/features/billing/api/billingApi";
 import {
   accountFromProto,
+  CHECKOUT_RETURN_TO_PROTO,
   invoiceFromProto,
   overviewFromProto,
   PLAN_TO_PROTO,
@@ -16,6 +17,7 @@ import type {
   BillingAccountInfo,
   BillingInvoiceInfo,
   BillingOverview,
+  CheckoutRequest,
   SubscriptionChange,
   SubscriptionPreviewInfo,
   SubscriptionUpdateResult,
@@ -143,14 +145,15 @@ export const fetchBilling = createAsyncThunk<
 );
 
 /** Resolves to the hosted Checkout address; the caller leaves the app for it. */
-export const startCheckout = createAsyncThunk<string, SubscriptionChange, ThunkConfig>(
+export const startCheckout = createAsyncThunk<string, CheckoutRequest, ThunkConfig>(
   "billing/startCheckout",
-  async ({ plan, seats }, { getState, rejectWithValue }) => {
+  async ({ plan, seats, returnTo = "billing" }, { getState, rejectWithValue }) => {
     try {
       const response = await billingApi.startCheckout({
         organizationId: organizationIdOf(getState()),
         plan: PLAN_TO_PROTO[plan],
         seats,
+        returnTo: CHECKOUT_RETURN_TO_PROTO[returnTo],
       });
       if (!response.checkoutUrl) return rejectWithValue("billing_provider_unavailable");
       return response.checkoutUrl;

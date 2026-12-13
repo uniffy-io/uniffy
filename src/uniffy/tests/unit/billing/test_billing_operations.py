@@ -13,6 +13,7 @@ from uniffy.core.models.login.organization_member import OrganizationRole
 from uniffy.core.types import generate_id
 from uniffy.domains.billing.budgets import CHECKOUT_BUDGET, STRIPE_BUDGET
 from uniffy.domains.billing.calls import PaymentHold
+from uniffy.domains.billing.config import CheckoutReturn
 from uniffy.domains.billing.errors import (
     BillingCheckoutPendingError,
     BillingDisabledError,
@@ -194,7 +195,20 @@ class TestStartCheckout:
             "actor_user_id": str(USER_ID),
             "plan": "TEAM",
             "seats": 6,
+            "return_to": "billing",
         }
+
+    async def test_an_onboarding_checkout_asks_the_job_to_return_there(
+        self, harness: Harness
+    ) -> None:
+        harness.call.return_value = {"url": CHECKOUT_URL}
+
+        await harness.operations().start_checkout(
+            USER_ID, ORG_ID, BillingPlan.TEAM, 6, CheckoutReturn.ONBOARDING
+        )
+
+        _ref, args = harness.call.await_args.args
+        assert args["return_to"] == "onboarding"
 
     @pytest.mark.parametrize(
         ("plan", "seats", "error"),

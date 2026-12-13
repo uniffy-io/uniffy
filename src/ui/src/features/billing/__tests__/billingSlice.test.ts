@@ -10,6 +10,7 @@ import {
   BillingPlanOfferSchema,
   BillingStatus,
   BillingUsageSchema,
+  CheckoutReturn,
 } from "@uniffy/proto/billing/v1/billing_pb";
 import { combineReducers, configureStore, type UnknownAction } from "@reduxjs/toolkit";
 import type { AppDispatch, RootState } from "@/app/store";
@@ -465,6 +466,25 @@ describe("subscription changes", () => {
       organizationId: "org",
       plan: BillingPlan.TEAM,
       seats: 3,
+      returnTo: CheckoutReturn.BILLING,
+    });
+  });
+
+  it("asks Stripe to send an onboarding checkout back to the entry flow", async () => {
+    vi.mocked(billingApi.startCheckout).mockResolvedValueOnce({
+      checkoutUrl: "https://checkout.stripe.com/c/pay/cs_test",
+    } as never);
+    const outcome = await startCheckout({ plan: "business", seats: 7, returnTo: "onboarding" })(
+      vi.fn(),
+      getState,
+      undefined,
+    );
+    expect(outcome.payload).toBe("https://checkout.stripe.com/c/pay/cs_test");
+    expect(billingApi.startCheckout).toHaveBeenCalledWith({
+      organizationId: "org",
+      plan: BillingPlan.BUSINESS,
+      seats: 7,
+      returnTo: CheckoutReturn.ONBOARDING,
     });
   });
 

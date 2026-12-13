@@ -15,6 +15,7 @@ PORTAL_CONFIGURATION_ENV = "STRIPE_PORTAL_CONFIGURATION_ID"
 FREE_ORGS_PER_USER_ENV = "BILLING_FREE_ORGS_PER_USER"
 
 BILLING_PAGE_PATH = "/admin/billing"
+ONBOARDING_PAGE_PATH = "/onboarding"
 CHECKOUT_ORGANIZATION_PARAM = "org"
 
 DEFAULT_FREE_ORGS_PER_USER = 2
@@ -33,6 +34,20 @@ class BillingTaxMode(StrEnum):
     AUTOMATIC = "automatic"
     # Stripe Managed Payments acts as merchant of record.
     MANAGED = "managed"
+
+
+class CheckoutReturn(StrEnum):
+    """The app page Stripe sends the owner back to; never a caller supplied address."""
+
+    BILLING = "billing"
+    # A pending entry flow keeps its owner on /onboarding, so a return to billing would be lost.
+    ONBOARDING = "onboarding"
+
+
+_RETURN_PATHS: dict[CheckoutReturn, str] = {
+    CheckoutReturn.BILLING: BILLING_PAGE_PATH,
+    CheckoutReturn.ONBOARDING: ONBOARDING_PAGE_PATH,
+}
 
 
 class BillingConfigError(RuntimeError):
@@ -99,19 +114,19 @@ def reset_billing_config() -> None:
     load_billing_config.cache_clear()
 
 
-def checkout_success_url(organization_id: UUID) -> str:
+def checkout_success_url(organization_id: UUID, return_to: CheckoutReturn) -> str:
     """Names the organization, so a return that lands in another one is not confirmed there."""
     # Stripe substitutes the literal {CHECKOUT_SESSION_ID} placeholder on redirect.
     return (
-        f"{_base_url()}{BILLING_PAGE_PATH}?checkout=success&{CHECKOUT_ORGANIZATION_PARAM}="
-        f"{organization_id}&session_id={{CHECKOUT_SESSION_ID}}"
+        f"{_base_url()}{_RETURN_PATHS[return_to]}?checkout=success&"
+        f"{CHECKOUT_ORGANIZATION_PARAM}={organization_id}&session_id={{CHECKOUT_SESSION_ID}}"
     )
 
 
-def checkout_cancel_url(organization_id: UUID) -> str:
+def checkout_cancel_url(organization_id: UUID, return_to: CheckoutReturn) -> str:
     return (
-        f"{_base_url()}{BILLING_PAGE_PATH}?checkout=cancel&{CHECKOUT_ORGANIZATION_PARAM}="
-        f"{organization_id}"
+        f"{_base_url()}{_RETURN_PATHS[return_to]}?checkout=cancel&"
+        f"{CHECKOUT_ORGANIZATION_PARAM}={organization_id}"
     )
 
 

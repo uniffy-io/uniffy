@@ -32,7 +32,7 @@ from uniffy.domains.billing.calls import (
     read_url,
 )
 from uniffy.domains.billing.catalog import BILLING_CATALOG, PlanSpec
-from uniffy.domains.billing.config import require_billing_config
+from uniffy.domains.billing.config import CheckoutReturn, require_billing_config
 from uniffy.domains.billing.entitlements import account_seat_range
 from uniffy.domains.billing.errors import (
     BillingNoSubscriptionError,
@@ -96,7 +96,12 @@ class BillingOperations:
         )
 
     async def start_checkout(
-        self, user_id: UUID, organization_id: UUID, plan: BillingPlan | None, seats: int
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        plan: BillingPlan | None,
+        seats: int,
+        return_to: CheckoutReturn = CheckoutReturn.BILLING,
     ) -> str:
         """An open checkout is reused by the job; a live subscription changes in place instead."""
         require_billing_config()
@@ -115,6 +120,7 @@ class BillingOperations:
                 actor_user_id=str(user_id),
                 plan=spec.plan.value,
                 seats=seats,
+                return_to=return_to.value,
             ),
             user_id=user_id,
             organization_id=organization_id,

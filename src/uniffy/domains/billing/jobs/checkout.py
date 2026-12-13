@@ -22,6 +22,7 @@ from uniffy.domains.billing.accounts import (
 from uniffy.domains.billing.config import (
     BillingConfig,
     BillingTaxMode,
+    CheckoutReturn,
     checkout_cancel_url,
     checkout_success_url,
 )
@@ -77,6 +78,7 @@ async def start_checkout(
     actor_user_id: UUID,
     plan: str,
     seats: int,
+    return_to: CheckoutReturn,
 ) -> CreateCheckoutResult:
     spec = require_self_serve(plan)
     nonce = job_nonce(ctx)
@@ -90,7 +92,8 @@ async def start_checkout(
         if price is None:
             raise BillingPriceUnavailableError()
         account = await stage_billing_account(session, organization_id)
-        reuse = await _settle_open_checkout(session, stripe, account, price, seats)
+        offer = _CheckoutOffer(price, seats, return_to)
+        reuse = await _settle_open_checkout(session, stripe, account, offer)
         if reuse is None and account.stripe_customer_id is None:
             account.stripe_customer_id = await _create_customer(
                 session, stripe, organization_id, actor_user_id
@@ -98,12 +101,12 @@ async def start_checkout(
             # The customer outlives a checkout that fails below.
             await session.commit()
             account = await stage_billing_account(session, organization_id)
-            reuse = await _settle_open_checkout(session, stripe, account, price, seats)
+            reuse = await _settle_open_checkout(session, stripe, account, offer)
         if reuse is not None:
             await session.commit()
             return {"url": reuse}
         checkout = await stripe.create_checkout_session(
-            _checkout_form(config, account, price, seats),
+            _checkout_form(config, account, offer),
             idempotency_key=idempotency_key("checkout", str(organization_id), nonce),
         )
         url = text(checkout.get("url"))
@@ -273,15 +276,39 @@ async def close_stale_checkout(
     return {"closed": True}
 
 
+@dataclass(frozen=True, slots=True)
+class _CheckoutOffer:
+    price: OrganizationPrice
+    seats: int
+    return_to: CheckoutReturn
+
+    def tags(self) -> dict[str, str | int]:
+        return {
+            "plan": self.price.plan.value,
+            "price": self.price.price_id,
+            "seats": self.seats,
+            "return_to": self.return_to.value,
+        }
+
+    def matches(self, tags: Mapping[str, Any]) -> bool:
+        # An untagged session returns to the billing page.
+        return_to = tags.get("return_to", CheckoutReturn.BILLING.value)
+        return (
+            tags.get("plan") == self.price.plan.value
+            and tags.get("price") == self.price.price_id
+            and tags.get("seats") == str(self.seats)
+            and return_to == self.return_to.value
+        )
+
+
 async def _settle_open_checkout(
     session: AsyncSession,
     stripe: StripeClient,
     account: BillingAccount,
-    price: OrganizationPrice,
-    seats: int,
+    offer: _CheckoutOffer,
 ) -> str | None:
-    """The URL of an open checkout for the same plan, price and seats; any other one is retired
-    first, so a price set since it opened is the one paid.
+    """The URL of an open checkout for the same plan, price, seats and return page; any other
+    one is retired first, so a price set since it opened is the one paid.
     """
     if has_subscription(account):
         raise BillingSubscriptionExistsError()
@@ -303,12 +330,7 @@ async def _settle_open_checkout(
     if status == CheckoutStatus.OPEN:
         tags = metadata(checkout)
         url = text(checkout.get("url"))
-        if (
-            url is not None
-            and tags.get("plan") == price.plan.value
-            and tags.get("price") == price.price_id
-            and tags.get("seats") == str(seats)
-        ):
+        if url is not None and offer.matches(tags):
             return url
         try:
             await stripe.expire_checkout_session(
@@ -367,33 +389,25 @@ async def _create_customer(
 
 
 def _checkout_form(
-    config: BillingConfig,
-    account: BillingAccount,
-    price: OrganizationPrice,
-    seats: int,
+    config: BillingConfig, account: BillingAccount, offer: _CheckoutOffer
 ) -> dict[str, Any]:
     organization_id = str(account.organization_id)
     form: dict[str, Any] = {
         "mode": CHECKOUT_MODE_SUBSCRIPTION,
         "customer": account.stripe_customer_id,
         "client_reference_id": organization_id,
-        "metadata": {
-            "organization_id": organization_id,
-            "plan": price.plan.value,
-            "price": price.price_id,
-            "seats": seats,
-        },
+        "metadata": {"organization_id": organization_id, **offer.tags()},
         "subscription_data": {"metadata": {"organization_id": organization_id}},
         "line_items": [
             {
-                "price": price.price_id,
-                "quantity": seats,
+                "price": offer.price.price_id,
+                "quantity": offer.seats,
                 # Seats are bought here, where the member count is known; Checkout cannot see it.
                 "adjustable_quantity": {"enabled": False},
             }
         ],
-        "success_url": checkout_success_url(account.organization_id),
-        "cancel_url": checkout_cancel_url(account.organization_id),
+        "success_url": checkout_success_url(account.organization_id, offer.return_to),
+        "cancel_url": checkout_cancel_url(account.organization_id, offer.return_to),
         "expires_at": int((datetime.now(UTC) + CHECKOUT_LIFETIME).timestamp()),
     }
     # Always explicit: an account can switch Managed Payments on for every Checkout by default,

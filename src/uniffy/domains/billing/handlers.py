@@ -27,6 +27,7 @@ from uniffy_proto.billing.v1.billing_pb import (
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
 from uniffy.domains.billing.converters import (
     account_to_proto,
+    checkout_return_from_proto,
     invoice_to_proto,
     offer_to_proto,
     payment_issue_to_proto,
@@ -60,7 +61,11 @@ class BillingHandlers:
         organization_id = resolve_organization_id(request.organization_id)
         async with open_session() as session:
             url = await BillingOperations(session).start_checkout(
-                user_id, organization_id, plan_from_proto(request.plan), request.seats
+                user_id,
+                organization_id,
+                plan_from_proto(request.plan),
+                request.seats,
+                checkout_return_from_proto(request.return_to),
             )
         return StartCheckoutResponse(checkout_url=url)
 

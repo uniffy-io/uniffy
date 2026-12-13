@@ -13,6 +13,7 @@ import {
 } from "@/features/billing/store/billingThunks";
 import { redirectAbandoned, selectBillingOverview } from "@/features/billing/store/billingSlice";
 import type {
+  CheckoutRequest,
   SubscriptionChange,
   SubscriptionUpdateResult,
 } from "@/features/billing/types/billing";
@@ -148,8 +149,8 @@ export function useBillingActions() {
   }, [dispatch]);
 
   const checkout = useCallback(
-    async (change: SubscriptionChange) => {
-      const outcome = await dispatch(startCheckout(change));
+    async (request: CheckoutRequest) => {
+      const outcome = await dispatch(startCheckout(request));
       if (startCheckout.fulfilled.match(outcome)) window.location.assign(outcome.payload);
     },
     [dispatch],

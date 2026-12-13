@@ -144,3 +144,11 @@ export interface SubscriptionChange {
   plan: BillingPlanId;
   seats: number;
 }
+
+/** The app page Stripe Checkout sends the owner back to. */
+export type CheckoutReturnId = "billing" | "onboarding";
+
+export interface CheckoutRequest extends SubscriptionChange {
+  /** The billing page when unset. */
+  returnTo?: CheckoutReturnId;
+}

@@ -33,6 +33,8 @@ class CreateCheckoutArgs(TypedDict):
     # A BillingPlan value.
     plan: str
     seats: int
+    # A CheckoutReturn value.
+    return_to: str
 
 
 class ConfirmCheckoutArgs(TypedDict):

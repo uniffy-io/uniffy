@@ -11,7 +11,7 @@ import pytest
 from uniffy.core.models.billing import BillingAccount, BillingPlan, BillingStatus
 from uniffy.core.models.login.organization_member import OrganizationRole
 from uniffy.core.types import generate_id
-from uniffy.domains.billing.config import BillingTaxMode
+from uniffy.domains.billing.config import BillingTaxMode, CheckoutReturn
 from uniffy.domains.billing.errors import (
     BillingActorRefusedError,
     BillingCheckoutPendingError,
@@ -52,7 +52,10 @@ def _pending(**fields: Any) -> BillingAccount:
     )
 
 
-def _open_session(plan: str = "TEAM", seats: str = "5", price: str = "price_team") -> dict[str, Any]:
+def _open_session(
+    plan: str = "TEAM", seats: str = "5", price: str = "price_team", return_to: str | None = None
+) -> dict[str, Any]:
+    tags = {} if return_to is None else {"return_to": return_to}
     return {
         "id": "cs_open",
         "status": "open",
@@ -62,6 +65,7 @@ def _open_session(plan: str = "TEAM", seats: str = "5", price: str = "price_team
             "plan": plan,
             "price": price,
             "seats": seats,
+            **tags,
         },
     }
 
@@ -72,9 +76,11 @@ class Job:
     stripe: FakeStripe
     account: BillingAccount
 
-    async def start(self, plan: str = "TEAM", seats: int = 5) -> dict[str, Any]:
+    async def start(
+        self, plan: str = "TEAM", seats: int = 5, return_to: CheckoutReturn = CheckoutReturn.BILLING
+    ) -> dict[str, Any]:
         return await checkout.start_checkout(
-            {"job_id": "job-1"}, billing_config(), ORG_ID, ACTOR_ID, plan, seats
+            {"job_id": "job-1"}, billing_config(), ORG_ID, ACTOR_ID, plan, seats, return_to
         )
 
 
@@ -128,6 +134,32 @@ class TestStartCheckout:
         assert await run.start(seats=5) == {"url": "https://checkout.stripe.com/c/pay/cs_new"}
 
         run.stripe.expire_checkout_session.assert_awaited_once()
+        assert run.account.pending_checkout_session_id == "cs_new"
+
+    async def test_an_open_checkout_is_handed_back_only_to_the_page_it_returns_to(
+        self, job
+    ) -> None:
+        run = job(_pending())
+        run.stripe.retrieve_checkout_session.return_value = _open_session(return_to="onboarding")
+
+        assert await run.start(return_to=CheckoutReturn.ONBOARDING) == {"url": OPEN_URL}
+
+        run.stripe.create_checkout_session.assert_not_awaited()
+        run.stripe.expire_checkout_session.assert_not_awaited()
+
+    async def test_an_untagged_checkout_returns_to_billing_so_onboarding_replaces_it(
+        self, job
+    ) -> None:
+        run = job(_pending())
+        run.stripe.retrieve_checkout_session.return_value = _open_session()
+        run.stripe.create_checkout_session.return_value = {"id": "cs_new", "url": OPEN_URL}
+
+        await run.start(return_to=CheckoutReturn.ONBOARDING)
+
+        run.stripe.expire_checkout_session.assert_awaited_once()
+        form = flatten_form(run.stripe.create_checkout_session.await_args.args[0])
+        assert form["metadata[return_to]"] == "onboarding"
+        assert f"/onboarding?checkout=success&org={ORG_ID}&" in form["success_url"]
         assert run.account.pending_checkout_session_id == "cs_new"
 
     async def test_an_open_checkout_at_a_price_since_replaced_is_retired(
@@ -351,14 +383,16 @@ class TestClosePendingCheckout:
 
 class TestCheckoutForm:
     def _form(self, tax_mode: BillingTaxMode) -> dict[str, str]:
-        raw = checkout._checkout_form(billing_config(tax_mode), _account(), TEAM_PRICE, 5)
+        offer = checkout._CheckoutOffer(TEAM_PRICE, 5, CheckoutReturn.BILLING)
+        raw = checkout._checkout_form(billing_config(tax_mode), _account(), offer)
         return flatten_form(raw)
 
     def test_both_returns_name_the_organization(self) -> None:
         form = self._form(BillingTaxMode.NONE)
 
-        assert f"checkout=success&org={ORG_ID}&" in form["success_url"]
-        assert form["cancel_url"].endswith(f"checkout=cancel&org={ORG_ID}")
+        assert f"/admin/billing?checkout=success&org={ORG_ID}&" in form["success_url"]
+        assert form["cancel_url"].endswith(f"/admin/billing?checkout=cancel&org={ORG_ID}")
+        assert form["metadata[return_to]"] == "billing"
 
     def test_one_fixed_line_item_with_the_seat_count(self) -> None:
         form = self._form(BillingTaxMode.NONE)
@@ -414,6 +448,26 @@ class TestJobBoundary:
         assert answer == {"error": BillingReason.ACTOR_REFUSED.value}
         assert isinstance(billing_error(answer["error"]), BillingActorRefusedError)
         stripe.create_checkout_session.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("return_to", "path"),
+        [("onboarding", "/onboarding"), ("billing", "/admin/billing"), ("later", "/admin/billing")],
+    )
+    async def test_the_job_returns_to_the_page_it_was_given_or_else_billing(
+        self, enable_billing: Callable[..., None], job, return_to: str, path: str
+    ) -> None:
+        enable_billing()
+        run = job(_account())
+        run.stripe.create_checkout_session.return_value = {"id": "cs_new", "url": OPEN_URL}
+
+        with patch(f"{_MODULE}.stripe_client", MagicMock(return_value=run.stripe)):
+            answer = await jobs.create_checkout(
+                {}, str(ORG_ID), str(ACTOR_ID), "TEAM", 5, return_to
+            )
+
+        assert answer == {"url": OPEN_URL}
+        form = flatten_form(run.stripe.create_checkout_session.await_args.args[0])
+        assert f"{path}?checkout=cancel&org={ORG_ID}" in form["cancel_url"]
 
     @pytest.mark.parametrize("plan", ["FREE", "ENTERPRISE"])
     async def test_the_job_refuses_a_plan_it_does_not_sell_before_any_read(
