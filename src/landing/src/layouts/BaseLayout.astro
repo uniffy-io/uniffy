@@ -2,6 +2,7 @@
 import "@/styles/global.css";
 import Header from "@/components/Header.astro";
 import Footer from "@/components/Footer.astro";
+import { socialProfiles } from "@/lib/social";
 
 interface Props {
   title?: string;
@@ -43,7 +44,7 @@ const identity = {
       name: "Uniffy",
       url: siteUrl.href,
       logo: new URL("/web-app-manifest-512x512.png", siteUrl).href,
-      sameAs: ["https://github.com/uniffy-io"],
+      sameAs: ["https://github.com/uniffy-io", ...socialProfiles.map((profile) => profile.href)],
     },
   ],
 };

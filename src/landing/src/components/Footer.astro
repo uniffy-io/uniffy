@@ -1,4 +1,6 @@
 ---
+import { socialProfiles } from "@/lib/social";
+
 type FooterLink = { href: string; label: string; external?: boolean };
 
 const columns: { title: string; links: FooterLink[] }[] = [
@@ -61,6 +63,26 @@ const columns: { title: string; links: FooterLink[] }[] = [
         <p class="mt-4 font-mono text-xs leading-relaxed text-night-faint">
           Free to self host,<br />no user limit, forever.
         </p>
+        <ul class="mt-6 flex items-center gap-2" aria-label="Uniffy on social media">
+          {
+            socialProfiles.map((profile) => (
+              <li>
+                <a
+                  href={profile.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="grid h-9 w-9 place-items-center rounded-md border border-night-hairline text-night-muted transition-colors duration-200 hover:border-night-hairline-strong hover:text-night-text"
+                  aria-label={`Uniffy on ${profile.label}`}
+                  title={profile.label}
+                >
+                  <svg viewBox="0 0 256 256" class="h-4 w-4" fill="currentColor" aria-hidden="true">
+                    <path d={profile.path} />
+                  </svg>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
       </div>
       {
         columns.map((col) => (
