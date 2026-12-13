@@ -9,6 +9,7 @@ from sqlalchemy import delete, select, update
 from uniffy.core.models.files.file import File, PlaybackStatus, ExtractionStatus, TranscodeStatus
 from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.rendition import FileRendition
+from uniffy.core.models.files.storage_usage import StorageUsage
 from uniffy.core.types import generate_id
 from uniffy.core.storage import OBJECT_STORAGE_CTX_KEY
 from uniffy.core.search.indexer import SEARCH_INDEXER_CTX_KEY
@@ -244,6 +245,13 @@ async def test_recording_prune_failure_keeps_published_mp4(
         assert output_key != source_key and video.version == 2
         assert video.transcode_status == TranscodeStatus.COMPLETED
         assert await storage.object_exists(output_key)
+        # The MP4 is a stored version, counted for the owner like an upload.
+        used = await session.scalar(
+            select(StorageUsage.used_bytes).where(
+                StorageUsage.organization_id == org_id, StorageUsage.user_id == video.owner_id
+            )
+        )
+        assert used == video.size_bytes
         record = await session.get(FileRendition, output_key)
         record.expires_at = datetime.now(UTC) - timedelta(seconds=1)
         await session.commit()
