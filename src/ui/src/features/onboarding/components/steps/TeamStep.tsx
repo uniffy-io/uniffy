@@ -7,6 +7,7 @@ import { stagger } from "@/components/orbit/stagger";
 import { controlShellClass } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Eyebrow, StepActions, StepFrame } from "@/features/onboarding/components/StepFrame";
+import { teamSeatsNote, type TeamSeats } from "@/features/onboarding/plan";
 import { inviteTeam, type InviteOutcome } from "@/features/onboarding/store/onboardingSetupThunks";
 import { cn } from "@/shared/utils/cn";
 
@@ -15,6 +16,8 @@ interface TeamStepProps {
   onInviteesChange: (emails: string[]) => void;
   outcomes: Record<string, InviteOutcome>;
   onOutcomes: (outcomes: InviteOutcome[]) => void;
+  /** Room under the member cap; null without billing. */
+  seats: TeamSeats | null;
   onNext: () => void;
   onBack: () => void;
 }
@@ -40,6 +43,7 @@ export function TeamStep({
   onInviteesChange,
   outcomes,
   onOutcomes,
+  seats,
   onNext,
   onBack,
 }: TeamStepProps) {
@@ -195,6 +199,11 @@ export function TeamStep({
 
         {invalid && (
           <p className="text-xs text-destructive">{invalid} does not look like an email address.</p>
+        )}
+        {seats && (
+          <p className="text-xs text-muted-foreground" data-testid="onboarding-team-seats">
+            {teamSeatsNote(seats)}
+          </p>
         )}
         {Object.values(outcomes).some((outcome) => outcome.error) && (
           <ul className="space-y-1">

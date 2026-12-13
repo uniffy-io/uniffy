@@ -251,6 +251,8 @@ export interface AdminState {
   orgQuotaLoading: boolean;
   orgTotalUsedBytes: number;
   orgTotalFileCount: number;
+  /** The ceiling the plan puts on the org quota; null while the quota is fully the admin's. */
+  orgPlanQuotaBytes: number | null;
   userOverrides: SerializedUserQuotaOverride[];
   userOverridesLoading: boolean;
   userUsageList: SerializedStorageUsageInfo[];
@@ -284,6 +286,7 @@ const initialState: AdminState = {
   orgQuotaLoading: false,
   orgTotalUsedBytes: 0,
   orgTotalFileCount: 0,
+  orgPlanQuotaBytes: null,
   userOverrides: [],
   userOverridesLoading: false,
   userUsageList: [],
@@ -474,6 +477,7 @@ const adminSlice = createSlice({
       state.orgQuota = action.payload.quota;
       state.orgTotalUsedBytes = action.payload.totalUsedBytes;
       state.orgTotalFileCount = action.payload.totalFileCount;
+      state.orgPlanQuotaBytes = action.payload.planQuotaBytes;
     });
     builder.addCase(fetchOrgStorageQuota.rejected, (state, action) => {
       state.orgQuotaLoading = false;

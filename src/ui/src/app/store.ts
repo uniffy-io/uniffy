@@ -88,6 +88,7 @@ import { recordingReducer } from "@/features/recording/store/recordingSlice";
 import { callHistoryReducer } from "@/features/calls/store/callHistorySlice";
 import { callsReducer } from "@/features/calls/store/callsSlice";
 import { callPreferencesReducer } from "@/features/calls/store/callPreferencesSlice";
+import { billingReducer } from "@/features/billing/store/billingSlice";
 
 /** Access tokens live in memory only to reduce XSS surface; refresh token recovers them on reload. */
 const authSecurityTransform = createTransform(
@@ -242,6 +243,7 @@ const rootReducer = combineReducers({
   calls: callsReducer,
   callHistory: callHistoryReducer,
   callPreferences: callPreferencesReducer,
+  billing: billingReducer,
 });
 
 const migrations: MigrationManifest = {

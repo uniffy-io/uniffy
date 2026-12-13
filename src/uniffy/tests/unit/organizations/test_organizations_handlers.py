@@ -46,6 +46,7 @@ from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
 from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
+from uniffy.domains.billing.errors import BillingFreeOrgLimitError
 from uniffy.domains.organizations.invitations import (
     InvitationAlreadyUsedError,
     InvitationExpiredError,
@@ -181,6 +182,31 @@ class TestCreateOrganization:
 
         assert refused.code is code
         assert refused.message == str(error)
+
+    async def test_the_free_organization_limit_carries_its_typed_reason(self) -> None:
+        refusal = BillingFreeOrgLimitError()
+        context = SimpleNamespace(method=SimpleNamespace(name="test/create_organization"))
+
+        with (
+            _signed_in(generate_id()),
+            patch(f"{_LIFECYCLE}.open_session", _open_session(MagicMock())),
+            patch(f"{_LIFECYCLE}.create_organization_for_user", AsyncMock(side_effect=refusal)),
+        ):
+            refused = await _refusal(
+                LoggingInterceptor().intercept_unary(
+                    _service().create_organization,
+                    CreateOrganizationRequest(name="Acme"),
+                    context,
+                )
+            )
+
+        assert refused.code is Code.FAILED_PRECONDITION
+        assert refused.message == "You have reached the limit of Free organizations you can create"
+        [detail] = refused.details
+        reason, domain = b"billing_free_org_limit", ERROR_INFO_DOMAIN.encode()
+        assert detail.message_bytes == (
+            bytes([0x0A, len(reason)]) + reason + bytes([0x12, len(domain)]) + domain
+        )
 
     async def test_an_unexpected_failure_hides_its_text(self) -> None:
         failure = RuntimeError("password=hunter2")

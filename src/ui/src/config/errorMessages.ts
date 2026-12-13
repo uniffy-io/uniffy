@@ -32,6 +32,19 @@ const HTTP_STATUS_MESSAGES: Record<number, string> = {
   504: "The request took too long. Please try again.",
 };
 
+/** Typed reason the server attaches when an organization is at its member cap. */
+export const MEMBER_LIMIT_REACHED_REASON = "member_limit_reached";
+
+/** The member cap refusal with nothing about who may raise the cap; callers add that guidance. */
+export const MEMBER_LIMIT_MESSAGE = "The organization is full.";
+
+/** Typed reason the server attaches when the caller may not create another Free organization. */
+export const FREE_ORG_LIMIT_REASON = "billing_free_org_limit";
+
+/** Only a deployment that sells plans sends the reason, so the copy may point at an upgrade. */
+export const FREE_ORG_LIMIT_MESSAGE =
+  "You have reached the limit of Free organizations you can create. Upgrade one of them to create another.";
+
 const MESSAGE_PATTERNS: [RegExp, string][] = [
   [
     /^skill_generation_queue_unavailable$/,
@@ -57,6 +70,42 @@ const MESSAGE_PATTERNS: [RegExp, string][] = [
     /^skill_generation_(interrupted|generation_failed)$/,
     "Generation did not finish. You can retry generation.",
   ],
+  // Typed refusals billing thunks reject with (`features/billing/utils/billingErrors.ts`).
+  [/^billing_disabled$/, "Billing is not available on this deployment."],
+  [/^billing_plan_not_self_serve$/, "This plan cannot be bought online."],
+  [/^billing_seats_out_of_range$/, "That seat count is outside the plan's range."],
+  [/^billing_seats_below_members$/, "Seats cannot be fewer than your active members."],
+  [
+    /^billing_seats_below_invitations$/,
+    "Seats cannot be fewer than your active members and pending invitations. Revoke invitations to go lower.",
+  ],
+  [
+    /^billing_subscription_exists$/,
+    "This organization already has a subscription. Change it on the billing page.",
+  ],
+  [/^billing_no_subscription$/, "This organization has no active subscription."],
+  [/^billing_checkout_pending$/, "A checkout is still being processed. Try again in a minute."],
+  [/^billing_price_unavailable$/, "Prices are not available yet. Try again shortly."],
+  [/^billing_provider_unavailable$/, "The payment provider cannot be reached. Try again shortly."],
+  [/^billing_actor_refused$/, "Only the organization owner can manage billing."],
+  [
+    /^billing_caps_managed$/,
+    "Billing sets the plan and member cap. Grant a complimentary plan or set special terms on the Billing page instead.",
+  ],
+  [
+    /^billing_storage_quota_locked$/,
+    "The plan sets the storage limit. Change the plan to raise it.",
+  ],
+  [
+    /^billing_payment_failed$/,
+    "The payment failed and nothing changed. Update the card in Manage billing.",
+  ],
+  [
+    /^billing_terms_below_free$/,
+    "Every paid plan at its fewest seats must give at least the Free members and storage.",
+  ],
+  [new RegExp(`^${MEMBER_LIMIT_REACHED_REASON}$`), MEMBER_LIMIT_MESSAGE],
+  [new RegExp(`^${FREE_ORG_LIMIT_REASON}$`), FREE_ORG_LIMIT_MESSAGE],
   [
     /fetch failed|failed to fetch|networkerror/i,
     "Could not connect to the server. Please check your internet connection.",

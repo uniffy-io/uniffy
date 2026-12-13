@@ -370,6 +370,8 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
             raise ConnectError(Code.PERMISSION_DENIED, str(e))
         except NotFoundError as e:
             raise ConnectError(Code.NOT_FOUND, str(e))
+        except ValidationError as e:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(e))
         except Exception as e:
             logger.exception(f"Error adding member: {e}")
             raise ConnectError(Code.INTERNAL, "Internal server error")
@@ -741,6 +743,8 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
             raise ConnectError(Code.ALREADY_EXISTS, str(e))
         except RateLimitExceededError as e:
             raise ConnectError(Code.RESOURCE_EXHAUSTED, str(e))
+        except ValidationError as e:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(e))
         except ValueError as e:
             raise ConnectError(Code.INVALID_ARGUMENT, str(e))
         except Exception as e:
@@ -833,6 +837,8 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
             raise ConnectError(Code.NOT_FOUND, str(e))
         except RateLimitExceededError as e:
             raise ConnectError(Code.RESOURCE_EXHAUSTED, str(e))
+        except ValidationError as e:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(e))
         except Exception as e:
             logger.exception(f"Error resending invitation: {e}")
             raise ConnectError(Code.INTERNAL, "Internal server error")

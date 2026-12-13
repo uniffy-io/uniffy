@@ -1,6 +1,11 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { decodeErrorReason } from "@/config/api";
-import { friendlyErrorMessage } from "@/config/errorMessages";
+import { friendlyErrorMessage, MEMBER_LIMIT_MESSAGE } from "@/config/errorMessages";
+import {
+  isMemberLimitReached,
+  MEMBER_LIMIT_DETAIL,
+  memberLimitGuidance,
+} from "@/features/billing/utils/memberLimit";
 
 /**
  * What the accept page offers: the account form, a sign-in that keeps the token, a signed-in
@@ -91,6 +96,21 @@ export function invitationHeading(
 const INVITATION_NOT_FOUND =
   "No invitation matches this link. Check that the whole link was copied, or ask for a new invitation.";
 
+/**
+ * The invitee cannot raise the member cap, so a join refused at it points at the owner. Seats exist
+ * only where billing runs; elsewhere an operator set the cap and the copy names no seats.
+ */
+export function organizationFullMessage(billingEnabled: boolean | null): string {
+  const detail = MEMBER_LIMIT_DETAIL[memberLimitGuidance(billingEnabled, false)];
+  return `${MEMBER_LIMIT_MESSAGE} ${detail ?? "Contact your organization owner."}`;
+}
+
+/** Why accepting from the invitations list failed, or null when nothing should be shown. */
+export function acceptRefusalMessage(err: unknown, billingEnabled: boolean | null): string | null {
+  if (isMemberLimitReached(err)) return organizationFullMessage(billingEnabled);
+  return friendlyErrorMessage(err instanceof Error ? err.message : "");
+}
+
 // Refusals that name the state blocking the join, which the generic permission message would hide.
 const NAMED_PERMISSION_REFUSAL = /\bsuspended\b|\bnot active\b/i;
 
@@ -98,7 +118,11 @@ const NAMED_PERMISSION_REFUSAL = /\bsuspended\b|\bnot active\b/i;
  * A missing invitation gets its own copy; the generic not-found message reads like a missing page.
  * A refusal for a suspended organization or an inactive account keeps the server's reason.
  */
-export function invitationErrorMessage(err: unknown): string | null {
+export function invitationErrorMessage(
+  err: unknown,
+  billingEnabled: boolean | null,
+): string | null {
+  if (isMemberLimitReached(err)) return organizationFullMessage(billingEnabled);
   if (err instanceof ConnectError) {
     if (err.code === Code.NotFound) return INVITATION_NOT_FOUND;
     if (err.code === Code.PermissionDenied && NAMED_PERMISSION_REFUSAL.test(err.rawMessage)) {

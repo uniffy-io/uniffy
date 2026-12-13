@@ -25,6 +25,7 @@ import {
   type SignInInvitation,
 } from "@/features/auth/utils/acceptInviteState";
 import { getRoleLabel } from "@/features/auth/utils/organizationRoles";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { cn } from "@/shared/utils/cn";
 
@@ -99,12 +100,18 @@ export function AcceptInvitePage() {
   const userEmail = useAppSelector((s) => s.auth?.user?.email ?? null);
   const signOut = useSignOut();
   const { guardSwitch, confirmDialog } = useSwitchOrganization();
+  const billingEnabled = useBillingEnabled();
 
   const [invitation, setInvitation] = useState<GetInvitationResponse | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(() =>
-    token ? null : "Missing invitation token.",
-  );
+  // The failure itself is kept, so its message follows the billing answer once that lands.
+  const [previewFailure, setPreviewFailure] = useState<{ error: unknown } | null>(null);
   const [previewLoading, setPreviewLoading] = useState<boolean>(() => !!token);
+  const previewError = !token
+    ? "Missing invitation token."
+    : previewFailure
+      ? (invitationErrorMessage(previewFailure.error, billingEnabled) ??
+        "Could not load the invitation.")
+      : null;
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -130,7 +137,7 @@ export function AcceptInvitePage() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setPreviewError(invitationErrorMessage(err) ?? "Could not load the invitation.");
+        setPreviewFailure({ error: err });
       })
       .finally(() => {
         if (!cancelled) setPreviewLoading(false);
@@ -196,7 +203,7 @@ export function AcceptInvitePage() {
         setSignInRequired(true);
         return;
       }
-      setSubmitError(invitationErrorMessage(err) ?? ACCEPT_FAILED_MESSAGE);
+      setSubmitError(invitationErrorMessage(err, billingEnabled) ?? ACCEPT_FAILED_MESSAGE);
     }
   };
 
@@ -225,7 +232,7 @@ export function AcceptInvitePage() {
       } catch (err) {
         setJoining(false);
         if (err instanceof ConnectError) {
-          setSubmitError(invitationErrorMessage(err) ?? ACCEPT_FAILED_MESSAGE);
+          setSubmitError(invitationErrorMessage(err, billingEnabled) ?? ACCEPT_FAILED_MESSAGE);
           return;
         }
         // The membership landed and only the switch failed, which toasted already.

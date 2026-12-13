@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@core/auth/authApi";
 import { useAuth } from "@core/providers/AuthContext";
 import { userFacingError } from "@shared/lib/userFacingError";
+import { isMemberLimitReached, MEMBER_LIMIT_MESSAGE } from "@features/auth/acceptInviteState";
 import type { InvitationAction, PendingInvitationAction } from "@features/auth/invitationRows";
 import {
   toInvitationSummaries,
@@ -58,7 +59,11 @@ export function useInvitationActions() {
             slug: invitation.organizationSlug,
           },
         (err: unknown) => {
-          setError(userFacingError(err, ACCEPT_FAILED_MESSAGE));
+          setError(
+            isMemberLimitReached(err)
+              ? MEMBER_LIMIT_MESSAGE
+              : userFacingError(err, ACCEPT_FAILED_MESSAGE),
+          );
           return null;
         },
       );

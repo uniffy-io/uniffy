@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { invitationsApi } from "@/features/admin/api/invitationsApi";
+import { MemberLimitNotice } from "@/features/billing/components/MemberLimitNotice";
+import { isMemberLimitReached } from "@/features/billing/utils/memberLimit";
 import { OrganizationRole } from "@uniffy/proto/common/v1/common_pb";
 import { friendlyErrorMessage } from "@/config";
 
@@ -23,17 +25,23 @@ interface InviteMemberDialogProps {
   organizationId: string;
   onClose: () => void;
   onInvited: () => void;
+  /** The organization is at its member cap; the seat count beside the invite action may be stale. */
+  onRefused?: () => void;
+  onAddSeats: () => void;
 }
 
 export function InviteMemberDialog({
   organizationId,
   onClose,
   onInvited,
+  onRefused,
+  onAddSeats,
 }: InviteMemberDialogProps) {
   const [email, setEmail] = useState("");
   const [roleStr, setRoleStr] = useState(String(OrganizationRole.MEMBER));
   const [submitting, setSubmitting] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [limitReached, setLimitReached] = useState(false);
 
   const trimmed = email.trim();
   const canSubmit = !submitting && EMAIL_RE.test(trimmed);
@@ -41,6 +49,7 @@ export function InviteMemberDialog({
   const handleSubmit = async () => {
     if (!canSubmit) return;
     setSubmitting(true);
+    setLimitReached(false);
     try {
       const response = await invitationsApi.invite({
         organizationId,
@@ -55,6 +64,11 @@ export function InviteMemberDialog({
         setEmailError(ALREADY_MEMBER);
         return;
       }
+      if (isMemberLimitReached(err)) {
+        setLimitReached(true);
+        onRefused?.();
+        return;
+      }
       const friendly =
         friendlyErrorMessage(err instanceof Error ? err.message : String(err)) ??
         "Could not send invitation";
@@ -62,6 +76,11 @@ export function InviteMemberDialog({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const addSeats = () => {
+    onClose();
+    onAddSeats();
   };
 
   return (
@@ -72,6 +91,8 @@ export function InviteMemberDialog({
       />
 
       <ModalBody>
+        {limitReached && <MemberLimitNotice onAddSeats={addSeats} />}
+
         <div>
           <label htmlFor="invite-member-email" className="block text-sm text-muted-foreground mb-1">
             Email

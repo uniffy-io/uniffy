@@ -20,6 +20,7 @@ from uniffy.core.models.login.organization_member import OrganizationMember, Org
 from uniffy.core.models.login.user import User
 from uniffy.core.realtime.publisher import publish_membership_revoke_safe
 from uniffy.core.search import SearchIndexer
+from uniffy.domains.billing.lifecycle import queue_deleted_organization_cancel
 from uniffy.domains.calls.lifecycle import CallRevocationLifecycle
 from uniffy.domains.mail.jobs.contracts import SEND_EMAIL
 from uniffy.domains.organizations.operations import OrganizationOperations
@@ -228,6 +229,7 @@ async def finish_organization_deletion_after_commit(
     for member_id in member_ids:
         await publish_membership_revoke_safe(member_id, org.id)
     await enqueue_org_deleted_emails(session, org, reason, deleted_by_owner=deleted_by_owner)
+    await queue_deleted_organization_cancel(session, org.id)
 
 
 async def enqueue_org_deleted_emails(

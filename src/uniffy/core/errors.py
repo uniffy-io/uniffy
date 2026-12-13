@@ -1,12 +1,15 @@
 """Shared exception classes used across all UNIFFY modules."""
 
+from typing import ClassVar
 from uuid import UUID
 
 
 class UNIFFYError(Exception):
     """Base exception for all UNIFFY errors."""
 
-    pass
+    # Stable reason clients act on, sent as google.rpc.ErrorInfo. A domain-owned error sets it
+    # here because transport cannot import domains to register it.
+    error_reason: ClassVar[str | None] = None
 
 
 class NotFoundError(UNIFFYError):
@@ -44,6 +47,18 @@ class ValidationError(UNIFFYError):
         self.field = field
         self.message = message
         super().__init__(f"Validation error on '{field}': {message}")
+
+
+class MemberLimitReachedError(ValidationError):
+    """The organization's member cap leaves no room for another member or invitation."""
+
+    def __init__(self, cap: int) -> None:
+        self.cap = cap
+        super().__init__("max_members", f"Organization has reached its member cap of {cap}")
+
+
+class FailedPreconditionError(UNIFFYError):
+    """The request is well formed but the current state refuses it; an unchanged retry fails too."""
 
 
 class ConflictError(UNIFFYError):

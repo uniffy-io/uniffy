@@ -99,6 +99,7 @@ from uniffy.domains.auth.types import (
     MfaChallengeRequired,
     MfaEnrollmentRequired,
 )
+from uniffy.domains.billing.config import billing_enabled
 from uniffy.domains.calls.lifecycle import CallRevocationLifecycle
 from uniffy.domains.organizations.invitations import (
     InvitationAlreadyUsedError,
@@ -522,6 +523,7 @@ class AuthHandlers:
         return GetAuthConfigResponse(
             public_registration_enabled=enabled,
             setup_required=needs_setup,
+            billing_enabled=billing_enabled(),
         )
 
     async def setup_deployment(

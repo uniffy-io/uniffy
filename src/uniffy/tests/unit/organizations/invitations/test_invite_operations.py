@@ -14,7 +14,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from uniffy.core.audit.actions import Action
-from uniffy.core.errors import ConflictError, PermissionDeniedError, RateLimitExceededError
+from uniffy.core.errors import (
+    ConflictError,
+    MemberLimitReachedError,
+    PermissionDeniedError,
+    RateLimitExceededError,
+)
 from uniffy.core.models.login.organization_member import (
     OrganizationMemberSource,
     OrganizationRole,
@@ -140,6 +145,7 @@ def _patch_org_ops(
 ):
     org_ops = MagicMock()
     org_ops.require_org_admin = AsyncMock()
+    org_ops.require_invite_capacity = AsyncMock()
     org_ops.get_by_id = AsyncMock(return_value=get_by_id_returns)
     org_ops.get_membership = AsyncMock(return_value=membership)
     org_ops.stage_member = AsyncMock(return_value=stage_member_returns)
@@ -338,6 +344,74 @@ class TestInviteNewEmail:
         # Email enqueued with the invitation template.
         call = queue.enqueue_job.await_args
         assert call.args[2] == "auth/invitation"
+
+
+class TestInviteRespectsMemberCap:
+    async def test_a_full_organization_refuses_before_any_invitation_is_written(self) -> None:
+        inviter_id = generate_id()
+        org = _FakeOrg(id=generate_id())
+        session = _make_session([
+            _result(scalar=_FakeUser(id=inviter_id, email="boss@acme.io")),
+            _result(scalar=None),
+            _result(scalars=[]),
+        ])
+        queue_patch, queue = _patch_queue()
+        org_ops_patch, org_ops = _patch_org_ops(get_by_id_returns=org)
+        org_ops.require_invite_capacity.side_effect = MemberLimitReachedError(10)
+
+        with (
+            _patch_audit() as audit,
+            queue_patch,
+            org_ops_patch,
+            pytest.raises(MemberLimitReachedError),
+        ):
+            await InvitationOperations(session).invite(
+                org_id=org.id,
+                email="new@acme.io",
+                role=OrganizationRole.MEMBER,
+                inviter_id=inviter_id,
+            )
+
+        org_ops.require_invite_capacity.assert_awaited_once_with(org.id)
+        session.add.assert_not_called()
+        session.commit.assert_not_awaited()
+        audit.assert_not_awaited()
+        queue.enqueue_job.assert_not_awaited()
+
+    async def test_resending_an_expired_invitation_needs_a_free_place(self) -> None:
+        invitation = _pending_invitation(expires_at=datetime.now(UTC) - timedelta(days=1))
+        expires_at = invitation.expires_at
+        session = _make_session([_result(scalar=invitation)])
+        queue_patch, queue = _patch_queue()
+        org_ops_patch, org_ops = _patch_org_ops(
+            get_by_id_returns=_FakeOrg(id=invitation.organization_id)
+        )
+        org_ops.require_invite_capacity.side_effect = MemberLimitReachedError(10)
+
+        with _patch_audit(), queue_patch, org_ops_patch, pytest.raises(MemberLimitReachedError):
+            await InvitationOperations(session).resend(invitation.id, actor_id=generate_id())
+
+        assert invitation.expires_at == expires_at
+        session.commit.assert_not_awaited()
+        queue.enqueue_job.assert_not_awaited()
+
+    async def test_resending_a_live_invitation_takes_no_new_place(self) -> None:
+        actor_id = generate_id()
+        invitation = _pending_invitation()
+        session = _make_session([
+            _result(scalar=invitation),
+            _result(scalar=_FakeUser(id=actor_id, email="boss@acme.io")),
+        ])
+        queue_patch, _queue = _patch_queue()
+        org_ops_patch, org_ops = _patch_org_ops(
+            get_by_id_returns=_FakeOrg(id=invitation.organization_id)
+        )
+
+        with _patch_audit(), queue_patch, org_ops_patch:
+            await InvitationOperations(session).resend(invitation.id, actor_id=actor_id)
+
+        org_ops.require_invite_capacity.assert_not_awaited()
+        session.commit.assert_awaited_once()
 
 
 class TestSendRateLimit:

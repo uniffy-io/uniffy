@@ -28,6 +28,7 @@ from uniffy_proto.organizations.v1.organizations_pb import (
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
 from uniffy.core.converters import datetime_to_timestamp, member_info_to_proto
 from uniffy.core.errors import (
+    FailedPreconditionError,
     NotFoundError,
     PermissionDeniedError,
     RateLimitExceededError,
@@ -61,7 +62,12 @@ _ERROR_CODES: tuple[tuple[type[Exception] | tuple[type[Exception], ...], Code], 
     ((NotFoundError, InvitationNotFoundError), Code.NOT_FOUND),
     (RateLimitExceededError, Code.RESOURCE_EXHAUSTED),
     (
-        (InvitationExpiredError, InvitationRevokedError, InvitationAlreadyUsedError),
+        (
+            InvitationExpiredError,
+            InvitationRevokedError,
+            InvitationAlreadyUsedError,
+            FailedPreconditionError,
+        ),
         Code.FAILED_PRECONDITION,
     ),
 )

@@ -44,6 +44,7 @@ from uniffy.domains.files.jobs.processing import (
     pending_jobs_for_file,
 )
 from uniffy.domains.files.quota.operations import QuotaOperations
+from uniffy.domains.files.quota.usage import stage_usage_change
 from uniffy.domains.files.search import FileSearchOperations
 from uniffy.domains.permissions.access import (
     ResourceAccessPurpose,
@@ -169,6 +170,10 @@ class AttachmentOperations:
                 baseline_role=file_baseline_role,
             )
         else:
+            # The copy is new stored bytes, owned and counted like an upload by the attacher.
+            await QuotaOperations(self._session).require_room(
+                organization_id, user_id, source_file.size_bytes
+            )
             file_to_link = await self._copy_file_to_folder(
                 source_file=source_file,
                 target_folder_id=folder.id,
@@ -176,6 +181,13 @@ class AttachmentOperations:
                 organization_id=organization_id,
                 access_mode=file_access_mode,
                 baseline_role=file_baseline_role,
+            )
+            await stage_usage_change(
+                self._session,
+                organization_id,
+                user_id,
+                bytes_delta=file_to_link.size_bytes,
+                file_count_delta=1,
             )
 
         attachment = Attachment(
@@ -272,6 +284,7 @@ class AttachmentOperations:
     async def _delete_attachment(self, attachment: Attachment) -> None:
         file_result = await self._session.execute(select(File).where(File.id == attachment.file_id))
         file = file_result.scalar_one_or_none()
+        freed: tuple[UUID, UUID, int] | None = None
 
         if file:
             await self.storage.delete_object(file.storage_key)
@@ -287,32 +300,20 @@ class AttachmentOperations:
             file.current_version_id = None
             await self._session.flush()
 
-            file_owner = file.owner_id
-            file_org = file.organization_id
-            file_size = file.size_bytes
+            freed = (file.organization_id, file.owner_id, file.size_bytes)
             await self._session.delete(file)
 
             urn = f"urn:uniffy:content:{ContentType.FILE.value}:{attachment.file_id}"
             await self.search_indexer.remove(urn)
 
-            # A linked staged upload was quota-counted at complete_upload;
-            # copies never were, so only the linked shape decrements.
-            if attachment.source_file_id == attachment.file_id:
-                try:
-                    await QuotaOperations(self._session).decrement_usage(
-                        organization_id=file_org,
-                        user_id=file_owner,
-                        bytes_delta=file_size,
-                        file_count_delta=1,
-                    )
-                except Exception:
-                    logger.opt(exception=True).warning(
-                        "Failed to decrement storage usage on detach",
-                        file_id=str(attachment.file_id),
-                    )
-
         await self._session.delete(attachment)
         await self._session.flush()
+        if freed is not None:
+            # A linked upload was counted when it completed and a copy when it was made.
+            organization_id, owner_id, size = freed
+            await stage_usage_change(
+                self._session, organization_id, owner_id, bytes_delta=-size, file_count_delta=-1
+            )
 
     async def detach_all_for_content(
         self,

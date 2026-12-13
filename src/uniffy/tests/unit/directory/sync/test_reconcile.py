@@ -1,10 +1,13 @@
 """Reconcile primitives: match order, global write-once, deprovision guards."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from uniffy.core.errors import ValidationError
+from uniffy.core.errors import MemberLimitReachedError, ValidationError
 from uniffy.core.models.login.organization_member import (
     OrganizationMemberSource,
     OrganizationRole,
@@ -14,14 +17,23 @@ from uniffy.core.models.people.identity import IdentitySource, IdentitySourceKin
 from uniffy.core.types import generate_id
 from uniffy.domains.calls.lifecycle import CallEvictionReason
 from uniffy.domains.directory.sync import reconcile, records
-from uniffy.domains.directory.sync.base import LocalSourceConfig
+from uniffy.domains.directory.sync.base import (
+    DirectorySyncProvider,
+    LdapSourceConfig,
+    LocalSourceConfig,
+)
 from uniffy.domains.directory.sync.local import LocalDirectoryProvider
 from uniffy.domains.directory.sync.registry import (
     capabilities_for,
     has_provider,
     parse_source_config,
 )
-from uniffy.domains.directory.sync.types import DirectoryUser, ReconcileReport
+from uniffy.domains.directory.sync.types import (
+    DirectoryGroup,
+    DirectoryUser,
+    ReconcileReport,
+    SourceCapabilities,
+)
 
 
 def _source(kind: IdentitySourceKind = IdentitySourceKind.LDAP) -> IdentitySource:
@@ -179,6 +191,33 @@ class TestUpsertUser:
             source.organization_id,
             source=expected,
         )
+
+    async def test_a_join_the_member_cap_refuses_counts_nothing(self) -> None:
+        source = _source()
+        report = ReconcileReport()
+        session = _session([
+            _result(scalar=None),  # no link
+            _result(scalar=None),  # no email match
+            _result(scalar=None),  # username free
+        ])
+        org_ops = MagicMock()
+        org_ops.get_membership = AsyncMock(return_value=None)
+        org_ops.stage_member = AsyncMock(side_effect=MemberLimitReachedError(10))
+        staged_memberships: list = []
+        with (
+            patch.object(records, "OrganizationOperations", return_value=org_ops),
+            pytest.raises(MemberLimitReachedError),
+        ):
+            await records.upsert_user(
+                session,
+                source,
+                _record(),
+                report=report,
+                staged_memberships=staged_memberships,
+            )
+
+        assert report == ReconcileReport()
+        assert staged_memberships == []
 
     async def test_linked_user_never_gets_global_writes(self) -> None:
         source = _source()
@@ -467,3 +506,67 @@ class TestRunFullSync:
         assert audit.await_args.kwargs["details"] == report.as_dict()
         invalidate.assert_awaited_once_with(source.organization_id)
         search.assert_not_awaited()
+
+    async def test_a_capped_org_still_deprovisions_a_departed_member(self) -> None:
+        source = _source(IdentitySourceKind.LDAP)
+        kept_id, departed_id = generate_id(), generate_id()
+        provider = _PullProvider([
+            _record(external_id="ext-new", email="new@example.com"),
+            _record(external_id="ext-kept", email="kept@example.com"),
+        ])
+        session = _session([
+            _result(rows=[("ext-kept", kept_id), ("ext-departed", departed_id)]),
+            _result(scalar=20),  # active members, well inside the deprovision ratio
+            _result(rows=[]),  # active owners
+        ])
+        savepoints: list[str] = []
+
+        @asynccontextmanager
+        async def begin_nested() -> AsyncIterator[None]:
+            try:
+                yield
+            except MemberLimitReachedError:
+                savepoints.append("rolled back")
+                raise
+            savepoints.append("released")
+
+        session.begin_nested = begin_nested
+        upsert = AsyncMock(side_effect=[MemberLimitReachedError(10), kept_id])
+        deprovision = AsyncMock(return_value=True)
+        with (
+            patch.object(reconcile, "upsert_user", upsert),
+            patch.object(reconcile, "deprovision_user", deprovision),
+            patch.object(reconcile, "write_audit_event", AsyncMock()) as audit,
+            patch.object(reconcile, "invalidate_directory", AsyncMock()),
+            patch.object(reconcile, "sync_people_search", AsyncMock()),
+        ):
+            report = await reconcile.run_full_sync(
+                session, source, provider, MagicMock(), AsyncMock()
+            )
+
+        assert savepoints == ["rolled back", "released"]
+        assert report.users_at_member_limit == 1
+        assert report.users_deprovisioned == 1
+        assert deprovision.await_args.args[2] == departed_id
+        assert source.last_sync_status == "succeeded"
+        assert audit.await_args.kwargs["details"]["users_at_member_limit"] == 1
+
+
+class _PullProvider(DirectorySyncProvider):
+    kind: ClassVar[IdentitySourceKind] = IdentitySourceKind.LDAP
+    capabilities: ClassVar[SourceCapabilities] = SourceCapabilities(supports_pull_users=True)
+
+    def __init__(self, users: list[DirectoryUser]) -> None:
+        super().__init__(LdapSourceConfig(), None)
+        self._users = users
+
+    async def fetch_users(self) -> AsyncIterator[DirectoryUser]:
+        for user in self._users:
+            yield user
+
+    async def fetch_groups(self) -> AsyncIterator[DirectoryGroup]:
+        return
+        yield
+
+    async def validate(self) -> None:
+        return None

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { BinaryWriter, WireType } from "@bufbuild/protobuf/wire";
 import { decodeErrorReason } from "@core/api/errorInfo";
-import { isSignInRequired, resolveAcceptState } from "@features/auth/acceptInviteState";
+import {
+  isMemberLimitReached,
+  isSignInRequired,
+  MEMBER_LIMIT_MESSAGE,
+  resolveAcceptState,
+} from "@features/auth/acceptInviteState";
 
 function errorInfo(reason: string, domain: string): Uint8Array {
   return new BinaryWriter()
@@ -71,5 +76,30 @@ describe("isSignInRequired", () => {
       isSignInRequired(refusal(Code.FailedPrecondition, errorInfo("sign_in_required", "other"))),
     ).toBe(false);
     expect(isSignInRequired(refusal(Code.FailedPrecondition))).toBe(false);
+  });
+});
+
+describe("isMemberLimitReached", () => {
+  it("recognises the member cap refusal whatever the code", () => {
+    expect(
+      isMemberLimitReached(
+        refusal(Code.InvalidArgument, errorInfo("member_limit_reached", "uniffy")),
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores other refusals and plain errors", () => {
+    expect(
+      isMemberLimitReached(
+        refusal(Code.FailedPrecondition, errorInfo("sign_in_required", "uniffy")),
+      ),
+    ).toBe(false);
+    expect(isMemberLimitReached(refusal(Code.InvalidArgument))).toBe(false);
+    expect(isMemberLimitReached(new Error("member_limit_reached"))).toBe(false);
+  });
+
+  it("points at the owner and names no seats, which a self-hosted deployment does not sell", () => {
+    expect(MEMBER_LIMIT_MESSAGE).toContain("Contact your organization owner");
+    expect(MEMBER_LIMIT_MESSAGE).not.toMatch(/seat/i);
   });
 });

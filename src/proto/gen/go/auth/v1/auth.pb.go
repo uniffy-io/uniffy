@@ -1621,8 +1621,10 @@ type GetAuthConfigResponse struct {
 	PublicRegistrationEnabled bool                   `protobuf:"varint,1,opt,name=public_registration_enabled,json=publicRegistrationEnabled,proto3" json:"public_registration_enabled,omitempty"`
 	// True while the deployment has no user at all; the client shows the setup screen.
 	SetupRequired bool `protobuf:"varint,2,opt,name=setup_required,json=setupRequired,proto3" json:"setup_required,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// True only where Stripe billing is configured; clients show no billing surface otherwise.
+	BillingEnabled bool `protobuf:"varint,3,opt,name=billing_enabled,json=billingEnabled,proto3" json:"billing_enabled,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetAuthConfigResponse) Reset() {
@@ -1665,6 +1667,13 @@ func (x *GetAuthConfigResponse) GetPublicRegistrationEnabled() bool {
 func (x *GetAuthConfigResponse) GetSetupRequired() bool {
 	if x != nil {
 		return x.SetupRequired
+	}
+	return false
+}
+
+func (x *GetAuthConfigResponse) GetBillingEnabled() bool {
+	if x != nil {
+		return x.BillingEnabled
 	}
 	return false
 }
@@ -2517,10 +2526,11 @@ const file_auth_v1_auth_proto_rawDesc = "" +
 	"\x0f_target_user_id\"I\n" +
 	"\x1aRotateCacheKeySeedResponse\x12+\n" +
 	"\x12new_cache_key_seed\x18\x01 \x01(\fR\x0fnewCacheKeySeed\"\x16\n" +
-	"\x14GetAuthConfigRequest\"~\n" +
+	"\x14GetAuthConfigRequest\"\xa7\x01\n" +
 	"\x15GetAuthConfigResponse\x12>\n" +
 	"\x1bpublic_registration_enabled\x18\x01 \x01(\bR\x19publicRegistrationEnabled\x12%\n" +
-	"\x0esetup_required\x18\x02 \x01(\bR\rsetupRequired\"\xef\x01\n" +
+	"\x0esetup_required\x18\x02 \x01(\bR\rsetupRequired\x12'\n" +
+	"\x0fbilling_enabled\x18\x03 \x01(\bR\x0ebillingEnabled\"\xef\x01\n" +
 	"\x16SetupDeploymentRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12 \n" +

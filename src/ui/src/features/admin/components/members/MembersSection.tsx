@@ -13,6 +13,7 @@ import {
   UserPlus,
 } from "@phosphor-icons/react";
 import { createClient } from "@connectrpc/connect";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useOrgMembers } from "@/features/admin/hooks/useAdminHooks";
 import { OrganizationRole } from "@uniffy/proto/common/v1/common_pb";
@@ -32,6 +33,12 @@ import { MemberProfileDialog } from "@/features/admin/components/members/MemberP
 import { SubjectAvatarById } from "@/components/subject";
 import { InviteMemberDialog } from "@/features/admin/components/members/InviteMemberDialog";
 import { InvitationsTable } from "@/features/admin/components/members/InvitationsTable";
+import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { SeatUsageSummary } from "@/features/billing/components/SeatUsageSummary";
+import { useBillingSummary } from "@/features/billing/hooks/useBilling";
+import { BILLING_PATH } from "@/features/billing/utils/paths";
+import { FREE_PLAN_ID } from "@/features/billing/types/billing";
+import { isOverMemberLimit } from "@/features/billing/utils/subscription";
 import { useRefreshOnReturn } from "@/shared/hooks/useRefreshOnReturn";
 import {
   Table,
@@ -330,6 +337,10 @@ export function MembersSection() {
   const isOrgAdmin = currentRole === "OWNER" || currentRole === "ADMIN";
   const { members, loading, totalCount, error, refresh, refreshQuietly, updateRole, remove } =
     useOrgMembers();
+  const navigate = useNavigate();
+  // Seats are shown to org OWNER and ADMIN only, the roles the billing read allows.
+  const billing = useBillingSummary("admins");
+  const refreshSeats = billing.refreshQuietly;
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<number | undefined>(undefined);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -366,8 +377,22 @@ export function MembersSection() {
   const reloadInPlace = useCallback(() => {
     refreshQuietly({ search: search || undefined, roleFilter });
     setInvitationsRefreshKey((n) => n + 1);
-  }, [refreshQuietly, search, roleFilter]);
+    refreshSeats();
+  }, [refreshQuietly, refreshSeats, search, roleFilter]);
   useRefreshOnReturn(reloadInPlace);
+
+  const removeMember = useCallback(
+    async (userId: string) => {
+      await remove(userId);
+      refreshSeats();
+    },
+    [remove, refreshSeats],
+  );
+
+  const openBilling = useCallback(() => navigate(BILLING_PATH), [navigate]);
+  const seatUsage = billing.usage;
+  const overMemberLimit =
+    seatUsage !== null && isOverMemberLimit(seatUsage.activeMembers, seatUsage.maxMembers);
 
   const handleInvalidateCaches = async (userId: string, displayName: string) => {
     const client = createClient(AuthService, unaryTransport);
@@ -406,8 +431,15 @@ export function MembersSection() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 md:gap-4">
-        <div className="relative flex-1 max-w-sm">
+      {overMemberLimit && (
+        <BillingNotice tone="warning" title="Over the member limit" testId="members-over-limit">
+          Nobody loses access. New invitations are paused until{" "}
+          {billing.isOwner ? "you add seats." : "the owner adds seats."}
+        </BillingNotice>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 md:gap-4">
+        <div className="relative flex-1 max-w-sm sm:min-w-[12rem]">
           <MagnifyingGlass
             size={16}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -429,10 +461,20 @@ export function MembersSection() {
         />
 
         {isOrgAdmin && (
-          <Button variant="default" onClick={() => setInviteOpen(true)} className="sm:ml-auto">
-            <UserPlus size={16} weight="bold" />
-            Invite member
-          </Button>
+          <div className="flex flex-col gap-2 sm:ml-auto sm:flex-row sm:items-center sm:gap-4">
+            {seatUsage && billing.account && (
+              <SeatUsageSummary
+                usage={seatUsage}
+                paidSeats={billing.account.effectivePlan !== FREE_PLAN_ID}
+                isOwner={billing.isOwner}
+                onAddSeats={openBilling}
+              />
+            )}
+            <Button variant="default" onClick={() => setInviteOpen(true)}>
+              <UserPlus size={16} weight="bold" />
+              Invite member
+            </Button>
+          </div>
         )}
       </div>
 
@@ -477,7 +519,7 @@ export function MembersSection() {
                 currentUserId={currentUser?.id}
                 organizationId={organizationId}
                 onUpdateRole={updateRole}
-                onRemove={remove}
+                onRemove={removeMember}
                 onInvalidateCaches={handleInvalidateCaches}
               />
             ))
@@ -486,7 +528,11 @@ export function MembersSection() {
       </Table>
 
       {isOrgAdmin && organizationId && (
-        <InvitationsTable organizationId={organizationId} refreshKey={invitationsRefreshKey} />
+        <InvitationsTable
+          organizationId={organizationId}
+          refreshKey={invitationsRefreshKey}
+          onChanged={refreshSeats}
+        />
       )}
 
       {inviteOpen && organizationId && (
@@ -494,6 +540,8 @@ export function MembersSection() {
           organizationId={organizationId}
           onClose={() => setInviteOpen(false)}
           onInvited={reloadInPlace}
+          onRefused={refreshSeats}
+          onAddSeats={openBilling}
         />
       )}
     </div>

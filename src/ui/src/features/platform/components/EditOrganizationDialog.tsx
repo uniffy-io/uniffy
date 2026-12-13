@@ -7,7 +7,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select } from "@/components/ui/select";
 import { friendlyErrorMessage } from "@/config";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
+import { FREE_PLAN_ID } from "@/features/billing/types/billing";
+import { billingRejection } from "@/features/billing/utils/billingErrors";
 import { platformOrgsApi } from "@/features/platform/api/systemDirectoryApi";
+import { BillingTermsPointer } from "@/features/platform/components/BillingTermsPointer";
 import { MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, toSlugDraft } from "@/shared/utils/slug";
 import type { PlatformOrganizationDetail } from "@uniffy/proto/superadmin/v1/system_directory_pb";
 
@@ -17,19 +21,21 @@ interface Props {
   onSaved: () => void;
 }
 
-const KNOWN_PLANS = ["free", "pro", "team", "business", "enterprise"];
+const KNOWN_PLANS: string[] = [FREE_PLAN_ID, "pro", "team", "business", "enterprise"];
 
 export function EditOrganizationDialog({ detail, onClose, onSaved }: Props) {
   const summary = detail.summary;
   const [name, setName] = useState(summary?.name ?? "");
   const [slug, setSlug] = useState(summary?.slug ?? "");
   const [domain, setDomain] = useState(detail.domain ?? "");
-  const [plan, setPlan] = useState(summary?.plan ?? "free");
+  const [plan, setPlan] = useState(summary?.plan ?? FREE_PLAN_ID);
   const [maxMembers, setMaxMembers] = useState(
     detail.maxMembers !== undefined ? String(detail.maxMembers) : "",
   );
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // With billing on the plan and member cap follow what the organization pays for or a comp.
+  const capsLocked = useBillingEnabled() === true;
 
   if (!summary) return null;
 
@@ -52,8 +58,8 @@ export function EditOrganizationDialog({ detail, onClose, onSaved }: Props) {
   if (domain.trim().toLowerCase() !== (detail.domain ?? "")) {
     changes.domain = domain.trim().toLowerCase();
   }
-  if (plan !== summary.plan) changes.plan = plan;
-  if (maxValid && parsedMax !== (detail.maxMembers ?? 0)) {
+  if (!capsLocked && plan !== summary.plan) changes.plan = plan;
+  if (!capsLocked && maxValid && parsedMax !== (detail.maxMembers ?? 0)) {
     changes.maxMembers = parsedMax;
   }
 
@@ -78,7 +84,7 @@ export function EditOrganizationDialog({ detail, onClose, onSaved }: Props) {
       onSaved();
       onClose();
     } catch (error) {
-      const message = friendlyErrorMessage((error as Error).message);
+      const message = friendlyErrorMessage(billingRejection(error, "Failed to update"));
       if (message) toast.error(message);
     } finally {
       setSubmitting(false);
@@ -130,7 +136,7 @@ export function EditOrganizationDialog({ detail, onClose, onSaved }: Props) {
               value={plan}
               onChange={setPlan}
               options={planOptions}
-              disabled={submitting}
+              disabled={submitting || capsLocked}
               ariaLabel="Plan"
             />
           </div>
@@ -147,9 +153,16 @@ export function EditOrganizationDialog({ detail, onClose, onSaved }: Props) {
               value={maxMembers}
               onChange={(e) => setMaxMembers(e.target.value)}
               placeholder="No cap"
-              disabled={submitting}
+              disabled={submitting || capsLocked}
             />
           </div>
+          {capsLocked && (
+            <BillingTermsPointer
+              lead="Billing sets the plan and member cap. To change them,"
+              onNavigate={onClose}
+              className="col-span-2"
+            />
+          )}
         </div>
 
         <div>

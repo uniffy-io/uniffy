@@ -17,6 +17,7 @@ from uniffy.core.auth.membership import get_active_membership
 from uniffy.core.auth.permissions.defaults import ORG_PERMISSION_DEFAULTS
 from uniffy.core.crypto import OrgCipher
 from uniffy.core.errors import (
+    MemberLimitReachedError,
     MembershipRequiredError,
     NotFoundError,
     PermissionDeniedError,
@@ -35,12 +36,14 @@ from uniffy.core.models.people.identity import IdentitySource, IdentitySourceKin
 from uniffy.core.models.permissions.domain_admin import DomainAdmin
 from uniffy.core.realtime.publisher import publish_membership_revoke_safe
 from uniffy.core.search.indexer import SearchIndexer
-from uniffy.core.types import AccessMode, ContentRole, ContentType, DomainType
+from uniffy.core.types import AccessMode, ContentRole, ContentType, DomainType, generate_id
 from uniffy.domains.agents.bootstrap import (
     StagedDefaultAgent,
     finish_default_agent_after_commit,
     stage_default_agent,
 )
+from uniffy.domains.billing.catalog import FREE_PLAN_ID
+from uniffy.domains.billing.entitlements import stage_new_organization_caps
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
 from uniffy.domains.chat.cache import (
     invalidate_cached_dm_peers,
@@ -61,6 +64,7 @@ from uniffy.domains.directory.projection import UserDirectoryProjection
 from uniffy.domains.files.attachments import stage_personal_attachments_folder
 from uniffy.domains.files.cleanup import stage_member_upload_expiry
 from uniffy.domains.files.filters.presets import create_default_presets
+from uniffy.domains.organizations.caps import count_active_members, count_pending_invitations
 from uniffy.domains.organizations.naming import (
     ensure_slug_available,
     is_slug_conflict,
@@ -115,7 +119,7 @@ class OrganizationOperations:
         slug: str,
         owner_user_id: UUID,
         domain: str | None = None,
-        plan: str = "free",
+        plan: str = FREE_PLAN_ID,
         actor_user_id: UUID | None = None,
         *,
         search_indexer: SearchIndexer,
@@ -152,14 +156,18 @@ class OrganizationOperations:
         slug: str,
         owner_user_id: UUID,
         domain: str | None = None,
-        plan: str = "free",
+        plan: str = FREE_PLAN_ID,
         actor_user_id: UUID | None = None,
         *,
         owner_source: OrganizationMemberSource = OrganizationMemberSource.CREATED,
         begin_onboarding: bool = False,
+        organization_id: UUID | None = None,
     ) -> StagedOrganizationCreate:
-        """``begin_onboarding`` gives the owner the entry flow; seeded and scripted orgs skip it."""
+        """``begin_onboarding`` gives the owner the entry flow; seeded and scripted orgs skip it.
+        A caller passes ``organization_id`` when it staged rows naming the id beforehand.
+        """
         org = Organization(
+            id=organization_id or generate_id(),
             name=name,
             slug=slug,
             domain=domain,
@@ -192,6 +200,7 @@ class OrganizationOperations:
         await stage_personal_attachments_folder(self._session, owner_user_id, org.id)
         await create_default_presets(self._session, org.id, owner_user_id)
         await create_default_tag_filter_presets(self._session, org.id, owner_user_id)
+        await stage_new_organization_caps(self._session, org)
 
         default_channel = await ChatChannelOperations(self._session).stage_channel(
             user_id=owner_user_id,
@@ -470,26 +479,46 @@ class OrganizationOperations:
 
         return (members, total)
 
-    async def _require_member_capacity(self, org: Organization) -> None:
-        """``Organization.max_members`` is a hard cap on active members.
-        ``None`` means uncapped; the platform surface owns the value.
+    async def _require_member_capacity(
+        self, org: Organization, user_id: UUID, source: OrganizationMemberSource
+    ) -> None:
+        """``Organization.max_members`` is a hard cap on active members at join time.
+        ``None`` means uncapped; the platform surface or billing writes the value.
+
+        An invitation took its seat when it was sent, so accepting one counts active members
+        only. Any other join leaves the open invitations their seats, apart from the joiner's own.
         """
         cap = org.max_members
         if cap is None:
             return
-        active = (
+        taken = await count_active_members(self._session, org.id)
+        if taken < cap and source != OrganizationMemberSource.INVITE:
+            email = await self._session.scalar(select(User.email).where(User.id == user_id))
+            taken += await count_pending_invitations(self._session, org.id, excluding_email=email)
+        if taken >= cap:
+            raise MemberLimitReachedError(cap)
+
+    async def require_invite_capacity(self, org_id: UUID) -> None:
+        """Pending invitations count against the cap too, so an organization at its cap
+        cannot hand out invitations that would all fail at accept time.
+
+        Locks the organization row so concurrent invites cannot both take the last seat. NO KEY
+        UPDATE still serializes against joins without stalling foreign key inserts in the org.
+        """
+        org = (
             await self._session.execute(
-                select(func.count())
-                .select_from(OrganizationMember)
-                .where(OrganizationMember.organization_id == org.id)
-                .where(OrganizationMember.is_active.is_(True))
+                select(Organization).where(Organization.id == org_id).with_for_update(key_share=True)
             )
-        ).scalar_one()
-        if int(active) >= int(cap):
-            raise ValidationError(
-                "max_members",
-                f"Organization has reached its member cap of {cap}",
-            )
+        ).scalar_one_or_none()
+        if org is None:
+            raise NotFoundError("Organization", str(org_id))
+        cap = org.max_members
+        if cap is None:
+            return
+        active = await count_active_members(self._session, org_id)
+        pending = await count_pending_invitations(self._session, org_id)
+        if active + pending >= cap:
+            raise MemberLimitReachedError(cap)
 
     async def stage_member(
         self,
@@ -511,7 +540,7 @@ class OrganizationOperations:
 
         existing = await self.get_membership(user_id, org_id)
         if existing is None or not existing.is_active:
-            await self._require_member_capacity(org)
+            await self._require_member_capacity(org, user_id, source)
 
             if existing is None:
                 membership = OrganizationMember(

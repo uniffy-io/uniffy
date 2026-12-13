@@ -7,16 +7,45 @@ export const ONBOARDING_STEPS = [
   { id: "sharing", proto: OnboardingStep.SHARING, label: "Sharing" },
   { id: "appearance", proto: OnboardingStep.APPEARANCE, label: "Look" },
   { id: "agents", proto: OnboardingStep.AGENTS, label: "Agents" },
+  { id: "plan", proto: OnboardingStep.PLAN, label: "Plan" },
   { id: "team", proto: OnboardingStep.TEAM, label: "Team" },
   { id: "launch", proto: OnboardingStep.LAUNCH, label: "Launch" },
 ] as const;
 
-export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number]["id"];
+export type OnboardingStepEntry = (typeof ONBOARDING_STEPS)[number];
+export type OnboardingStepId = OnboardingStepEntry["id"];
 
 export const FIRST_STEP: OnboardingStepId = "welcome";
 
-export function stepIndex(id: OnboardingStepId): number {
-  return ONBOARDING_STEPS.findIndex((step) => step.id === id);
+/** Seats decide how many people the team step can invite, so the plan comes right before it. */
+const PLAN_STEP: OnboardingStepId = "plan";
+
+/**
+ * The steps this deployment walks through. The plan step needs billing; an unknown answer keeps
+ * it, so a slow probe never skips it, and the step itself waits for the answer.
+ */
+export function stepsFor(billingEnabled: boolean | null): readonly OnboardingStepEntry[] {
+  return billingEnabled === false
+    ? ONBOARDING_STEPS.filter((step) => step.id !== PLAN_STEP)
+    : ONBOARDING_STEPS;
+}
+
+/**
+ * The step to show for the stored one. A flow left on the plan step resumes on the team step once
+ * the deployment has no billing, as after an operator removed the Stripe keys.
+ */
+export function shownStep(
+  step: OnboardingStepId,
+  steps: readonly OnboardingStepEntry[],
+): OnboardingStepId {
+  return steps.some((entry) => entry.id === step) ? step : "team";
+}
+
+export function stepIndex(
+  id: OnboardingStepId,
+  steps: readonly OnboardingStepEntry[] = ONBOARDING_STEPS,
+): number {
+  return steps.findIndex((step) => step.id === id);
 }
 
 export function stepFromProto(step: OnboardingStep): OnboardingStepId {

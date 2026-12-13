@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { Meter } from "@/components/ui/meter";
+import { meterPercent } from "@/components/ui/meterPercent";
 import { cn } from "@/shared/utils/cn";
 import { formatFileSize } from "@/shared/utils/dateFormatting";
 
@@ -26,36 +27,23 @@ export function StorageProgressBar({
   className,
   size = "md",
 }: StorageProgressBarProps) {
-  const { percent, label } = useMemo(() => {
-    if (quotaBytes === null || quotaBytes === 0) {
-      return {
-        percent: 0,
-        label: `${formatFileSize(usedBytes)} used (unlimited)`,
-      };
-    }
-    const pct = Math.min(100, (usedBytes / quotaBytes) * 100);
-    return {
-      percent: pct,
-      label: `${formatFileSize(usedBytes)} of ${formatFileSize(quotaBytes)} used (${pct.toFixed(1)}%)`,
-    };
-  }, [usedBytes, quotaBytes]);
-
-  const barColor = getBarColor(percent, warnAtPercent);
-
-  const heights: Record<string, string> = {
-    sm: "h-1.5",
-    md: "h-2.5",
-    lg: "h-4",
-  };
+  // Some quota fields send no limit as zero, so zero reads as unlimited like a missing quota.
+  const limit = quotaBytes || null;
+  const percent = meterPercent(usedBytes, limit);
+  const label =
+    limit === null
+      ? `${formatFileSize(usedBytes)} used (unlimited)`
+      : `${formatFileSize(usedBytes)} of ${formatFileSize(limit)} used (${percent.toFixed(1)}%)`;
 
   return (
     <div className={cn("w-full", className)}>
-      <div className={cn("w-full rounded-full bg-muted overflow-hidden", heights[size])}>
-        <div
-          className={cn("h-full rounded-full transition-all duration-300", barColor)}
-          style={{ width: quotaBytes ? `${Math.max(0.5, percent)}%` : "0%" }}
-        />
-      </div>
+      <Meter
+        value={usedBytes}
+        max={limit}
+        label="Storage used"
+        fillClassName={getBarColor(percent, warnAtPercent)}
+        size={size}
+      />
       {showLabels && <p className="mt-1 text-xs text-muted-foreground">{label}</p>}
     </div>
   );

@@ -28,6 +28,7 @@ from uniffy.domains.files.jobs.settings import MEDIA_SETTINGS
 from uniffy.domains.files.jobs.slots import MEDIA_SLOTS_CTX_KEY, MediaSlots
 from uniffy.domains.files.jobs.source import MEDIA_SOURCE_CTX_KEY, MediaSourceServer
 from uniffy.domains.files.operations import FileOperations
+from uniffy.domains.files.quota.usage import stage_usage_change
 from uniffy.infrastructure.database.session import open_session
 from uniffy.infrastructure.valkey.ops import get_ops_client
 from uniffy.vendor.arq import Retry
@@ -216,6 +217,14 @@ async def _transcode_video_to_mp4(
             file.transcode_status = TranscodeStatus.COMPLETED
             file.playback_status = PlaybackStatus.NOT_NEEDED
             file.updated_at = datetime.now(UTC)
+            # The MP4 is a stored version like an upload; pruning the original later subtracts it.
+            await stage_usage_change(
+                session,
+                file.organization_id,
+                file.owner_id,
+                bytes_delta=mp4_size,
+                file_count_delta=0,
+            )
 
             await session.commit()
             await session.refresh(file)

@@ -63,6 +63,14 @@ export function expectOrganizationLoss(organizationId: string): () => void {
   };
 }
 
+/**
+ * True while this tab leaves `organizationId` on the user's own action. The grant is already gone
+ * on the server, so a read for that organization in the window before the refresh only fails.
+ */
+export function isOrganizationLossExpected(organizationId: string | null | undefined): boolean {
+  return organizationId != null && organizationId === expectedOrganizationLoss;
+}
+
 // A lost grant the shell has not handled yet. A reload notices one before any listener mounts.
 let pendingOrganizationLost: { userId: string; detail: OrganizationLostDetail } | null = null;
 

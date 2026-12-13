@@ -17,7 +17,12 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { FONT } from "@theme/typography";
 import { useAuth } from "@core/providers/AuthContext";
 import { authApi } from "@core/auth/authApi";
-import { isSignInRequired, resolveAcceptState } from "@features/auth/acceptInviteState";
+import {
+  isMemberLimitReached,
+  isSignInRequired,
+  MEMBER_LIMIT_MESSAGE,
+  resolveAcceptState,
+} from "@features/auth/acceptInviteState";
 
 interface InvitePreview {
   email: string;
@@ -100,6 +105,7 @@ export function AcceptInviteScreen() {
       }
     } catch (err: any) {
       if (isSignInRequired(err)) setSignInRequired(true);
+      else if (isMemberLimitReached(err)) setError(MEMBER_LIMIT_MESSAGE);
       else setError(friendly(err));
     } finally {
       setSubmitting(false);

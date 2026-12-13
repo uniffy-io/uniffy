@@ -63,6 +63,8 @@ class ReconcileReport:
     users_created: int = 0
     users_updated: int = 0
     users_skipped: int = 0
+    # Records the organization's member cap kept out.
+    users_at_member_limit: int = 0
     users_deprovisioned: int = 0
     deprovision_skipped: int = 0
     groups_created: int = 0

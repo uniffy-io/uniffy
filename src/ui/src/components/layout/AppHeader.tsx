@@ -10,6 +10,7 @@ import { CalendarQuickView } from "@/features/calendar/components/quick-view/Cal
 import { RecordingNavTrigger } from "@/features/recording/components/RecordingNavTrigger";
 import { TimerPill } from "@/features/projects/components/time/TimerPill";
 import { CallHeaderPill } from "@/features/calls/components/CallHeaderPill";
+import { PaymentFailedPill } from "@/features/billing/components/PaymentFailedPill";
 import { cn } from "@/shared/utils/cn";
 import { UrnType } from "@/shared/utils/urn";
 import { getContentTypeConfig } from "@/config/theme/contentTypes";
@@ -347,6 +348,7 @@ export function AppHeader() {
 
           <div className="flex items-center gap-2 z-20">
             <CompactSearchButton />
+            <PaymentFailedPill />
             <CallHeaderPill />
             <RecordingNavTrigger />
             <TimerPill />

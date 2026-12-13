@@ -27,3 +27,16 @@ export function isSignInRequired(err: unknown): boolean {
     decodeErrorReason(err) === SIGN_IN_REQUIRED_REASON
   );
 }
+
+const MEMBER_LIMIT_REACHED_REASON = "member_limit_reached";
+
+/**
+ * The organization has no room for another member. The app cannot tell whether the deployment
+ * sells seats or an operator set the cap, so the copy names neither.
+ */
+export const MEMBER_LIMIT_MESSAGE = "The organization is full. Contact your organization owner.";
+
+/** Accepting an invitation was refused because the organization is at its member cap. */
+export function isMemberLimitReached(err: unknown): boolean {
+  return decodeErrorReason(err) === MEMBER_LIMIT_REACHED_REASON;
+}

@@ -18,7 +18,9 @@ from uniffy.core.errors import (
     AuthenticationError,
     BudgetExceededError,
     ConflictError,
+    FailedPreconditionError,
     InvitationSignInRequiredError,
+    MemberLimitReachedError,
     MembershipRequiredError,
     NotFoundError,
     PermissionDeniedError,
@@ -60,6 +62,7 @@ DOMAIN_ERROR_CODES: dict[type[UNIFFYError], Code] = {
     UnavailableError: Code.UNAVAILABLE,
     InvitationSignInRequiredError: Code.FAILED_PRECONDITION,
     SetupAlreadyCompletedError: Code.FAILED_PRECONDITION,
+    FailedPreconditionError: Code.FAILED_PRECONDITION,
 }
 
 
@@ -67,13 +70,16 @@ ERROR_INFO_DOMAIN = "uniffy"
 MEMBERSHIP_REQUIRED_REASON = "membership_required"
 SIGN_IN_REQUIRED_REASON = "sign_in_required"
 SETUP_COMPLETED_REASON = "setup_completed"
+MEMBER_LIMIT_REACHED_REASON = "member_limit_reached"
 
 # A typed reason lets a client act on a refusal without parsing its message. Each
 # one rides as a google.rpc.ErrorInfo detail with ERROR_INFO_DOMAIN as its domain.
+# Domain-owned errors declare `UNIFFYError.error_reason` instead of registering here.
 DOMAIN_ERROR_REASONS: dict[type[UNIFFYError], str] = {
     MembershipRequiredError: MEMBERSHIP_REQUIRED_REASON,
     InvitationSignInRequiredError: SIGN_IN_REQUIRED_REASON,
     SetupAlreadyCompletedError: SETUP_COMPLETED_REASON,
+    MemberLimitReachedError: MEMBER_LIMIT_REACHED_REASON,
 }
 
 _ERROR_INFO_TYPE_URL = "type.googleapis.com/google.rpc.ErrorInfo"
@@ -111,6 +117,8 @@ def error_info_detail(reason: str) -> ErrorDetail:
 
 
 def details_for_domain_error(error: UNIFFYError) -> tuple[ErrorDetail, ...]:
+    if error.error_reason is not None:
+        return (error_info_detail(error.error_reason),)
     for error_type, reason in DOMAIN_ERROR_REASONS.items():
         if isinstance(error, error_type):
             return (error_info_detail(reason),)

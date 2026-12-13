@@ -1,4 +1,6 @@
-"""Self service organization creation, gated by the deployment creation policy."""
+"""Self service organization creation, gated by the deployment creation policy and, on the
+hosted service, the lifetime Free organization limit.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +22,9 @@ from uniffy.core.models.login.organization_member import (
 from uniffy.core.models.login.user import User
 from uniffy.core.rate_limit import check_rate_limit
 from uniffy.core.search.indexer import SearchIndexer
+from uniffy.core.types import generate_id
+from uniffy.domains.billing.catalog import FREE_PLAN_ID
+from uniffy.domains.billing.org_creations import stage_free_org_creation
 from uniffy.domains.organizations.naming import (
     ensure_slug_available,
     is_slug_conflict,
@@ -57,22 +62,35 @@ async def create_organization_for_user(
     clean_slug = normalize_slug(slug or "", fallback_name=clean_name)
     await ensure_slug_available(session, clean_slug)
 
+    operations = OrganizationOperations(session)
+    organization_id = generate_id()
     try:
-        org = await OrganizationOperations(session).create(
+        # The Free limit is checked and claimed first, so a refused user stages nothing.
+        await stage_free_org_creation(session, user_id=user_id, organization_id=organization_id)
+        staged = await operations.stage_organization(
             name=clean_name,
             slug=clean_slug,
             owner_user_id=user_id,
-            plan="free",
+            plan=FREE_PLAN_ID,
             actor_user_id=user_id,
-            search_indexer=search_indexer,
             owner_source=OrganizationMemberSource.CREATED,
             begin_onboarding=True,
+            organization_id=organization_id,
         )
+        await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         if is_slug_conflict(exc):
             raise ValidationError("slug", "Slug is already in use") from exc
         raise
+    except Exception:
+        await session.rollback()
+        raise
+
+    await session.refresh(staged.organization)
+    await operations.finish_organization_create_after_commit(staged, search_indexer=search_indexer)
+    await session.refresh(staged.organization)
+    org = staged.organization
 
     membership = (
         await session.execute(

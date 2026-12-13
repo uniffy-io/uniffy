@@ -2,6 +2,7 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store";
 import { adminApi } from "@/features/admin/api/adminApi";
 import { storageApi } from "@/features/admin/api/storageApi";
+import { billingRejection } from "@/features/billing/utils/billingErrors";
 import {
   ContentType,
   AccessMode,
@@ -453,7 +454,12 @@ export const revokeDomainAdmin = createAsyncThunk<
 });
 
 export const fetchOrgStorageQuota = createAsyncThunk<
-  { quota: SerializedOrgStorageQuota; totalUsedBytes: number; totalFileCount: number },
+  {
+    quota: SerializedOrgStorageQuota;
+    totalUsedBytes: number;
+    totalFileCount: number;
+    planQuotaBytes: number | null;
+  },
   void,
   { state: RootState }
 >("admin/fetchOrgStorageQuota", async (_, { getState }) => {
@@ -479,6 +485,7 @@ export const fetchOrgStorageQuota = createAsyncThunk<
     },
     totalUsedBytes: Number(response.totalUsedBytes),
     totalFileCount: response.totalFileCount,
+    planQuotaBytes: response.planQuotaBytes != null ? Number(response.planQuotaBytes) : null,
   };
 });
 
@@ -490,8 +497,8 @@ export const setOrgStorageQuota = createAsyncThunk<
     warnAtPercent?: number;
     enforce?: boolean;
   },
-  { state: RootState }
->("admin/setOrgStorageQuota", async (args, { getState }) => {
+  { state: RootState; rejectValue: string }
+>("admin/setOrgStorageQuota", async (args, { getState, rejectWithValue }) => {
   const { auth } = getState();
   const organizationId = auth.currentOrganizationId;
 
@@ -510,18 +517,22 @@ export const setOrgStorageQuota = createAsyncThunk<
   if (args.warnAtPercent !== undefined) request.warnAtPercent = args.warnAtPercent;
   if (args.enforce !== undefined) request.enforce = args.enforce;
 
-  const response = await storageApi.setOrgStorageQuota(request);
-  const q = response.quota;
-
-  return {
-    id: q?.id || "",
-    organizationId: q?.organizationId || "",
-    orgQuotaBytes: q?.orgQuotaBytes != null ? Number(q.orgQuotaBytes) : null,
-    defaultUserQuotaBytes:
-      q?.defaultUserQuotaBytes != null ? Number(q.defaultUserQuotaBytes) : null,
-    warnAtPercent: q?.warnAtPercent || 80,
-    enforce: q?.enforce ?? true,
-  };
+  try {
+    const response = await storageApi.setOrgStorageQuota(request);
+    const q = response.quota;
+    return {
+      id: q?.id || "",
+      organizationId: q?.organizationId || "",
+      orgQuotaBytes: q?.orgQuotaBytes != null ? Number(q.orgQuotaBytes) : null,
+      defaultUserQuotaBytes:
+        q?.defaultUserQuotaBytes != null ? Number(q.defaultUserQuotaBytes) : null,
+      warnAtPercent: q?.warnAtPercent || 80,
+      enforce: q?.enforce ?? true,
+    };
+  } catch (error) {
+    // A plan that caps storage refuses with billing_storage_quota_locked, which errorMessages words.
+    return rejectWithValue(billingRejection(error, "Failed to save the storage quota"));
+  }
 });
 
 export const fetchUserStorageQuotaOverrides = createAsyncThunk<

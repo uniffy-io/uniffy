@@ -1,3 +1,4 @@
+import { BinaryWriter, WireType } from "@bufbuild/protobuf/wire";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,6 +7,17 @@ import {
   slugFromInput,
   slugFromName,
 } from "@features/auth/createOrganizationForm";
+
+function withReason(error: ConnectError, reason: string): ConnectError {
+  const value = new BinaryWriter()
+    .tag(1, WireType.LengthDelimited)
+    .string(reason)
+    .tag(2, WireType.LengthDelimited)
+    .string("uniffy")
+    .finish();
+  error.details.push({ type: "google.rpc.ErrorInfo", value });
+  return error;
+}
 
 describe("slugFromName", () => {
   it("lowercases and joins words with single hyphens", () => {
@@ -82,6 +94,32 @@ describe("describeCreateOrganizationError", () => {
     expect(describeCreateOrganizationError(error)).toEqual({
       field: null,
       message: CREATION_NOT_ALLOWED_MESSAGE,
+    });
+  });
+
+  it("explains the Free organization limit and the way past it", () => {
+    const refused = withReason(
+      new ConnectError(
+        "You have reached the limit of Free organizations you can create",
+        Code.FailedPrecondition,
+      ),
+      "billing_free_org_limit",
+    );
+    expect(describeCreateOrganizationError(refused)).toEqual({
+      field: null,
+      message:
+        "You have reached the limit of Free organizations you can create. Upgrade one of them to create another.",
+    });
+  });
+
+  it("reads the Free organization limit from the typed reason only", () => {
+    const untyped = new ConnectError(
+      "You have reached the limit of Free organizations you can create",
+      Code.FailedPrecondition,
+    );
+    expect(describeCreateOrganizationError(untyped)).toEqual({
+      field: null,
+      message: "Could not create the organization. Try again.",
     });
   });
 

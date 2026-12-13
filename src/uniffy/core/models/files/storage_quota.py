@@ -8,6 +8,8 @@ from sqlmodel import Field, SQLModel
 
 from uniffy.core.types import generate_id
 
+DEFAULT_WARN_AT_PERCENT = 80
+
 
 class StorageQuota(SQLModel, table=True):
     """Per-org storage quota configuration; NULL `*_bytes` means unlimited."""
@@ -26,8 +28,8 @@ class StorageQuota(SQLModel, table=True):
         sa_column=Column(BigInteger, nullable=True),
     )
     warn_at_percent: int = Field(
-        default=80,
-        sa_column=Column(Integer, nullable=False, server_default="80"),
+        default=DEFAULT_WARN_AT_PERCENT,
+        sa_column=Column(Integer, nullable=False, server_default=str(DEFAULT_WARN_AT_PERCENT)),
     )
     enforce: bool = Field(default=True, nullable=False)
     created_at: datetime = Field(

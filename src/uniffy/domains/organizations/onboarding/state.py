@@ -30,6 +30,7 @@ class OnboardingStep(StrEnum):
     SHARING = "sharing"
     APPEARANCE = "appearance"
     AGENTS = "agents"
+    PLAN = "plan"
     TEAM = "team"
     LAUNCH = "launch"
 

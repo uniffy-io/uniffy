@@ -21,7 +21,12 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 
-vi.mock("@/config/api", () => ({ unaryTransport: {}, transport: {} }));
+vi.mock("@/config/api", () => ({
+  unaryTransport: {},
+  transport: {},
+  publicUnaryTransport: {},
+  decodeErrorReason: () => null,
+}));
 vi.mock("@/features/agents/api/providersApi", () => ({
   providersApi: {
     addProviderKey: mocks.add,

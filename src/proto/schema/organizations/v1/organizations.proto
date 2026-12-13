@@ -458,6 +458,8 @@ enum OnboardingStep {
   ONBOARDING_STEP_TEAM = 6;
   ONBOARDING_STEP_LAUNCH = 7;
   ONBOARDING_STEP_MENTION_DISPLAY = 8;
+  // Shown only on a deployment with billing.
+  ONBOARDING_STEP_PLAN = 9;
 }
 
 message OnboardingState {

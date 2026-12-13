@@ -91,6 +91,8 @@ const (
 	OnboardingStep_ONBOARDING_STEP_TEAM            OnboardingStep = 6
 	OnboardingStep_ONBOARDING_STEP_LAUNCH          OnboardingStep = 7
 	OnboardingStep_ONBOARDING_STEP_MENTION_DISPLAY OnboardingStep = 8
+	// Shown only on a deployment with billing.
+	OnboardingStep_ONBOARDING_STEP_PLAN OnboardingStep = 9
 )
 
 // Enum value maps for OnboardingStep.
@@ -105,6 +107,7 @@ var (
 		6: "ONBOARDING_STEP_TEAM",
 		7: "ONBOARDING_STEP_LAUNCH",
 		8: "ONBOARDING_STEP_MENTION_DISPLAY",
+		9: "ONBOARDING_STEP_PLAN",
 	}
 	OnboardingStep_value = map[string]int32{
 		"ONBOARDING_STEP_UNSPECIFIED":     0,
@@ -116,6 +119,7 @@ var (
 		"ONBOARDING_STEP_TEAM":            6,
 		"ONBOARDING_STEP_LAUNCH":          7,
 		"ONBOARDING_STEP_MENTION_DISPLAY": 8,
+		"ONBOARDING_STEP_PLAN":            9,
 	}
 )
 
@@ -4229,7 +4233,7 @@ const file_organizations_v1_organizations_proto_rawDesc = "" +
 	"\x19INVITATION_STATUS_PENDING\x10\x01\x12\x1e\n" +
 	"\x1aINVITATION_STATUS_ACCEPTED\x10\x02\x12\x1d\n" +
 	"\x19INVITATION_STATUS_REVOKED\x10\x03\x12\x1d\n" +
-	"\x19INVITATION_STATUS_EXPIRED\x10\x04*\xa0\x02\n" +
+	"\x19INVITATION_STATUS_EXPIRED\x10\x04*\xba\x02\n" +
 	"\x0eOnboardingStep\x12\x1f\n" +
 	"\x1bONBOARDING_STEP_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ONBOARDING_STEP_WELCOME\x10\x01\x12\x1c\n" +
@@ -4239,7 +4243,8 @@ const file_organizations_v1_organizations_proto_rawDesc = "" +
 	"\x16ONBOARDING_STEP_AGENTS\x10\x05\x12\x18\n" +
 	"\x14ONBOARDING_STEP_TEAM\x10\x06\x12\x1a\n" +
 	"\x16ONBOARDING_STEP_LAUNCH\x10\a\x12#\n" +
-	"\x1fONBOARDING_STEP_MENTION_DISPLAY\x10\b2\xf6\x1b\n" +
+	"\x1fONBOARDING_STEP_MENTION_DISPLAY\x10\b\x12\x18\n" +
+	"\x14ONBOARDING_STEP_PLAN\x10\t2\xf6\x1b\n" +
 	"\x14OrganizationsService\x12r\n" +
 	"\x13ListMyOrganizations\x12,.organizations.v1.ListMyOrganizationsRequest\x1a-.organizations.v1.ListMyOrganizationsResponse\x12\x87\x01\n" +
 	"\x1aResolveContentOrganization\x123.organizations.v1.ResolveContentOrganizationRequest\x1a4.organizations.v1.ResolveContentOrganizationResponse\x12o\n" +
