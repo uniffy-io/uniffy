@@ -3,6 +3,7 @@ import { filesApi } from "@/features/files/api/filesApi";
 import type { RootState } from "@/app/store";
 import type { TreeNode, Folder } from "@uniffy/proto/files/v1/files_pb";
 import type { AccessMode } from "@uniffy/proto/common/v1/common_pb";
+import { collectSubtreeFolderIds } from "@/features/files/utils/folderDownload";
 
 const getOrganizationId = (state: RootState): string => {
   const orgId = state.auth.currentOrganizationId;
@@ -62,7 +63,7 @@ export interface SerializedFolder {
 
 export const fetchFilesTree = createAsyncThunk<
   { nodes: SerializedTreeNode[] },
-  { rootFolderId?: string; includeFiles?: boolean; personalOnly?: boolean } | void,
+  { rootFolderId?: string; personalOnly?: boolean } | void,
   { state: RootState; rejectValue: string }
 >("filesTree/fetchFilesTree", async (params, { getState, rejectWithValue }) => {
   try {
@@ -71,7 +72,6 @@ export const fetchFilesTree = createAsyncThunk<
     const response = await filesApi.getFilesTree({
       organizationId,
       rootFolderId: params?.rootFolderId,
-      includeFiles: params?.includeFiles ?? true,
       personalOnly: params?.personalOnly ?? false,
     });
 
@@ -140,12 +140,24 @@ export const updateFolder = createAsyncThunk<
 });
 
 export const deleteFolder = createAsyncThunk<
-  { folderId: string; filesDeleted: number; foldersDeleted: number },
+  {
+    folderId: string;
+    /** The folder and every folder below it, read from the tree before the delete. */
+    subtreeFolderIds: string[];
+    filesDeleted: number;
+    foldersDeleted: number;
+  },
   { folderId: string; permanent?: boolean; recursive?: boolean },
   { state: RootState; rejectValue: string }
 >("filesTree/deleteFolder", async (params, { getState, rejectWithValue }) => {
   try {
     const organizationId = getOrganizationId(getState());
+    const subtreeFolderIds = [
+      ...new Set([
+        params.folderId,
+        ...collectSubtreeFolderIds([params.folderId], getState().filesTree.tree),
+      ]),
+    ];
 
     const response = await filesApi.deleteFolder({
       folderId: params.folderId,
@@ -160,6 +172,7 @@ export const deleteFolder = createAsyncThunk<
 
     return {
       folderId: params.folderId,
+      subtreeFolderIds,
       filesDeleted: response.filesDeleted,
       foldersDeleted: response.foldersDeleted,
     };

@@ -14,7 +14,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/moda
 import { cn } from "@/shared/utils/cn";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { moveItems } from "@/features/files/store/filesThunks";
-import { initializeFilesData } from "@/features/files/store/filesSlice";
+import { refreshActiveFileList } from "@/features/files/store/fileListThunks";
 import { fetchFilesTree } from "@/features/files/store/filesTreeSlice";
 import type { SerializedTreeNode } from "@/features/files/store/filesTreeThunks";
 
@@ -122,8 +122,9 @@ export function MoveDialog({
         }),
       ).unwrap();
 
-      dispatch(initializeFilesData({ forceRefresh: true }));
-      dispatch(fetchFilesTree({ includeFiles: false }));
+      // The move already marked every list stale; only the one on screen refetches now.
+      void dispatch(refreshActiveFileList());
+      dispatch(fetchFilesTree());
 
       onClose();
     } catch (err) {

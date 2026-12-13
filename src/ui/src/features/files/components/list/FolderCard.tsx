@@ -3,7 +3,7 @@ import { Folder, BookmarkSimple, CheckSquare, Square } from "@phosphor-icons/rea
 import { cn } from "@/shared/utils/cn";
 import { useBookmarkToggle } from "@/features/bookmarks";
 import type { SerializedTreeNode } from "@/features/files/store/filesTreeThunks";
-import type { ICON_SIZE_CONFIG } from "@/features/files/components/list/constants";
+import { LIST_ROW_HEIGHT, type ICON_SIZE_CONFIG } from "@/features/files/components/list/constants";
 import { RenameInput } from "@/features/files/components/list/RenameInput";
 import { ItemContextMenu } from "@/features/files/components/list/ItemContextMenu";
 import { formatFileSize } from "@/features/files/components/list/utils";
@@ -122,10 +122,11 @@ export function FolderCard({
     return (
       <div
         className={cn(
-          "flex items-center gap-3 md:gap-4 px-3 md:px-4 py-2.5 hover:bg-foreground/5 transition-colors cursor-pointer border-b border-border group",
+          "flex items-center gap-3 md:gap-4 px-3 md:px-4 overflow-hidden hover:bg-foreground/5 transition-colors cursor-pointer border-b border-border/60 group",
           isChecked && "bg-primary/10",
           isSelectMode && "select-none",
         )}
+        style={{ height: LIST_ROW_HEIGHT }}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
@@ -234,8 +235,8 @@ export function FolderCard({
   return (
     <div
       className={cn(
-        "group relative flex flex-col rounded-xl border border-border bg-card overflow-hidden hover:border-primary/30 hover:shadow-md transition-all cursor-pointer",
-        isChecked && "ring-2 ring-primary border-primary bg-primary/5",
+        "group relative flex flex-col rounded-xl bg-card shadow-edge overflow-hidden transition-shadow duration-150 hover:shadow-edge-strong cursor-pointer",
+        isChecked && "bg-primary/5 shadow-edge-primary",
         isSelectMode && "select-none",
       )}
       onClick={handleClick}
@@ -261,8 +262,8 @@ export function FolderCard({
                 <CheckSquare size={18} weight="fill" className="text-primary-foreground" />
               </div>
             ) : (
-              <div className="p-0.5 rounded bg-black/40 hover:bg-black/60">
-                <Square size={18} weight="regular" className="text-white" />
+              <div className="p-0.5 rounded bg-background/70 hover:bg-background/90">
+                <Square size={18} weight="regular" className="text-foreground" />
               </div>
             )}
           </div>
@@ -270,8 +271,8 @@ export function FolderCard({
 
         {/* Bookmark indicator (always visible when bookmarked) */}
         {isBookmarked && !isChecked && (
-          <div className="absolute top-2 right-2 z-10">
-            <BookmarkSimple size={18} weight="fill" className="text-primary drop-shadow-md" />
+          <div className="absolute top-2 right-2 z-10 rounded bg-background/70 p-0.5">
+            <BookmarkSimple size={18} weight="fill" className="text-primary" />
           </div>
         )}
       </div>

@@ -1,17 +1,31 @@
 import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import {
-  fetchFiles,
+  fetchFilesPage,
   fetchFile,
   updateFile,
   deleteFile,
   restoreFile,
   fetchFileVersions,
   restoreFileVersion,
-  initializeFilesData,
+  moveItems,
   type SerializedFile,
   type SerializedFileVersion,
 } from "@/features/files/store/filesThunks";
+import { deleteFolder } from "@/features/files/store/filesTreeThunks";
+import {
+  cacheFiles,
+  dropFile,
+  fileListKey,
+  invalidateFolderLists,
+  invalidateListsForEdit,
+  placeFile,
+  removeFromLists,
+  type FileList,
+  type FilesSortBy,
+  type FilesSortOrder,
+  type FilesViewScope,
+} from "@/features/files/store/fileLists";
 import type { SerializedFilterCriteria } from "@/features/files/store/savedFiltersSlice";
 import { rehydrateComplete, setCredentials } from "@/features/auth/store/authSlice";
 import { filesFilterStorageKey } from "@/features/files/store/filesFilterStorage";
@@ -24,8 +38,8 @@ const FILES_VIEW_STORAGE_KEY = "uniffy-files-view";
 interface FilesViewSettings {
   viewMode: "grid" | "list";
   iconSize: number;
-  sortBy: "filename" | "updated_at" | "created_at" | "size_bytes";
-  sortOrder: "asc" | "desc";
+  sortBy: FilesSortBy;
+  sortOrder: FilesSortOrder;
 }
 
 type ActiveFilter = FilesState["activeFilter"];
@@ -114,7 +128,14 @@ function persistActiveFilter(state: FilesState): void {
 }
 
 export interface FilesState {
-  files: Record<string, SerializedFile>;
+  /** Cached rows shared by every list; bounded, see `evictFiles`. */
+  filesById: Record<string, SerializedFile>;
+  /** Loaded server listings by `fileListKey`. */
+  lists: Record<string, FileList>;
+  /** The list a mounted Files page shows, null once the page goes away; its rows are never evicted. */
+  activeListKey: string | null;
+  lastTouched: Record<string, number>;
+  touchClock: number;
   deletedFileIds: string[];
   currentFileId: string | null;
 
@@ -125,7 +146,6 @@ export interface FilesState {
   lastSelectedId: string | null;
   lastSelectedType: "file" | "folder" | null;
 
-  loading: boolean;
   loadingFileId: string | null;
   savingFile: boolean;
 
@@ -133,12 +153,12 @@ export interface FilesState {
 
   filters: {
     searchQuery: string;
-    sortBy: "filename" | "updated_at" | "created_at" | "size_bytes";
-    sortOrder: "asc" | "desc";
+    sortBy: FilesSortBy;
+    sortOrder: FilesSortOrder;
     showDeleted: boolean;
     /** null = root, "all" = all files */
     folderId: string | null;
-    viewScope: "all" | "personal" | "shared" | "organization";
+    viewScope: FilesViewScope;
   };
 
   activeFilter: {
@@ -148,13 +168,6 @@ export interface FilesState {
   };
   /** The organization and user the active filter is stored under; null until credentials name an org. */
   filterScope: { organizationId: string; userId: string } | null;
-
-  pagination: {
-    page: number;
-    pageSize: number;
-    totalCount: number;
-    totalPages: number;
-  };
 
   viewMode: "grid" | "list";
 
@@ -181,7 +194,11 @@ export interface FilesState {
 const persistedViewSettings = loadFilesViewSettings();
 
 const initialState: FilesState = {
-  files: {},
+  filesById: {},
+  lists: {},
+  activeListKey: null,
+  lastTouched: {},
+  touchClock: 0,
   deletedFileIds: [],
   currentFileId: null,
   isSelectMode: false,
@@ -189,7 +206,6 @@ const initialState: FilesState = {
   selectedFolderIds: [],
   lastSelectedId: null,
   lastSelectedType: null,
-  loading: false,
   loadingFileId: null,
   savingFile: false,
   error: null,
@@ -203,12 +219,6 @@ const initialState: FilesState = {
   },
   activeFilter: noActiveFilter(),
   filterScope: null,
-  pagination: {
-    page: 1,
-    pageSize: 50,
-    totalCount: 0,
-    totalPages: 0,
-  },
   viewMode: persistedViewSettings.viewMode,
   iconSize: persistedViewSettings.iconSize,
   isDetailsPanelOpen: false,
@@ -260,22 +270,58 @@ export const filesSlice = createSlice({
   name: "files",
   initialState,
   reducers: {
-    setFiles: (state, action: PayloadAction<SerializedFile[]>) => {
-      state.files = {};
-      action.payload.forEach((file) => {
-        state.files[file.id] = file;
-      });
-    },
-
     setFile: (state, action: PayloadAction<SerializedFile>) => {
-      state.files[action.payload.id] = action.payload;
+      cacheFiles(state, [action.payload]);
     },
 
+    /** A known file changed in place, such as a new version; lists it may now sort or filter differently go stale. */
+    cacheEditedFile: (state, action: PayloadAction<SerializedFile>) => {
+      invalidateListsForEdit(state, state.filesById[action.payload.id], action.payload);
+      cacheFiles(state, [action.payload]);
+    },
+
+    /** A finished upload joins the lists it plainly belongs to; lists that cannot place it go stale. */
+    addUploadedFile: (
+      state,
+      action: PayloadAction<{ file: SerializedFile; userId: string | null }>,
+    ) => {
+      placeFile(state, action.payload.file, action.payload.userId, true);
+    },
+
+    /** Revocation path: the row leaves the cache, every list and the selection. */
     removeFile: (state, action: PayloadAction<string>) => {
-      delete state.files[action.payload];
+      dropFile(state, action.payload);
+      state.selectedFileIds = state.selectedFileIds.filter((id) => id !== action.payload);
       if (state.currentFileId === action.payload) {
         state.currentFileId = null;
       }
+    },
+
+    setActiveFileList: (state, action: PayloadAction<{ key: string; now: number }>) => {
+      const { key, now } = action.payload;
+      const previous = state.activeListKey ? state.lists[state.activeListKey] : undefined;
+      if (previous && state.activeListKey !== key) previous.lastAccessed = now;
+      state.activeListKey = key;
+      const list = state.lists[key];
+      if (list) list.lastAccessed = now;
+    },
+
+    /** The Files page unmounts: idle time for its list starts now, and nothing on screen pins it any more. */
+    leaveActiveFileList: (state, action: PayloadAction<number>) => {
+      const list = state.activeListKey ? state.lists[state.activeListKey] : undefined;
+      if (list) list.lastAccessed = action.payload;
+      state.activeListKey = null;
+    },
+
+    /** Something changed that no loaded list can place; each refetches its first page on next use. */
+    invalidateFileLists: (state) => {
+      for (const list of Object.values(state.lists)) list.invalidated = true;
+    },
+
+    /** Written when a list's scroller goes away, not while it scrolls, so scrolling never re-renders the page. */
+    setFileListScrollIndex: (state, action: PayloadAction<{ key: string; index: number }>) => {
+      const list = state.lists[action.payload.key];
+      if (list) list.scrollIndex = Math.max(0, action.payload.index);
     },
 
     setCurrentFile: (state, action: PayloadAction<string | null>) => {
@@ -389,10 +435,6 @@ export const filesSlice = createSlice({
       state.lastSelectedType = null;
     },
 
-    setLoading: (state, action: PayloadAction<boolean>) => {
-      state.loading = action.payload;
-    },
-
     setLoadingFileId: (state, action: PayloadAction<string | null>) => {
       state.loadingFileId = action.payload;
     },
@@ -409,15 +451,12 @@ export const filesSlice = createSlice({
       state.filters.searchQuery = action.payload;
     },
 
-    setSortBy: (
-      state,
-      action: PayloadAction<"filename" | "updated_at" | "created_at" | "size_bytes">,
-    ) => {
+    setSortBy: (state, action: PayloadAction<FilesSortBy>) => {
       state.filters.sortBy = action.payload;
       persistViewState(state);
     },
 
-    setSortOrder: (state, action: PayloadAction<"asc" | "desc">) => {
+    setSortOrder: (state, action: PayloadAction<FilesSortOrder>) => {
       state.filters.sortOrder = action.payload;
       persistViewState(state);
     },
@@ -430,10 +469,7 @@ export const filesSlice = createSlice({
       state.filters.folderId = action.payload;
     },
 
-    setViewScope: (
-      state,
-      action: PayloadAction<"all" | "personal" | "shared" | "organization">,
-    ) => {
+    setViewScope: (state, action: PayloadAction<FilesViewScope>) => {
       state.filters.viewScope = action.payload;
       state.filters.folderId = null;
     },
@@ -453,10 +489,6 @@ export const filesSlice = createSlice({
     clearActiveFilter: (state) => {
       state.activeFilter = noActiveFilter();
       persistActiveFilter(state);
-    },
-
-    setPagination: (state, action: PayloadAction<Partial<FilesState["pagination"]>>) => {
-      state.pagination = { ...state.pagination, ...action.payload };
     },
 
     setViewMode: (state, action: PayloadAction<"grid" | "list">) => {
@@ -505,7 +537,10 @@ export const filesSlice = createSlice({
     },
 
     clearFiles: (state) => {
-      state.files = {};
+      state.filesById = {};
+      state.lists = {};
+      state.activeListKey = null;
+      state.lastTouched = {};
       state.deletedFileIds = [];
       state.currentFileId = null;
       state.isSelectMode = false;
@@ -522,27 +557,76 @@ export const filesSlice = createSlice({
         if (action.payload.organizationId) enterFilterScope(state, action.payload);
       });
 
+    // A response writes its list only while it is that list's latest request, so a page that a
+    // newer first page or a scope reset has overtaken is dropped. Eviction spares a list in flight.
     builder
-      .addCase(fetchFiles.pending, (state) => {
-        state.loading = true;
-        state.error = null;
-      })
-      .addCase(fetchFiles.fulfilled, (state, action) => {
-        state.loading = false;
-        action.payload.files.forEach((file) => {
-          state.files[file.id] = file;
-        });
-        state.pagination = {
-          page: action.payload.page,
-          pageSize: action.payload.pageSize,
-          totalCount: action.payload.totalCount,
-          totalPages: action.payload.totalPages,
+      .addCase(fetchFilesPage.pending, (state, action) => {
+        const { params, cursor } = action.meta.arg;
+        const key = fileListKey(params);
+        const list = state.lists[key];
+        if (list) {
+          list.status = cursor === undefined ? "loading" : "loadingMore";
+          list.error = null;
+          list.failedPage = null;
+          list.requestId = action.meta.requestId;
+          return;
+        }
+        state.lists[key] = {
+          params,
+          ids: [],
+          nextCursor: null,
+          totalCount: null,
+          status: "loading",
+          error: null,
+          failedPage: null,
+          lastAccessed: 0,
+          invalidated: false,
+          requestId: action.meta.requestId,
+          scrollIndex: 0,
         };
       })
-      .addCase(fetchFiles.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? "Failed to fetch files";
+      .addCase(fetchFilesPage.fulfilled, (state, action) => {
+        const key = fileListKey(action.meta.arg.params);
+        const list = state.lists[key];
+        if (!list || list.requestId !== action.meta.requestId) return;
+        const { files, nextCursor, totalCount, fetchedAt } = action.payload;
+        const ids = files.map((file) => file.id);
+        if (action.meta.arg.cursor === undefined) {
+          // A row that moved while a refresh walked its pages can come back twice.
+          list.ids = [...new Set(ids)];
+          list.totalCount = totalCount ?? ids.length;
+          list.invalidated = false;
+          // A shown list keeps its live position and writes it back when it is left.
+          list.scrollIndex = 0;
+        } else {
+          const loaded = new Set(list.ids);
+          for (const id of ids) if (!loaded.has(id)) list.ids.push(id);
+        }
+        list.nextCursor = nextCursor;
+        list.status = "succeeded";
+        list.error = null;
+        list.requestId = null;
+        list.lastAccessed = fetchedAt;
+        cacheFiles(state, files, key);
+      })
+      .addCase(fetchFilesPage.rejected, (state, action) => {
+        const list = state.lists[fileListKey(action.meta.arg.params)];
+        if (!list || list.requestId !== action.meta.requestId) return;
+        list.status = "failed";
+        list.error = action.payload ?? action.error.message ?? "Failed to fetch files";
+        list.failedPage = action.meta.arg.cursor === undefined ? "first" : "next";
+        list.requestId = null;
       });
+
+    // A move can take rows out of any list and into any other.
+    builder.addCase(moveItems.fulfilled, (state) => {
+      for (const list of Object.values(state.lists)) list.invalidated = true;
+    });
+
+    // The subtree's files went to the trash with it; only lists that can show them are affected.
+    builder.addCase(deleteFolder.fulfilled, (state, action) => {
+      invalidateFolderLists(state, action.payload.subtreeFolderIds);
+    });
 
     builder
       .addCase(fetchFile.pending, (state, action) => {
@@ -550,7 +634,7 @@ export const filesSlice = createSlice({
       })
       .addCase(fetchFile.fulfilled, (state, action) => {
         state.loadingFileId = null;
-        state.files[action.payload.id] = action.payload;
+        cacheFiles(state, [action.payload]);
       })
       .addCase(fetchFile.rejected, (state, action) => {
         state.loadingFileId = null;
@@ -563,7 +647,8 @@ export const filesSlice = createSlice({
       })
       .addCase(updateFile.fulfilled, (state, action) => {
         state.savingFile = false;
-        state.files[action.payload.id] = action.payload;
+        invalidateListsForEdit(state, state.filesById[action.payload.id], action.payload);
+        cacheFiles(state, [action.payload]);
       })
       .addCase(updateFile.rejected, (state, action) => {
         state.savingFile = false;
@@ -573,13 +658,15 @@ export const filesSlice = createSlice({
     builder.addCase(deleteFile.fulfilled, (state, action) => {
       const { fileId, permanent } = action.payload;
       if (permanent) {
-        delete state.files[fileId];
+        dropFile(state, fileId);
       } else {
-        const file = state.files[fileId];
+        const file = state.filesById[fileId];
         if (file) {
           file.isDeleted = true;
           state.deletedFileIds.push(fileId);
         }
+        // Lists never show trashed rows.
+        removeFromLists(state, fileId);
       }
       if (state.currentFileId === fileId) {
         state.currentFileId = null;
@@ -587,8 +674,9 @@ export const filesSlice = createSlice({
       state.selectedFileIds = state.selectedFileIds.filter((id) => id !== fileId);
     });
 
+    // A restored row keeps its old dates, so lists that may hold it refetch rather than guess its place.
     builder.addCase(restoreFile.fulfilled, (state, action) => {
-      state.files[action.payload.id] = action.payload;
+      placeFile(state, action.payload, null, false);
       state.deletedFileIds = state.deletedFileIds.filter((id) => id !== action.payload.id);
     });
 
@@ -605,63 +693,21 @@ export const filesSlice = createSlice({
       });
 
     builder.addCase(restoreFileVersion.fulfilled, (state, action) => {
-      state.files[action.payload.id] = action.payload;
+      invalidateListsForEdit(state, state.filesById[action.payload.id], action.payload);
+      cacheFiles(state, [action.payload]);
     });
-
-    builder
-      .addCase(initializeFilesData.pending, (state, action) => {
-        if (!action.meta.arg?.forceRefresh) {
-          const hasFiles = Object.keys(state.files).length > 0;
-          if (!hasFiles) {
-            state.loading = true;
-          }
-        } else {
-          state.loading = true;
-        }
-        state.error = null;
-      })
-      .addCase(initializeFilesData.fulfilled, (state, action) => {
-        state.loading = false;
-        if (action.meta.arg?.forceRefresh) {
-          const accessibleIds = new Set(action.payload.files.map((file) => file.id));
-          for (const fileId of Object.keys(state.files)) {
-            if (!accessibleIds.has(fileId)) delete state.files[fileId];
-          }
-          if (state.currentFileId && !accessibleIds.has(state.currentFileId)) {
-            state.currentFileId = null;
-          }
-          state.selectedFileIds = state.selectedFileIds.filter((id) => accessibleIds.has(id));
-          state.deletedFileIds = state.deletedFileIds.filter((id) => accessibleIds.has(id));
-          if (
-            state.lastSelectedId &&
-            state.lastSelectedType === "file" &&
-            !accessibleIds.has(state.lastSelectedId)
-          ) {
-            state.lastSelectedId = null;
-            state.lastSelectedType = null;
-          }
-        }
-        action.payload.files.forEach((file) => {
-          state.files[file.id] = file;
-        });
-        state.pagination = {
-          page: 1,
-          pageSize: action.payload.files.length,
-          totalCount: action.payload.totalCount,
-          totalPages: 1,
-        };
-      })
-      .addCase(initializeFilesData.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? "Failed to initialize files";
-      });
   },
 });
 
 export const {
-  setFiles,
   setFile,
+  cacheEditedFile,
+  addUploadedFile,
   removeFile,
+  setActiveFileList,
+  leaveActiveFileList,
+  invalidateFileLists,
+  setFileListScrollIndex,
   setCurrentFile,
   toggleSelectMode,
   setSelectMode,
@@ -675,7 +721,6 @@ export const {
   selectAll,
   clearSelection,
   exitSelectMode,
-  setLoading,
   setLoadingFileId,
   setError,
   clearError,
@@ -687,7 +732,6 @@ export const {
   setViewScope,
   setActiveFilter,
   clearActiveFilter,
-  setPagination,
   setViewMode,
   setIconSize,
   toggleDetailsPanel,
@@ -702,12 +746,11 @@ export const {
 export const filesReducer = filesSlice.reducer;
 
 export {
-  fetchFiles,
+  fetchFilesPage,
   fetchFile,
   updateFile,
   deleteFile,
   restoreFile,
   fetchFileVersions,
   restoreFileVersion,
-  initializeFilesData,
 } from "@/features/files/store/filesThunks";

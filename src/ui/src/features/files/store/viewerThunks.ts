@@ -105,7 +105,7 @@ export const openViewerWithFetch = createAsyncThunk<
     return rejectWithValue("No organization selected");
   }
 
-  const existingFile = state.files.files[fileId];
+  const existingFile = state.files.filesById[fileId];
 
   if (existingFile) {
     dispatch(openViewer({ fileId, fileData: existingFile }));

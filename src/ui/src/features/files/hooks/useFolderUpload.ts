@@ -117,7 +117,7 @@ export function useFolderUpload() {
               })),
             );
 
-            dispatch(fetchFilesTree({ includeFiles: false }));
+            dispatch(fetchFilesTree());
           } catch (error) {
             console.error("Failed to create folder tree:", error);
           }

@@ -20,6 +20,7 @@ import {
 import type { Task } from "@/features/projects/types/project";
 import { taskLinkPath } from "@/features/projects/utils/taskPath";
 import type { CalendarEvent } from "@/features/calendar/types";
+import { selectRecentFiles, selectRecentFilesLoading } from "@/features/files/store/selectors";
 
 interface ActivityItem {
   id: string;
@@ -148,8 +149,8 @@ export function RecentActivityWidget() {
   const notes = useAppSelector((state) => state.notes?.notes ?? {});
   const notesLoading = useAppSelector((state) => state.notes?.loading ?? false);
 
-  const files = useAppSelector((state) => state.files?.files ?? {});
-  const filesLoading = useAppSelector((state) => state.files?.loading ?? false);
+  const files = useAppSelector(selectRecentFiles);
+  const filesLoading = useAppSelector(selectRecentFilesLoading);
 
   const events = useAppSelector((state) => state.calendar?.events ?? {});
   const eventsLoading = useAppSelector((state) => state.calendar?.loading?.events ?? false);
@@ -184,7 +185,7 @@ export function RecentActivityWidget() {
       }
     });
 
-    Object.values(files).forEach((file) => {
+    files.forEach((file) => {
       if (!file.isDeleted) {
         items.push({
           id: file.id,

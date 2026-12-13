@@ -3,8 +3,25 @@ import { filesApi } from "@/features/files/api/filesApi";
 import { removeCachedBlob } from "@/features/files/components/viewer/hooks/blobCache";
 import { bulkUpsertTags, tagToPlain } from "@/features/tags";
 import type { RootState } from "@/app/store";
-import type { File, FileVersion } from "@uniffy/proto/files/v1/files_pb";
+import {
+  type File,
+  FileSortField,
+  type FileVersion,
+  FileViewScope,
+} from "@uniffy/proto/files/v1/files_pb";
 import type { AccessMode } from "@uniffy/proto/common/v1/common_pb";
+import {
+  FILE_LIST_MAX_PAGE_SIZE,
+  FILE_LIST_PAGE_SIZE,
+  fileListKey,
+  listFilesRequest,
+  MAX_CACHED_FILES,
+  type FileListParams,
+} from "@/features/files/store/fileLists";
+
+// Folders of an archive list side by side, a few at a time so a deep subtree does not wait on
+// one round trip per folder and does not flood the server either.
+const FOLDER_LISTING_CONCURRENCY = 4;
 
 const getOrganizationId = (state: RootState): string => {
   const orgId = state.auth.currentOrganizationId;
@@ -103,61 +120,139 @@ export const hydrateFileTags = (file: File, dispatch: (action: unknown) => void)
   dispatch(bulkUpsertTags(file.tags.map(tagToPlain)));
 };
 
-export const fetchFiles = createAsyncThunk<
-  {
-    files: SerializedFile[];
-    totalCount: number;
-    page: number;
-    pageSize: number;
-    totalPages: number;
+export interface FilesPage {
+  files: SerializedFile[];
+  nextCursor: string | null;
+  /** Set on the first page only; cursor pages leave the first count standing. */
+  totalCount: number | null;
+  /** Epoch ms the page arrived; the list counts as fresh from then. */
+  fetchedAt: number;
+}
+
+/**
+ * First page of a list without `cursor`, the page after `cursor` otherwise. `depth` makes a first
+ * page walk on until it holds that many rows, so a refresh replaces every loaded row at once and
+ * the rows on screen keep their place.
+ */
+export const fetchFilesPage = createAsyncThunk<
+  FilesPage,
+  { params: FileListParams; cursor?: string; pageSize?: number; depth?: number },
+  { state: RootState; rejectValue: string }
+>(
+  "files/fetchFilesPage",
+  async (
+    { params, cursor, pageSize, depth },
+    { dispatch, getState, rejectWithValue, requestId, signal },
+  ) => {
+    try {
+      const organizationId = getOrganizationId(getState());
+      const key = fileListKey(params);
+      const basePageSize = pageSize ?? FILE_LIST_PAGE_SIZE;
+      const wanted = cursor === undefined ? Math.min(depth ?? 0, MAX_CACHED_FILES) : 0;
+      const files: File[] = [];
+      let pageCursor = cursor;
+      let totalCount: number | undefined;
+      do {
+        const size =
+          wanted > 0
+            ? Math.min(Math.max(wanted - files.length, basePageSize), FILE_LIST_MAX_PAGE_SIZE)
+            : basePageSize;
+        const response = await filesApi.listFiles(
+          listFilesRequest(organizationId, params, { cursor: pageCursor, pageSize: size }),
+        );
+        files.push(...response.files);
+        totalCount ??= response.totalCount;
+        pageCursor = response.nextCursor || undefined;
+        // A newer request for the list, or a session reset, makes the rest of the walk moot.
+      } while (
+        pageCursor &&
+        files.length < wanted &&
+        !signal.aborted &&
+        getState().files.lists[key]?.requestId === requestId
+      );
+
+      const upserts = files.flatMap((file) => file.tags).map(tagToPlain);
+      if (upserts.length > 0) {
+        dispatch(bulkUpsertTags(upserts));
+      }
+
+      return {
+        files: files.map(fileToPlain),
+        nextCursor: pageCursor ?? null,
+        totalCount: totalCount ?? null,
+        fetchedAt: Date.now(),
+      };
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Failed to fetch files");
+    }
   },
   {
-    page?: number;
-    pageSize?: number;
-    folderId?: string | null;
-    accessMode?: AccessMode;
-    personalOnly?: boolean;
-    sharedOnly?: boolean;
-    includeDeleted?: boolean;
-    groupId?: string;
-    tagIds?: string[];
-    sortBy?: string;
-    sortOrder?: string;
-  } | void,
+    // A cursor continues only the chain it came from, one page at a time.
+    condition: ({ params, cursor }, { getState }) => {
+      if (cursor === undefined) return true;
+      const list = getState().files.lists[fileListKey(params)];
+      return (
+        !!list &&
+        list.nextCursor === cursor &&
+        list.status !== "loading" &&
+        list.status !== "loadingMore"
+      );
+    },
+  },
+);
+
+export interface FolderFileEntry {
+  id: string;
+  filename: string;
+  folderId?: string;
+}
+
+/** Every file in the given folders, for archive downloads. Rows stay out of the cache. */
+export const listFolderFiles = createAsyncThunk<
+  FolderFileEntry[],
+  string[],
   { state: RootState; rejectValue: string }
->("files/fetchFiles", async (params, { dispatch, getState, rejectWithValue }) => {
+>("files/listFolderFiles", async (folderIds, { getState, rejectWithValue, signal }) => {
   try {
     const organizationId = getOrganizationId(getState());
 
-    const response = await filesApi.listFiles({
-      organizationId,
-      page: params?.page ?? 1,
-      pageSize: params?.pageSize ?? 50,
-      folderId: params?.folderId ?? undefined,
-      accessMode: params?.accessMode,
-      personalOnly: params?.personalOnly ?? false,
-      sharedOnly: params?.sharedOnly ?? false,
-      includeDeleted: params?.includeDeleted ?? false,
-      groupId: params?.groupId,
-      tagIds: params?.tagIds ?? [],
-      sortBy: params?.sortBy ?? "updated_at",
-      sortOrder: params?.sortOrder ?? "desc",
-    });
-
-    const upserts = response.files.flatMap((file) => file.tags).map(tagToPlain);
-    if (upserts.length > 0) {
-      dispatch(bulkUpsertTags(upserts));
-    }
-
-    return {
-      files: response.files.map(fileToPlain),
-      totalCount: response.totalCount,
-      page: response.page,
-      pageSize: response.pageSize,
-      totalPages: response.totalPages,
+    const listFolder = async (folderId: string): Promise<FolderFileEntry[]> => {
+      const entries: FolderFileEntry[] = [];
+      // Each page's cursor comes from the page before it, so one folder walks sequentially.
+      let cursor: string | undefined;
+      do {
+        const response = await filesApi.listFiles({
+          organizationId,
+          folderId,
+          cursor,
+          pageSize: FILE_LIST_MAX_PAGE_SIZE,
+          viewScope: FileViewScope.ALL,
+          sortField: FileSortField.CREATED_AT,
+          sortOrder: "asc",
+        });
+        for (const file of response.files) {
+          entries.push({ id: file.id, filename: file.filename, folderId: file.folderId });
+        }
+        cursor = response.nextCursor || undefined;
+      } while (cursor && !signal.aborted);
+      return entries;
     };
+
+    const byFolder: FolderFileEntry[][] = folderIds.map(() => []);
+    let nextIndex = 0;
+    const worker = async () => {
+      while (nextIndex < folderIds.length && !signal.aborted) {
+        const index = nextIndex++;
+        byFolder[index] = await listFolder(folderIds[index]);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(FOLDER_LISTING_CONCURRENCY, folderIds.length) }, worker),
+    );
+    // Folder order, not arrival order, so the archive lists the same way every time.
+    return byFolder.flat();
   } catch (error) {
-    return rejectWithValue(error instanceof Error ? error.message : "Failed to fetch files");
+    return rejectWithValue(error instanceof Error ? error.message : "Failed to list folder files");
   }
 });
 
@@ -351,76 +446,5 @@ export const moveItems = createAsyncThunk<
     };
   } catch (error) {
     return rejectWithValue(error instanceof Error ? error.message : "Failed to move items");
-  }
-});
-
-export const initializeFilesData = createAsyncThunk<
-  {
-    files: SerializedFile[];
-    totalCount: number;
-  },
-  { forceRefresh?: boolean } | void,
-  { state: RootState; rejectValue: string }
->("files/initializeFilesData", async (params, { dispatch, getState, rejectWithValue }) => {
-  try {
-    const state = getState();
-    const organizationId = state.auth.currentOrganizationId;
-
-    if (!organizationId) {
-      return rejectWithValue("No organization selected");
-    }
-
-    const forceRefresh = params?.forceRefresh ?? false;
-
-    const existingFilesCount = Object.keys(state.files.files).length;
-    if (existingFilesCount > 0 && !forceRefresh) {
-      return {
-        files: Object.values(state.files.files),
-        totalCount: existingFilesCount,
-      };
-    }
-
-    const pageSize = 100;
-    const firstResponse = await filesApi.listFiles({
-      organizationId,
-      page: 1,
-      pageSize,
-      folderId: "all",
-      includeDeleted: true,
-    });
-
-    const allFiles = [...firstResponse.files];
-
-    if (firstResponse.totalPages > 1) {
-      const remainingPages = Array.from({ length: firstResponse.totalPages - 1 }, (_, i) => i + 2);
-
-      const pageResponses = await Promise.all(
-        remainingPages.map((page) =>
-          filesApi.listFiles({
-            organizationId,
-            page,
-            pageSize,
-            folderId: "all",
-            includeDeleted: true,
-          }),
-        ),
-      );
-
-      for (const response of pageResponses) {
-        allFiles.push(...response.files);
-      }
-    }
-
-    const upserts = allFiles.flatMap((file) => file.tags).map(tagToPlain);
-    if (upserts.length > 0) {
-      dispatch(bulkUpsertTags(upserts));
-    }
-
-    return {
-      files: allFiles.map(fileToPlain),
-      totalCount: firstResponse.totalCount,
-    };
-  } catch (error) {
-    return rejectWithValue(error instanceof Error ? error.message : "Failed to initialize files");
   }
 });

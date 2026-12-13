@@ -10,6 +10,7 @@ import {
 } from "@/features/dashboard/components/widgets/WidgetCard";
 import { formatRelativeTime, formatFileSize } from "@/shared/utils/dateFormatting";
 import { useThumbnailUrl } from "@/features/files/hooks/useThumbnail";
+import { selectRecentFiles, selectRecentFilesLoading } from "@/features/files/store/selectors";
 
 function timestampToIso(ts: { seconds: number; nanos: number } | undefined): string {
   if (!ts) return new Date(0).toISOString();
@@ -32,19 +33,11 @@ function FileThumbnail({ fileId, hasThumbnail }: { fileId: string; hasThumbnail:
 
 export function RecentFilesWidget() {
   const navigate = useNavigate();
-  const files = useAppSelector((state) => state.files?.files ?? {});
-  const isLoading = useAppSelector((state) => state.files?.loading ?? false);
+  const files = useAppSelector(selectRecentFiles);
+  const isLoading = useAppSelector(selectRecentFilesLoading);
 
-  const recentFiles = useMemo(() => {
-    return Object.values(files)
-      .filter((f) => !f.isDeleted)
-      .sort((a, b) => {
-        const aTime = a.updatedAt?.seconds ?? 0;
-        const bTime = b.updatedAt?.seconds ?? 0;
-        return bTime - aTime;
-      })
-      .slice(0, 5);
-  }, [files]);
+  // The list arrives newest first from the server.
+  const recentFiles = useMemo(() => files.slice(0, 5), [files]);
 
   const isEmpty = recentFiles.length === 0 && !isLoading;
 
@@ -66,7 +59,7 @@ export function RecentFilesWidget() {
         ) : null
       }
     >
-      {isLoading && Object.keys(files).length === 0 ? (
+      {isLoading && files.length === 0 ? (
         <WidgetSkeleton rows={4} />
       ) : isEmpty ? (
         <EmptyWidget

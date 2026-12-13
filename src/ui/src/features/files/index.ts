@@ -20,11 +20,9 @@ export { FileViewerModal } from "@/features/files/components/viewer";
 
 export {
   filesReducer,
-  setFiles,
   setFile,
   removeFile,
   setCurrentFile,
-  setLoading,
   setLoadingFileId,
   setError,
   clearError,
@@ -35,15 +33,13 @@ export {
   setFolderId,
   setActiveFilter,
   clearActiveFilter,
-  setPagination,
   setViewMode,
   clearFiles,
-  fetchFiles,
+  fetchFilesPage,
   fetchFile,
   updateFile,
   deleteFile,
   restoreFile,
-  initializeFilesData,
 } from "@/features/files/store";
 export type { SerializedFile } from "@/features/files/store";
 
@@ -76,10 +72,9 @@ export {
 export type { DownloadItem, TrayView } from "@/features/files/store";
 
 export {
-  selectAllFiles,
-  selectFilesForCurrentFolder,
-  selectActiveFiles,
-  selectDeletedFiles,
+  selectActiveListFiles,
+  selectRecentFiles,
+  selectRecentFilesLoading,
   selectAllTreeNodes,
 } from "@/features/files/store";
 
