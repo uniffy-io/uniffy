@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.content.mentions import publish_mention_state
-from uniffy.core.errors import ValidationError
+from uniffy.core.errors import MemberLimitReachedError, ValidationError
 from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.login.group import Group
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
@@ -235,13 +235,20 @@ async def run_full_sync(
 
     processed = 0
     async for record in provider.fetch_users():
-        user_id = await upsert_user(
-            session,
-            source,
-            record,
-            report=report,
-            staged_memberships=staged_memberships,
-        )
+        try:
+            # A savepoint per record, so a join the member cap refuses leaves no account behind.
+            async with session.begin_nested():
+                user_id = await upsert_user(
+                    session,
+                    source,
+                    record,
+                    report=report,
+                    staged_memberships=staged_memberships,
+                )
+        except MemberLimitReachedError:
+            # The next run retries the record; departed members are still deprovisioned below.
+            report.users_at_member_limit += 1
+            user_id = None
         if user_id is not None:
             touched.add(user_id)
             if record.active:

@@ -13,13 +13,17 @@ from uniffy.core.auth.domain_admin import is_domain_admin
 from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 from uniffy.core.models.files.file import File
-from uniffy.core.models.files.storage_quota import StorageQuota
+from uniffy.core.models.files.storage_quota import DEFAULT_WARN_AT_PERCENT, StorageQuota
 from uniffy.core.models.files.storage_usage import StorageUsage
 from uniffy.core.models.files.user_storage_quota_override import UserStorageQuotaOverride
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.core.models.login.user import User
 from uniffy.core.types import DomainType
+from uniffy.domains.billing.entitlements import (
+    lock_plan_storage_cap,
+    require_storage_quota_within_plan,
+)
 
 logger = logger.bind(component="files.quota.operations")
 
@@ -82,7 +86,7 @@ class QuotaOperations:
             organization_id=organization_id,
             org_quota_bytes=None,
             default_user_quota_bytes=None,
-            warn_at_percent=80,
+            warn_at_percent=DEFAULT_WARN_AT_PERCENT,
             enforce=True,
         )
         self.session.add(quota)
@@ -115,7 +119,24 @@ class QuotaOperations:
         if warn_at_percent is not None and (warn_at_percent < 1 or warn_at_percent > 100):
             raise ValidationError("warn_at_percent", "Must be between 1 and 100")
 
-        quota = await self.get_org_quota(organization_id)
+        # Created first: creating commits, which would drop the locks taken below.
+        await self.get_org_quota(organization_id)
+        # The plan cap writers lock the billing row and then the quota row; same order here.
+        plan_cap_bytes = await lock_plan_storage_cap(self.session, organization_id)
+        quota = await self.session.scalar(
+            select(StorageQuota)
+            .where(StorageQuota.organization_id == organization_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if quota is None:
+            raise NotFoundError("Storage quota", str(organization_id))
+        # A None org_quota_bytes clears the quota to unlimited.
+        require_storage_quota_within_plan(
+            plan_cap_bytes,
+            org_quota_bytes=org_quota_bytes,
+            enforce=quota.enforce if enforce is None else enforce,
+        )
 
         if org_quota_bytes is not None:
             quota.org_quota_bytes = org_quota_bytes

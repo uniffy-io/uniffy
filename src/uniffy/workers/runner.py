@@ -10,6 +10,7 @@ from valkey.exceptions import TimeoutError as ValkeyTimeoutError
 from valkey.exceptions import ValkeyError
 
 from uniffy.core.jobs import QueueName
+from uniffy.domains.billing.config import load_billing_config
 from uniffy.infrastructure.observability.config import LoggingConfig
 from uniffy.infrastructure.observability.logger import configure_logging
 from uniffy.infrastructure.observability.prometheus import start_worker_metrics_server
@@ -52,6 +53,8 @@ def run_worker_with_restart(
             console_log_type=os.getenv("LOG_FORMAT", "console").lower(),
         )
     )
+    # Before the restart loop, which would retry a half-configured billing setup forever.
+    load_billing_config()
     start_worker_metrics_server(metrics_port)
     WORKER_READY.labels(queue=queue).set(0)
 

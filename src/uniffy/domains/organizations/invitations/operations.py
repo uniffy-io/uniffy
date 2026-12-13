@@ -122,6 +122,8 @@ class InvitationOperations(InvitationReader):
 
         await self._revoke_pending_for_email(org_id, normalized, inviter_id)
         await self._session.flush()
+        # After the revoke so a replaced invitation frees its place; a refusal rolls it back.
+        await org_ops.require_invite_capacity(org_id)
 
         raw_token = secrets.token_urlsafe(32)
         invitation = Invitation(
@@ -200,6 +202,9 @@ class InvitationOperations(InvitationReader):
             raise InvitationAlreadyUsedError("Invitation has already been accepted")
         if invitation.revoked_at is not None:
             raise InvitationRevokedError("Invitation has been revoked")
+        # An expired invitation no longer holds a place; reviving it must find one free.
+        if invitation.expires_at <= datetime.now(UTC):
+            await org_ops.require_invite_capacity(invitation.organization_id)
         await _enforce_invite_send_rate_limit(actor_id, invitation.organization_id)
 
         raw_token = secrets.token_urlsafe(32)

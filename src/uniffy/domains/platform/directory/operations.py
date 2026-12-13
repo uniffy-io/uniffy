@@ -37,6 +37,9 @@ from uniffy.core.rate_limit import check_rate_limit
 from uniffy.core.realtime.publisher import publish_membership_revoke_safe, publish_token_revoke
 from uniffy.core.search import SearchIndexer
 from uniffy.core.users.cache import invalidate_user_profile
+from uniffy.domains.billing.catalog import FREE_PLAN_ID
+from uniffy.domains.billing.entitlements import require_caps_not_billing_managed
+from uniffy.domains.billing.lifecycle import stage_restored_organization_caps
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
 from uniffy.domains.organizations.lifecycle import (
     active_member_ids,
@@ -169,7 +172,7 @@ _DOMAIN_RE = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!
 def normalize_plan(plan: str) -> str:
     plan = plan.strip().lower()
     if not plan:
-        return "free"
+        return FREE_PLAN_ID
     if not _PLAN_RE.match(plan):
         raise ValidationError(
             "plan",
@@ -378,6 +381,9 @@ class PlatformDirectoryOperations:
         name = normalize_org_name(name)
         slug = normalize_slug(slug, fallback_name=name)
         plan = normalize_plan(plan)
+        if plan != FREE_PLAN_ID:
+            # Billing starts every organization on Free; another plan comes from a comp.
+            require_caps_not_billing_managed()
         domain_value = normalize_domain(domain)
 
         email = normalize_email(owner_email)
@@ -452,6 +458,7 @@ class PlatformDirectoryOperations:
         if plan is not None:
             value = normalize_plan(plan)
             if value != org.plan:
+                require_caps_not_billing_managed()
                 org.plan = value
                 changed_keys.append("plan")
         if max_members is not None:
@@ -459,6 +466,7 @@ class PlatformDirectoryOperations:
                 raise ValidationError("max_members", "max_members cannot be negative")
             cap = max_members if max_members > 0 else None
             if cap != org.max_members:
+                require_caps_not_billing_managed()
                 org.max_members = cap
                 changed_keys.append("max_members")
 
@@ -627,6 +635,7 @@ class PlatformDirectoryOperations:
         org.deletion_reason = None
         org.purge_warning_sent_at = None
         self._session.add(org)
+        await stage_restored_organization_caps(self._session, org.id)
 
         await write_audit_event(
             self._session,

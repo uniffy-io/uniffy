@@ -175,6 +175,8 @@ async def upsert_user(
                 return None
             user = by_email
 
+    created = user is None
+    global_drift = False
     if user is None:
         if not record.active:
             report.users_skipped += 1
@@ -193,15 +195,11 @@ async def upsert_user(
         )
         session.add(user)
         await session.flush()
-        report.users_created += 1
     else:
-        report.users_updated += 1
         supplied_name = record.display_name or record.given_name or record.family_name
-        drift = bool(record.email and normalize_email(record.email) != user.email) or bool(
+        global_drift = bool(record.email and normalize_email(record.email) != user.email) or bool(
             supplied_name and record_display_name(record) != (user.full_name or user.username)
         )
-        if drift:
-            report.skipped_global_changes += 1
 
     if link is None:
         link = IdentityLink(
@@ -227,6 +225,13 @@ async def upsert_user(
             )
 
     await _write_profile(session, org_id, user.id, record)
+    # Counted only once the membership was staged: a refused join is rolled back by the caller.
+    if created:
+        report.users_created += 1
+    else:
+        report.users_updated += 1
+        if global_drift:
+            report.skipped_global_changes += 1
     return user.id
 
 

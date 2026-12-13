@@ -5326,6 +5326,9 @@ type GetOrgStorageQuotaResponse struct {
 	Quota          *OrgStorageQuota       `protobuf:"bytes,1,opt,name=quota,proto3" json:"quota,omitempty"`
 	TotalUsedBytes int64                  `protobuf:"varint,2,opt,name=total_used_bytes,json=totalUsedBytes,proto3" json:"total_used_bytes,omitempty"`
 	TotalFileCount int32                  `protobuf:"varint,3,opt,name=total_file_count,json=totalFileCount,proto3" json:"total_file_count,omitempty"`
+	// Set while the organization's plan caps storage. The org quota then stays
+	// enforced and at or below this value; unset leaves the quota to the admin.
+	PlanQuotaBytes *int64 `protobuf:"varint,4,opt,name=plan_quota_bytes,json=planQuotaBytes,proto3,oneof" json:"plan_quota_bytes,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -5377,6 +5380,13 @@ func (x *GetOrgStorageQuotaResponse) GetTotalUsedBytes() int64 {
 func (x *GetOrgStorageQuotaResponse) GetTotalFileCount() int32 {
 	if x != nil {
 		return x.TotalFileCount
+	}
+	return 0
+}
+
+func (x *GetOrgStorageQuotaResponse) GetPlanQuotaBytes() int64 {
+	if x != nil && x.PlanQuotaBytes != nil {
+		return *x.PlanQuotaBytes
 	}
 	return 0
 }
@@ -8125,11 +8135,13 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\x10_org_quota_bytesB\x1b\n" +
 	"\x19_default_user_quota_bytes\"D\n" +
 	"\x19GetOrgStorageQuotaRequest\x12'\n" +
-	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"\xa1\x01\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"\xe5\x01\n" +
 	"\x1aGetOrgStorageQuotaResponse\x12/\n" +
 	"\x05quota\x18\x01 \x01(\v2\x19.files.v1.OrgStorageQuotaR\x05quota\x12(\n" +
 	"\x10total_used_bytes\x18\x02 \x01(\x03R\x0etotalUsedBytes\x12(\n" +
-	"\x10total_file_count\x18\x03 \x01(\x05R\x0etotalFileCount\"\xcc\x02\n" +
+	"\x10total_file_count\x18\x03 \x01(\x05R\x0etotalFileCount\x12-\n" +
+	"\x10plan_quota_bytes\x18\x04 \x01(\x03H\x00R\x0eplanQuotaBytes\x88\x01\x01B\x13\n" +
+	"\x11_plan_quota_bytes\"\xcc\x02\n" +
 	"\x19SetOrgStorageQuotaRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12+\n" +
 	"\x0forg_quota_bytes\x18\x02 \x01(\x03H\x00R\rorgQuotaBytes\x88\x01\x01\x12<\n" +
@@ -8771,6 +8783,7 @@ func file_files_v1_files_proto_init() {
 	file_files_v1_files_proto_msgTypes[67].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[69].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[74].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[76].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[77].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[79].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[81].OneofWrappers = []any{}

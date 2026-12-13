@@ -14,6 +14,7 @@ from uniffy.core.models.crypto.org_encryption_key import OrgEncryptionKey
 from uniffy.core.models.files.file import File
 from uniffy.core.models.files.folder import Folder
 from uniffy.core.models.files.saved_filter import SavedFileFilter
+from uniffy.core.models.files.storage_quota import StorageQuota
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
 from uniffy.core.models.notes.note import Note
@@ -68,6 +69,8 @@ async def _delete_organization(session, organization_id) -> None:
     await session.execute(
         delete(OrganizationMember).where(OrganizationMember.organization_id == organization_id)
     )
+    # With billing configured, creation also writes the Free plan's storage cap.
+    await session.execute(delete(StorageQuota).where(StorageQuota.organization_id == organization_id))
     await session.execute(delete(Organization).where(Organization.id == organization_id))
     await session.commit()
 

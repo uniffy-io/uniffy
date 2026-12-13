@@ -279,6 +279,8 @@ message GetAuthConfigResponse {
   bool public_registration_enabled = 1;
   // True while the deployment has no user at all; the client shows the setup screen.
   bool setup_required = 2;
+  // True only where Stripe billing is configured; clients show no billing surface otherwise.
+  bool billing_enabled = 3;
 }
 
 message SetupDeploymentRequest {

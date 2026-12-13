@@ -42,7 +42,12 @@ from uniffy_proto.superadmin.v1.system_directory_pb import (
 )
 
 from uniffy.core.auth.principal import current_user_id
-from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
+from uniffy.core.errors import (
+    FailedPreconditionError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from uniffy.core.search import SearchIndexer
 from uniffy.domains.calls.lifecycle import CallRevocationLifecycle
 from uniffy.domains.platform.directory.converters import (
@@ -75,6 +80,8 @@ def _map_domain_error(exc: Exception) -> ConnectError:
         return ConnectError(Code.NOT_FOUND, str(exc))
     if isinstance(exc, ValidationError):
         return ConnectError(Code.INVALID_ARGUMENT, str(exc))
+    if isinstance(exc, FailedPreconditionError):
+        return ConnectError(Code.FAILED_PRECONDITION, str(exc))
     if isinstance(exc, ValueError):
         return ConnectError(Code.INVALID_ARGUMENT, str(exc))
     logger.exception("Unhandled error in platform directory handler")

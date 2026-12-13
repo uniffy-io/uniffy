@@ -1,7 +1,10 @@
-"""Self service organization creation: policy gate, rate limits, slug rules and the create call."""
+"""Self service organization creation: policy gate, rate limits, the Free organization limit,
+slug rules and the staged create.
+"""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 from uuid import UUID
 
@@ -14,6 +17,7 @@ from uniffy.core.errors import (
     RateLimitExceededError,
     ValidationError,
 )
+from uniffy.core.models.billing import BillingOrgCreation
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import (
     OrganizationMember,
@@ -22,6 +26,7 @@ from uniffy.core.models.login.organization_member import (
 )
 from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
+from uniffy.domains.billing.errors import BillingFreeOrgLimitError
 from uniffy.domains.organizations.creation import (
     ORG_CREATE_LIMIT_PER_IP,
     ORG_CREATE_LIMIT_PER_USER,
@@ -45,10 +50,17 @@ def _result(value: object) -> MagicMock:
     return result
 
 
-def _session(user: User | None, *, slug_taken: bool = False) -> MagicMock:
-    """Answers the user lookup, the slug availability check, then the owner membership read."""
+def _session(
+    user: User | None, *, slug_taken: bool = False, scalars: tuple[object, ...] = ()
+) -> MagicMock:
+    """Answers the user lookup, the slug availability check, then the owner membership read;
+    `scalars` answers the Free limit gate's operator flag and count in order.
+    """
     session = MagicMock()
     session.rollback = AsyncMock()
+    session.commit = AsyncMock()
+    session.refresh = AsyncMock()
+    session.scalar = AsyncMock(side_effect=list(scalars))
     session.membership = None
 
     async def execute(statement: object) -> MagicMock:
@@ -77,7 +89,8 @@ class Collaborators:
     allowed: AsyncMock
     rate_limit: AsyncMock
     client_ip: MagicMock
-    create: AsyncMock
+    stage: AsyncMock
+    finish: AsyncMock
     indexer: MagicMock
 
 
@@ -90,25 +103,28 @@ def collaborators() -> Iterator[Collaborators]:
         patch(f"{_MODULE}.user_can_create_organization", allowed),
         patch(f"{_MODULE}.check_rate_limit", rate_limit),
         patch(f"{_MODULE}.client_ip_for_rate_limit", client_ip),
-        patch.object(OrganizationOperations, "create", autospec=True) as create,
+        patch.object(OrganizationOperations, "stage_organization", autospec=True) as stage,
+        patch.object(
+            OrganizationOperations, "finish_organization_create_after_commit", autospec=True
+        ) as finish,
     ):
-        yield Collaborators(allowed, rate_limit, client_ip, create, MagicMock())
+        yield Collaborators(allowed, rate_limit, client_ip, stage, finish, MagicMock())
 
 
 def _created(session: MagicMock, user_id: UUID, collaborators: Collaborators) -> None:
-    """Make the mocked create return an org and leave its owner row for the follow up read."""
+    """Make the mocked staging return an org and leave its owner row for the follow up read."""
 
-    async def create(_ops: OrganizationOperations, **kwargs: object) -> Organization:
-        org = Organization(id=generate_id(), name=kwargs["name"], slug=kwargs["slug"])
+    async def stage(_ops: OrganizationOperations, **kwargs: object) -> SimpleNamespace:
+        org = Organization(id=kwargs["organization_id"], name=kwargs["name"], slug=kwargs["slug"])
         session.membership = OrganizationMember(
             user_id=user_id,
             organization_id=org.id,
             role=OrganizationRole.OWNER,
             source=OrganizationMemberSource.CREATED,
         )
-        return org
+        return SimpleNamespace(organization=org)
 
-    collaborators.create.side_effect = create
+    collaborators.stage.side_effect = stage
 
 
 async def _create(
@@ -140,7 +156,7 @@ class TestGates:
 
         collaborators.allowed.assert_awaited_once()
         collaborators.rate_limit.assert_not_awaited()
-        collaborators.create.assert_not_awaited()
+        collaborators.stage.assert_not_awaited()
 
     async def test_missing_user_is_not_found(self, collaborators: Collaborators) -> None:
         with pytest.raises(NotFoundError):
@@ -171,7 +187,7 @@ class TestGates:
         with pytest.raises(RateLimitExceededError):
             await _create(_session(user), user.id, collaborators)
 
-        collaborators.create.assert_not_awaited()
+        collaborators.stage.assert_not_awaited()
 
 
 class TestRateLimitBuckets:
@@ -220,8 +236,8 @@ class TestSlug:
 
         org, _ = await _create(session, user.id, collaborators, name=f"  {_NAME} ", slug=slug)
 
-        assert collaborators.create.await_args.kwargs["slug"] == _DERIVED_SLUG
-        assert collaborators.create.await_args.kwargs["name"] == _NAME
+        assert collaborators.stage.await_args.kwargs["slug"] == _DERIVED_SLUG
+        assert collaborators.stage.await_args.kwargs["name"] == _NAME
         assert org.slug == _DERIVED_SLUG
 
     async def test_given_slug_is_normalised(self, collaborators: Collaborators) -> None:
@@ -231,7 +247,7 @@ class TestSlug:
 
         await _create(session, user.id, collaborators, slug=f"  {_GIVEN_SLUG.upper()} ")
 
-        assert collaborators.create.await_args.kwargs["slug"] == _GIVEN_SLUG
+        assert collaborators.stage.await_args.kwargs["slug"] == _GIVEN_SLUG
 
     async def test_malformed_slug_is_rejected(self, collaborators: Collaborators) -> None:
         user = _user()
@@ -240,7 +256,7 @@ class TestSlug:
             await _create(_session(user), user.id, collaborators, slug="acme corp!")
 
         assert rejected.value.field == _SLUG_FIELD
-        collaborators.create.assert_not_awaited()
+        collaborators.stage.assert_not_awaited()
 
     async def test_taken_slug_is_rejected(self, collaborators: Collaborators) -> None:
         user = _user()
@@ -250,14 +266,14 @@ class TestSlug:
 
         assert rejected.value.field == _SLUG_FIELD
         assert rejected.value.message == _SLUG_TAKEN
-        collaborators.create.assert_not_awaited()
+        collaborators.stage.assert_not_awaited()
 
     async def test_slug_claimed_during_the_create_becomes_the_slug_error(
         self, collaborators: Collaborators
     ) -> None:
         user = _user()
         session = _session(user)
-        collaborators.create.side_effect = IntegrityError(
+        collaborators.stage.side_effect = IntegrityError(
             "INSERT INTO login_organizations",
             {},
             Exception(
@@ -275,7 +291,7 @@ class TestSlug:
     async def test_other_integrity_errors_propagate(self, collaborators: Collaborators) -> None:
         user = _user()
         session = _session(user)
-        collaborators.create.side_effect = IntegrityError(
+        collaborators.stage.side_effect = IntegrityError(
             "INSERT INTO login_organization_members",
             {},
             Exception('duplicate key value violates unique constraint "uq_other"'),
@@ -297,18 +313,103 @@ class TestCreate:
 
         org, membership = await _create(session, user.id, collaborators, slug="acme")
 
-        collaborators.create.assert_awaited_once_with(
+        collaborators.stage.assert_awaited_once_with(
             ANY,
             name=_NAME,
             slug="acme",
             owner_user_id=user.id,
             plan="free",
             actor_user_id=user.id,
-            search_indexer=collaborators.indexer,
             owner_source=OrganizationMemberSource.CREATED,
             begin_onboarding=True,
+            organization_id=org.id,
         )
+        session.commit.assert_awaited_once()
+        (_, staged), kwargs = collaborators.finish.await_args
+        assert staged.organization is org
+        assert kwargs == {"search_indexer": collaborators.indexer}
         assert membership.organization_id == org.id
         assert membership.user_id == user.id
         assert membership.role is OrganizationRole.OWNER
         session.rollback.assert_not_awaited()
+
+    async def test_a_slug_claimed_before_the_commit_becomes_the_slug_error(
+        self, collaborators: Collaborators
+    ) -> None:
+        user = _user()
+        session = _session(user)
+        _created(session, user.id, collaborators)
+        session.commit.side_effect = IntegrityError(
+            "INSERT INTO login_organizations",
+            {},
+            Exception(
+                'duplicate key value violates unique constraint "ix_login_organizations_slug"'
+            ),
+        )
+
+        with pytest.raises(ValidationError) as rejected:
+            await _create(session, user.id, collaborators, slug="acme")
+
+        assert rejected.value.message == _SLUG_TAKEN
+        session.rollback.assert_awaited_once()
+        collaborators.finish.assert_not_awaited()
+
+    async def test_a_failed_staging_rolls_back_and_runs_no_follow_up(
+        self, collaborators: Collaborators
+    ) -> None:
+        user = _user()
+        session = _session(user)
+        collaborators.stage.side_effect = RuntimeError("audit unavailable")
+
+        with pytest.raises(RuntimeError, match="audit unavailable"):
+            await _create(session, user.id, collaborators, slug="acme")
+
+        session.rollback.assert_awaited_once()
+        session.commit.assert_not_awaited()
+        collaborators.finish.assert_not_awaited()
+
+
+class TestFreeOrganizationLimit:
+    async def test_billing_off_writes_no_claim_and_never_refuses(
+        self, collaborators: Collaborators
+    ) -> None:
+        user = _user()
+        session = _session(user)
+        _created(session, user.id, collaborators)
+
+        await _create(session, user.id, collaborators, slug="acme")
+
+        session.scalar.assert_not_awaited()
+        session.add.assert_not_called()
+        collaborators.stage.assert_awaited_once()
+
+    async def test_the_claim_names_the_organization_it_stages(
+        self, collaborators: Collaborators, enable_billing: Callable[..., None]
+    ) -> None:
+        enable_billing()
+        user = _user()
+        session = _session(user, scalars=(False, 1))
+        _created(session, user.id, collaborators)
+
+        org, _ = await _create(session, user.id, collaborators, slug="acme")
+
+        [claim] = [c.args[0] for c in session.add.call_args_list]
+        assert isinstance(claim, BillingOrgCreation)
+        assert (claim.organization_id, claim.user_id, claim.upgraded_at) == (org.id, user.id, None)
+        session.commit.assert_awaited_once()
+
+    async def test_a_refusal_at_the_limit_stages_no_organization(
+        self, collaborators: Collaborators, enable_billing: Callable[..., None]
+    ) -> None:
+        enable_billing()
+        user = _user()
+        session = _session(user, scalars=(False, 2))
+
+        with pytest.raises(BillingFreeOrgLimitError):
+            await _create(session, user.id, collaborators, slug="acme")
+
+        collaborators.stage.assert_not_awaited()
+        collaborators.finish.assert_not_awaited()
+        session.add.assert_not_called()
+        session.commit.assert_not_awaited()
+        session.rollback.assert_awaited_once()

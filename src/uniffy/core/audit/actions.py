@@ -278,6 +278,42 @@ class Action:
     ROOM_ARCHIVED = "room.archived"
     ROOM_DELETED = "room.deleted"
 
+    # Operator comps write two rows: the tenant row leaves out the operator's reason, and the
+    # system. row, outside any organization, carries it to the platform feed only.
+    BILLING_COMP_SET = "billing.comp_set"
+    BILLING_COMP_CLEARED = "billing.comp_cleared"
+    SYSTEM_BILLING_COMP_SET = "system.billing_comp_set"
+    SYSTEM_BILLING_COMP_CLEARED = "system.billing_comp_cleared"
+    # Subscription changes and comp expiry use the same pair so the platform feed sees them.
+    BILLING_SUBSCRIPTION_CHANGED = "billing.subscription_changed"
+    BILLING_COMP_EXPIRED = "billing.comp_expired"
+    SYSTEM_BILLING_SUBSCRIPTION_CHANGED = "system.billing_subscription_changed"
+    SYSTEM_BILLING_COMP_EXPIRED = "system.billing_comp_expired"
+    # The owner kept the current plan, dropping an increase that waited for its payment.
+    BILLING_PENDING_CHANGE_DISCARDED = "billing.pending_change_discarded"
+    SYSTEM_BILLING_PENDING_CHANGE_DISCARDED = "system.billing_pending_change_discarded"
+    # Caps an operator staged for an organization that predates billing.
+    BILLING_CAPS_BACKFILLED = "billing.caps_backfilled"
+    SYSTEM_BILLING_CAPS_BACKFILLED = "system.billing_caps_backfilled"
+    # Operator special terms pair like comps, the reason on the system row only.
+    BILLING_SPECIAL_TERMS_SET = "billing.special_terms_set"
+    BILLING_SPECIAL_TERMS_CLEARED = "billing.special_terms_cleared"
+    BILLING_SPECIAL_TERMS_EXPIRED = "billing.special_terms_expired"
+    SYSTEM_BILLING_SPECIAL_TERMS_SET = "system.billing_special_terms_set"
+    SYSTEM_BILLING_SPECIAL_TERMS_CLEARED = "system.billing_special_terms_cleared"
+    SYSTEM_BILLING_SPECIAL_TERMS_EXPIRED = "system.billing_special_terms_expired"
+    # New plan terms concern every tenant on the plan, so only the platform feed records them.
+    SYSTEM_BILLING_PLAN_TERMS_PUBLISHED = "system.billing_plan_terms_published"
+    # Custom prices and price moves pair like comps, the reason on the system row only.
+    BILLING_CUSTOM_PRICE_SET = "billing.custom_price_set"
+    BILLING_CUSTOM_PRICE_CLEARED = "billing.custom_price_cleared"
+    BILLING_PRICE_MOVED = "billing.price_moved"
+    SYSTEM_BILLING_CUSTOM_PRICE_SET = "system.billing_custom_price_set"
+    SYSTEM_BILLING_CUSTOM_PRICE_CLEARED = "system.billing_custom_price_cleared"
+    SYSTEM_BILLING_PRICE_MOVED = "system.billing_price_moved"
+    # One request moving every subscription on a plan; each move then audits on its own.
+    SYSTEM_BILLING_PRICE_MOVES_QUEUED = "system.billing_price_moves_queued"
+
 
 def tool_call_action(tool_name: str) -> str:
     """Build the dynamic action identifier for an agent tool call."""
