@@ -27,6 +27,8 @@ from uniffy.core.models.agents.agent import Agent
 from uniffy.core.models.audit.event import AuditEvent
 from uniffy.core.models.crypto.org_encryption_key import OrgEncryptionKey
 from uniffy.core.models.files.folder import Folder
+from uniffy.core.models.files.storage_quota import StorageQuota
+from uniffy.core.models.files.storage_usage import StorageUsage
 from uniffy.core.models.integrations.connection import IntegrationConnection
 from uniffy.core.models.login.group import Group
 from uniffy.core.models.login.group_member import GroupMember
@@ -148,6 +150,9 @@ async def _delete_env(db_session: AsyncSession, env: NS) -> None:
     )
     await db_session.execute(delete(RoomBooking).where(RoomBooking.organization_id == env.org_id))
     await db_session.execute(delete(Room).where(Room.organization_id == env.org_id))
+    # Storage counters follow every stored byte, so a test that stores any leaves a usage row.
+    await db_session.execute(delete(StorageUsage).where(StorageUsage.organization_id == env.org_id))
+    await db_session.execute(delete(StorageQuota).where(StorageQuota.organization_id == env.org_id))
     await db_session.execute(delete(Folder).where(Folder.organization_id == env.org_id))
     group_ids = list(
         (

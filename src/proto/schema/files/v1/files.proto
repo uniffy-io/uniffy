@@ -804,6 +804,9 @@ message GetOrgStorageQuotaResponse {
   OrgStorageQuota quota = 1;
   int64 total_used_bytes = 2;
   int32 total_file_count = 3;
+  // Set while the organization's plan caps storage. The org quota then stays
+  // enforced and at or below this value; unset leaves the quota to the admin.
+  optional int64 plan_quota_bytes = 4;
 }
 
 message SetOrgStorageQuotaRequest {

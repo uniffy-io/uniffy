@@ -13,6 +13,12 @@ import {
   fetchModelsForKey,
   removeProviderKey,
 } from "@/features/agents/store/agentProvidersThunks";
+import { resolveBillingEnabled } from "@/features/billing/store/billingThunks";
+import {
+  isMemberLimitReached,
+  memberLimitGuidance,
+  memberLimitMessage,
+} from "@/features/billing/utils/memberLimit";
 
 const thunk = createAsyncThunk.withTypes<{
   state: RootState;
@@ -92,14 +98,30 @@ export interface InviteOutcome {
 /** One invitation per address; each failure stays beside its address instead of a toast per row. */
 export const inviteTeam = thunk<InviteOutcome[], { emails: string[]; role: OrganizationRole }>(
   "onboarding/inviteTeam",
-  async ({ emails, role }, { getState }) => {
+  async ({ emails, role }, { dispatch, getState }) => {
     const organizationId = getState().auth.currentOrganizationId ?? "";
+    let memberLimit: string | null = null;
+    // Worded like the members page: only the owner of an organization with billing can add seats.
+    const memberLimitRefusal = async (): Promise<string> => {
+      if (memberLimit === null) {
+        // Joins a probe already in flight, so the wording waits for the deployment's answer.
+        const probe = await dispatch(resolveBillingEnabled());
+        const billingEnabled = resolveBillingEnabled.fulfilled.match(probe) ? probe.payload : null;
+        const isOwner = getState().auth.currentOrganizationRole === "OWNER";
+        memberLimit = memberLimitMessage(memberLimitGuidance(billingEnabled, isOwner));
+      }
+      return memberLimit;
+    };
     const outcomes: InviteOutcome[] = [];
     for (const email of emails) {
       try {
         await invitationsApi.invite({ organizationId, email, role });
         outcomes.push({ email, error: null });
       } catch (error) {
+        if (isMemberLimitReached(error)) {
+          outcomes.push({ email, error: await memberLimitRefusal() });
+          continue;
+        }
         const message = error instanceof Error ? friendlyErrorMessage(error.message) : null;
         outcomes.push({ email, error: message ?? "Could not invite this address." });
       }

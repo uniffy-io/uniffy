@@ -31,6 +31,7 @@ from uniffy_proto.agents.v1.skills_connect import SkillsServiceASGIApplication
 from uniffy_proto.audit.v1.audit_connect import AuditServiceASGIApplication
 from uniffy_proto.auth.v1.auth_connect import AuthServiceASGIApplication
 from uniffy_proto.auth.v1.mfa_connect import MfaServiceASGIApplication
+from uniffy_proto.billing.v1.billing_connect import BillingServiceASGIApplication
 from uniffy_proto.bookmarks.v1.bookmarks_connect import BookmarksServiceASGIApplication
 from uniffy_proto.cal.v1.calendar_connect import CalendarServiceASGIApplication
 from uniffy_proto.cal.v1.connections_connect import CalendarConnectionsServiceASGIApplication
@@ -56,6 +57,9 @@ from uniffy_proto.search.v1.search_connect import SearchServiceASGIApplication
 from uniffy_proto.settings.v1.settings_connect import SettingsServiceASGIApplication
 from uniffy_proto.superadmin.v1.platform_audit_connect import (
     PlatformAuditServiceASGIApplication,
+)
+from uniffy_proto.superadmin.v1.platform_billing_connect import (
+    PlatformBillingServiceASGIApplication,
 )
 from uniffy_proto.superadmin.v1.support_session_connect import (
     SupportServiceASGIApplication,
@@ -124,6 +128,11 @@ from uniffy.domains.auth.handlers import AuthHandlers
 from uniffy.domains.auth.interceptors import AuthenticationInterceptor
 from uniffy.domains.auth.mfa.handlers import MfaHandlers
 from uniffy.domains.auth.mfa.operations import MfaOperations
+from uniffy.domains.billing.config import billing_enabled, load_billing_config
+from uniffy.domains.billing.handlers import BillingHandlers
+from uniffy.domains.billing.platform.handlers import PlatformBillingHandlers
+from uniffy.domains.billing.routes import create_billing_router
+from uniffy.domains.billing.terms import ensure_plan_terms
 from uniffy.domains.bookmarks.service import BookmarksServiceImpl
 from uniffy.domains.calls.channels import CallsLifecycle
 from uniffy.domains.calls.config import LiveKitConfigError
@@ -449,6 +458,13 @@ async def lifespan(app: FastAPI):
         logger.exception(f"Failed to sync bundled skills: {e}")
         raise
 
+    # The first organization pins its Free terms, so they must be stored before it exists.
+    try:
+        await ensure_plan_terms()
+    except Exception as e:
+        logger.exception(f"Billing plan terms seed failed: {e}")
+        raise
+
     try:
         await bootstrap_deployment(search_indexer)
         logger.info("Deployment bootstrap completed successfully")
@@ -501,6 +517,8 @@ def create_app(
     storage: ObjectStorage | None = None,
     search_engine: SearchEngine | None = None,
 ) -> FastAPI:
+    # A half-configured hosted deployment would leave new organizations without caps.
+    load_billing_config()
     storage = storage or S3Storage()
     search = WorkspaceSearch(search_engine or MeiliSearchEngine())
     search_indexer = SearchIndexer(search)
@@ -747,6 +765,13 @@ def _create_api_dispatcher(
         PlatformAuditServiceASGIApplication,
         PlatformAuditServiceImpl(),
     )
+    # Mounted with billing off too, so clients get the billing_disabled refusal, not a 404.
+    add_rpc("/billing.v1.BillingService", BillingServiceASGIApplication, BillingHandlers())
+    add_rpc(
+        "/superadmin.v1.PlatformBillingService",
+        PlatformBillingServiceASGIApplication,
+        PlatformBillingHandlers(),
+    )
     add_rpc("/comments.v1.CommentsService", CommentsServiceASGIApplication, CommentsHandlers())
     add_streaming_rpc(
         "/notifications.v1.NotificationsService",
@@ -827,5 +852,9 @@ def _create_api_dispatcher(
     dispatcher.add_service("/avatars", http_app)
     dispatcher.add_service("/agents/avatars", http_app)
     dispatcher.add_service("/realtime", http_app)
+    # Absent unless Stripe is configured, so a self-hosted deployment answers 404 here.
+    if billing_enabled():
+        http_app.include_router(create_billing_router())
+        dispatcher.add_service("/billing", http_app)
 
     return dispatcher

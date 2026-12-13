@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { PencilSimple } from "@phosphor-icons/react";
+import { Link } from "react-router-dom";
+import { Info, PencilSimple } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
 import { Button } from "@/components/ui/button";
 import { StorageProgressBar } from "@/features/admin/components/storage/StorageProgressBar";
 import { OrgQuotaEditDialog } from "@/features/admin/components/storage/OrgQuotaEditDialog";
+import { BILLING_PATH } from "@/features/billing/utils/paths";
 import { formatFileSize } from "@/shared/utils/dateFormatting";
 import { cn } from "@/shared/utils/cn";
 
@@ -12,6 +14,8 @@ export function OrgQuotaSection() {
   const orgQuota = useAppSelector((state) => state.admin.orgQuota);
   const totalUsedBytes = useAppSelector((state) => state.admin.orgTotalUsedBytes);
   const loading = useAppSelector((state) => state.admin.orgQuotaLoading);
+  const planQuota = useAppSelector((state) => state.admin.orgPlanQuotaBytes);
+  const isOwner = useAppSelector((state) => state.auth.currentOrganizationRole === "OWNER");
 
   if (loading && !orgQuota) {
     return (
@@ -35,6 +39,27 @@ export function OrgQuotaSection() {
             Edit
           </Button>
         </div>
+
+        {planQuota !== null && (
+          <p
+            className="-mt-2 mb-4 flex items-start gap-2 text-sm text-muted-foreground"
+            data-testid="storage-plan-limit"
+          >
+            <Info size={16} weight="duotone" className="mt-0.5 shrink-0" />
+            <span>
+              Your plan sets the storage limit at {formatFileSize(planQuota)}. You can lower it here
+              but not raise it.
+              {isOwner && (
+                <>
+                  {" "}
+                  <Link to={BILLING_PATH} className="text-primary hover:underline">
+                    Change plan
+                  </Link>
+                </>
+              )}
+            </span>
+          </p>
+        )}
 
         <StorageProgressBar
           usedBytes={totalUsedBytes}

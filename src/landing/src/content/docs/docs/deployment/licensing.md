@@ -42,7 +42,7 @@ Everything else stands. Run it internally at any scale. Modify it for your own u
 
 Two ways, and only two.
 
-We run `cloud.uniffy.io` for teams that do not want to operate servers. Free for up to 10 users, paid above that. You are paying for hosting, storage, backups, and the service levels on the pricing page, never for features.
+We run `cloud.uniffy.io` for teams that do not want to operate servers. Free for up to 5 users, paid above that. You are paying for hosting, storage, backups, and the service levels on the pricing page, never for features.
 
 We sell support for self hosted deployments. Upgrade help, incident response, a human who knows the codebase on the other end of a ticket. The [pricing page](/#pricing) lists three subscriptions, priced per deployment per year. The software stays free either way.
 

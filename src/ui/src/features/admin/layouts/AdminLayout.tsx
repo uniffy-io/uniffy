@@ -4,6 +4,8 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { SupportSessionBanner } from "@/features/admin/components/support/SupportSessionBanner";
 import { cn } from "@/shared/utils/cn";
 import { useAdminAccess } from "@/features/admin/hooks/useAdminHooks";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
+import { BILLING_PATH } from "@/features/billing/utils/paths";
 import type { Icon } from "@phosphor-icons/react";
 import {
   Buildings,
@@ -17,6 +19,7 @@ import {
   Robot,
   ClipboardText,
   CaretRight,
+  CreditCard,
   Key,
   Envelope,
   Kanban,
@@ -33,6 +36,8 @@ interface NavItem {
   name: string;
   path: string;
   icon: Icon;
+  /** Billing pages exist only where the deployment sells plans, and only org admins read them. */
+  requiresBilling?: boolean;
 }
 
 interface NavGroup {
@@ -47,6 +52,7 @@ const orgGroups: NavGroup[] = [
     title: "Access",
     items: [
       { name: "Organization", path: "/admin/organization", icon: Buildings },
+      { name: "Billing", path: BILLING_PATH, icon: CreditCard, requiresBilling: true },
       { name: "Members", path: "/admin/members", icon: Users },
       { name: "Teams", path: "/admin/teams", icon: TreeStructure },
       { name: "Groups", path: "/admin/groups", icon: UsersThree },
@@ -166,14 +172,19 @@ function DesktopGroup({
 
 export function AdminLayout() {
   const location = useLocation();
-  const { canAccessAdmin } = useAdminAccess();
+  const { canAccessAdmin, isOrgAdmin } = useAdminAccess();
+  const billingEnabled = useBillingEnabled();
   const [collapsedPref, setCollapsedPref] = useState<Set<string>>(loadCollapsed);
 
   if (!canAccessAdmin) {
     return <Navigate to="/" replace />;
   }
 
-  const visibleGroups: NavGroup[] = orgGroups;
+  const showBilling = billingEnabled === true && isOrgAdmin;
+  const visibleGroups: NavGroup[] = orgGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.requiresBilling || showBilling),
+  }));
 
   const activeGroupId = visibleGroups.find((g) =>
     g.items.some((i) => isItemActive(location.pathname, i.path)),

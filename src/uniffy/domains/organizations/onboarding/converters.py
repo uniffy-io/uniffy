@@ -19,6 +19,7 @@ STEP_TO_PROTO: dict[OnboardingStep, OnboardingStepProto] = {
     OnboardingStep.SHARING: OnboardingStepProto.SHARING,
     OnboardingStep.APPEARANCE: OnboardingStepProto.APPEARANCE,
     OnboardingStep.AGENTS: OnboardingStepProto.AGENTS,
+    OnboardingStep.PLAN: OnboardingStepProto.PLAN,
     OnboardingStep.TEAM: OnboardingStepProto.TEAM,
     OnboardingStep.LAUNCH: OnboardingStepProto.LAUNCH,
 }

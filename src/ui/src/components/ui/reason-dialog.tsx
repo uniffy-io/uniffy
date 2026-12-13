@@ -12,11 +12,15 @@ export interface ReasonDialogProps {
   reasonLabel?: string;
   reasonPlaceholder?: string;
   reasonRequired?: boolean;
+  /** The longest reason the server accepts. */
+  maxLength?: number;
   confirmSlug?: { slug: string; helperText?: React.ReactNode };
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "danger" | "warning" | "default";
   loading?: boolean;
+  /** Extra choices above the reason field; the caller owns their state. */
+  children?: React.ReactNode;
 }
 
 export function ReasonDialog({
@@ -28,11 +32,13 @@ export function ReasonDialog({
   reasonLabel = "Reason",
   reasonPlaceholder = "Short description for the audit log",
   reasonRequired = true,
+  maxLength,
   confirmSlug,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   variant = "danger",
   loading = false,
+  children,
 }: ReasonDialogProps) {
   const reasonRef = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState("");
@@ -88,6 +94,7 @@ export function ReasonDialog({
               ) : null}
             </div>
           ) : null}
+          {children}
           <div>
             <label className="block text-sm text-muted-foreground mb-1">
               {reasonLabel}
@@ -105,6 +112,7 @@ export function ReasonDialog({
                 }
               }}
               placeholder={reasonPlaceholder}
+              maxLength={maxLength}
               disabled={loading}
             />
           </div>

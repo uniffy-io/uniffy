@@ -160,6 +160,38 @@ services:
         restart: "no"
         command: uv run python -m uniffy.scripts.demo_company --fresh-only
 
+    # Optional Stripe sandbox webhook forwarder for billing work. Start with
+    # `./manage.py stack up -p billing`. It reads STRIPE_API_KEY from the repo
+    # .env through compose interpolation, so no other variable reaches it.
+    # `docker compose run --rm stripe listen --print-secret` prints the
+    # STRIPE_WEBHOOK_SECRET the backend needs; it is stable per API key.
+    stripe:
+        <<: *contained
+        image: stripe/stripe-cli:v1.56.0@sha256:099112e9c983d83b493e3fae60aa344e3a52e711df0a5ee963d714f77a375a28
+        container_name: uniffy-dev-stripe
+        cap_add: []
+        tmpfs: [/tmp, /root/.config]
+        restart: unless-stopped
+        networks: [uniffy-network]
+        environment:
+            STRIPE_API_KEY: "${STRIPE_API_KEY:-}"
+            STRIPE_CLI_TELEMETRY_OPTOUT: "1"
+        command:
+            - listen
+            - --skip-update
+            - --forward-to
+            - http://backend:8000/api/billing/stripe/webhook
+            - --events
+            - checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.pending_update_applied,customer.subscription.pending_update_expired,invoice.paid,invoice.payment_failed
+        depends_on:
+            - backend
+        profiles: [billing, all]
+        logging:
+            driver: json-file
+            options:
+                max-size: "10m"
+                max-file: "3"
+
     # Shared base for every Node workspace dev container (ui, landing, ...).
     # Each service overrides command, ports, and PNPM_FILTER.
     ui:

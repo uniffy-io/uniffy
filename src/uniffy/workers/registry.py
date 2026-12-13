@@ -101,6 +101,50 @@ from uniffy.domains.audit.jobs.jobs import (
     PROVISION_AUDIT_PARTITIONS_JOB_TIMEOUT_SECONDS,
     provision_audit_partitions,
 )
+from uniffy.domains.billing.jobs.contracts import (
+    APPLY_EVENT,
+    BILLING_APPLY_EVENT_TIMEOUT_SECONDS,
+    BILLING_CALL_RESULT_SECONDS,
+    BILLING_CALL_WAIT_SECONDS,
+    BILLING_JOB_REFS,
+    BILLING_REAPPLY_CAPS_TIMEOUT_SECONDS,
+    BILLING_RECONCILE_TIMEOUT_SECONDS,
+    BILLING_SCHEDULED_JOB_REFS,
+    BILLING_SYNC_PRICES_TIMEOUT_SECONDS,
+    CANCEL_FOR_DELETED_ORG,
+    CLOSE_STALE_CHECKOUT,
+    CONFIRM_CHECKOUT,
+    CREATE_CHECKOUT,
+    CREATE_CUSTOM_PRICE,
+    CREATE_PORTAL_SESSION,
+    CREATE_TERMS_PRICE,
+    LIST_INVOICES,
+    MOVE_PRICE,
+    PREVIEW_CHANGE,
+    REAPPLY_CAPS,
+    RECONCILE_SCHEDULE,
+    SYNC_PRICES_SCHEDULE,
+    UPDATE_SUBSCRIPTION,
+)
+from uniffy.domains.billing.jobs.events import (
+    EVENT_JOB_MAX_TRIES,
+    apply_event,
+    cancel_for_deleted_org,
+)
+from uniffy.domains.billing.jobs.jobs import (
+    close_stale_checkout,
+    confirm_checkout,
+    create_checkout,
+    create_custom_price,
+    create_portal_session,
+    create_terms_price,
+    list_invoices,
+    move_price,
+    preview_change,
+    update_subscription,
+)
+from uniffy.domains.billing.jobs.maintenance import reconcile_billing, sync_billing_prices
+from uniffy.domains.billing.jobs.reapply import reapply_caps
 from uniffy.domains.calls.jobs.contracts import (
     CALLS_JOB_REFS,
     CALLS_SCHEDULED_JOB_REFS,
@@ -385,6 +429,13 @@ CORE_JOB_REGISTRATIONS = (
         timeout=REAP_MULTIPART_UPLOADS_JOB_TIMEOUT_SECONDS,
     ),
     _bind(REINDEX_ORG_CONTENT_FOR_DEFAULTS, reindex_org_content_for_defaults),
+    # No kept result, so the reconcile schedule can restart a sweep as soon as a run ends.
+    _bind(
+        REAPPLY_CAPS,
+        reapply_caps,
+        timeout=BILLING_REAPPLY_CAPS_TIMEOUT_SECONDS,
+        keep_result=0,
+    ),
     _bind(PROJECT_REALTIME_DOCUMENT, project_realtime_document),
     # Retries come from the dispatcher; a kept result would also dedupe the next pass.
     _bind(
@@ -485,6 +536,50 @@ EGRESS_JOB_REGISTRATIONS = (
         push_calendar_change,
         timeout=PUSH_JOB_TIMEOUT_SECONDS,
         max_tries=1,
+    ),
+    # The API waits on these; a retry would act after the owner was told it failed.
+    *(
+        _bind(
+            ref,
+            handler,
+            timeout=BILLING_CALL_WAIT_SECONDS,
+            keep_result=BILLING_CALL_RESULT_SECONDS,
+            max_tries=1,
+        )
+        for ref, handler in (
+            (CREATE_CHECKOUT, create_checkout),
+            (CONFIRM_CHECKOUT, confirm_checkout),
+            (CREATE_PORTAL_SESSION, create_portal_session),
+            (PREVIEW_CHANGE, preview_change),
+            (UPDATE_SUBSCRIPTION, update_subscription),
+            (LIST_INVOICES, list_invoices),
+            (CREATE_TERMS_PRICE, create_terms_price),
+            (CREATE_CUSTOM_PRICE, create_custom_price),
+            # Also queued unwaited for a whole plan; a lost move stays visible as behind.
+            (MOVE_PRICE, move_price),
+        )
+    ),
+    _bind(
+        CLOSE_STALE_CHECKOUT,
+        close_stale_checkout,
+        timeout=BILLING_CALL_WAIT_SECONDS,
+        keep_result=0,
+        max_tries=1,
+    ),
+    # No kept result, so the reconcile sweep can queue an event again as soon as a run ends.
+    _bind(
+        APPLY_EVENT,
+        apply_event,
+        timeout=BILLING_APPLY_EVENT_TIMEOUT_SECONDS,
+        keep_result=0,
+        max_tries=EVENT_JOB_MAX_TRIES,
+    ),
+    _bind(
+        CANCEL_FOR_DELETED_ORG,
+        cancel_for_deleted_org,
+        timeout=BILLING_APPLY_EVENT_TIMEOUT_SECONDS,
+        keep_result=0,
+        max_tries=EVENT_JOB_MAX_TRIES,
     ),
 )
 
@@ -649,6 +744,21 @@ EGRESS_SCHEDULED_REGISTRATIONS = (
         EXECUTE_AGENT_CRON_TASKS_SCHEDULE,
         execute_agent_cron_tasks,
     ),
+    _bind_schedule(
+        RECONCILE_SCHEDULE,
+        reconcile_billing,
+        second=(5,),
+        timeout=BILLING_RECONCILE_TIMEOUT_SECONDS,
+    ),
+    # Stripe is asked only while a paid plan's current terms have no price recorded.
+    _bind_schedule(
+        SYNC_PRICES_SCHEDULE,
+        sync_billing_prices,
+        minute=(3, 13, 23, 33, 43, 53),
+        second=(35,),
+        run_at_startup=True,
+        timeout=BILLING_SYNC_PRICES_TIMEOUT_SECONDS,
+    ),
 )
 
 _JOB_REFS = (
@@ -660,6 +770,7 @@ _JOB_REFS = (
     *SKILL_JOB_REFS,
     *EVALUATION_JOB_REFS,
     *AUDIT_JOB_REFS,
+    *BILLING_JOB_REFS,
     *CALENDAR_JOB_REFS,
     *CALLS_JOB_REFS,
     *CHAT_JOB_REFS,
@@ -685,6 +796,7 @@ _SCHEDULED_JOB_REFS = (
     *SKILL_SCHEDULED_JOB_REFS,
     *EVALUATION_SCHEDULED_JOB_REFS,
     *AUDIT_SCHEDULED_JOB_REFS,
+    *BILLING_SCHEDULED_JOB_REFS,
     *CALENDAR_SCHEDULED_JOB_REFS,
     *CALLS_SCHEDULED_JOB_REFS,
     *CHAT_SCHEDULED_JOB_REFS,

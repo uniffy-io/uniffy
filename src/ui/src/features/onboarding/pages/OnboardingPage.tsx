@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useBillingSummary } from "@/features/billing/hooks/useBilling";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
 import {
   selectCurrentOrganization,
   selectOrganizationsStatus,
@@ -13,9 +15,11 @@ import { AppearanceStep } from "@/features/onboarding/components/steps/Appearanc
 import { LaunchStep } from "@/features/onboarding/components/steps/LaunchStep";
 import { MentionDisplayStep } from "@/features/onboarding/components/steps/MentionDisplayStep";
 import { MentionsStep } from "@/features/onboarding/components/steps/MentionsStep";
+import { PlanStep } from "@/features/onboarding/components/steps/PlanStep";
 import { SharingStep } from "@/features/onboarding/components/steps/SharingStep";
 import { TeamStep } from "@/features/onboarding/components/steps/TeamStep";
 import { WelcomeStep } from "@/features/onboarding/components/steps/WelcomeStep";
+import { launchPlanLabel, teamSeats } from "@/features/onboarding/plan";
 import { buildScene } from "@/features/onboarding/scenes";
 import { preloadDestination } from "@/features/onboarding/launch/destinations";
 import { enterThroughPortal } from "@/components/orbit/launch/launchCurtain";
@@ -36,7 +40,7 @@ import {
   finishOnboarding,
   recordOnboardingStep,
 } from "@/features/onboarding/store/onboardingThunks";
-import { ONBOARDING_STEPS, stepIndex, type OnboardingStepId } from "@/features/onboarding/steps";
+import { shownStep, stepIndex, stepsFor, type OnboardingStepId } from "@/features/onboarding/steps";
 import "@/features/onboarding/styles/onboarding.css";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import type { MentionDisplayMode } from "@/components/mention/mentionStateContext";
@@ -58,6 +62,8 @@ export function OnboardingPage() {
   const mentionDisplaySetting = useAppSelector(
     (state) => state.settings.effectiveSettings?.appearance.mentionDisplay,
   );
+  const billingEnabled = useBillingEnabled();
+  const billing = useBillingSummary("owner");
 
   const [sharingPick, setSharingPick] = useState<SharingPreset | null>(null);
   const [invitees, setInvitees] = useState<string[]>([]);
@@ -67,9 +73,12 @@ export function OnboardingPage() {
   const orbitRef = useRef<HTMLDivElement>(null);
 
   const organizationName = organization?.name ?? organizationSlug;
+  const steps = useMemo(() => stepsFor(billingEnabled), [billingEnabled]);
   // Keep the last screen mounted through the launch animation after completion.
   const step: OnboardingStepId | null =
-    onboarding && (onboarding.pending || launching) ? onboarding.currentStep : null;
+    onboarding && (onboarding.pending || launching)
+      ? shownStep(onboarding.currentStep, steps)
+      : null;
   const sharing = sharingPick ?? storedSharing ?? DEFAULT_SHARING_PRESET;
   // The settings default is expanded, so anything but an explicit compact reads as expanded.
   const mentionDisplay: MentionDisplayMode =
@@ -108,7 +117,7 @@ export function OnboardingPage() {
 
   const advance = (offset: number) => {
     if (!step) return;
-    const target = ONBOARDING_STEPS[stepIndex(step) + offset];
+    const target = steps[stepIndex(step, steps) + offset];
     if (target) goTo(target.id);
   };
 
@@ -126,11 +135,14 @@ export function OnboardingPage() {
     navigate(destination, { replace: true });
   };
 
-  const recordOutcomes = (results: InviteOutcome[]) =>
+  const recordOutcomes = (results: InviteOutcome[]) => {
     setOutcomes((current) => ({
       ...current,
       ...Object.fromEntries(results.map((result) => [result.email, result])),
     }));
+    // Each sent invitation holds a seat, so the room left shrinks.
+    if (results.some((result) => result.error === null)) billing.refreshQuietly();
+  };
 
   if (!organizationId || !isOwner || settled === "failed") return <Navigate to="/" replace />;
   if (onboarding && !onboarding.pending && !launching) return <Navigate to="/" replace />;
@@ -144,6 +156,7 @@ export function OnboardingPage() {
       scene={scene}
       orbitRef={orbitRef}
       step={step}
+      steps={steps}
       organizationName={organizationName}
       launching={launching}
       onSkip={step && step !== "launch" && !launching ? () => setConfirmSkip(true) : null}
@@ -170,12 +183,16 @@ export function OnboardingPage() {
         )}
         {step === "appearance" && <AppearanceStep onNext={next} onBack={back} />}
         {step === "agents" && <AgentsStep onNext={next} onBack={back} />}
+        {step === "plan" && (
+          <PlanStep organizationName={organizationName} onNext={next} onBack={back} />
+        )}
         {step === "team" && (
           <TeamStep
             invitees={invitees}
             onInviteesChange={setInvitees}
             outcomes={outcomes}
             onOutcomes={recordOutcomes}
+            seats={teamSeats(billing.account, billing.plans, billing.usage)}
             onNext={next}
             onBack={back}
           />
@@ -187,6 +204,7 @@ export function OnboardingPage() {
             sharing={sharing}
             provider={provider}
             mentionDisplay={mentionDisplay}
+            plan={launchPlanLabel(billing.account, billing.plans, billing.usage)}
             invited={invited}
             launching={launching}
             onLaunch={(destination) => finish(false, destination)}

@@ -1,0 +1,311 @@
+syntax = "proto3";
+
+package billing.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/uniffy-io/uniffy-proto-go/billing/v1;billingv1";
+
+// Paid plans and seats for one organization, sold through Stripe. Only a
+// deployment with Stripe configured serves it; elsewhere every RPC refuses
+// with the billing_disabled reason. Reads need org OWNER or ADMIN, every
+// mutation org OWNER. Billing writes the organization's member and storage
+// caps and never grants access to content.
+service BillingService {
+  rpc GetBilling(GetBillingRequest) returns (GetBillingResponse);
+
+  // Hosted Checkout for a first subscription. An organization that already
+  // has a live subscription changes it through UpdateSubscription instead.
+  rpc StartCheckout(StartCheckoutRequest) returns (StartCheckoutResponse);
+
+  // Applies a completed Checkout session on return so the page need not wait
+  // for the webhook. The webhook stays the proof of payment.
+  rpc ConfirmCheckout(ConfirmCheckoutRequest) returns (ConfirmCheckoutResponse);
+
+  // What a plan or seat change costs: charged at once when it raises the
+  // monthly amount, credited on the next invoice when it lowers it.
+  rpc PreviewSubscriptionChange(PreviewSubscriptionChangeRequest) returns (PreviewSubscriptionChangeResponse);
+
+  // An increase whose charge the bank must confirm, or the card declined,
+  // waits for payment on a Stripe hosted invoice page and applies once paid.
+  // A later change replaces a waiting one and voids its invoice.
+  rpc UpdateSubscription(UpdateSubscriptionRequest) returns (UpdateSubscriptionResponse);
+
+  // Keeps the current plan: voids the invoice of a change that waits for
+  // payment, which drops the change. Nothing happens when none waits.
+  rpc DiscardPendingChange(DiscardPendingChangeRequest) returns (DiscardPendingChangeResponse);
+
+  // Cancels at the end of the paid period; Resume undoes that before it ends.
+  rpc CancelSubscription(CancelSubscriptionRequest) returns (CancelSubscriptionResponse);
+  rpc ResumeSubscription(ResumeSubscriptionRequest) returns (ResumeSubscriptionResponse);
+
+  // Stripe customer portal for payment method and billing details.
+  rpc CreatePortalSession(CreatePortalSessionRequest) returns (CreatePortalSessionResponse);
+
+  // Recent invoices read live from Stripe; nothing is stored.
+  rpc ListInvoices(ListInvoicesRequest) returns (ListInvoicesResponse);
+}
+
+enum BillingPlan {
+  BILLING_PLAN_UNSPECIFIED = 0;
+  BILLING_PLAN_FREE = 1;
+  BILLING_PLAN_TEAM = 2;
+  BILLING_PLAN_BUSINESS = 3;
+}
+
+// Mirrors the Stripe subscription status. NONE means no subscription.
+enum BillingStatus {
+  BILLING_STATUS_UNSPECIFIED = 0;
+  BILLING_STATUS_NONE = 1;
+  BILLING_STATUS_ACTIVE = 2;
+  BILLING_STATUS_TRIALING = 3;
+  BILLING_STATUS_PAST_DUE = 4;
+  BILLING_STATUS_UNPAID = 5;
+  BILLING_STATUS_CANCELED = 6;
+  BILLING_STATUS_INCOMPLETE = 7;
+  BILLING_STATUS_INCOMPLETE_EXPIRED = 8;
+  BILLING_STATUS_PAUSED = 9;
+}
+
+enum BillingInvoiceStatus {
+  BILLING_INVOICE_STATUS_UNSPECIFIED = 0;
+  BILLING_INVOICE_STATUS_DRAFT = 1;
+  BILLING_INVOICE_STATUS_OPEN = 2;
+  BILLING_INVOICE_STATUS_PAID = 3;
+  BILLING_INVOICE_STATUS_UNCOLLECTIBLE = 4;
+  BILLING_INVOICE_STATUS_VOID = 5;
+}
+
+message BillingAccount {
+  // The plan the caps follow. With an active comp and a subscription that is
+  // active, trialing or past due, the higher of the two; else whichever is in
+  // force; else Free.
+  BillingPlan effective_plan = 1;
+  // The larger seat count of the comp and the subscription in force. Unset on
+  // Free. Read the usage caps for the member and storage limits themselves.
+  optional int32 effective_seats = 2;
+  // Plan of the Stripe subscription. FREE without one.
+  BillingPlan plan = 3;
+  BillingStatus status = 4;
+  optional int32 seats = 5;
+  optional google.protobuf.Timestamp current_period_end = 6;
+  bool cancel_at_period_end = 7;
+  // Set only while a complimentary plan from the platform operator is in force.
+  optional BillingPlan comp_plan = 8;
+  // Unset with a comp_plan means the comp has no end date.
+  optional google.protobuf.Timestamp comp_until = 9;
+  bool has_customer = 10;
+  // Price per seat per month in minor units that the live subscription pays.
+  // Unset without a live subscription or before Stripe reported it.
+  optional int64 unit_amount = 11;
+  // Members and storage an operator granted on top of the plan, already
+  // counted in the usage caps. Set only while they are in force.
+  optional int32 extra_members = 12;
+  optional int32 extra_storage_gib = 13;
+  // End of the operator's special terms: the extras above and any special seat
+  // range in the plan offers. Unset while none are in force or they have no end.
+  optional google.protobuf.Timestamp special_until = 14;
+  // A plan or seat increase that waits until its invoice is paid. The plan,
+  // seats and caps above stay as they are until then. Set only while the
+  // change waits; Stripe drops it at pending_expires_at.
+  optional BillingPlan pending_plan = 15;
+  optional int32 pending_seats = 16;
+  optional google.protobuf.Timestamp pending_expires_at = 17;
+  // The open invoice whose payment applies the change, as ListInvoices lists it.
+  optional string pending_invoice_id = 18;
+}
+
+// Why a change waits for payment.
+enum BillingPaymentIssue {
+  BILLING_PAYMENT_ISSUE_UNSPECIFIED = 0;
+  // The bank asks the customer to confirm the payment, for example with 3D Secure.
+  BILLING_PAYMENT_ISSUE_AUTHENTICATION_REQUIRED = 1;
+  BILLING_PAYMENT_ISSUE_DECLINED = 2;
+}
+
+// One plan as this organization can buy it: its own price and seat range,
+// with the member and storage caps of the plan's current terms.
+message BillingPlanOffer {
+  BillingPlan plan = 1;
+  string name = 2;
+  bool self_serve = 3;
+  // Seat bounds for plans sold per seat. Zero for plans that are not.
+  int32 min_seats = 4;
+  int32 max_seats = 5;
+  // Fixed member cap of a plan that is not sold per seat.
+  optional int32 member_cap = 6;
+  // Pooled across the organization; multiplied by seats when storage_per_seat.
+  int64 storage_bytes = 7;
+  bool storage_per_seat = 8;
+  // Price per seat per month in minor units: the organization's custom price
+  // when an operator set one, else the list price.
+  optional int64 unit_amount = 9;
+  // ISO 4217 code, lower case as Stripe returns it.
+  string currency = 10;
+  // Self serve with a known price, so StartCheckout can sell it now.
+  bool available = 11;
+  // unit_amount is a price an operator set for this organization only.
+  bool custom_price = 12;
+}
+
+message BillingUsage {
+  int32 active_members = 1;
+  // Unexpired invitations that were neither accepted nor revoked, leaving out
+  // those addressed to an active member. They count against max_members when
+  // inviting.
+  int32 pending_invitations = 2;
+  optional int32 max_members = 3;
+  int64 storage_used_bytes = 4;
+  optional int64 storage_quota_bytes = 5;
+}
+
+message BillingInvoice {
+  string id = 1;
+  string number = 2;
+  BillingInvoiceStatus status = 3;
+  int64 amount_due = 4;
+  string currency = 5;
+  google.protobuf.Timestamp created_at = 6;
+  optional google.protobuf.Timestamp period_start = 7;
+  optional google.protobuf.Timestamp period_end = 8;
+  // Set for the org OWNER only: the hosted page and the PDF show the billing
+  // name, email, address and tax id.
+  optional string hosted_invoice_url = 9;
+  optional string invoice_pdf_url = 10;
+}
+
+message GetBillingRequest {
+  string organization_id = 1;
+}
+
+message GetBillingResponse {
+  BillingAccount account = 1;
+  // This organization's offers, one per plan.
+  repeated BillingPlanOffer plans = 2;
+  BillingUsage usage = 3;
+  // The caller is the org OWNER and may change the subscription.
+  bool can_manage = 4;
+}
+
+// The app page Stripe sends the owner back to after Checkout.
+enum CheckoutReturn {
+  // The billing page.
+  CHECKOUT_RETURN_UNSPECIFIED = 0;
+  CHECKOUT_RETURN_BILLING = 1;
+  // The plan step of the entry flow, which a pending flow keeps the owner inside.
+  CHECKOUT_RETURN_ONBOARDING = 2;
+}
+
+message StartCheckoutRequest {
+  string organization_id = 1;
+  BillingPlan plan = 2;
+  int32 seats = 3;
+  CheckoutReturn return_to = 4;
+}
+
+message StartCheckoutResponse {
+  // Stripe hosted Checkout page; the client navigates the browser there.
+  string checkout_url = 1;
+}
+
+message ConfirmCheckoutRequest {
+  string organization_id = 1;
+  // The session id Stripe put in the success return URL.
+  string session_id = 2;
+}
+
+message ConfirmCheckoutResponse {
+  // False while Stripe still processes the payment; poll GetBilling.
+  bool applied = 1;
+  BillingAccount account = 2;
+}
+
+message PreviewSubscriptionChangeRequest {
+  string organization_id = 1;
+  // UNSPECIFIED keeps the current plan.
+  BillingPlan plan = 2;
+  // Unset keeps the current seat count.
+  optional int32 seats = 3;
+}
+
+message PreviewSubscriptionChangeResponse {
+  BillingPlan plan = 1;
+  int32 seats = 2;
+  // True when the change raises the monthly amount. Stripe then charges the
+  // prorated difference at once and applies the change once that is paid.
+  // A change that lowers it is credited on the next invoice instead.
+  bool increase = 3;
+  // Charged at once for an increase, in minor units, with tax and after any
+  // credit still waiting on the subscription. Zero for a decrease.
+  int64 charged_now = 4;
+  // This change's prorated credit on the next invoice, in minor units, with
+  // tax. Zero for an increase.
+  int64 next_invoice_credit = 5;
+  // Amount of the next regular invoice, in minor units.
+  int64 next_amount = 6;
+  string currency = 7;
+  optional google.protobuf.Timestamp next_at = 8;
+}
+
+message UpdateSubscriptionRequest {
+  string organization_id = 1;
+  // UNSPECIFIED keeps the current plan.
+  BillingPlan plan = 2;
+  // Unset keeps the current seat count.
+  optional int32 seats = 3;
+}
+
+message UpdateSubscriptionResponse {
+  BillingAccount account = 1;
+  // The change waits until its invoice is paid; the account carries it as
+  // its pending change.
+  bool payment_pending = 2;
+  BillingPaymentIssue payment_issue = 3;
+  // Stripe hosted invoice page where the owner confirms or pays. Sent only to
+  // the owner who made the change and never stored by Uniffy.
+  optional string payment_url = 4;
+}
+
+message DiscardPendingChangeRequest {
+  string organization_id = 1;
+}
+
+message DiscardPendingChangeResponse {
+  // False when no change waited, or it was paid meanwhile and so applied.
+  bool discarded = 1;
+  BillingAccount account = 2;
+}
+
+message CancelSubscriptionRequest {
+  string organization_id = 1;
+}
+
+message CancelSubscriptionResponse {
+  BillingAccount account = 1;
+}
+
+message ResumeSubscriptionRequest {
+  string organization_id = 1;
+}
+
+message ResumeSubscriptionResponse {
+  BillingAccount account = 1;
+}
+
+message CreatePortalSessionRequest {
+  string organization_id = 1;
+}
+
+message CreatePortalSessionResponse {
+  string url = 1;
+}
+
+message ListInvoicesRequest {
+  string organization_id = 1;
+  // Newest first. Server clamps to <= 100; defaults to 12 when zero.
+  int32 limit = 2;
+}
+
+message ListInvoicesResponse {
+  repeated BillingInvoice invoices = 1;
+}

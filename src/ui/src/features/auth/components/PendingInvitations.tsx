@@ -19,7 +19,9 @@ import {
   fetchMyInvitations,
   refreshMyInvitationsQuietly,
 } from "@/features/auth/store/invitationsThunks";
+import { acceptRefusalMessage } from "@/features/auth/utils/acceptInviteState";
 import { getRoleLabel } from "@/features/auth/utils/organizationRoles";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
 import { useRefreshOnReturn } from "@/shared/hooks/useRefreshOnReturn";
 import { cn } from "@/shared/utils/cn";
 
@@ -30,8 +32,7 @@ function invitedAs(invitation: PendingInvitation): string {
     : `Invited as ${role}`;
 }
 
-function toastFailure(error: unknown): void {
-  const message = friendlyErrorMessage(error instanceof Error ? error.message : "");
+function toastFailure(message: string | null): void {
   if (message) toast.error(message);
 }
 
@@ -43,6 +44,7 @@ export function PendingInvitations({ className }: { className?: string }) {
   const status = useAppSelector(selectPendingInvitationsStatus);
   const actingId = useAppSelector(selectInvitationActingId);
   const { guardSwitch, isSwitching, confirmDialog } = useSwitchOrganization();
+  const billingEnabled = useBillingEnabled();
   const [decliningId, setDecliningId] = useState<string | null>(null);
 
   // Invitations arrive while the app is open, so every mount reloads and every return to the tab
@@ -72,7 +74,9 @@ export function PendingInvitations({ className }: { className?: string }) {
         navigate("/", { replace: true });
       } catch (error) {
         // A failed switch toasted already; the membership stands and the organization is listed.
-        if (error instanceof ConnectError) toastFailure(error);
+        if (error instanceof ConnectError) {
+          toastFailure(acceptRefusalMessage(error, billingEnabled));
+        }
       }
     });
 
@@ -82,7 +86,7 @@ export function PendingInvitations({ className }: { className?: string }) {
       await dispatch(declineInvitation({ invitationId: invitation.id }));
       toast.success("Invitation declined.");
     } catch (error) {
-      toastFailure(error);
+      toastFailure(friendlyErrorMessage(error instanceof Error ? error.message : ""));
     } finally {
       setDecliningId(null);
     }

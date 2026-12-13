@@ -13,6 +13,8 @@ import {
 } from "@/features/chat/store/chatUiSlice";
 
 const ROOT_KEY = "persist:root";
+// Every tab imports the whole store module graph afresh, which takes seconds on a loaded runner.
+const TAB_IMPORT_TIMEOUT_MS = 20_000;
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -57,67 +59,75 @@ afterEach(() => {
   vi.resetModules();
 });
 
-it("persists layout only and keeps one tab's slices when another tab writes", async () => {
-  const tabA = await openTab();
-  const tabB = await openTab();
+it(
+  "persists layout only and keeps one tab's slices when another tab writes",
+  async () => {
+    const tabA = await openTab();
+    const tabB = await openTab();
 
-  tabA.store.dispatch(setDensity("compact"));
-  tabA.store.dispatch(toggleChannelsSection());
-  tabA.store.dispatch(openCreateChannelModal("category-a"));
-  tabA.store.dispatch(
-    setReplyToMessage({
-      id: "message-a",
-      channelId: "channel-a",
-      senderName: "Ada",
-      contentPreview: "Org A reply",
-    }),
-  );
-  tabA.store.dispatch(setViewMode("month"));
-  tabA.store.dispatch(selectEvent("event-a"));
-  tabA.store.dispatch(openEventModal({ mode: "create", prefill: { title: "Org A meeting" } }));
-  await tabA.persistor.flush();
-
-  tabB.store.dispatch(setThemeMode("dark"));
-  await tabB.persistor.flush();
-
-  const stored = localStorage.getItem(ROOT_KEY)!;
-  expect(stored).not.toContain("Org A reply");
-  expect(stored).not.toContain("Org A meeting");
-
-  const fresh = await openTab();
-  const state = fresh.store.getState();
-  expect(state.theme.themeMode).toBe("dark");
-  expect(state.chatUi).toMatchObject({
-    density: "compact",
-    channelsSectionCollapsed: true,
-    replyToMessage: null,
-    editingMessage: null,
-    createChannelModalOpen: false,
-    createChannelCategoryId: null,
-  });
-  expect(state.calendarUi).toMatchObject({
-    viewMode: "month",
-    selectedEventId: null,
-    isEventModalOpen: false,
-    eventModalPrefill: null,
-  });
-});
-
-it("drops recording recents an older client persisted", async () => {
-  localStorage.setItem(
-    ROOT_KEY,
-    JSON.stringify({
-      recording: JSON.stringify({
-        source: "window",
-        recents: [{ fileId: "file-a", filename: "Org A demo.webm", finishedAt: 1 }],
+    tabA.store.dispatch(setDensity("compact"));
+    tabA.store.dispatch(toggleChannelsSection());
+    tabA.store.dispatch(openCreateChannelModal("category-a"));
+    tabA.store.dispatch(
+      setReplyToMessage({
+        id: "message-a",
+        channelId: "channel-a",
+        senderName: "Ada",
+        contentPreview: "Org A reply",
       }),
-      _persist: JSON.stringify({ version: 5, rehydrated: true }),
-    }),
-  );
+    );
+    tabA.store.dispatch(setViewMode("month"));
+    tabA.store.dispatch(selectEvent("event-a"));
+    tabA.store.dispatch(openEventModal({ mode: "create", prefill: { title: "Org A meeting" } }));
+    await tabA.persistor.flush();
 
-  const tab = await openTab();
+    tabB.store.dispatch(setThemeMode("dark"));
+    await tabB.persistor.flush();
 
-  expect(tab.store.getState().recording.source).toBe("window");
-  expect(tab.store.getState().recording).not.toHaveProperty("recents");
-  expect(localStorage.getItem(ROOT_KEY)).not.toContain("Org A demo");
-});
+    const stored = localStorage.getItem(ROOT_KEY)!;
+    expect(stored).not.toContain("Org A reply");
+    expect(stored).not.toContain("Org A meeting");
+
+    const fresh = await openTab();
+    const state = fresh.store.getState();
+    expect(state.theme.themeMode).toBe("dark");
+    expect(state.chatUi).toMatchObject({
+      density: "compact",
+      channelsSectionCollapsed: true,
+      replyToMessage: null,
+      editingMessage: null,
+      createChannelModalOpen: false,
+      createChannelCategoryId: null,
+    });
+    expect(state.calendarUi).toMatchObject({
+      viewMode: "month",
+      selectedEventId: null,
+      isEventModalOpen: false,
+      eventModalPrefill: null,
+    });
+  },
+  TAB_IMPORT_TIMEOUT_MS,
+);
+
+it(
+  "drops recording recents an older client persisted",
+  async () => {
+    localStorage.setItem(
+      ROOT_KEY,
+      JSON.stringify({
+        recording: JSON.stringify({
+          source: "window",
+          recents: [{ fileId: "file-a", filename: "Org A demo.webm", finishedAt: 1 }],
+        }),
+        _persist: JSON.stringify({ version: 5, rehydrated: true }),
+      }),
+    );
+
+    const tab = await openTab();
+
+    expect(tab.store.getState().recording.source).toBe("window");
+    expect(tab.store.getState().recording).not.toHaveProperty("recents");
+    expect(localStorage.getItem(ROOT_KEY)).not.toContain("Org A demo");
+  },
+  TAB_IMPORT_TIMEOUT_MS,
+);

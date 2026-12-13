@@ -7,6 +7,7 @@ import {
   Trash,
   EnvelopeOpen,
 } from "@phosphor-icons/react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Table,
@@ -22,6 +23,14 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select } from "@/components/ui/select";
 import { invitationsApi } from "@/features/admin/api/invitationsApi";
 import { getRoleLabel } from "@/features/auth/utils/organizationRoles";
+import { useBillingRole } from "@/features/billing/hooks/useBilling";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
+import {
+  isMemberLimitReached,
+  memberLimitGuidance,
+  memberLimitMessage,
+} from "@/features/billing/utils/memberLimit";
+import { BILLING_PATH } from "@/features/billing/utils/paths";
 import { InvitationStatus, type Invitation } from "@uniffy/proto/organizations/v1/organizations_pb";
 import { formatProtoDateTime } from "@/shared/utils/dateFormatting";
 import { friendlyErrorMessage } from "@/config";
@@ -30,6 +39,8 @@ interface InvitationsTableProps {
   organizationId: string;
   /** Bumps when the parent wants the rows reloaded in place, with no loading state. */
   refreshKey: number;
+  /** A revoke or resend moved the count of pending invitations, or a resend hit the member cap. */
+  onChanged?: () => void;
 }
 
 const STATUS_FILTER_OPTIONS = [
@@ -160,7 +171,10 @@ function InvitationRow({ invitation, onRevoke, onResend, busyId }: InvitationRow
   );
 }
 
-export function InvitationsTable({ organizationId, refreshKey }: InvitationsTableProps) {
+export function InvitationsTable({ organizationId, refreshKey, onChanged }: InvitationsTableProps) {
+  const navigate = useNavigate();
+  const billingEnabled = useBillingEnabled();
+  const { isOwner } = useBillingRole();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -216,6 +230,7 @@ export function InvitationsTable({ organizationId, refreshKey }: InvitationsTabl
     try {
       await invitationsApi.revoke({ invitationId: id });
       toast.success("Invitation revoked");
+      onChanged?.();
       await reload();
     } catch (err) {
       const friendly =
@@ -232,8 +247,21 @@ export function InvitationsTable({ organizationId, refreshKey }: InvitationsTabl
     try {
       await invitationsApi.resend({ invitationId: id });
       toast.success("Invitation resent");
+      onChanged?.();
       await reload();
     } catch (err) {
+      // Reviving an expired invitation needs a free seat, like a new one.
+      if (isMemberLimitReached(err)) {
+        const guidance = memberLimitGuidance(billingEnabled, isOwner);
+        toast.error(
+          memberLimitMessage(guidance),
+          guidance === "add_seats"
+            ? { action: { label: "Add seats", onClick: () => navigate(BILLING_PATH) } }
+            : undefined,
+        );
+        onChanged?.();
+        return;
+      }
       const friendly =
         friendlyErrorMessage(err instanceof Error ? err.message : String(err)) ??
         "Could not resend invitation";

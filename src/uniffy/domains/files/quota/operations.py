@@ -5,21 +5,25 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import BigInteger, func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.auth.domain_admin import is_domain_admin
 from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
-from uniffy.core.models.files.file import File
-from uniffy.core.models.files.storage_quota import StorageQuota
+from uniffy.core.models.files.storage_quota import DEFAULT_WARN_AT_PERCENT, StorageQuota
 from uniffy.core.models.files.storage_usage import StorageUsage
 from uniffy.core.models.files.user_storage_quota_override import UserStorageQuotaOverride
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.core.models.login.user import User
 from uniffy.core.types import DomainType
+from uniffy.domains.billing.entitlements import (
+    lock_plan_storage_cap,
+    require_storage_quota_within_plan,
+)
+from uniffy.domains.files.quota.usage import stage_usage_change, stage_usage_recount
 
 logger = logger.bind(component="files.quota.operations")
 
@@ -82,7 +86,7 @@ class QuotaOperations:
             organization_id=organization_id,
             org_quota_bytes=None,
             default_user_quota_bytes=None,
-            warn_at_percent=80,
+            warn_at_percent=DEFAULT_WARN_AT_PERCENT,
             enforce=True,
         )
         self.session.add(quota)
@@ -115,7 +119,24 @@ class QuotaOperations:
         if warn_at_percent is not None and (warn_at_percent < 1 or warn_at_percent > 100):
             raise ValidationError("warn_at_percent", "Must be between 1 and 100")
 
-        quota = await self.get_org_quota(organization_id)
+        # Created first: creating commits, which would drop the locks taken below.
+        await self.get_org_quota(organization_id)
+        # The plan cap writers lock the billing row and then the quota row; same order here.
+        plan_cap_bytes = await lock_plan_storage_cap(self.session, organization_id)
+        quota = await self.session.scalar(
+            select(StorageQuota)
+            .where(StorageQuota.organization_id == organization_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if quota is None:
+            raise NotFoundError("Storage quota", str(organization_id))
+        # A None org_quota_bytes clears the quota to unlimited.
+        require_storage_quota_within_plan(
+            plan_cap_bytes,
+            org_quota_bytes=org_quota_bytes,
+            enforce=quota.enforce if enforce is None else enforce,
+        )
 
         if org_quota_bytes is not None:
             quota.org_quota_bytes = org_quota_bytes
@@ -341,27 +362,15 @@ class QuotaOperations:
         bytes_delta: int,
         file_count_delta: int = 1,
     ) -> StorageUsage:
-        """Atomic increment via SQL arithmetic to survive concurrent uploads."""
-        usage = await self.get_user_usage(organization_id, user_id)
-
-        await self.session.execute(
-            text(
-                "UPDATE files_storage_usage "
-                "SET used_bytes = used_bytes + :bytes_delta, "
-                "    file_count = file_count + :file_count_delta, "
-                "    updated_at = :now "
-                "WHERE id = :usage_id"
-            ).bindparams(
-                bytes_delta=bytes_delta,
-                file_count_delta=file_count_delta,
-                now=datetime.now(UTC),
-                usage_id=usage.id,
-            )
+        await stage_usage_change(
+            self.session,
+            organization_id,
+            user_id,
+            bytes_delta=bytes_delta,
+            file_count_delta=file_count_delta,
         )
         await self.session.commit()
-
-        await self.session.refresh(usage)
-        return usage
+        return await self.get_user_usage(organization_id, user_id)
 
     async def decrement_usage(
         self,
@@ -370,27 +379,15 @@ class QuotaOperations:
         bytes_delta: int,
         file_count_delta: int = 1,
     ) -> StorageUsage:
-        """Atomic decrement clamped at zero via GREATEST."""
-        usage = await self.get_user_usage(organization_id, user_id)
-
-        await self.session.execute(
-            text(
-                "UPDATE files_storage_usage "
-                "SET used_bytes = GREATEST(0, used_bytes - :bytes_delta), "
-                "    file_count = GREATEST(0, file_count - :file_count_delta), "
-                "    updated_at = :now "
-                "WHERE id = :usage_id"
-            ).bindparams(
-                bytes_delta=bytes_delta,
-                file_count_delta=file_count_delta,
-                now=datetime.now(UTC),
-                usage_id=usage.id,
-            )
+        await stage_usage_change(
+            self.session,
+            organization_id,
+            user_id,
+            bytes_delta=-bytes_delta,
+            file_count_delta=-file_count_delta,
         )
         await self.session.commit()
-
-        await self.session.refresh(usage)
-        return usage
+        return await self.get_user_usage(organization_id, user_id)
 
     async def check_quota(
         self,
@@ -398,134 +395,110 @@ class QuotaOperations:
         user_id: UUID,
         additional_bytes: int,
     ) -> QuotaCheckResult:
-        """Gate an upload against user-level and org-level quotas."""
-        org_quota = await self.get_org_quota(organization_id)
-        user_usage = await self.get_user_usage(organization_id, user_id)
-        effective_user_quota = await self.get_effective_user_quota(organization_id, user_id)
-
-        projected_user_bytes = user_usage.used_bytes + additional_bytes
-
-        if effective_user_quota is not None:
-            if projected_user_bytes > effective_user_quota:
-                usage_percent = (
-                    (user_usage.used_bytes / effective_user_quota * 100)
-                    if effective_user_quota > 0
-                    else 100.0
+        """Gate an upload against user-level and org-level quotas. A pure read, so a caller can
+        check inside its own transaction.
+        """
+        org_quota = await self.session.scalar(
+            select(StorageQuota).where(StorageQuota.organization_id == organization_id)
+        )
+        # No quota row reads as the defaults get_org_quota would create: unlimited, enforced.
+        enforce = org_quota.enforce if org_quota is not None else True
+        org_cap = org_quota.org_quota_bytes if org_quota is not None else None
+        override = await self.get_user_quota_override(organization_id, user_id)
+        if override is not None:
+            effective_user_quota = override.quota_bytes
+        else:
+            effective_user_quota = (
+                org_quota.default_user_quota_bytes if org_quota is not None else None
+            )
+        user_used = int(
+            await self.session.scalar(
+                select(StorageUsage.used_bytes).where(
+                    StorageUsage.organization_id == organization_id,
+                    StorageUsage.user_id == user_id,
                 )
-                remaining = max(0, effective_user_quota - user_usage.used_bytes)
-                if org_quota.enforce:
-                    return QuotaCheckResult(
-                        allowed=False,
-                        reason="User storage quota exceeded",
-                        usage_percent=usage_percent,
-                        current_used_bytes=user_usage.used_bytes,
-                        quota_bytes=effective_user_quota,
-                        remaining_bytes=remaining,
-                    )
-                logger.warning(
-                    "User quota exceeded but enforcement disabled",
-                    user_id=str(user_id),
-                    used=user_usage.used_bytes,
-                    quota=effective_user_quota,
-                )
+            )
+            or 0
+        )
 
-        if org_quota.org_quota_bytes is not None:
+        if effective_user_quota is not None and user_used + additional_bytes > effective_user_quota:
+            usage_percent = (
+                (user_used / effective_user_quota * 100) if effective_user_quota > 0 else 100.0
+            )
+            remaining = max(0, effective_user_quota - user_used)
+            if enforce:
+                return QuotaCheckResult(
+                    allowed=False,
+                    reason="User storage quota exceeded",
+                    usage_percent=usage_percent,
+                    current_used_bytes=user_used,
+                    quota_bytes=effective_user_quota,
+                    remaining_bytes=remaining,
+                )
+            logger.warning(
+                "User quota exceeded but enforcement disabled",
+                user_id=str(user_id),
+                used=user_used,
+                quota=effective_user_quota,
+            )
+
+        if org_cap is not None:
             org_used, _ = await self.get_org_usage(organization_id)
-            projected_org_bytes = org_used + additional_bytes
-            if projected_org_bytes > org_quota.org_quota_bytes:
-                org_usage_percent = (
-                    (org_used / org_quota.org_quota_bytes * 100)
-                    if org_quota.org_quota_bytes > 0
-                    else 100.0
-                )
-                org_remaining = max(0, org_quota.org_quota_bytes - org_used)
-                if org_quota.enforce:
+            if org_used + additional_bytes > org_cap:
+                org_usage_percent = (org_used / org_cap * 100) if org_cap > 0 else 100.0
+                if enforce:
                     return QuotaCheckResult(
                         allowed=False,
                         reason="Organization storage quota exceeded",
                         usage_percent=org_usage_percent,
                         current_used_bytes=org_used,
-                        quota_bytes=org_quota.org_quota_bytes,
-                        remaining_bytes=org_remaining,
+                        quota_bytes=org_cap,
+                        remaining_bytes=max(0, org_cap - org_used),
                     )
                 logger.warning(
                     "Org quota exceeded but enforcement disabled",
                     organization_id=str(organization_id),
                     used=org_used,
-                    quota=org_quota.org_quota_bytes,
+                    quota=org_cap,
                 )
 
         usage_percent = 0.0
         remaining = None
-        quota_bytes = effective_user_quota
         if effective_user_quota is not None and effective_user_quota > 0:
-            usage_percent = user_usage.used_bytes / effective_user_quota * 100
-            remaining = max(0, effective_user_quota - user_usage.used_bytes)
+            usage_percent = user_used / effective_user_quota * 100
+            remaining = max(0, effective_user_quota - user_used)
 
         return QuotaCheckResult(
             allowed=True,
             reason="Within quota",
             usage_percent=usage_percent,
-            current_used_bytes=user_usage.used_bytes,
-            quota_bytes=quota_bytes,
+            current_used_bytes=user_used,
+            quota_bytes=effective_user_quota,
             remaining_bytes=remaining,
         )
+
+    async def require_room(
+        self, organization_id: UUID, user_id: UUID, additional_bytes: int
+    ) -> None:
+        """Refuses the bytes the way an upload is refused; joins the caller's transaction."""
+        result = await self.check_quota(organization_id, user_id, additional_bytes)
+        if not result.allowed:
+            raise ValidationError("quota", result.reason)
 
     async def recalculate_usage(
         self,
         organization_id: UUID,
         user_id: UUID,
     ) -> StorageUsage:
-        """Recalculate usage from the files table; corrects drift from the materialized counter."""
-        result = await self.session.execute(
-            select(
-                func.coalesce(func.sum(File.size_bytes.cast(BigInteger)), 0),
-                func.count(File.id),
-            ).where(
-                File.organization_id == organization_id,
-                File.owner_id == user_id,
-                File.is_deleted == False,  # noqa: E712
-            )
-        )
-        row = result.one()
-        actual_bytes = int(row[0])
-        actual_count = int(row[1])
-
-        usage = await self.get_user_usage(organization_id, user_id)
-        now = datetime.now(UTC)
-
-        if usage.used_bytes != actual_bytes or usage.file_count != actual_count:
-            logger.info(
-                "Usage drift corrected",
-                user_id=str(user_id),
-                old_bytes=usage.used_bytes,
-                new_bytes=actual_bytes,
-                old_count=usage.file_count,
-                new_count=actual_count,
-            )
-
-        usage.used_bytes = actual_bytes
-        usage.file_count = actual_count
-        usage.last_recalculated_at = now
-        usage.updated_at = now
-
+        """Corrects drift of the materialized counter from what is stored."""
+        (usage,) = await stage_usage_recount(self.session, organization_id, user_id)
         await self.session.commit()
-        await self.session.refresh(usage)
         return usage
 
     async def recalculate_org_usage(
         self,
         organization_id: UUID,
     ) -> list[StorageUsage]:
-        """Recalculate usage for every owner in the org."""
-        result = await self.session.execute(
-            select(File.owner_id).where(File.organization_id == organization_id).distinct()
-        )
-        owner_ids = [row[0] for row in result.all()]
-
-        usage_records = []
-        for owner_id in owner_ids:
-            usage = await self.recalculate_usage(organization_id, owner_id)
-            usage_records.append(usage)
-
-        return usage_records
+        usage = list(await stage_usage_recount(self.session, organization_id))
+        await self.session.commit()
+        return usage

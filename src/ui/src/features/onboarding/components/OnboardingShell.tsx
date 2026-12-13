@@ -3,32 +3,43 @@ import { Button } from "@/components/ui/button";
 import { UniffyLogo } from "@/components/ui/uniffy-logo";
 import type { OrbitScene } from "@/components/orbit/engine";
 import { OrbitPage } from "@/components/orbit/OrbitPage";
-import { ONBOARDING_STEPS, stepIndex, type OnboardingStepId } from "@/features/onboarding/steps";
+import {
+  stepIndex,
+  type OnboardingStepEntry,
+  type OnboardingStepId,
+} from "@/features/onboarding/steps";
 import { cn } from "@/shared/utils/cn";
 
 interface OnboardingShellProps {
   scene: OrbitScene;
   orbitRef: Ref<HTMLDivElement>;
   step: OnboardingStepId | null;
+  steps: readonly OnboardingStepEntry[];
   organizationName: string;
   launching: boolean;
   onSkip: (() => void) | null;
   children: React.ReactNode;
 }
 
-function Progress({ step }: { step: OnboardingStepId }) {
-  const at = stepIndex(step);
+function Progress({
+  step,
+  steps,
+}: {
+  step: OnboardingStepId;
+  steps: readonly OnboardingStepEntry[];
+}) {
+  const at = stepIndex(step, steps);
   return (
     <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
       <div
         className="hidden w-full max-w-sm items-center gap-1 md:flex"
         role="progressbar"
         aria-valuemin={1}
-        aria-valuemax={ONBOARDING_STEPS.length}
+        aria-valuemax={steps.length}
         aria-valuenow={at + 1}
-        aria-valuetext={`Step ${at + 1} of ${ONBOARDING_STEPS.length}: ${ONBOARDING_STEPS[at].label}`}
+        aria-valuetext={`Step ${at + 1} of ${steps.length}: ${steps[at].label}`}
       >
-        {ONBOARDING_STEPS.map((entry, index) => (
+        {steps.map((entry, index) => (
           <span key={entry.id} className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
             <span
               className={cn(
@@ -41,10 +52,10 @@ function Progress({ step }: { step: OnboardingStepId }) {
         ))}
       </div>
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-        {at + 1} of {ONBOARDING_STEPS.length}
+        {at + 1} of {steps.length}
         <span className="hidden sm:inline">
           <span className="text-subtle-foreground"> &middot; </span>
-          <span className="text-foreground">{ONBOARDING_STEPS[at].label}</span>
+          <span className="text-foreground">{steps[at].label}</span>
         </span>
       </span>
     </div>
@@ -55,6 +66,7 @@ export function OnboardingShell({
   scene,
   orbitRef,
   step,
+  steps,
   organizationName,
   launching,
   onSkip,
@@ -75,7 +87,7 @@ export function OnboardingShell({
               {organizationName}
             </span>
           </div>
-          {step ? <Progress step={step} /> : <div className="flex-1" />}
+          {step ? <Progress step={step} steps={steps} /> : <div className="flex-1" />}
           <div className="flex shrink-0 justify-end md:w-56">
             {onSkip && (
               <Button variant="ghost" size="md" onClick={onSkip}>

@@ -12,6 +12,15 @@ from uniffy.core.models.agents.skill_draft import AgentSkillDraft
 from uniffy.core.models.agents.skill_invocation import AgentSkillInvocation
 from uniffy.core.models.agents.skill_version import AgentSkillVersion
 from uniffy.core.models.audit.event import AuditEvent
+from uniffy.core.models.billing import (
+    BillingAccount,
+    BillingCustomPrice,
+    BillingEvent,
+    BillingOrgCreation,
+    BillingPlan,
+    BillingPlanTerms,
+    BillingStatus,
+)
 from uniffy.core.models.bookmarks.bookmark import Bookmark
 from uniffy.core.models.calendar.activity import EventActivity
 from uniffy.core.models.calendar.attendee import EventAttendee
@@ -134,6 +143,13 @@ __all__ = [
     "Attachment",
     # Audit
     "AuditEvent",
+    "BillingAccount",
+    "BillingCustomPrice",
+    "BillingEvent",
+    "BillingOrgCreation",
+    "BillingPlan",
+    "BillingPlanTerms",
+    "BillingStatus",
     # Login models
     "User",
     "Organization",

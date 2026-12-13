@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "currency": "eur",
+  "interval": "month",
+  "tax_code": "txcd_10103001",
+  "plans": [
+    {
+      "id": "free",
+      "name": "Free",
+      "self_serve": false,
+      "lookup_key": null,
+      "unit_amount": 0,
+      "min_seats": 0,
+      "max_seats": 0,
+      "member_cap": 5,
+      "storage_gib": 10,
+      "storage_per_seat": false
+    },
+    {
+      "id": "team",
+      "name": "Team",
+      "self_serve": true,
+      "lookup_key": "uniffy_team_monthly",
+      "unit_amount": 700,
+      "min_seats": 5,
+      "max_seats": 50,
+      "member_cap": null,
+      "storage_gib": 250,
+      "storage_per_seat": true
+    },
+    {
+      "id": "business",
+      "name": "Business",
+      "self_serve": true,
+      "lookup_key": "uniffy_business_monthly",
+      "unit_amount": 1500,
+      "min_seats": 5,
+      "max_seats": 500,
+      "member_cap": null,
+      "storage_gib": 1024,
+      "storage_per_seat": true
+    }
+  ]
+}

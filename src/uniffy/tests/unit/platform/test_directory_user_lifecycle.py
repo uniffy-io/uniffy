@@ -6,8 +6,9 @@ import pytest
 
 from uniffy.core.audit.actions import Action
 from uniffy.core.audit.writer import email_hash
-from uniffy.core.errors import PermissionDeniedError, ValidationError
+from uniffy.core.errors import MemberLimitReachedError, PermissionDeniedError, ValidationError
 from uniffy.core.models.calls import CallEndReason
+from uniffy.core.models.login.organization_member import OrganizationMemberSource
 from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.domains.organizations.operations import OrganizationOperations
@@ -405,20 +406,32 @@ class TestMemberCapIsEnforced:
         ops = OrganizationOperations(session)
         ops.get_membership = AsyncMock(return_value=None)
 
-        with pytest.raises(ValidationError):
+        with pytest.raises(MemberLimitReachedError) as refused:
             await ops.add_member(
                 user_id=generate_id(),
                 org_id=org_id,
                 search_indexer=MagicMock(),
             )
 
+        # A ValidationError still, so handlers that map it keep answering INVALID_ARGUMENT.
+        assert isinstance(refused.value, ValidationError)
+        assert refused.value.cap == 5
+
     async def test_uncapped_org_passes(self) -> None:
         ops = OrganizationOperations(MagicMock())
-        await ops._require_member_capacity(MagicMock(max_members=None))
+        await ops._require_member_capacity(
+            MagicMock(max_members=None), generate_id(), OrganizationMemberSource.ADDED
+        )
 
     async def test_below_the_cap_passes(self) -> None:
         session = MagicMock()
+        # Active members, then open invitations.
         session.execute = AsyncMock(return_value=MagicMock(scalar_one=lambda: 4))
+        session.scalar = AsyncMock(return_value="new@example.com")
 
         ops = OrganizationOperations(session)
-        await ops._require_member_capacity(MagicMock(id=generate_id(), max_members=10))
+        await ops._require_member_capacity(
+            MagicMock(id=generate_id(), max_members=10),
+            generate_id(),
+            OrganizationMemberSource.ADDED,
+        )

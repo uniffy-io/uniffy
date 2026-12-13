@@ -1,0 +1,316 @@
+syntax = "proto3";
+
+package superadmin.v1;
+
+import "billing/v1/billing.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1";
+
+// Cross-tenant billing view, plan terms, complimentary plans and per
+// organization terms for platform operators. Every RPC requires
+// ``User.is_system_admin=true`` and refuses with the billing_disabled reason on
+// a deployment without Stripe configured. Rows carry billing metadata and usage
+// totals only, never tenant content.
+service PlatformBillingService {
+  // Every organization with its plan, subscription state and usage against
+  // its caps. Organizations without a billing row list as Free.
+  rpc ListBillingAccounts(ListBillingAccountsRequest) returns (ListBillingAccountsResponse) {}
+
+  // Grant a plan and seat count without payment, optionally until a date.
+  // The caps move at once. Beside a live subscription each cap takes the
+  // larger of the two. Audited on the tenant and the platform log.
+  rpc SetCompPlan(SetCompPlanRequest) returns (SetCompPlanResponse) {}
+
+  // End the comp now; the caps fall back to the subscription or Free.
+  rpc ClearCompPlan(ClearCompPlanRequest) returns (ClearCompPlanResponse) {}
+
+  // Every plan's current terms, their version history, and how many
+  // organizations still hold an older version or an older price.
+  rpc ListPlanTerms(ListPlanTermsRequest) returns (ListPlanTermsResponse) {}
+
+  // Store a new terms version as the plan's current one. A paid version gets
+  // its own Stripe price first; nothing is saved when Stripe refuses. A raise
+  // reaches every organization on the plan and stays through later cuts, a cut
+  // only new purchases (a new subscription or a switch to the plan), since each
+  // cap is the largest under any version from an organization's pinned one up
+  // to the current one. Existing subscribers keep paying their price.
+  // Audited on the platform log.
+  rpc PublishPlanTerms(PublishPlanTermsRequest) returns (PublishPlanTermsResponse) {}
+
+  // Extra members, extra storage and a seat range for one organization,
+  // optionally until a date. Replaces any special terms it held. The caps
+  // move at once. Audited on the tenant and the platform log.
+  rpc SetSpecialTerms(SetSpecialTermsRequest) returns (SetSpecialTermsResponse) {}
+
+  // End the special terms now; the caps fall back to the plan's.
+  rpc ClearSpecialTerms(ClearSpecialTermsRequest) returns (ClearSpecialTermsResponse) {}
+
+  // A price per seat for one organization on one paid plan, created in Stripe.
+  // Checkout and plan switches to that plan use it; a live subscription on it
+  // moves to it at the next renewal.
+  rpc SetCustomPrice(SetCustomPriceRequest) returns (SetCustomPriceResponse) {}
+
+  // Remove the custom price; a live subscription on that plan moves to the
+  // list price at the next renewal.
+  rpc ClearCustomPrice(ClearCustomPriceRequest) returns (ClearCustomPriceResponse) {}
+
+  // Move one organization's live subscription to its price (custom, else the
+  // current list price) without proration, so the next renewal charges it.
+  // The limits stay unless apply_current_terms is set.
+  rpc MoveToCurrentPrice(MoveToCurrentPriceRequest) returns (MoveToCurrentPriceResponse) {}
+
+  // Queue the same move for every live subscription on a plan that is not on
+  // its organization's price. The limits stay unless apply_current_terms is set.
+  rpc MoveAllToCurrentPrice(MoveAllToCurrentPriceRequest) returns (MoveAllToCurrentPriceResponse) {}
+}
+
+// Operator terms for one organization. Never shown to the tenant with the reason.
+message PlatformSpecialTerms {
+  optional int32 extra_members = 1;
+  optional int32 extra_storage_gib = 2;
+  // Replaces the seat range of every paid plan for this organization. Both
+  // bounds are set together.
+  optional int32 min_seats = 3;
+  optional int32 max_seats = 4;
+  // Unset means the terms have no end date.
+  optional google.protobuf.Timestamp until = 5;
+  string reason = 6;
+  google.protobuf.Timestamp set_at = 7;
+}
+
+message PlatformCustomPrice {
+  billing.v1.BillingPlan plan = 1;
+  // Per seat per month in minor units.
+  int64 unit_amount = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message PlatformBillingAccount {
+  string organization_id = 1;
+  string organization_name = 2;
+  string organization_slug = 3;
+  // The plan the caps follow. With an active comp and a subscription that holds
+  // its plan, the higher of the two; else whichever is in force; else Free.
+  billing.v1.BillingPlan effective_plan = 4;
+  // Stripe subscription status; NONE without a subscription.
+  billing.v1.BillingStatus status = 5;
+  // The larger seat count of the comp and the subscription in force. Unset on
+  // Free. Read max_members and storage_quota_bytes for the caps themselves.
+  optional int32 effective_seats = 6;
+  optional google.protobuf.Timestamp current_period_end = 7;
+  bool cancel_at_period_end = 8;
+  // Set only while a comp is in force.
+  optional billing.v1.BillingPlan comp_plan = 9;
+  optional int32 comp_seats = 10;
+  // Unset with a comp_plan means the comp has no end date.
+  optional google.protobuf.Timestamp comp_until = 11;
+  // Operator note recorded with the comp. Never shown to the tenant.
+  optional string comp_reason = 12;
+  int32 active_members = 13;
+  optional int32 max_members = 14;
+  int64 storage_used_bytes = 15;
+  optional int64 storage_quota_bytes = 16;
+  // Active members above max_members or storage above the quota.
+  bool over_limit = 17;
+  // Set only while special terms are in force.
+  optional PlatformSpecialTerms special_terms = 18;
+  repeated PlatformCustomPrice custom_prices = 19;
+  // Terms version the subscription side holds: the paid plan's while a
+  // subscription holds one, else Free's. Unset until the first pin.
+  optional int32 terms_version = 20;
+  // Terms version of the comp plan, set while a comp is in force.
+  optional int32 comp_terms_version = 21;
+  // Price per seat per month in minor units that the live subscription pays.
+  optional int64 unit_amount = 22;
+  // The live subscription pays a price other than its organization's price
+  // (custom, else the current list price).
+  bool price_behind = 23;
+  // The plan the live subscription is on, which differs from effective_plan
+  // while a comp is in force. Unset without a live subscription.
+  optional billing.v1.BillingPlan subscription_plan = 24;
+}
+
+message ListBillingAccountsRequest {
+  // Optional case-insensitive substring filter on organization name or slug.
+  string search = 1;
+  // When true, return only organizations over a member or storage cap.
+  bool over_limit = 2;
+  // Max rows per page. Server clamps to <= 200; defaults to 50 when zero.
+  int32 page_size = 3;
+  // Opaque cursor from a previous response. First page omits it.
+  optional string cursor = 4;
+}
+
+message ListBillingAccountsResponse {
+  repeated PlatformBillingAccount accounts = 1;
+  // Set when more pages exist. Pass back as `cursor` on the next request.
+  optional string next_cursor = 2;
+  // The plans under their current terms, so a comp form offers the paid plans
+  // within their seat bounds.
+  repeated billing.v1.BillingPlanOffer plans = 3;
+}
+
+message SetCompPlanRequest {
+  string organization_id = 1;
+  billing.v1.BillingPlan plan = 2;
+  int32 seats = 3;
+  // Unset grants the comp with no end date.
+  optional google.protobuf.Timestamp until = 4;
+  // Why the comp was granted. Recorded in the audit rows.
+  string reason = 5;
+}
+
+message SetCompPlanResponse {
+  PlatformBillingAccount account = 1;
+}
+
+message ClearCompPlanRequest {
+  string organization_id = 1;
+  string reason = 2;
+}
+
+message ClearCompPlanResponse {
+  PlatformBillingAccount account = 1;
+}
+
+// The editable terms of one plan. Paid plans set unit_amount and the seat
+// range and leave member_cap unset; Free sets member_cap only.
+message PlanTerms {
+  // Per seat per month in minor units, above zero.
+  optional int64 unit_amount = 1;
+  optional int32 min_seats = 2;
+  optional int32 max_seats = 3;
+  optional int32 member_cap = 4;
+  // Pooled storage; per seat when storage_per_seat, which only paid plans use.
+  int32 storage_gib = 5;
+  bool storage_per_seat = 6;
+}
+
+message PlanTermsVersion {
+  billing.v1.BillingPlan plan = 1;
+  // Starts at 1; the highest is current.
+  int32 version = 2;
+  PlanTerms terms = 3;
+  // Unset on Free, and on a paid version until its Stripe price exists.
+  optional string stripe_price_id = 4;
+  string note = 5;
+  // Name or email of the operator who published it. Unset for the shipped
+  // default and once that user is gone.
+  optional string created_by = 6;
+  // Unset for the shipped default before it was stored.
+  optional google.protobuf.Timestamp created_at = 7;
+}
+
+message PlanTermsSummary {
+  billing.v1.BillingPlan plan = 1;
+  string name = 2;
+  bool self_serve = 3;
+  // Paid plans are sold per seat; Free has a fixed member cap.
+  bool sold_per_seat = 4;
+  PlanTermsVersion current = 5;
+  // Newest first, current included. At most 100 versions.
+  repeated PlanTermsVersion history = 6;
+  // Organizations holding an older version of this plan, through a
+  // subscription, a comp or Free.
+  int32 pinned_older_count = 7;
+  // Live subscriptions on this plan that pay another price than their
+  // organization's price.
+  int32 price_behind_count = 8;
+}
+
+message ListPlanTermsRequest {}
+
+message ListPlanTermsResponse {
+  // In catalog order, lowest tier first.
+  repeated PlanTermsSummary plans = 1;
+  // ISO 4217 code of every unit_amount, lower case.
+  string currency = 2;
+}
+
+message PublishPlanTermsRequest {
+  billing.v1.BillingPlan plan = 1;
+  PlanTerms terms = 2;
+  // Why the terms change. Stored on the version and in the audit row.
+  string note = 3;
+}
+
+message PublishPlanTermsResponse {
+  PlanTermsSummary plan = 1;
+}
+
+message SetSpecialTermsRequest {
+  string organization_id = 1;
+  optional int32 extra_members = 2;
+  optional int32 extra_storage_gib = 3;
+  // Set both bounds or neither.
+  optional int32 min_seats = 4;
+  optional int32 max_seats = 5;
+  // Unset keeps the terms with no end date; otherwise in the future.
+  optional google.protobuf.Timestamp until = 6;
+  // Why the terms were granted. Recorded in the platform audit row only.
+  string reason = 7;
+}
+
+message SetSpecialTermsResponse {
+  PlatformBillingAccount account = 1;
+}
+
+message ClearSpecialTermsRequest {
+  string organization_id = 1;
+  string reason = 2;
+}
+
+message ClearSpecialTermsResponse {
+  PlatformBillingAccount account = 1;
+}
+
+message SetCustomPriceRequest {
+  string organization_id = 1;
+  // A paid plan.
+  billing.v1.BillingPlan plan = 2;
+  // Per seat per month in minor units, above zero.
+  int64 unit_amount = 3;
+  // Recorded in the platform audit row only.
+  string reason = 4;
+}
+
+message SetCustomPriceResponse {
+  PlatformBillingAccount account = 1;
+}
+
+message ClearCustomPriceRequest {
+  string organization_id = 1;
+  billing.v1.BillingPlan plan = 2;
+  string reason = 3;
+}
+
+message ClearCustomPriceResponse {
+  PlatformBillingAccount account = 1;
+}
+
+message MoveToCurrentPriceRequest {
+  string organization_id = 1;
+  string reason = 2;
+  // Also pin the organization to the plan's current terms now and reapply its
+  // caps, so a cut since its version takes effect at once. False keeps the
+  // limits it holds.
+  bool apply_current_terms = 3;
+}
+
+message MoveToCurrentPriceResponse {
+  PlatformBillingAccount account = 1;
+}
+
+message MoveAllToCurrentPriceRequest {
+  billing.v1.BillingPlan plan = 1;
+  string reason = 2;
+  // Also pin each moved organization to the plan's current terms now and
+  // reapply its caps. False keeps the limits they hold.
+  bool apply_current_terms = 3;
+}
+
+message MoveAllToCurrentPriceResponse {
+  // Subscriptions queued to move at their next renewal.
+  int32 queued = 1;
+}

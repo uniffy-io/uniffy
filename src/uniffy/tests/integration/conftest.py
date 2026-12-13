@@ -1,7 +1,8 @@
 """Shared setup for every integration suite.
 
 Two jobs: load the repo-root .env, and make the rest of the tier depend on
-the migration suite.
+the migration suite. Stripe keys in that .env do not turn billing on; the
+tests conftest starts every case self hosted.
 
 Every other suite here assumes a schema. If the migrations are broken, they
 all fail for the same reason and the real one is buried, so the migration

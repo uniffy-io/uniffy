@@ -39,6 +39,7 @@ from uniffy.core.auth.principal import (
     resolve_organization_id,
 )
 from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
+from uniffy.domains.billing.entitlements import plan_storage_quota_bytes
 from uniffy.domains.files.quota.converters import (
     storage_quota_to_proto,
     storage_usage_to_proto,
@@ -74,11 +75,13 @@ class QuotaHandlersMixin:
                 ops = QuotaOperations(session)
                 quota = await ops.get_org_quota(organization_id)
                 total_used, total_count = await ops.get_org_usage(organization_id)
+                plan_quota = await plan_storage_quota_bytes(session, organization_id)
 
                 return GetOrgStorageQuotaResponse(
                     quota=storage_quota_to_proto(quota),
                     total_used_bytes=total_used,
                     total_file_count=total_count,
+                    plan_quota_bytes=plan_quota,
                 )
 
         except ConnectError:
