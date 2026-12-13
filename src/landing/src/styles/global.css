@@ -65,6 +65,62 @@ html {
   text-rendering: optimizeLegibility;
 }
 
+/* The viewport scrollbar always spans the full window height, so the strip
+   beside the sticky header is painted as part of the header and the track is
+   inset to start below it. Setting the standard scrollbar properties in
+   Chromium disables these pseudo elements, hence the fallback for the rest. */
+html {
+  --site-header-height: 57px;
+  --scrollbar-header: var(--color-night);
+  --scrollbar-rail: var(--color-night);
+  --scrollbar-thumb: var(--color-night-hairline-strong);
+}
+
+/* Chromium styles the viewport scrollbar from body before html when body
+   matches, which would drop the header inset below. */
+:not(body)::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+html::-webkit-scrollbar {
+  background: linear-gradient(
+    var(--scrollbar-header) calc(var(--site-header-height) - 1px),
+    var(--color-night-hairline) calc(var(--site-header-height) - 1px) var(--site-header-height),
+    var(--scrollbar-rail) var(--site-header-height)
+  );
+}
+
+html::-webkit-scrollbar-track {
+  margin-top: var(--site-header-height);
+}
+
+::-webkit-scrollbar-thumb {
+  min-width: 48px;
+  min-height: 48px;
+  border: 3px solid transparent;
+  border-radius: 9999px;
+  background: var(--scrollbar-thumb) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--color-accent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+    scrollbar-width: thin;
+  }
+}
+
 body {
   font-feature-settings: "ss01", "cv11";
 }

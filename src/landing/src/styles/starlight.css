@@ -48,6 +48,11 @@
 }
 
 :root[data-theme="light"] {
+  /* The site header is translucent, so over a light page it reads as this mix. */
+  --scrollbar-header: color-mix(in srgb, var(--color-night) 80%, #ffffff);
+  --scrollbar-rail: #ffffff;
+  --scrollbar-thumb: var(--color-hairline-strong);
+
   --sl-color-accent-low: #ece8ff;
   --sl-color-accent: #5a37e0;
   --sl-color-accent-high: #4326b8;
