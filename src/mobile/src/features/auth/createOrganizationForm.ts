@@ -1,4 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import { decodeErrorReason } from "@core/api/errorInfo";
 import { userFacingError } from "@shared/lib/userFacingError";
 
 export type CreateOrganizationField = "name" | "slug";
@@ -12,6 +13,12 @@ export const CREATION_NOT_ALLOWED_MESSAGE =
   "Organization creation is not allowed for this account.";
 const CREATE_FAILED_MESSAGE = "Could not create the organization. Try again.";
 const FIELD_REFUSAL = /^Validation error on '(name|slug)': (.+)$/;
+
+const FREE_ORG_LIMIT_REASON = "billing_free_org_limit";
+
+/** Only a deployment that sells plans sends the reason, so the copy may point at an upgrade. */
+const FREE_ORG_LIMIT_MESSAGE =
+  "You have reached the limit of Free organizations you can create. Upgrade one of them to create another.";
 
 /** NFKD splits an accent off its base letter, so dropping the marks turns "Café" into "cafe". */
 function foldAccents(value: string): string {
@@ -34,6 +41,9 @@ export function slugFromInput(value: string): string {
 }
 
 export function describeCreateOrganizationError(error: unknown): CreateOrganizationFailure {
+  if (decodeErrorReason(error) === FREE_ORG_LIMIT_REASON) {
+    return { field: null, message: FREE_ORG_LIMIT_MESSAGE };
+  }
   if (error instanceof ConnectError) {
     if (error.code === Code.InvalidArgument) {
       const refusal = error.rawMessage.match(FIELD_REFUSAL);
