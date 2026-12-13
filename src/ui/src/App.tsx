@@ -127,6 +127,7 @@ const AuditLogsPage = lazyImport(
 );
 const AdminAgentsPage = lazyImport(() => import("@/features/admin/pages/AgentsPage"), "AgentsPage");
 const StoragePage = lazyImport(() => import("@/features/admin/pages/StoragePage"), "StoragePage");
+const BillingPage = lazyImport(() => import("@/features/billing/pages/BillingPage"), "BillingPage");
 const CallsAdminPage = lazyImport(() => import("@/features/admin/pages/CallsPage"), "CallsPage");
 const ProjectsAdminPage = lazyImport(
   () => import("@/features/admin/pages/ProjectsAdminPage"),
@@ -178,6 +179,10 @@ const PlatformAuditPage = lazyImport(
 const PlatformSessionsPage = lazyImport(
   () => import("@/features/platform/pages/PlatformSessionsPage"),
   "PlatformSessionsPage",
+);
+const PlatformBillingPage = lazyImport(
+  () => import("@/features/platform/pages/PlatformBillingPage"),
+  "PlatformBillingPage",
 );
 
 // Content pages
@@ -739,6 +744,14 @@ export function App() {
                         </LazyRoute>
                       }
                     />
+                    <Route
+                      path="billing"
+                      element={
+                        <LazyRoute>
+                          <BillingPage />
+                        </LazyRoute>
+                      }
+                    />
 
                     {/* Legacy redirects to the platform surface */}
                     <Route
@@ -786,6 +799,14 @@ export function App() {
                       element={
                         <LazyRoute>
                           <PlatformOrganizationsPage />
+                        </LazyRoute>
+                      }
+                    />
+                    <Route
+                      path="billing"
+                      element={
+                        <LazyRoute>
+                          <PlatformBillingPage />
                         </LazyRoute>
                       }
                     />

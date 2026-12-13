@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { friendlyErrorMessage } from "@/config";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
+import { FREE_PLAN_ID } from "@/features/billing/types/billing";
+import { billingRejection } from "@/features/billing/utils/billingErrors";
 import { platformOrgsApi } from "@/features/platform/api/systemDirectoryApi";
+import { BillingTermsPointer } from "@/features/platform/components/BillingTermsPointer";
 import { MAX_SLUG_LENGTH, MIN_SLUG_LENGTH, toSlug, toSlugDraft } from "@/shared/utils/slug";
 
 interface Props {
@@ -14,7 +18,7 @@ interface Props {
 }
 
 const PLAN_OPTIONS = [
-  { value: "free", label: "Free" },
+  { value: FREE_PLAN_ID, label: "Free" },
   { value: "pro", label: "Pro" },
   { value: "team", label: "Team" },
   { value: "business", label: "Business" },
@@ -26,9 +30,12 @@ export function CreateOrganizationDialog({ onClose, onCreated }: Props) {
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState("");
-  const [plan, setPlan] = useState("free");
+  const [plan, setPlan] = useState<string>(FREE_PLAN_ID);
   const [domain, setDomain] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // With billing on every organization starts on Free; the server refuses any other plan.
+  const planLocked = useBillingEnabled() === true;
+  const effectivePlan = planLocked ? FREE_PLAN_ID : plan;
 
   const shownSlug = slugEdited ? slug : toSlug(name);
   const effectiveSlug = toSlug(shownSlug);
@@ -45,14 +52,14 @@ export function CreateOrganizationDialog({ onClose, onCreated }: Props) {
         name: name.trim(),
         slug: effectiveSlug,
         ownerEmail: ownerEmail.trim(),
-        plan,
+        plan: effectivePlan,
         domain: domain.trim(),
       });
       toast.success(`Created ${name.trim()}`);
       onCreated();
       onClose();
     } catch (error) {
-      const message = friendlyErrorMessage((error as Error).message);
+      const message = friendlyErrorMessage(billingRejection(error, "Failed to create"));
       if (message) toast.error(message);
     } finally {
       setSubmitting(false);
@@ -123,10 +130,10 @@ export function CreateOrganizationDialog({ onClose, onCreated }: Props) {
           <div>
             <label className="block text-sm text-muted-foreground mb-1">Plan</label>
             <Select
-              value={plan}
+              value={effectivePlan}
               onChange={setPlan}
               options={PLAN_OPTIONS}
-              disabled={submitting}
+              disabled={submitting || planLocked}
               ariaLabel="Plan"
             />
           </div>
@@ -143,6 +150,13 @@ export function CreateOrganizationDialog({ onClose, onCreated }: Props) {
               disabled={submitting}
             />
           </div>
+          {planLocked && (
+            <BillingTermsPointer
+              lead="New organizations start on Free while billing is on. For another plan or higher limits,"
+              onNavigate={onClose}
+              className="col-span-2"
+            />
+          )}
         </div>
       </ModalBody>
 

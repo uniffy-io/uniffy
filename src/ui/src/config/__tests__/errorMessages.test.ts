@@ -13,4 +13,10 @@ describe("friendlyErrorMessage", () => {
         "Narrow the filter or export fewer projects.",
     );
   });
+
+  it("points an operator at both billing routes when billing manages the caps", () => {
+    expect(friendlyErrorMessage("billing_caps_managed")).toBe(
+      "Billing sets the plan and member cap. Grant a complimentary plan or set special terms on the Billing page instead.",
+    );
+  });
 });

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { cn } from "@/shared/utils/cn";
 import { useAdminAccess } from "@/features/admin/hooks/useAdminHooks";
+import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
 import { useAppSelector } from "@/app/hooks";
 import type { Icon } from "@phosphor-icons/react";
 import {
@@ -11,6 +12,7 @@ import {
   Envelope,
   Key,
   ClipboardText,
+  CreditCard,
   HardDrives,
   Lifebuoy,
   CaretRight,
@@ -22,6 +24,8 @@ interface NavItem {
   name: string;
   path: string;
   icon: Icon;
+  /** Listed only on a deployment that sells plans. */
+  requiresBilling?: boolean;
 }
 
 interface NavGroup {
@@ -36,6 +40,7 @@ const platformGroups: NavGroup[] = [
     title: "Tenants",
     items: [
       { name: "Organizations", path: "/platform/organizations", icon: Buildings },
+      { name: "Billing", path: "/platform/billing", icon: CreditCard, requiresBilling: true },
       { name: "Users", path: "/platform/users", icon: Users },
       { name: "Support Sessions", path: "/platform/sessions", icon: Lifebuoy },
     ],
@@ -143,13 +148,19 @@ export function PlatformLayout() {
   const { isSystemAdmin } = useAdminAccess();
   const orgSlug = useAppSelector((state) => state.auth.currentOrganizationSlug);
   const [collapsedPref, setCollapsedPref] = useState<Set<string>>(loadCollapsed);
+  const billingEnabled = useBillingEnabled();
 
   // /platform/* is gated on is_system_admin (cloud operator), distinct from is_org_admin (tenant).
   if (!isSystemAdmin) {
     return <Navigate to="/" replace />;
   }
 
-  const activeGroupId = platformGroups.find((g) =>
+  const visibleGroups = platformGroups.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => !i.requiresBilling || billingEnabled === true),
+  }));
+
+  const activeGroupId = visibleGroups.find((g) =>
     g.items.some((i) => isItemActive(location.pathname, i.path)),
   )?.id;
 
@@ -165,7 +176,7 @@ export function PlatformLayout() {
     });
   };
 
-  const flatItems = platformGroups.flatMap((g) => g.items);
+  const flatItems = visibleGroups.flatMap((g) => g.items);
 
   return (
     // The area under the app header and the banner scrolls on its own, so the scrollbar
@@ -209,7 +220,7 @@ export function PlatformLayout() {
               ))}
             </nav>
             <nav className="hidden md:flex md:flex-col gap-4">
-              {platformGroups.map((g) => (
+              {visibleGroups.map((g) => (
                 <DesktopGroup
                   key={g.id}
                   group={g}

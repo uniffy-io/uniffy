@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { BinaryWriter, WireType } from "@bufbuild/protobuf/wire";
 import { decodeErrorReason, decodeMembershipRequired } from "@/config/api";
 import {
+  acceptRefusalMessage,
   invitationErrorMessage,
   invitationHeading,
   isSessionPending,
@@ -195,7 +196,10 @@ describe("invitationHeading", () => {
 
 describe("invitationErrorMessage", () => {
   it("names a missing invitation instead of a missing page", () => {
-    const message = invitationErrorMessage(new ConnectError("Invitation not found", Code.NotFound));
+    const message = invitationErrorMessage(
+      new ConnectError("Invitation not found", Code.NotFound),
+      null,
+    );
     expect(message).toMatch(/^No invitation matches this link\./);
   });
 
@@ -203,10 +207,14 @@ describe("invitationErrorMessage", () => {
     expect(
       invitationErrorMessage(
         new ConnectError("This organization is suspended", Code.PermissionDenied),
+        null,
       ),
     ).toBe("This organization is suspended");
     expect(
-      invitationErrorMessage(new ConnectError("Account is not active", Code.PermissionDenied)),
+      invitationErrorMessage(
+        new ConnectError("Account is not active", Code.PermissionDenied),
+        null,
+      ),
     ).toBe("Account is not active");
     expect(
       invitationErrorMessage(
@@ -214,6 +222,7 @@ describe("invitationErrorMessage", () => {
           "This invitation was sent to a different email address",
           Code.PermissionDenied,
         ),
+        null,
       ),
     ).toBe("You do not have permission to perform this action.");
   });
@@ -222,8 +231,61 @@ describe("invitationErrorMessage", () => {
     expect(
       invitationErrorMessage(
         new ConnectError("Invitation has already been accepted", Code.FailedPrecondition),
+        null,
       ),
     ).toBe("Invitation has already been accepted");
+  });
+});
+
+function memberLimitRefusal(): ConnectError {
+  const error = new ConnectError(
+    "Organization has reached its member cap of 10",
+    Code.InvalidArgument,
+  );
+  error.details.push({
+    type: "google.rpc.ErrorInfo",
+    value: errorInfo("member_limit_reached", "uniffy"),
+  });
+  return error;
+}
+
+const ORGANIZATION_FULL_ADD_SEATS =
+  "The organization is full. Ask your organization owner to add seats.";
+const ORGANIZATION_FULL = "The organization is full. Contact your organization owner.";
+
+describe("a join refused at the member cap", () => {
+  it("tells the invitee on the accept page to ask the owner for seats where billing runs", () => {
+    expect(invitationErrorMessage(memberLimitRefusal(), true)).toBe(ORGANIZATION_FULL_ADD_SEATS);
+  });
+
+  it("tells the invitee accepting from the invitations list the same", () => {
+    expect(acceptRefusalMessage(memberLimitRefusal(), true)).toBe(ORGANIZATION_FULL_ADD_SEATS);
+  });
+
+  it("names no seats without billing or before the deployment answered", () => {
+    for (const billingEnabled of [false, null]) {
+      expect(invitationErrorMessage(memberLimitRefusal(), billingEnabled)).toBe(ORGANIZATION_FULL);
+      expect(acceptRefusalMessage(memberLimitRefusal(), billingEnabled)).toBe(ORGANIZATION_FULL);
+    }
+  });
+
+  it("reads the typed reason, not the server sentence", () => {
+    const untyped = new ConnectError(
+      "Organization has reached its member cap of 10",
+      Code.InvalidArgument,
+    );
+    expect(invitationErrorMessage(untyped, true)).toBe(
+      "Organization has reached its member cap of 10",
+    );
+    expect(acceptRefusalMessage(untyped, true)).toBe(
+      "Organization has reached its member cap of 10",
+    );
+  });
+
+  it("leaves other list refusals to the shared messages", () => {
+    expect(
+      acceptRefusalMessage(new ConnectError("Invitation not found", Code.NotFound), null),
+    ).toBe("The item you requested could not be found.");
   });
 });
 

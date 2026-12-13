@@ -66,6 +66,40 @@ describe("actionLabel", () => {
       "System: Organization creation changed",
     );
   });
+
+  it("labels the plan limits an operator applied to an organization that predates billing", () => {
+    expect(actionLabel("billing.caps_backfilled")).toBe("Billing: Plan limits applied");
+    expect(actionLabel("system.billing_caps_backfilled")).toBe(
+      "System: Billing plan limits applied",
+    );
+  });
+
+  it("labels operator special terms and published plan terms", () => {
+    expect(actionLabel("billing.special_terms_set")).toBe("Billing: Special terms set");
+    expect(actionLabel("billing.special_terms_cleared")).toBe("Billing: Special terms ended");
+    expect(actionLabel("billing.special_terms_expired")).toBe("Billing: Special terms expired");
+    expect(actionLabel("system.billing_special_terms_set")).toBe(
+      "System: Billing special terms set",
+    );
+    expect(actionLabel("system.billing_plan_terms_published")).toBe(
+      "System: Billing plan terms published",
+    );
+  });
+
+  it("labels an owner dropping a change that waited for payment", () => {
+    expect(actionLabel("billing.pending_change_discarded")).toBe("Billing: Unpaid change dropped");
+    expect(actionLabel("system.billing_pending_change_discarded")).toBe(
+      "System: Billing unpaid change dropped",
+    );
+  });
+
+  it("labels custom prices and price moves", () => {
+    expect(actionLabel("billing.custom_price_set")).toBe("Billing: Custom price set");
+    expect(actionLabel("billing.price_moved")).toBe("Billing: Moved to current price");
+    expect(actionLabel("system.billing_price_moves_queued")).toBe(
+      "System: Billing price moves queued",
+    );
+  });
 });
 
 describe("ACTION_GROUPS", () => {
