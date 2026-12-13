@@ -21,6 +21,7 @@ from uniffy.core.types import generate_id
 from uniffy.domains.billing.accounts import stage_billing_account
 from uniffy.domains.billing.catalog import PlanTerms
 from uniffy.domains.billing.entitlements import stage_new_organization_caps
+from uniffy.domains.billing.terms import stage_default_plan_terms
 from uniffy.infrastructure.database.session import get_database_url
 
 
@@ -35,6 +36,10 @@ async def rolled_back_session() -> AsyncGenerator[AsyncSession]:
                 async with AsyncSession(
                     connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
                 ) as session:
+                    # Backend start stores version 1 before any organization exists, so a fresh
+                    # database pins organizations the same way a running deployment does.
+                    await stage_default_plan_terms(session)
+                    await session.commit()
                     yield session
             finally:
                 await transaction.rollback()
