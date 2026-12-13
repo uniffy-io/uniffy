@@ -44,16 +44,20 @@ export interface SerializedFile {
   metadata?: SerializedFileMetadata;
 }
 
-export interface PlainTreeNode {
+export interface FolderNode {
   id: string;
   name: string;
-  isFolder: boolean;
-  children: PlainTreeNode[];
+  children: FolderNode[];
+  // Subfolders plus files, as the server counts them.
   childCount: number;
-  size?: string;
-  sizeBytes: number;
-  mimeType?: string;
+}
+
+export interface FileRow {
+  id: string;
+  name: string;
   ext: string;
+  mimeType: string;
+  size: string;
 }
 
 export function formatSize(bytes: number): string {
@@ -120,17 +124,24 @@ export function fileToPlain(file: File): SerializedFile {
   };
 }
 
-export function treeNodeToPlain(node: TreeNode): PlainTreeNode {
-  const sizeBytes = !node.isFolder && node.sizeBytes !== undefined ? Number(node.sizeBytes) : 0;
+export function treeToFolders(nodes: TreeNode[]): FolderNode[] {
+  return nodes
+    .filter((node) => node.isFolder)
+    .map((node) => ({
+      id: node.id,
+      name: node.name,
+      children: treeToFolders(node.children),
+      childCount: node.childCount,
+    }));
+}
+
+export function fileToRow(file: File): FileRow {
   return {
-    id: node.id,
-    name: node.name,
-    isFolder: node.isFolder,
-    children: node.children.map(treeNodeToPlain),
-    childCount: node.childCount,
-    size: !node.isFolder && node.sizeBytes !== undefined ? formatSize(sizeBytes) : undefined,
-    sizeBytes,
-    mimeType: node.mimeType,
-    ext: node.isFolder ? "" : extFromFilename(node.name) || extFromMime(node.mimeType) || "",
+    id: file.id,
+    name: file.filename,
+    // A name without an extension still gets a badge from its MIME subtype.
+    ext: extFromFilename(file.filename) || extFromMime(file.mimeType) || "",
+    mimeType: file.mimeType,
+    size: formatSize(Number(file.sizeBytes)),
   };
 }

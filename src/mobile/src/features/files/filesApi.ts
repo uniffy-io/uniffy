@@ -32,8 +32,10 @@ import { SLOW_RPC_TIMEOUT_MS } from "@core/api/baseFetch";
 const client = createClient(FilesService, transport);
 
 export const filesApi = {
-  listFiles: (request: MessageInitShape<typeof ListFilesRequestSchema>) =>
-    client.listFiles(request),
+  listFiles: (
+    request: MessageInitShape<typeof ListFilesRequestSchema>,
+    options?: { signal?: AbortSignal },
+  ) => client.listFiles(request, options),
 
   getFile: (request: MessageInitShape<typeof GetFileRequestSchema>) => client.getFile(request),
 
@@ -55,8 +57,10 @@ export const filesApi = {
   deleteFolder: (request: MessageInitShape<typeof DeleteFolderRequestSchema>) =>
     client.deleteFolder(request),
 
-  getFilesTree: (request: MessageInitShape<typeof GetFilesTreeRequestSchema>) =>
-    client.getFilesTree(request),
+  getFilesTree: (
+    request: MessageInitShape<typeof GetFilesTreeRequestSchema>,
+    options?: { signal?: AbortSignal },
+  ) => client.getFilesTree(request, options),
 
   moveItems: (request: MessageInitShape<typeof MoveItemsRequestSchema>) =>
     client.moveItems(request),

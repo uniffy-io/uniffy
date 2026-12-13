@@ -3,6 +3,7 @@ import {
   View,
   Text,
   TouchableOpacity,
+  FlatList,
   ScrollView,
   StyleSheet,
   RefreshControl,
@@ -35,6 +36,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DomainHeader } from "@shared/components/DomainHeader";
 import { ActionSheet } from "@shared/components/ActionSheet";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { LoadFailed } from "@shared/components/LoadFailed";
 import { NamePromptSheet } from "@shared/components/NamePromptSheet";
 import { fileExtension } from "@shared/lib/fileExtension";
 import { userFacingError } from "@shared/lib/userFacingError";
@@ -43,9 +45,15 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { useAuth } from "@core/providers/AuthContext";
 import { BOTTOM_NAV_HEIGHT, FILE_COLORS } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import { useFilesTree, useStorageUsage } from "@features/files/useFiles";
+import { useFolderFiles, useFolderTree, useStorageUsage } from "@features/files/useFiles";
 import { useToggleBookmark } from "@features/bookmarks/useBookmarks";
-import type { PlainTreeNode } from "@features/files/fileSerializer";
+import type { FileRow, FolderNode } from "@features/files/fileSerializer";
+import {
+  folderFileRows,
+  type FilesScope,
+  type FilesSortKey,
+  type SortDir,
+} from "@features/files/folderFiles";
 import {
   useDeleteFile,
   useDeleteFolder,
@@ -60,41 +68,37 @@ import { useFileDownload } from "@features/files/useFileDownload";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 
-type SortKey = "name" | "size";
-type SortDir = "asc" | "desc";
+const SORT_LABELS: Record<FilesSortKey, string> = { name: "Name", size: "Size" };
 
-const SORT_LABELS: Record<SortKey, string> = { name: "Name", size: "Size" };
-
-function sortNodes(nodes: PlainTreeNode[], key: SortKey, dir: SortDir): PlainTreeNode[] {
+// Files sort on the server. Folders sort here, and carry no size, so a size
+// sort leaves them in tree order.
+function sortFolders(nodes: FolderNode[], key: FilesSortKey, dir: SortDir): FolderNode[] {
+  if (key !== "name") return nodes;
   const factor = dir === "asc" ? 1 : -1;
-  return [...nodes].sort((a, b) => {
-    if (key === "size") return (a.sizeBytes - b.sizeBytes) * factor;
-    return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * factor;
-  });
+  return [...nodes].sort(
+    (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * factor,
+  );
 }
 
 function getFileColor(ext: string) {
   return FILE_COLORS[ext.toLowerCase()] ?? FILE_COLORS.default;
 }
 
-function findFolder(nodes: PlainTreeNode[], id: string): PlainTreeNode | null {
+function findFolder(nodes: FolderNode[], id: string): FolderNode | null {
   for (const node of nodes) {
     if (node.id === id) return node;
-    if (node.isFolder && node.children.length > 0) {
-      const found = findFolder(node.children, id);
-      if (found) return found;
-    }
+    const found = findFolder(node.children, id);
+    if (found) return found;
   }
   return null;
 }
 
 function findFolderPath(
-  nodes: PlainTreeNode[],
+  nodes: FolderNode[],
   id: string,
   trail: { id: string; name: string }[] = [],
 ): { id: string; name: string }[] | null {
   for (const node of nodes) {
-    if (!node.isFolder) continue;
     const next = [...trail, { id: node.id, name: node.name }];
     if (node.id === id) return next;
     if (node.children.length > 0) {
@@ -109,18 +113,12 @@ type FolderOption = { id: string; name: string; depth: number };
 
 // Flat list of folders for the move picker. Skips any subtree rooted at an id
 // in `excludeIds` so a folder can never be moved into itself or a descendant.
-function flattenFolders(
-  nodes: PlainTreeNode[],
-  excludeIds: Set<string>,
-  depth = 0,
-): FolderOption[] {
+function flattenFolders(nodes: FolderNode[], excludeIds: Set<string>, depth = 0): FolderOption[] {
   const out: FolderOption[] = [];
   for (const node of nodes) {
-    if (!node.isFolder || excludeIds.has(node.id)) continue;
+    if (excludeIds.has(node.id)) continue;
     out.push({ id: node.id, name: node.name, depth });
-    if (node.children.length > 0) {
-      out.push(...flattenFolders(node.children, excludeIds, depth + 1));
-    }
+    out.push(...flattenFolders(node.children, excludeIds, depth + 1));
   }
   return out;
 }
@@ -139,8 +137,8 @@ export function FilesListScreen() {
   const bottomPad =
     Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
   const { organizationId } = useAuth();
-  const [scope, setScope] = useState<"all" | "personal">("all");
-  const filesTree = useFilesTree(scope === "personal");
+  const [scope, setScope] = useState<FilesScope>("all");
+  const folderTree = useFolderTree(scope === "personal");
   const storage = useStorageUsage();
   const toggleBookmark = useToggleBookmark();
   const deleteFile = useDeleteFile();
@@ -156,7 +154,7 @@ export function FilesListScreen() {
   // same row down again.
   const [sheetReturn, setSheetReturn] = useState<SheetItem>(null);
   const [moveTarget, setMoveTarget] = useState<SheetItem>(null);
-  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortKey, setSortKey] = useState<FilesSortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -266,8 +264,8 @@ export function FilesListScreen() {
   // for state that follows an input, so the seeded stack lands in the same pass.
   const { folder: folderParam } = useLocalSearchParams<{ folder?: string }>();
   const [consumedFolderParam, setConsumedFolderParam] = useState<string | null>(null);
-  if (folderParam && filesTree.data && consumedFolderParam !== folderParam) {
-    const path = findFolderPath(filesTree.data, folderParam);
+  if (folderParam && folderTree.data && consumedFolderParam !== folderParam) {
+    const path = findFolderPath(folderTree.data, folderParam);
     if (path) {
       setConsumedFolderParam(folderParam);
       setFolderStack(path);
@@ -276,7 +274,7 @@ export function FilesListScreen() {
 
   // Switching scope changes the underlying tree, so drop navigation + selection
   // that referenced the previous scope's folders.
-  const changeScope = useCallback((next: "all" | "personal") => {
+  const changeScope = useCallback((next: FilesScope) => {
     setScope(next);
     setFolderStack([]);
     setSelectMode(false);
@@ -287,37 +285,51 @@ export function FilesListScreen() {
   const currentFolderName =
     folderStack.length > 0 ? folderStack[folderStack.length - 1].name : "Files";
 
-  // Derive current folder's children from tree data
-  const currentChildren = useMemo(() => {
-    if (!filesTree.data) return [];
-    if (!currentFolderId) return filesTree.data;
-    return findFolder(filesTree.data, currentFolderId)?.children ?? [];
-  }, [filesTree.data, currentFolderId]);
+  const subfolders = useMemo(() => {
+    if (!folderTree.data) return [];
+    if (!currentFolderId) return folderTree.data;
+    return findFolder(folderTree.data, currentFolderId)?.children ?? [];
+  }, [folderTree.data, currentFolderId]);
 
-  const query = searchQuery.trim().toLowerCase();
-  const visibleChildren = useMemo(
-    () =>
-      query ? currentChildren.filter((n) => n.name.toLowerCase().includes(query)) : currentChildren,
-    [currentChildren, query],
+  const { query: folderFiles, refreshFromTop: refreshFilesFromTop } = useFolderFiles(
+    currentFolderId,
+    scope,
+    sortKey,
+    sortDir,
   );
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = folderFiles;
+  const loadMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  const treeLoading = folderTree.isLoading && !folderTree.data;
+  const treeFailed = folderTree.isError && !folderTree.data;
+  // A failed later page needs its own retry: the list end already fired.
+  const filesFailed =
+    folderFiles.isFetchNextPageError || (folderFiles.isError && !folderFiles.data);
+  const loadFailed = treeFailed || filesFailed;
+  const retryLoad = () => {
+    if (treeFailed) void folderTree.refetch();
+    if (folderFiles.isFetchNextPageError) void fetchNextPage();
+    else if (filesFailed) void folderFiles.refetch();
+  };
+
+  // Search narrows the subfolders and the files loaded so far; deeper pages
+  // join the results as they load.
+  const query = searchQuery.trim().toLowerCase();
   const folders = useMemo(
     () =>
-      sortNodes(
-        visibleChildren.filter((n) => n.isFolder),
+      sortFolders(
+        query ? subfolders.filter((n) => n.name.toLowerCase().includes(query)) : subfolders,
         sortKey,
         sortDir,
       ),
-    [visibleChildren, sortKey, sortDir],
+    [subfolders, query, sortKey, sortDir],
   );
-  const files = useMemo(
-    () =>
-      sortNodes(
-        visibleChildren.filter((n) => !n.isFolder),
-        sortKey,
-        sortDir,
-      ),
-    [visibleChildren, sortKey, sortDir],
+  const files = useMemo(() => folderFileRows(folderFiles.data, query), [folderFiles.data, query]);
+  const visibleIds = useMemo(
+    () => [...folders.map((f) => f.id), ...files.map((f) => f.id)],
+    [folders, files],
   );
 
   const selectedFileIds = useMemo(
@@ -370,15 +382,13 @@ export function FilesListScreen() {
     }
   }, [files, selected, download, exitSelect]);
 
-  const allVisibleSelected =
-    visibleChildren.length > 0 && visibleChildren.every((n) => selected.has(n.id));
+  // "All" covers every loaded item; files on pages not fetched yet stay out.
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
   const toggleSelectAll = useCallback(() => {
     setSelected((prev) =>
-      visibleChildren.every((n) => prev.has(n.id))
-        ? new Set()
-        : new Set(visibleChildren.map((n) => n.id)),
+      visibleIds.every((id) => prev.has(id)) ? new Set() : new Set(visibleIds),
     );
-  }, [visibleChildren]);
+  }, [visibleIds]);
 
   const closeMove = useCallback(() => {
     setMoveTarget(null);
@@ -398,7 +408,7 @@ export function FilesListScreen() {
   const onPickMoveTarget = (targetFolderId?: string) =>
     bulkMoveOpen ? doBulkMove(targetFolderId) : doMove(targetFolderId);
 
-  const navigateIntoFolder = useCallback((node: PlainTreeNode) => {
+  const navigateIntoFolder = useCallback((node: FolderNode) => {
     setFolderStack((prev) => [...prev, { id: node.id, name: node.name }]);
   }, []);
 
@@ -468,8 +478,6 @@ export function FilesListScreen() {
     });
   }, [currentFolderId, uploadFile]);
 
-  // ---- Renderers ----
-
   const SelectDot = ({ on }: { on: boolean }) =>
     on ? (
       <CheckCircle size={22} color={T.accent} weight="fill" />
@@ -477,7 +485,7 @@ export function FilesListScreen() {
       <View style={[styles.selectDotOff, { borderColor: T.textDim }]} />
     );
 
-  const renderFolderRow = (node: PlainTreeNode) => {
+  const renderFolderRow = (node: FolderNode) => {
     const isSel = selected.has(node.id);
     return (
       <TouchableOpacity
@@ -515,7 +523,7 @@ export function FilesListScreen() {
     );
   };
 
-  const renderFolderGrid = (node: PlainTreeNode) => {
+  const renderFolderGrid = (node: FolderNode) => {
     const isSel = selected.has(node.id);
     return (
       <TouchableOpacity
@@ -549,7 +557,7 @@ export function FilesListScreen() {
     );
   };
 
-  const renderFileRow = (node: PlainTreeNode) => {
+  const renderFileRow = (node: FileRow) => {
     const isSel = selected.has(node.id);
     const openSheet = () =>
       setSheetItem({
@@ -561,7 +569,6 @@ export function FilesListScreen() {
       });
     return (
       <TouchableOpacity
-        key={node.id}
         style={[
           styles.fileRow,
           { borderBottomColor: T.border },
@@ -582,13 +589,13 @@ export function FilesListScreen() {
           style={styles.fileIcon}
           radius={12}
           textSize={10}
-          refreshKey={filesTree.dataUpdatedAt}
+          refreshKey={folderTree.dataUpdatedAt}
         />
         <View style={{ flex: 1 }}>
           <Text style={[styles.itemName, { color: T.textBright }]} numberOfLines={1}>
             {node.name}
           </Text>
-          <Text style={[styles.itemMeta, { color: T.textDim }]}>{node.size ?? ""}</Text>
+          <Text style={[styles.itemMeta, { color: T.textDim }]}>{node.size}</Text>
         </View>
         {!selectMode && (
           <TouchableOpacity onPress={openSheet} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -599,11 +606,10 @@ export function FilesListScreen() {
     );
   };
 
-  const renderFileGrid = (node: PlainTreeNode) => {
+  const renderFileGrid = (node: FileRow) => {
     const isSel = selected.has(node.id);
     return (
       <TouchableOpacity
-        key={node.id}
         style={[
           styles.gridFileCard,
           { backgroundColor: T.surface, borderColor: isSel ? T.accent : T.border },
@@ -623,7 +629,7 @@ export function FilesListScreen() {
             style={StyleSheet.absoluteFill}
             radius={0}
             textSize={18}
-            refreshKey={filesTree.dataUpdatedAt}
+            refreshKey={folderTree.dataUpdatedAt}
           />
           {selectMode ? (
             <View style={styles.gridOverlayLeft}>
@@ -651,7 +657,7 @@ export function FilesListScreen() {
           <Text style={[styles.gridCardName, { color: T.textBright }]} numberOfLines={2}>
             {node.name}
           </Text>
-          <Text style={[styles.gridCardMeta, { color: T.textDim }]}>{node.size ?? ""}</Text>
+          <Text style={[styles.gridCardMeta, { color: T.textDim }]}>{node.size}</Text>
         </View>
       </TouchableOpacity>
     );
@@ -791,52 +797,86 @@ export function FilesListScreen() {
         </View>
       )}
 
-      {filesTree.isLoading && !filesTree.data && (
+      {treeLoading && (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={T.accent} />
         </View>
       )}
 
-      <ScrollView
+      <FlatList
+        // A mounted FlatList cannot change its column count.
+        key={gridMode ? "grid" : "list"}
+        data={files}
+        keyExtractor={(file) => file.id}
+        numColumns={gridMode ? 2 : 1}
+        columnWrapperStyle={gridMode ? styles.gridRow : undefined}
+        renderItem={({ item }) => (gridMode ? renderFileGrid(item) : renderFileRow(item))}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          gridMode && styles.gridContent,
+          { paddingBottom: bottomPad },
+        ]}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.4}
         refreshControl={
           <RefreshControl
-            refreshing={filesTree.isFetching && !filesTree.isLoading}
-            onRefresh={() => filesTree.refetch()}
+            refreshing={folderTree.isRefetching || folderFiles.isRefetching}
+            onRefresh={() => {
+              void folderTree.refetch();
+              void refreshFilesFromTop();
+            }}
             tintColor={T.accent}
             colors={[T.accent]}
           />
         }
-      >
-        {visibleChildren.length > 0 ? (
-          gridMode ? (
-            <View style={styles.gridContent}>
-              {folders.length > 0 && (
-                <View style={styles.gridWrap}>{folders.map(renderFolderGrid)}</View>
-              )}
-              {files.length > 0 && <View style={styles.gridWrap}>{files.map(renderFileGrid)}</View>}
+        ListHeaderComponent={
+          folders.length === 0 ? null : gridMode ? (
+            <View style={[styles.gridWrap, styles.gridFolders]}>
+              {folders.map(renderFolderGrid)}
             </View>
           ) : (
-            <View>
-              {folders.map(renderFolderRow)}
-              {files.map(renderFileRow)}
-            </View>
+            <View>{folders.map(renderFolderRow)}</View>
           )
-        ) : query ? (
-          <NoResults query={searchQuery.trim()} />
-        ) : (
-          !filesTree.isLoading && <EmptyState isSubfolder={folderStack.length > 0} />
-        )}
-
-        {!selectMode && folderStack.length === 0 && storage.data && (
-          <StorageBar
-            used={storage.data.used}
-            quota={storage.data.quota}
-            percent={storage.data.usagePercent}
-          />
-        )}
-      </ScrollView>
+        }
+        ListEmptyComponent={
+          folders.length > 0 ||
+          treeLoading ||
+          folderFiles.isLoading ||
+          loadFailed ? null : query ? (
+            <NoResults query={searchQuery.trim()} />
+          ) : hasNextPage ? null : (
+            <EmptyState isSubfolder={folderStack.length > 0} />
+          )
+        }
+        ListFooterComponent={
+          <>
+            {loadFailed ? (
+              <LoadFailed onRetry={retryLoad} />
+            ) : !treeLoading && (folderFiles.isLoading || isFetchingNextPage) ? (
+              <ActivityIndicator size="small" color={T.accent} style={styles.footerSpinner} />
+            ) : query && hasNextPage ? (
+              // A search that matches nothing loaded never reaches the list end,
+              // so deeper pages load on request.
+              <TouchableOpacity
+                style={styles.searchMore}
+                onPress={loadMore}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.searchMoreText, { color: T.accent }]}>Search more files</Text>
+              </TouchableOpacity>
+            ) : null}
+            {!selectMode && folderStack.length === 0 && storage.data && (
+              <StorageBar
+                used={storage.data.used}
+                quota={storage.data.quota}
+                percent={storage.data.usagePercent}
+              />
+            )}
+          </>
+        }
+      />
 
       {/* Add/Create action sheet (+ button) */}
       <ActionSheet
@@ -906,7 +946,7 @@ export function FilesListScreen() {
             <FolderSimple size={20} color={T.accent} weight="fill" />
             <Text style={[styles.moveRowText, { color: T.textBright }]}>Files (root)</Text>
           </TouchableOpacity>
-          {flattenFolders(filesTree.data ?? [], moveExcludeIds).map((opt) => (
+          {flattenFolders(folderTree.data ?? [], moveExcludeIds).map((opt) => (
             <TouchableOpacity
               key={opt.id}
               style={[
@@ -1268,13 +1308,17 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sortText: { fontSize: 13, fontFamily: FONT.medium },
-  gridContent: { padding: 16, gap: 16 },
+  gridContent: { paddingTop: 16 },
   gridWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,
   },
-  // ---- Folder row (list mode) ----
+  gridFolders: { paddingHorizontal: 16, marginBottom: 16 },
+  gridRow: { gap: 10, paddingHorizontal: 16, marginBottom: 10 },
+  footerSpinner: { marginVertical: 20 },
+  searchMore: { alignItems: "center", paddingVertical: 18 },
+  searchMoreText: { fontSize: 14, fontFamily: FONT.semibold },
   folderRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1290,7 +1334,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  // ---- File row (list mode) ----
   fileRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1305,7 +1348,6 @@ const styles = StyleSheet.create({
   },
   itemName: { fontSize: 15, fontFamily: FONT.semibold },
   itemMeta: { fontSize: 12, fontFamily: FONT.regular, marginTop: 3 },
-  // ---- Grid cards ----
   gridCard: {
     width: "47%",
     borderRadius: 12,
@@ -1347,7 +1389,6 @@ const styles = StyleSheet.create({
   gridInfo: { padding: 12, gap: 4 },
   gridCardName: { fontSize: 13, fontFamily: FONT.semibold, lineHeight: 18 },
   gridCardMeta: { fontSize: 11, fontFamily: FONT.regular },
-  // ---- Empty ----
   emptyState: {
     alignItems: "center",
     paddingTop: 80,
@@ -1374,7 +1415,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   uploadText: { fontSize: 13, fontFamily: FONT.medium },
-  // ---- Create folder modal ----
   moveSheet: { maxHeight: "70%" },
   moveTitle: {
     fontSize: 15,

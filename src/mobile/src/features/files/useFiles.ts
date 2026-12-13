@@ -1,8 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
 import { filesApi } from "@features/files/filesApi";
-import { fileToPlain, treeNodeToPlain, formatSize } from "@features/files/fileSerializer";
-import type { SerializedFile, PlainTreeNode } from "@features/files/fileSerializer";
+import { fileToPlain, treeToFolders, formatSize } from "@features/files/fileSerializer";
+import type { SerializedFile, FolderNode } from "@features/files/fileSerializer";
+import {
+  firstPageOnly,
+  folderFilesOptions,
+  type FilesScope,
+  type FilesSortKey,
+  type SortDir,
+} from "@features/files/folderFiles";
 
 export type FileListItem = SerializedFile;
 
@@ -23,24 +30,45 @@ export function useFile(fileId: string | undefined) {
   });
 }
 
-export function useFilesTree(personalOnly = false) {
+export function useFolderTree(personalOnly = false) {
   const { organizationId } = useAuth();
 
-  return useQuery<PlainTreeNode[]>({
+  return useQuery<FolderNode[]>({
     queryKey: ["files-tree", organizationId, personalOnly],
-    queryFn: async () => {
-      const response = await filesApi.getFilesTree({
-        organizationId: organizationId!,
-        personalOnly,
-        // The mobile browser derives both folders AND files from this tree, so
-        // files must be included; otherwise folders report a child count they
-        // cannot show (e.g. the Attachments folder reads "8 items" but opens empty).
-        includeFiles: true,
-      });
-      return response.nodes.map(treeNodeToPlain);
+    queryFn: async ({ signal }) => {
+      const response = await filesApi.getFilesTree(
+        { organizationId: organizationId!, personalOnly },
+        { signal },
+      );
+      return treeToFolders(response.nodes);
     },
     enabled: !!organizationId,
   });
+}
+
+export function useFolderFiles(
+  folderId: string | null,
+  scope: FilesScope,
+  sortKey: FilesSortKey,
+  sortDir: SortDir,
+) {
+  const { organizationId, user } = useAuth();
+  const queryClient = useQueryClient();
+  const options = folderFilesOptions({
+    organizationId,
+    userId: user?.id ?? null,
+    folderId,
+    scope,
+    sortKey,
+    sortDir,
+  });
+  const query = useInfiniteQuery(options);
+  // A pull to refresh happens at the top of the list, so one fresh page is all it needs.
+  const refreshFromTop = () => {
+    queryClient.setQueryData(options.queryKey, firstPageOnly);
+    return query.refetch();
+  };
+  return { query, refreshFromTop };
 }
 
 export interface StorageUsage {
