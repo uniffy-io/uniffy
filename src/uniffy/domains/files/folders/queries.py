@@ -29,12 +29,7 @@ class FolderQueryOperations:
         limit: int | None = None,
         offset: int = 0,
     ) -> list[Folder]:
-        """List folders with permission filtering.
-
-        ``limit`` is opt-in: the sidebar tree is a full-set caller and asks for
-        every folder it can see. Anything that renders into a bounded surface
-        (an agent tool result, an API page) passes one.
-        """
+        """One level of folders the user can see; a bounded surface passes ``limit``."""
         query = select(Folder).where(Folder.organization_id == organization_id)
 
         access_filter = await self.access_query.build_accessible_filter(
@@ -66,30 +61,4 @@ class FolderQueryOperations:
             query = query.offset(offset).limit(limit)
 
         result = await self.session.execute(query)
-        return list(result.scalars().all())
-
-    async def list_accessible_folders(
-        self,
-        user_id: UUID,
-        organization_id: UUID,
-    ) -> list[Folder]:
-        """Every live folder the user can access, regardless of nesting."""
-        access_filter = await self.access_query.build_accessible_filter(
-            user_id=user_id,
-            organization_id=organization_id,
-            content_type=self.content_type,
-            content_id_column=Folder.id,
-            owner_id_column=Folder.owner_id,
-            access_mode_column=Folder.access_mode,
-            baseline_role_column=Folder.baseline_role,
-        )
-        result = await self.session.execute(
-            select(Folder)
-            .where(
-                Folder.organization_id == organization_id,
-                Folder.is_deleted == False,  # noqa: E712
-                access_filter,
-            )
-            .order_by(Folder.name.asc())
-        )
         return list(result.scalars().all())

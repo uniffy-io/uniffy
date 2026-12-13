@@ -232,6 +232,29 @@ enum PlaybackStatus {
   PLAYBACK_STATUS_FAILED = 5;
 }
 
+// Sort key of a file listing; the file id breaks ties. Unspecified sorts by update time.
+enum FileSortField {
+  FILE_SORT_FIELD_UNSPECIFIED = 0;
+  FILE_SORT_FIELD_UPDATED_AT = 1;
+  FILE_SORT_FIELD_CREATED_AT = 2;
+  // Case-insensitive.
+  FILE_SORT_FIELD_FILENAME = 3;
+  FILE_SORT_FIELD_SIZE = 4;
+}
+
+// Sidebar bucket of a file, judged on the access mode the file reports to
+// clients (org default applied). Unspecified lists every bucket.
+enum FileViewScope {
+  FILE_VIEW_SCOPE_UNSPECIFIED = 0;
+  FILE_VIEW_SCOPE_ALL = 1;
+  // Owned by the caller and not open to the organization.
+  FILE_VIEW_SCOPE_PERSONAL = 2;
+  // Owned by someone else and not open to the organization.
+  FILE_VIEW_SCOPE_SHARED = 3;
+  // Open to the organization, whoever owns it.
+  FILE_VIEW_SCOPE_ORGANIZATION = 4;
+}
+
 // UPLOAD MESSAGES
 
 message InitiateUploadRequest {
@@ -452,28 +475,34 @@ message RestoreFileRequest {
 }
 
 message ListFilesRequest {
+  reserved 4, 5, 7, 9, 11, 12;
+  reserved "personal_only", "access_mode", "page", "sort_by", "shared_only", "tag_ids";
+
   string organization_id = 1;
   optional string folder_id = 2; // null = root, "all" = all files
   bool include_deleted = 3;
-  bool personal_only = 4;
-  optional common.v1.AccessMode access_mode = 5;
   optional string group_id = 6;
-  int32 page = 7;
+  // Max rows per page. Server clamps to <= 500; defaults to 200 when zero.
   int32 page_size = 8;
-  string sort_by = 9; // created_at, updated_at, filename, size
   string sort_order = 10; // asc, desc
-  bool shared_only = 11; // Filter for files shared with user (not owned)
-  // Filter to files carrying every tag id in this list (logical AND).
-  // Empty = no tag filter.
-  repeated string tag_ids = 12;
+  // Opaque cursor from a previous response. First page omits it. A cursor is
+  // bound to the sort, scope, folder and filter it was issued for; reusing it
+  // with any other request shape is INVALID_ARGUMENT.
+  optional string cursor = 13;
+  FileSortField sort_field = 14;
+  FileViewScope view_scope = 15;
+  FilterCriteria filter = 16;
 }
 
 message ListFilesResponse {
+  reserved 3, 4, 5;
+  reserved "page", "page_size", "total_pages";
+
   repeated File files = 1;
-  int32 total_count = 2;
-  int32 page = 3;
-  int32 page_size = 4;
-  int32 total_pages = 5;
+  // Every matching file. Counted on the first page only; cursor pages leave it unset.
+  optional int32 total_count = 2;
+  // Set when more pages exist. Pass back as `cursor` on the next request.
+  optional string next_cursor = 6;
 }
 
 // FOLDER MESSAGES
@@ -543,9 +572,11 @@ message DeleteFolderResponse {
 // TREE MESSAGES
 
 message GetFilesTreeRequest {
+  reserved 3;
+  reserved "include_files";
+
   string organization_id = 1;
   optional string root_folder_id = 2; // null = entire tree
-  bool include_files = 3; // Include files in tree nodes
   bool personal_only = 4;
 }
 
@@ -559,10 +590,10 @@ message TreeNode {
   bool is_folder = 3;
   optional string parent_id = 4;
   common.v1.AccessMode access_mode = 5;
-  int32 child_count = 6; // For folders: number of children
-  optional int64 size_bytes = 7; // For files: file size
+  int32 child_count = 6; // Visible child folders plus visible files directly inside
+  optional int64 size_bytes = 7; // Total size of visible files here and in visible subfolders
   optional string mime_type = 8; // For files: MIME type
-  repeated TreeNode children = 9; // Nested children (if requested)
+  repeated TreeNode children = 9; // Visible child folders
   optional common.v1.ContentRole baseline_role = 10;
   string owner_id = 11; // Owner of the folder/file this node represents
 }

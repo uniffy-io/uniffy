@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core.errors import NotFoundError
 from uniffy.core.models.files.file import ExtractionStatus, File, ThumbnailStatus, TranscodeStatus
 from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.folder import Folder
@@ -14,15 +15,15 @@ from uniffy.core.storage import ObjectStorage
 from uniffy.core.types import (
     AccessMode,
     ContentRole,
-    ParentSelection,
-    SortOrder,
 )
 from uniffy.domains.files.attachments.access import can_view_attached_file
 from uniffy.domains.files.folders.operations import FolderOperations
 from uniffy.domains.files.items import FileMutationOperations
+from uniffy.domains.files.listing import DEFAULT_PAGE_SIZE, FileListPage, FileListQuery
 from uniffy.domains.files.queries import FileQueryOperations
 from uniffy.domains.files.registration import register_file_content
 from uniffy.domains.files.search import FileSearchOperations
+from uniffy.domains.files.thumbnails import ThumbnailSource, thumbnail_source_query
 from uniffy.domains.files.trash import FileTrashOperations
 from uniffy.domains.files.uploads import (
     FileUploadOperations,
@@ -78,6 +79,26 @@ class FileOperations(FileSearchOperations):
         ):
             return ContentRole.VIEWER
         return None
+
+    async def get_thumbnail_source(
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        file_id: UUID,
+    ) -> ThumbnailSource:
+        """``get_by_id``'s gate on a row carrying only what a thumbnail read needs."""
+        row = (await self.session.execute(thumbnail_source_query(file_id, organization_id))).first()
+        if row is None or row[0].is_deleted:
+            raise NotFoundError(self.content_type.value, file_id)
+        file, thumbnail_key = row
+        await self._require_view(user_id, organization_id, file)
+        return ThumbnailSource(
+            file_id=file.id,
+            key=thumbnail_key,
+            version=file.version,
+            thumbnail_status=file.thumbnail_status,
+            extraction_status=file.extraction_status,
+        )
 
     async def initiate_upload(
         self,
@@ -227,39 +248,21 @@ class FileOperations(FileSearchOperations):
         self,
         user_id: UUID,
         organization_id: UUID,
-        folder_id: UUID | ParentSelection | None = None,
-        access_mode: AccessMode | None = None,
-        group_id: UUID | None = None,
-        personal_only: bool = False,
-        shared_only: bool = False,
-        include_deleted: bool = False,
-        tag_ids: list[UUID] | None = None,
-        page: int = 1,
-        page_size: int = 50,
-        sort_by: str = "updated_at",
-        sort_order: SortOrder = SortOrder.DESCENDING,
-    ) -> tuple[list[File], int]:
+        listing: FileListQuery,
+        *,
+        cursor: str | None = None,
+        page_size: int = DEFAULT_PAGE_SIZE,
+    ) -> FileListPage:
         return await self.queries.list_files(
             user_id,
             organization_id,
-            folder_id,
-            access_mode,
-            group_id,
-            personal_only,
-            shared_only,
-            include_deleted,
-            tag_ids,
-            page,
-            page_size,
-            sort_by,
-            sort_order,
+            listing,
+            cursor=cursor,
+            page_size=page_size,
         )
 
     def _explicit_grant_subquery(self, user_id: UUID, organization_id: UUID):
         return self.queries._explicit_grant_subquery(user_id, organization_id)
-
-    def _tag_filter_subquery(self, tag_ids: list[UUID]):
-        return self.queries._tag_filter_subquery(tag_ids)
 
     async def _get_file_versions(self, file_id: UUID) -> list[FileVersion]:
         return await self.versions.list_versions(file_id)

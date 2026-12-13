@@ -57,6 +57,13 @@ class MemberLimitReachedError(ValidationError):
         super().__init__("max_members", f"Organization has reached its member cap of {cap}")
 
 
+class StaleCursorError(ValidationError):
+    """A pagination cursor issued for another listing; resending it fails again, page 1 does not."""
+
+    def __init__(self, field: str) -> None:
+        super().__init__(field, "Pagination cursor belongs to a different query")
+
+
 class FailedPreconditionError(UNIFFYError):
     """The request is well formed but the current state refuses it; an unchanged retry fails too."""
 

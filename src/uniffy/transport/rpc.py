@@ -27,6 +27,7 @@ from uniffy.core.errors import (
     RateLimitExceededError,
     RuntimeDeadlineExceededError,
     SetupAlreadyCompletedError,
+    StaleCursorError,
     UnavailableError,
     UNIFFYError,
     ValidationError,
@@ -71,6 +72,7 @@ MEMBERSHIP_REQUIRED_REASON = "membership_required"
 SIGN_IN_REQUIRED_REASON = "sign_in_required"
 SETUP_COMPLETED_REASON = "setup_completed"
 MEMBER_LIMIT_REACHED_REASON = "member_limit_reached"
+CURSOR_STALE_REASON = "cursor_stale"
 
 # A typed reason lets a client act on a refusal without parsing its message. Each
 # one rides as a google.rpc.ErrorInfo detail with ERROR_INFO_DOMAIN as its domain.
@@ -80,6 +82,7 @@ DOMAIN_ERROR_REASONS: dict[type[UNIFFYError], str] = {
     InvitationSignInRequiredError: SIGN_IN_REQUIRED_REASON,
     SetupAlreadyCompletedError: SETUP_COMPLETED_REASON,
     MemberLimitReachedError: MEMBER_LIMIT_REACHED_REASON,
+    StaleCursorError: CURSOR_STALE_REASON,
 }
 
 _ERROR_INFO_TYPE_URL = "type.googleapis.com/google.rpc.ErrorInfo"

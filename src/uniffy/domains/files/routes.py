@@ -6,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from loguru import logger
 
 from uniffy.core.auth.http import get_current_user_id
@@ -15,6 +15,7 @@ from uniffy.core.models.files.file import PlaybackStatus, TranscodeStatus
 from uniffy.core.storage import ObjectStorage
 from uniffy.domains.files.naming import content_disposition
 from uniffy.domains.files.operations import FileOperations
+from uniffy.domains.files.thumbnails import etag_matches
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="files.routes")
@@ -68,59 +69,29 @@ async def get_thumbnail(
     organization_id: UUID,
     file_id: UUID,
     user_id: Annotated[UUID, Depends(get_current_user_id)],
-) -> StreamingResponse:
-    """Stream a thumbnail with HTTP cache headers."""
+    v: str | None = None,
+    if_none_match: Annotated[str | None, Header()] = None,
+) -> Response:
+    """Serve a thumbnail, or 304 when the browser's copy is current, both after the view gate."""
     try:
         async with open_session() as session:
-            ops = FileOperations(session, storage)
-
-            file = await ops.get_by_id(user_id, organization_id, file_id)
-
-            if not file.media_info or not file.media_info.thumbnail_key:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Thumbnail not available",
-                )
-
-            thumbnail_key = file.media_info.thumbnail_key
-
-            try:
-                metadata = await storage.get_object_info(thumbnail_key)
-                etag = metadata.get("ETag", "").strip('"')
-                content_length = metadata.get("ContentLength", 0)
-            except Exception:
-                etag = None
-                content_length = None
-
-            async def stream_thumbnail(
-                _storage=storage,
-                _thumbnail_key=thumbnail_key,
-            ):
-                async for chunk, _, _ in _storage.download_stream(
-                    key=_thumbnail_key,
-                    chunk_size=64 * 1024,
-                ):
-                    yield chunk
-
-            headers = {
-                "Content-Type": "image/jpeg",
-                # private: permission-gated per-user content must never sit in a
-                # shared cache. Short max-age bounds how long a revoked viewer's
-                # browser can replay the cached bytes; the ETag keeps re-checks cheap.
-                "Cache-Control": "private, max-age=300, must-revalidate",
-            }
-
-            if etag:
-                headers["ETag"] = f'"{etag}"'
-
-            if content_length:
-                headers["Content-Length"] = str(content_length)
-
-            return StreamingResponse(
-                stream_thumbnail(),
-                media_type="image/jpeg",
-                headers=headers,
+            source = await FileOperations(session, storage).get_thumbnail_source(
+                user_id, organization_id, file_id
             )
+
+        if source.key is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Thumbnail not available",
+            )
+
+        headers = {"ETag": source.etag, "Cache-Control": source.cache_control(v)}
+        if etag_matches(if_none_match, source.etag):
+            return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+
+        # Thumbnails are small fixed-size JPEGs, so one GET returns the body and its length.
+        body = await storage.download_bytes(source.key)
+        return Response(content=body, media_type="image/jpeg", headers=headers)
 
     except NotFoundError:
         raise HTTPException(

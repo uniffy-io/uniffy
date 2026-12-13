@@ -5,7 +5,6 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import delete
 
-from uniffy.domains.permissions.members import ContentMembersOperations
 from uniffy.core.models.files.file import File
 from uniffy.core.models.files.folder import Folder
 from uniffy.core.models.permissions.content_member import ContentMember
@@ -18,7 +17,10 @@ from uniffy.core.types import (
     SubjectType,
     generate_id,
 )
+from uniffy.domains.files.folders.tree_reads import FolderTreeReader
+from uniffy.domains.files.listing import FileListQuery
 from uniffy.domains.files.operations import FileOperations, FolderOperations
+from uniffy.domains.permissions.members import ContentMembersOperations
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -84,12 +86,12 @@ async def test_direct_file_grant_pierces_inaccessible_folder(session, env, quiet
             role=ContentRole.VIEWER,
         )
 
-        files, _ = await FileOperations(session, search_indexer=quiet_search).list_files(
+        page = await FileOperations(session, search_indexer=quiet_search).list_files(
             env.member_id,
             env.org_id,
-            folder_id=ParentSelection.ALL,
+            FileListQuery(folder_id=ParentSelection.ALL),
         )
-        listed_ids = {f.id for f in files}
+        listed_ids = {f.id for f in page.files}
         assert granted.id in listed_ids
         assert sibling.id not in listed_ids
 
@@ -120,14 +122,10 @@ async def test_direct_folder_grant_reaches_nested_folder(session, env, quiet_sea
             role=ContentRole.VIEWER,
         )
 
-        accessible = await FolderOperations(
-            session, search_indexer=quiet_search
-        ).list_accessible_folders(
-            env.member_id, env.org_id
-        )
-        accessible_ids = {f.id for f in accessible}
-        assert nested.id in accessible_ids
-        assert private_parent.id not in accessible_ids
+        roots = await FolderTreeReader(session).read(env.member_id, env.org_id)
+        root_ids = {branch.folder.id for branch in roots}
+        assert nested.id in root_ids
+        assert private_parent.id not in root_ids
     finally:
         await _cleanup(session, env.org_id)
 
@@ -166,12 +164,12 @@ async def test_blocked_member_row_hides_file_in_accessible_folder(
             role=ContentRole.BLOCKED,
         )
 
-        files, _ = await FileOperations(session, search_indexer=quiet_search).list_files(
+        page = await FileOperations(session, search_indexer=quiet_search).list_files(
             env.member_id,
             env.org_id,
-            folder_id=ParentSelection.ALL,
+            FileListQuery(folder_id=ParentSelection.ALL),
         )
-        listed_ids = {f.id for f in files}
+        listed_ids = {f.id for f in page.files}
         assert control_file.id in listed_ids
         assert blocked_file.id not in listed_ids
     finally:

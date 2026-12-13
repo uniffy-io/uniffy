@@ -271,10 +271,3 @@ class FolderOperations:
             limit,
             offset,
         )
-
-    async def list_accessible_folders(
-        self,
-        user_id: UUID,
-        organization_id: UUID,
-    ) -> list[Folder]:
-        return await self.queries.list_accessible_folders(user_id, organization_id)

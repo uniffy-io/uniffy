@@ -259,6 +259,123 @@ func (PlaybackStatus) EnumDescriptor() ([]byte, []int) {
 	return file_files_v1_files_proto_rawDescGZIP(), []int{3}
 }
 
+// Sort key of a file listing; the file id breaks ties. Unspecified sorts by update time.
+type FileSortField int32
+
+const (
+	FileSortField_FILE_SORT_FIELD_UNSPECIFIED FileSortField = 0
+	FileSortField_FILE_SORT_FIELD_UPDATED_AT  FileSortField = 1
+	FileSortField_FILE_SORT_FIELD_CREATED_AT  FileSortField = 2
+	// Case-insensitive.
+	FileSortField_FILE_SORT_FIELD_FILENAME FileSortField = 3
+	FileSortField_FILE_SORT_FIELD_SIZE     FileSortField = 4
+)
+
+// Enum value maps for FileSortField.
+var (
+	FileSortField_name = map[int32]string{
+		0: "FILE_SORT_FIELD_UNSPECIFIED",
+		1: "FILE_SORT_FIELD_UPDATED_AT",
+		2: "FILE_SORT_FIELD_CREATED_AT",
+		3: "FILE_SORT_FIELD_FILENAME",
+		4: "FILE_SORT_FIELD_SIZE",
+	}
+	FileSortField_value = map[string]int32{
+		"FILE_SORT_FIELD_UNSPECIFIED": 0,
+		"FILE_SORT_FIELD_UPDATED_AT":  1,
+		"FILE_SORT_FIELD_CREATED_AT":  2,
+		"FILE_SORT_FIELD_FILENAME":    3,
+		"FILE_SORT_FIELD_SIZE":        4,
+	}
+)
+
+func (x FileSortField) Enum() *FileSortField {
+	p := new(FileSortField)
+	*p = x
+	return p
+}
+
+func (x FileSortField) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileSortField) Descriptor() protoreflect.EnumDescriptor {
+	return file_files_v1_files_proto_enumTypes[4].Descriptor()
+}
+
+func (FileSortField) Type() protoreflect.EnumType {
+	return &file_files_v1_files_proto_enumTypes[4]
+}
+
+func (x FileSortField) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileSortField.Descriptor instead.
+func (FileSortField) EnumDescriptor() ([]byte, []int) {
+	return file_files_v1_files_proto_rawDescGZIP(), []int{4}
+}
+
+// Sidebar bucket of a file, judged on the access mode the file reports to
+// clients (org default applied). Unspecified lists every bucket.
+type FileViewScope int32
+
+const (
+	FileViewScope_FILE_VIEW_SCOPE_UNSPECIFIED FileViewScope = 0
+	FileViewScope_FILE_VIEW_SCOPE_ALL         FileViewScope = 1
+	// Owned by the caller and not open to the organization.
+	FileViewScope_FILE_VIEW_SCOPE_PERSONAL FileViewScope = 2
+	// Owned by someone else and not open to the organization.
+	FileViewScope_FILE_VIEW_SCOPE_SHARED FileViewScope = 3
+	// Open to the organization, whoever owns it.
+	FileViewScope_FILE_VIEW_SCOPE_ORGANIZATION FileViewScope = 4
+)
+
+// Enum value maps for FileViewScope.
+var (
+	FileViewScope_name = map[int32]string{
+		0: "FILE_VIEW_SCOPE_UNSPECIFIED",
+		1: "FILE_VIEW_SCOPE_ALL",
+		2: "FILE_VIEW_SCOPE_PERSONAL",
+		3: "FILE_VIEW_SCOPE_SHARED",
+		4: "FILE_VIEW_SCOPE_ORGANIZATION",
+	}
+	FileViewScope_value = map[string]int32{
+		"FILE_VIEW_SCOPE_UNSPECIFIED":  0,
+		"FILE_VIEW_SCOPE_ALL":          1,
+		"FILE_VIEW_SCOPE_PERSONAL":     2,
+		"FILE_VIEW_SCOPE_SHARED":       3,
+		"FILE_VIEW_SCOPE_ORGANIZATION": 4,
+	}
+)
+
+func (x FileViewScope) Enum() *FileViewScope {
+	p := new(FileViewScope)
+	*p = x
+	return p
+}
+
+func (x FileViewScope) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileViewScope) Descriptor() protoreflect.EnumDescriptor {
+	return file_files_v1_files_proto_enumTypes[5].Descriptor()
+}
+
+func (FileViewScope) Type() protoreflect.EnumType {
+	return &file_files_v1_files_proto_enumTypes[5]
+}
+
+func (x FileViewScope) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileViewScope.Descriptor instead.
+func (FileViewScope) EnumDescriptor() ([]byte, []int) {
+	return file_files_v1_files_proto_rawDescGZIP(), []int{5}
+}
+
 type InitiateUploadRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
@@ -2105,17 +2222,17 @@ type ListFilesRequest struct {
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	FolderId       *string                `protobuf:"bytes,2,opt,name=folder_id,json=folderId,proto3,oneof" json:"folder_id,omitempty"` // null = root, "all" = all files
 	IncludeDeleted bool                   `protobuf:"varint,3,opt,name=include_deleted,json=includeDeleted,proto3" json:"include_deleted,omitempty"`
-	PersonalOnly   bool                   `protobuf:"varint,4,opt,name=personal_only,json=personalOnly,proto3" json:"personal_only,omitempty"`
-	AccessMode     *v1.AccessMode         `protobuf:"varint,5,opt,name=access_mode,json=accessMode,proto3,enum=common.v1.AccessMode,oneof" json:"access_mode,omitempty"`
 	GroupId        *string                `protobuf:"bytes,6,opt,name=group_id,json=groupId,proto3,oneof" json:"group_id,omitempty"`
-	Page           int32                  `protobuf:"varint,7,opt,name=page,proto3" json:"page,omitempty"`
-	PageSize       int32                  `protobuf:"varint,8,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	SortBy         string                 `protobuf:"bytes,9,opt,name=sort_by,json=sortBy,proto3" json:"sort_by,omitempty"`               // created_at, updated_at, filename, size
-	SortOrder      string                 `protobuf:"bytes,10,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`     // asc, desc
-	SharedOnly     bool                   `protobuf:"varint,11,opt,name=shared_only,json=sharedOnly,proto3" json:"shared_only,omitempty"` // Filter for files shared with user (not owned)
-	// Filter to files carrying every tag id in this list (logical AND).
-	// Empty = no tag filter.
-	TagIds        []string `protobuf:"bytes,12,rep,name=tag_ids,json=tagIds,proto3" json:"tag_ids,omitempty"`
+	// Max rows per page. Server clamps to <= 500; defaults to 200 when zero.
+	PageSize  int32  `protobuf:"varint,8,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	SortOrder string `protobuf:"bytes,10,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"` // asc, desc
+	// Opaque cursor from a previous response. First page omits it. A cursor is
+	// bound to the sort, scope, folder and filter it was issued for; reusing it
+	// with any other request shape is INVALID_ARGUMENT.
+	Cursor        *string         `protobuf:"bytes,13,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
+	SortField     FileSortField   `protobuf:"varint,14,opt,name=sort_field,json=sortField,proto3,enum=files.v1.FileSortField" json:"sort_field,omitempty"`
+	ViewScope     FileViewScope   `protobuf:"varint,15,opt,name=view_scope,json=viewScope,proto3,enum=files.v1.FileViewScope" json:"view_scope,omitempty"`
+	Filter        *FilterCriteria `protobuf:"bytes,16,opt,name=filter,proto3" json:"filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2171,32 +2288,11 @@ func (x *ListFilesRequest) GetIncludeDeleted() bool {
 	return false
 }
 
-func (x *ListFilesRequest) GetPersonalOnly() bool {
-	if x != nil {
-		return x.PersonalOnly
-	}
-	return false
-}
-
-func (x *ListFilesRequest) GetAccessMode() v1.AccessMode {
-	if x != nil && x.AccessMode != nil {
-		return *x.AccessMode
-	}
-	return v1.AccessMode(0)
-}
-
 func (x *ListFilesRequest) GetGroupId() string {
 	if x != nil && x.GroupId != nil {
 		return *x.GroupId
 	}
 	return ""
-}
-
-func (x *ListFilesRequest) GetPage() int32 {
-	if x != nil {
-		return x.Page
-	}
-	return 0
 }
 
 func (x *ListFilesRequest) GetPageSize() int32 {
@@ -2206,13 +2302,6 @@ func (x *ListFilesRequest) GetPageSize() int32 {
 	return 0
 }
 
-func (x *ListFilesRequest) GetSortBy() string {
-	if x != nil {
-		return x.SortBy
-	}
-	return ""
-}
-
 func (x *ListFilesRequest) GetSortOrder() string {
 	if x != nil {
 		return x.SortOrder
@@ -2220,27 +2309,41 @@ func (x *ListFilesRequest) GetSortOrder() string {
 	return ""
 }
 
-func (x *ListFilesRequest) GetSharedOnly() bool {
-	if x != nil {
-		return x.SharedOnly
+func (x *ListFilesRequest) GetCursor() string {
+	if x != nil && x.Cursor != nil {
+		return *x.Cursor
 	}
-	return false
+	return ""
 }
 
-func (x *ListFilesRequest) GetTagIds() []string {
+func (x *ListFilesRequest) GetSortField() FileSortField {
 	if x != nil {
-		return x.TagIds
+		return x.SortField
+	}
+	return FileSortField_FILE_SORT_FIELD_UNSPECIFIED
+}
+
+func (x *ListFilesRequest) GetViewScope() FileViewScope {
+	if x != nil {
+		return x.ViewScope
+	}
+	return FileViewScope_FILE_VIEW_SCOPE_UNSPECIFIED
+}
+
+func (x *ListFilesRequest) GetFilter() *FilterCriteria {
+	if x != nil {
+		return x.Filter
 	}
 	return nil
 }
 
 type ListFilesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Files         []*File                `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
-	TotalCount    int32                  `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	Page          int32                  `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
-	PageSize      int32                  `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	TotalPages    int32                  `protobuf:"varint,5,opt,name=total_pages,json=totalPages,proto3" json:"total_pages,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Files []*File                `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
+	// Every matching file. Counted on the first page only; cursor pages leave it unset.
+	TotalCount *int32 `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3,oneof" json:"total_count,omitempty"`
+	// Set when more pages exist. Pass back as `cursor` on the next request.
+	NextCursor    *string `protobuf:"bytes,6,opt,name=next_cursor,json=nextCursor,proto3,oneof" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2283,31 +2386,17 @@ func (x *ListFilesResponse) GetFiles() []*File {
 }
 
 func (x *ListFilesResponse) GetTotalCount() int32 {
-	if x != nil {
-		return x.TotalCount
+	if x != nil && x.TotalCount != nil {
+		return *x.TotalCount
 	}
 	return 0
 }
 
-func (x *ListFilesResponse) GetPage() int32 {
-	if x != nil {
-		return x.Page
+func (x *ListFilesResponse) GetNextCursor() string {
+	if x != nil && x.NextCursor != nil {
+		return *x.NextCursor
 	}
-	return 0
-}
-
-func (x *ListFilesResponse) GetPageSize() int32 {
-	if x != nil {
-		return x.PageSize
-	}
-	return 0
-}
-
-func (x *ListFilesResponse) GetTotalPages() int32 {
-	if x != nil {
-		return x.TotalPages
-	}
-	return 0
+	return ""
 }
 
 type Folder struct {
@@ -2918,7 +3007,6 @@ type GetFilesTreeRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	RootFolderId   *string                `protobuf:"bytes,2,opt,name=root_folder_id,json=rootFolderId,proto3,oneof" json:"root_folder_id,omitempty"` // null = entire tree
-	IncludeFiles   bool                   `protobuf:"varint,3,opt,name=include_files,json=includeFiles,proto3" json:"include_files,omitempty"`        // Include files in tree nodes
 	PersonalOnly   bool                   `protobuf:"varint,4,opt,name=personal_only,json=personalOnly,proto3" json:"personal_only,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -2966,13 +3054,6 @@ func (x *GetFilesTreeRequest) GetRootFolderId() string {
 		return *x.RootFolderId
 	}
 	return ""
-}
-
-func (x *GetFilesTreeRequest) GetIncludeFiles() bool {
-	if x != nil {
-		return x.IncludeFiles
-	}
-	return false
 }
 
 func (x *GetFilesTreeRequest) GetPersonalOnly() bool {
@@ -3033,10 +3114,10 @@ type TreeNode struct {
 	IsFolder      bool                   `protobuf:"varint,3,opt,name=is_folder,json=isFolder,proto3" json:"is_folder,omitempty"`
 	ParentId      *string                `protobuf:"bytes,4,opt,name=parent_id,json=parentId,proto3,oneof" json:"parent_id,omitempty"`
 	AccessMode    v1.AccessMode          `protobuf:"varint,5,opt,name=access_mode,json=accessMode,proto3,enum=common.v1.AccessMode" json:"access_mode,omitempty"`
-	ChildCount    int32                  `protobuf:"varint,6,opt,name=child_count,json=childCount,proto3" json:"child_count,omitempty"`    // For folders: number of children
-	SizeBytes     *int64                 `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3,oneof" json:"size_bytes,omitempty"` // For files: file size
+	ChildCount    int32                  `protobuf:"varint,6,opt,name=child_count,json=childCount,proto3" json:"child_count,omitempty"`    // Visible child folders plus visible files directly inside
+	SizeBytes     *int64                 `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3,oneof" json:"size_bytes,omitempty"` // Total size of visible files here and in visible subfolders
 	MimeType      *string                `protobuf:"bytes,8,opt,name=mime_type,json=mimeType,proto3,oneof" json:"mime_type,omitempty"`     // For files: MIME type
-	Children      []*TreeNode            `protobuf:"bytes,9,rep,name=children,proto3" json:"children,omitempty"`                           // Nested children (if requested)
+	Children      []*TreeNode            `protobuf:"bytes,9,rep,name=children,proto3" json:"children,omitempty"`                           // Visible child folders
 	BaselineRole  *v1.ContentRole        `protobuf:"varint,10,opt,name=baseline_role,json=baselineRole,proto3,enum=common.v1.ContentRole,oneof" json:"baseline_role,omitempty"`
 	OwnerId       string                 `protobuf:"bytes,11,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"` // Owner of the folder/file this node represents
 	unknownFields protoimpl.UnknownFields
@@ -7819,36 +7900,35 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"V\n" +
 	"\x12RestoreFileRequest\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12'\n" +
-	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\xd6\x03\n" +
+	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\xac\x04\n" +
 	"\x10ListFilesRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12 \n" +
 	"\tfolder_id\x18\x02 \x01(\tH\x00R\bfolderId\x88\x01\x01\x12'\n" +
-	"\x0finclude_deleted\x18\x03 \x01(\bR\x0eincludeDeleted\x12#\n" +
-	"\rpersonal_only\x18\x04 \x01(\bR\fpersonalOnly\x12;\n" +
-	"\vaccess_mode\x18\x05 \x01(\x0e2\x15.common.v1.AccessModeH\x01R\n" +
-	"accessMode\x88\x01\x01\x12\x1e\n" +
-	"\bgroup_id\x18\x06 \x01(\tH\x02R\agroupId\x88\x01\x01\x12\x12\n" +
-	"\x04page\x18\a \x01(\x05R\x04page\x12\x1b\n" +
-	"\tpage_size\x18\b \x01(\x05R\bpageSize\x12\x17\n" +
-	"\asort_by\x18\t \x01(\tR\x06sortBy\x12\x1d\n" +
+	"\x0finclude_deleted\x18\x03 \x01(\bR\x0eincludeDeleted\x12\x1e\n" +
+	"\bgroup_id\x18\x06 \x01(\tH\x01R\agroupId\x88\x01\x01\x12\x1b\n" +
+	"\tpage_size\x18\b \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"sort_order\x18\n" +
-	" \x01(\tR\tsortOrder\x12\x1f\n" +
-	"\vshared_only\x18\v \x01(\bR\n" +
-	"sharedOnly\x12\x17\n" +
-	"\atag_ids\x18\f \x03(\tR\x06tagIdsB\f\n" +
+	" \x01(\tR\tsortOrder\x12\x1b\n" +
+	"\x06cursor\x18\r \x01(\tH\x02R\x06cursor\x88\x01\x01\x126\n" +
 	"\n" +
-	"_folder_idB\x0e\n" +
-	"\f_access_modeB\v\n" +
-	"\t_group_id\"\xac\x01\n" +
+	"sort_field\x18\x0e \x01(\x0e2\x17.files.v1.FileSortFieldR\tsortField\x126\n" +
+	"\n" +
+	"view_scope\x18\x0f \x01(\x0e2\x17.files.v1.FileViewScopeR\tviewScope\x120\n" +
+	"\x06filter\x18\x10 \x01(\v2\x18.files.v1.FilterCriteriaR\x06filterB\f\n" +
+	"\n" +
+	"_folder_idB\v\n" +
+	"\t_group_idB\t\n" +
+	"\a_cursorJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\a\x10\bJ\x04\b\t\x10\n" +
+	"J\x04\b\v\x10\fJ\x04\b\f\x10\rR\rpersonal_onlyR\vaccess_modeR\x04pageR\asort_byR\vshared_onlyR\atag_ids\"\xd5\x01\n" +
 	"\x11ListFilesResponse\x12$\n" +
-	"\x05files\x18\x01 \x03(\v2\x0e.files.v1.FileR\x05files\x12\x1f\n" +
-	"\vtotal_count\x18\x02 \x01(\x05R\n" +
-	"totalCount\x12\x12\n" +
-	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1f\n" +
-	"\vtotal_pages\x18\x05 \x01(\x05R\n" +
-	"totalPages\"\xf0\x03\n" +
+	"\x05files\x18\x01 \x03(\v2\x0e.files.v1.FileR\x05files\x12$\n" +
+	"\vtotal_count\x18\x02 \x01(\x05H\x00R\n" +
+	"totalCount\x88\x01\x01\x12$\n" +
+	"\vnext_cursor\x18\x06 \x01(\tH\x01R\n" +
+	"nextCursor\x88\x01\x01B\x0e\n" +
+	"\f_total_countB\x0e\n" +
+	"\f_next_cursorJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x04pageR\tpage_sizeR\vtotal_pages\"\xf0\x03\n" +
 	"\x06Folder\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03urn\x18\x02 \x01(\tR\x03urn\x12'\n" +
@@ -7910,13 +7990,12 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12#\n" +
 	"\rfiles_deleted\x18\x03 \x01(\x05R\ffilesDeleted\x12'\n" +
-	"\x0ffolders_deleted\x18\x04 \x01(\x05R\x0efoldersDeleted\"\xc6\x01\n" +
+	"\x0ffolders_deleted\x18\x04 \x01(\x05R\x0efoldersDeleted\"\xb6\x01\n" +
 	"\x13GetFilesTreeRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12)\n" +
 	"\x0eroot_folder_id\x18\x02 \x01(\tH\x00R\frootFolderId\x88\x01\x01\x12#\n" +
-	"\rinclude_files\x18\x03 \x01(\bR\fincludeFiles\x12#\n" +
 	"\rpersonal_only\x18\x04 \x01(\bR\fpersonalOnlyB\x11\n" +
-	"\x0f_root_folder_id\"@\n" +
+	"\x0f_root_folder_idJ\x04\b\x03\x10\x04R\rinclude_files\"@\n" +
 	"\x14GetFilesTreeResponse\x12(\n" +
 	"\x05nodes\x18\x01 \x03(\v2\x12.files.v1.TreeNodeR\x05nodes\"\xd6\x03\n" +
 	"\bTreeNode\x12\x0e\n" +
@@ -8360,7 +8439,19 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\x17PLAYBACK_STATUS_PENDING\x10\x02\x12\x1e\n" +
 	"\x1aPLAYBACK_STATUS_PROCESSING\x10\x03\x12\x1d\n" +
 	"\x19PLAYBACK_STATUS_COMPLETED\x10\x04\x12\x1a\n" +
-	"\x16PLAYBACK_STATUS_FAILED\x10\x052\xc4!\n" +
+	"\x16PLAYBACK_STATUS_FAILED\x10\x05*\xa8\x01\n" +
+	"\rFileSortField\x12\x1f\n" +
+	"\x1bFILE_SORT_FIELD_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aFILE_SORT_FIELD_UPDATED_AT\x10\x01\x12\x1e\n" +
+	"\x1aFILE_SORT_FIELD_CREATED_AT\x10\x02\x12\x1c\n" +
+	"\x18FILE_SORT_FIELD_FILENAME\x10\x03\x12\x18\n" +
+	"\x14FILE_SORT_FIELD_SIZE\x10\x04*\xa5\x01\n" +
+	"\rFileViewScope\x12\x1f\n" +
+	"\x1bFILE_VIEW_SCOPE_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13FILE_VIEW_SCOPE_ALL\x10\x01\x12\x1c\n" +
+	"\x18FILE_VIEW_SCOPE_PERSONAL\x10\x02\x12\x1a\n" +
+	"\x16FILE_VIEW_SCOPE_SHARED\x10\x03\x12 \n" +
+	"\x1cFILE_VIEW_SCOPE_ORGANIZATION\x10\x042\xc4!\n" +
 	"\fFilesService\x12S\n" +
 	"\x0eInitiateUpload\x12\x1f.files.v1.InitiateUploadRequest\x1a .files.v1.InitiateUploadResponse\x12J\n" +
 	"\vUploadChunk\x12\x1c.files.v1.UploadChunkRequest\x1a\x1d.files.v1.UploadChunkResponse\x12S\n" +
@@ -8429,332 +8520,336 @@ func file_files_v1_files_proto_rawDescGZIP() []byte {
 	return file_files_v1_files_proto_rawDescData
 }
 
-var file_files_v1_files_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_files_v1_files_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_files_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 116)
 var file_files_v1_files_proto_goTypes = []any{
 	(UploadStatus)(0),                              // 0: files.v1.UploadStatus
 	(ExtractionStatus)(0),                          // 1: files.v1.ExtractionStatus
 	(TranscodeStatus)(0),                           // 2: files.v1.TranscodeStatus
 	(PlaybackStatus)(0),                            // 3: files.v1.PlaybackStatus
-	(*InitiateUploadRequest)(nil),                  // 4: files.v1.InitiateUploadRequest
-	(*InitiateUploadResponse)(nil),                 // 5: files.v1.InitiateUploadResponse
-	(*UploadChunkRequest)(nil),                     // 6: files.v1.UploadChunkRequest
-	(*UploadChunksRequest)(nil),                    // 7: files.v1.UploadChunksRequest
-	(*UploadChunkResponse)(nil),                    // 8: files.v1.UploadChunkResponse
-	(*CompleteUploadRequest)(nil),                  // 9: files.v1.CompleteUploadRequest
-	(*UploadChunksResponse)(nil),                   // 10: files.v1.UploadChunksResponse
-	(*CompleteUploadResponse)(nil),                 // 11: files.v1.CompleteUploadResponse
-	(*GetUploadStatusRequest)(nil),                 // 12: files.v1.GetUploadStatusRequest
-	(*GetUploadStatusResponse)(nil),                // 13: files.v1.GetUploadStatusResponse
-	(*AbortUploadRequest)(nil),                     // 14: files.v1.AbortUploadRequest
-	(*AbortUploadResponse)(nil),                    // 15: files.v1.AbortUploadResponse
-	(*DownloadFileRequest)(nil),                    // 16: files.v1.DownloadFileRequest
-	(*DownloadFileResponse)(nil),                   // 17: files.v1.DownloadFileResponse
-	(*File)(nil),                                   // 18: files.v1.File
-	(*FileTagIds)(nil),                             // 19: files.v1.FileTagIds
-	(*FileMetadata)(nil),                           // 20: files.v1.FileMetadata
-	(*FileOwner)(nil),                              // 21: files.v1.FileOwner
-	(*GetFileResponse)(nil),                        // 22: files.v1.GetFileResponse
-	(*UpdateFileResponse)(nil),                     // 23: files.v1.UpdateFileResponse
-	(*RestoreFileResponse)(nil),                    // 24: files.v1.RestoreFileResponse
-	(*RestoreFileVersionResponse)(nil),             // 25: files.v1.RestoreFileVersionResponse
-	(*GetFileRequest)(nil),                         // 26: files.v1.GetFileRequest
-	(*UpdateFileRequest)(nil),                      // 27: files.v1.UpdateFileRequest
-	(*DeleteFileRequest)(nil),                      // 28: files.v1.DeleteFileRequest
-	(*DeleteFileResponse)(nil),                     // 29: files.v1.DeleteFileResponse
-	(*RestoreFileRequest)(nil),                     // 30: files.v1.RestoreFileRequest
-	(*ListFilesRequest)(nil),                       // 31: files.v1.ListFilesRequest
-	(*ListFilesResponse)(nil),                      // 32: files.v1.ListFilesResponse
-	(*Folder)(nil),                                 // 33: files.v1.Folder
-	(*CreateFolderResponse)(nil),                   // 34: files.v1.CreateFolderResponse
-	(*UpdateFolderResponse)(nil),                   // 35: files.v1.UpdateFolderResponse
-	(*EnsureRecordingsFolderResponse)(nil),         // 36: files.v1.EnsureRecordingsFolderResponse
-	(*RestoreFolderResponse)(nil),                  // 37: files.v1.RestoreFolderResponse
-	(*CreateFolderRequest)(nil),                    // 38: files.v1.CreateFolderRequest
-	(*UpdateFolderRequest)(nil),                    // 39: files.v1.UpdateFolderRequest
-	(*DeleteFolderRequest)(nil),                    // 40: files.v1.DeleteFolderRequest
-	(*DeleteFolderResponse)(nil),                   // 41: files.v1.DeleteFolderResponse
-	(*GetFilesTreeRequest)(nil),                    // 42: files.v1.GetFilesTreeRequest
-	(*GetFilesTreeResponse)(nil),                   // 43: files.v1.GetFilesTreeResponse
-	(*TreeNode)(nil),                               // 44: files.v1.TreeNode
-	(*MoveItemsRequest)(nil),                       // 45: files.v1.MoveItemsRequest
-	(*MoveItemsResponse)(nil),                      // 46: files.v1.MoveItemsResponse
-	(*CopyItemsRequest)(nil),                       // 47: files.v1.CopyItemsRequest
-	(*CopyItemsResponse)(nil),                      // 48: files.v1.CopyItemsResponse
-	(*BulkDeleteRequest)(nil),                      // 49: files.v1.BulkDeleteRequest
-	(*BulkDeleteResponse)(nil),                     // 50: files.v1.BulkDeleteResponse
-	(*EmptyTrashRequest)(nil),                      // 51: files.v1.EmptyTrashRequest
-	(*EmptyTrashResponse)(nil),                     // 52: files.v1.EmptyTrashResponse
-	(*ListTrashRequest)(nil),                       // 53: files.v1.ListTrashRequest
-	(*ListTrashResponse)(nil),                      // 54: files.v1.ListTrashResponse
-	(*RestoreFolderRequest)(nil),                   // 55: files.v1.RestoreFolderRequest
-	(*FileVersion)(nil),                            // 56: files.v1.FileVersion
-	(*ListFileVersionsRequest)(nil),                // 57: files.v1.ListFileVersionsRequest
-	(*ListFileVersionsResponse)(nil),               // 58: files.v1.ListFileVersionsResponse
-	(*RestoreFileVersionRequest)(nil),              // 59: files.v1.RestoreFileVersionRequest
-	(*OrgFileVersionPolicy)(nil),                   // 60: files.v1.OrgFileVersionPolicy
-	(*GetOrgFileVersionPolicyRequest)(nil),         // 61: files.v1.GetOrgFileVersionPolicyRequest
-	(*GetOrgFileVersionPolicyResponse)(nil),        // 62: files.v1.GetOrgFileVersionPolicyResponse
-	(*UpdateOrgFileVersionPolicyRequest)(nil),      // 63: files.v1.UpdateOrgFileVersionPolicyRequest
-	(*UpdateOrgFileVersionPolicyResponse)(nil),     // 64: files.v1.UpdateOrgFileVersionPolicyResponse
-	(*FilterCriteria)(nil),                         // 65: files.v1.FilterCriteria
-	(*IconValue)(nil),                              // 66: files.v1.IconValue
-	(*SavedFilter)(nil),                            // 67: files.v1.SavedFilter
-	(*CreateSavedFilterResponse)(nil),              // 68: files.v1.CreateSavedFilterResponse
-	(*GetSavedFilterResponse)(nil),                 // 69: files.v1.GetSavedFilterResponse
-	(*UpdateSavedFilterResponse)(nil),              // 70: files.v1.UpdateSavedFilterResponse
-	(*CreateSavedFilterRequest)(nil),               // 71: files.v1.CreateSavedFilterRequest
-	(*GetSavedFilterRequest)(nil),                  // 72: files.v1.GetSavedFilterRequest
-	(*UpdateSavedFilterRequest)(nil),               // 73: files.v1.UpdateSavedFilterRequest
-	(*DeleteSavedFilterRequest)(nil),               // 74: files.v1.DeleteSavedFilterRequest
-	(*DeleteSavedFilterResponse)(nil),              // 75: files.v1.DeleteSavedFilterResponse
-	(*ListSavedFiltersRequest)(nil),                // 76: files.v1.ListSavedFiltersRequest
-	(*ListSavedFiltersResponse)(nil),               // 77: files.v1.ListSavedFiltersResponse
-	(*OrgStorageQuota)(nil),                        // 78: files.v1.OrgStorageQuota
-	(*GetOrgStorageQuotaRequest)(nil),              // 79: files.v1.GetOrgStorageQuotaRequest
-	(*GetOrgStorageQuotaResponse)(nil),             // 80: files.v1.GetOrgStorageQuotaResponse
-	(*SetOrgStorageQuotaRequest)(nil),              // 81: files.v1.SetOrgStorageQuotaRequest
-	(*SetOrgStorageQuotaResponse)(nil),             // 82: files.v1.SetOrgStorageQuotaResponse
-	(*UserStorageQuotaOverrideInfo)(nil),           // 83: files.v1.UserStorageQuotaOverrideInfo
-	(*GetUserStorageQuotaRequest)(nil),             // 84: files.v1.GetUserStorageQuotaRequest
-	(*GetUserStorageQuotaResponse)(nil),            // 85: files.v1.GetUserStorageQuotaResponse
-	(*SetUserStorageQuotaOverrideRequest)(nil),     // 86: files.v1.SetUserStorageQuotaOverrideRequest
-	(*SetUserStorageQuotaOverrideResponse)(nil),    // 87: files.v1.SetUserStorageQuotaOverrideResponse
-	(*RemoveUserStorageQuotaOverrideRequest)(nil),  // 88: files.v1.RemoveUserStorageQuotaOverrideRequest
-	(*RemoveUserStorageQuotaOverrideResponse)(nil), // 89: files.v1.RemoveUserStorageQuotaOverrideResponse
-	(*ListUserStorageQuotaOverridesRequest)(nil),   // 90: files.v1.ListUserStorageQuotaOverridesRequest
-	(*ListUserStorageQuotaOverridesResponse)(nil),  // 91: files.v1.ListUserStorageQuotaOverridesResponse
-	(*StorageUsageInfo)(nil),                       // 92: files.v1.StorageUsageInfo
-	(*GetStorageUsageRequest)(nil),                 // 93: files.v1.GetStorageUsageRequest
-	(*GetStorageUsageResponse)(nil),                // 94: files.v1.GetStorageUsageResponse
-	(*ListOrgStorageUsageRequest)(nil),             // 95: files.v1.ListOrgStorageUsageRequest
-	(*ListOrgStorageUsageResponse)(nil),            // 96: files.v1.ListOrgStorageUsageResponse
-	(*RecalculateStorageUsageRequest)(nil),         // 97: files.v1.RecalculateStorageUsageRequest
-	(*RecalculateStorageUsageResponse)(nil),        // 98: files.v1.RecalculateStorageUsageResponse
-	(*CheckStorageQuotaRequest)(nil),               // 99: files.v1.CheckStorageQuotaRequest
-	(*CheckStorageQuotaResponse)(nil),              // 100: files.v1.CheckStorageQuotaResponse
-	(*FolderTreeNode)(nil),                         // 101: files.v1.FolderTreeNode
-	(*CreatedFolderInfo)(nil),                      // 102: files.v1.CreatedFolderInfo
-	(*CreateFolderTreeRequest)(nil),                // 103: files.v1.CreateFolderTreeRequest
-	(*CreateFolderTreeResponse)(nil),               // 104: files.v1.CreateFolderTreeResponse
-	(*EnsureRecordingsFolderRequest)(nil),          // 105: files.v1.EnsureRecordingsFolderRequest
-	(*Attachment)(nil),                             // 106: files.v1.Attachment
-	(*AttachedFileOwner)(nil),                      // 107: files.v1.AttachedFileOwner
-	(*AttachFileRequest)(nil),                      // 108: files.v1.AttachFileRequest
-	(*AttachFileResponse)(nil),                     // 109: files.v1.AttachFileResponse
-	(*DetachFileRequest)(nil),                      // 110: files.v1.DetachFileRequest
-	(*DetachFileResponse)(nil),                     // 111: files.v1.DetachFileResponse
-	(*ListAttachmentsRequest)(nil),                 // 112: files.v1.ListAttachmentsRequest
-	(*ListAttachmentsResponse)(nil),                // 113: files.v1.ListAttachmentsResponse
-	(*BatchListAttachmentsRequest)(nil),            // 114: files.v1.BatchListAttachmentsRequest
-	(*BatchListAttachmentsGroup)(nil),              // 115: files.v1.BatchListAttachmentsGroup
-	(*BatchListAttachmentsResponse)(nil),           // 116: files.v1.BatchListAttachmentsResponse
-	(*GetAttachmentsFolderRequest)(nil),            // 117: files.v1.GetAttachmentsFolderRequest
-	(*GetAttachmentsFolderResponse)(nil),           // 118: files.v1.GetAttachmentsFolderResponse
-	nil,                                            // 119: files.v1.FileMetadata.ExifEntry
-	(v1.AccessMode)(0),                             // 120: common.v1.AccessMode
-	(v1.ContentRole)(0),                            // 121: common.v1.ContentRole
-	(*timestamppb.Timestamp)(nil),                  // 122: google.protobuf.Timestamp
-	(*v11.Tag)(nil),                                // 123: tags.v1.Tag
-	(v1.ContentType)(0),                            // 124: common.v1.ContentType
+	(FileSortField)(0),                             // 4: files.v1.FileSortField
+	(FileViewScope)(0),                             // 5: files.v1.FileViewScope
+	(*InitiateUploadRequest)(nil),                  // 6: files.v1.InitiateUploadRequest
+	(*InitiateUploadResponse)(nil),                 // 7: files.v1.InitiateUploadResponse
+	(*UploadChunkRequest)(nil),                     // 8: files.v1.UploadChunkRequest
+	(*UploadChunksRequest)(nil),                    // 9: files.v1.UploadChunksRequest
+	(*UploadChunkResponse)(nil),                    // 10: files.v1.UploadChunkResponse
+	(*CompleteUploadRequest)(nil),                  // 11: files.v1.CompleteUploadRequest
+	(*UploadChunksResponse)(nil),                   // 12: files.v1.UploadChunksResponse
+	(*CompleteUploadResponse)(nil),                 // 13: files.v1.CompleteUploadResponse
+	(*GetUploadStatusRequest)(nil),                 // 14: files.v1.GetUploadStatusRequest
+	(*GetUploadStatusResponse)(nil),                // 15: files.v1.GetUploadStatusResponse
+	(*AbortUploadRequest)(nil),                     // 16: files.v1.AbortUploadRequest
+	(*AbortUploadResponse)(nil),                    // 17: files.v1.AbortUploadResponse
+	(*DownloadFileRequest)(nil),                    // 18: files.v1.DownloadFileRequest
+	(*DownloadFileResponse)(nil),                   // 19: files.v1.DownloadFileResponse
+	(*File)(nil),                                   // 20: files.v1.File
+	(*FileTagIds)(nil),                             // 21: files.v1.FileTagIds
+	(*FileMetadata)(nil),                           // 22: files.v1.FileMetadata
+	(*FileOwner)(nil),                              // 23: files.v1.FileOwner
+	(*GetFileResponse)(nil),                        // 24: files.v1.GetFileResponse
+	(*UpdateFileResponse)(nil),                     // 25: files.v1.UpdateFileResponse
+	(*RestoreFileResponse)(nil),                    // 26: files.v1.RestoreFileResponse
+	(*RestoreFileVersionResponse)(nil),             // 27: files.v1.RestoreFileVersionResponse
+	(*GetFileRequest)(nil),                         // 28: files.v1.GetFileRequest
+	(*UpdateFileRequest)(nil),                      // 29: files.v1.UpdateFileRequest
+	(*DeleteFileRequest)(nil),                      // 30: files.v1.DeleteFileRequest
+	(*DeleteFileResponse)(nil),                     // 31: files.v1.DeleteFileResponse
+	(*RestoreFileRequest)(nil),                     // 32: files.v1.RestoreFileRequest
+	(*ListFilesRequest)(nil),                       // 33: files.v1.ListFilesRequest
+	(*ListFilesResponse)(nil),                      // 34: files.v1.ListFilesResponse
+	(*Folder)(nil),                                 // 35: files.v1.Folder
+	(*CreateFolderResponse)(nil),                   // 36: files.v1.CreateFolderResponse
+	(*UpdateFolderResponse)(nil),                   // 37: files.v1.UpdateFolderResponse
+	(*EnsureRecordingsFolderResponse)(nil),         // 38: files.v1.EnsureRecordingsFolderResponse
+	(*RestoreFolderResponse)(nil),                  // 39: files.v1.RestoreFolderResponse
+	(*CreateFolderRequest)(nil),                    // 40: files.v1.CreateFolderRequest
+	(*UpdateFolderRequest)(nil),                    // 41: files.v1.UpdateFolderRequest
+	(*DeleteFolderRequest)(nil),                    // 42: files.v1.DeleteFolderRequest
+	(*DeleteFolderResponse)(nil),                   // 43: files.v1.DeleteFolderResponse
+	(*GetFilesTreeRequest)(nil),                    // 44: files.v1.GetFilesTreeRequest
+	(*GetFilesTreeResponse)(nil),                   // 45: files.v1.GetFilesTreeResponse
+	(*TreeNode)(nil),                               // 46: files.v1.TreeNode
+	(*MoveItemsRequest)(nil),                       // 47: files.v1.MoveItemsRequest
+	(*MoveItemsResponse)(nil),                      // 48: files.v1.MoveItemsResponse
+	(*CopyItemsRequest)(nil),                       // 49: files.v1.CopyItemsRequest
+	(*CopyItemsResponse)(nil),                      // 50: files.v1.CopyItemsResponse
+	(*BulkDeleteRequest)(nil),                      // 51: files.v1.BulkDeleteRequest
+	(*BulkDeleteResponse)(nil),                     // 52: files.v1.BulkDeleteResponse
+	(*EmptyTrashRequest)(nil),                      // 53: files.v1.EmptyTrashRequest
+	(*EmptyTrashResponse)(nil),                     // 54: files.v1.EmptyTrashResponse
+	(*ListTrashRequest)(nil),                       // 55: files.v1.ListTrashRequest
+	(*ListTrashResponse)(nil),                      // 56: files.v1.ListTrashResponse
+	(*RestoreFolderRequest)(nil),                   // 57: files.v1.RestoreFolderRequest
+	(*FileVersion)(nil),                            // 58: files.v1.FileVersion
+	(*ListFileVersionsRequest)(nil),                // 59: files.v1.ListFileVersionsRequest
+	(*ListFileVersionsResponse)(nil),               // 60: files.v1.ListFileVersionsResponse
+	(*RestoreFileVersionRequest)(nil),              // 61: files.v1.RestoreFileVersionRequest
+	(*OrgFileVersionPolicy)(nil),                   // 62: files.v1.OrgFileVersionPolicy
+	(*GetOrgFileVersionPolicyRequest)(nil),         // 63: files.v1.GetOrgFileVersionPolicyRequest
+	(*GetOrgFileVersionPolicyResponse)(nil),        // 64: files.v1.GetOrgFileVersionPolicyResponse
+	(*UpdateOrgFileVersionPolicyRequest)(nil),      // 65: files.v1.UpdateOrgFileVersionPolicyRequest
+	(*UpdateOrgFileVersionPolicyResponse)(nil),     // 66: files.v1.UpdateOrgFileVersionPolicyResponse
+	(*FilterCriteria)(nil),                         // 67: files.v1.FilterCriteria
+	(*IconValue)(nil),                              // 68: files.v1.IconValue
+	(*SavedFilter)(nil),                            // 69: files.v1.SavedFilter
+	(*CreateSavedFilterResponse)(nil),              // 70: files.v1.CreateSavedFilterResponse
+	(*GetSavedFilterResponse)(nil),                 // 71: files.v1.GetSavedFilterResponse
+	(*UpdateSavedFilterResponse)(nil),              // 72: files.v1.UpdateSavedFilterResponse
+	(*CreateSavedFilterRequest)(nil),               // 73: files.v1.CreateSavedFilterRequest
+	(*GetSavedFilterRequest)(nil),                  // 74: files.v1.GetSavedFilterRequest
+	(*UpdateSavedFilterRequest)(nil),               // 75: files.v1.UpdateSavedFilterRequest
+	(*DeleteSavedFilterRequest)(nil),               // 76: files.v1.DeleteSavedFilterRequest
+	(*DeleteSavedFilterResponse)(nil),              // 77: files.v1.DeleteSavedFilterResponse
+	(*ListSavedFiltersRequest)(nil),                // 78: files.v1.ListSavedFiltersRequest
+	(*ListSavedFiltersResponse)(nil),               // 79: files.v1.ListSavedFiltersResponse
+	(*OrgStorageQuota)(nil),                        // 80: files.v1.OrgStorageQuota
+	(*GetOrgStorageQuotaRequest)(nil),              // 81: files.v1.GetOrgStorageQuotaRequest
+	(*GetOrgStorageQuotaResponse)(nil),             // 82: files.v1.GetOrgStorageQuotaResponse
+	(*SetOrgStorageQuotaRequest)(nil),              // 83: files.v1.SetOrgStorageQuotaRequest
+	(*SetOrgStorageQuotaResponse)(nil),             // 84: files.v1.SetOrgStorageQuotaResponse
+	(*UserStorageQuotaOverrideInfo)(nil),           // 85: files.v1.UserStorageQuotaOverrideInfo
+	(*GetUserStorageQuotaRequest)(nil),             // 86: files.v1.GetUserStorageQuotaRequest
+	(*GetUserStorageQuotaResponse)(nil),            // 87: files.v1.GetUserStorageQuotaResponse
+	(*SetUserStorageQuotaOverrideRequest)(nil),     // 88: files.v1.SetUserStorageQuotaOverrideRequest
+	(*SetUserStorageQuotaOverrideResponse)(nil),    // 89: files.v1.SetUserStorageQuotaOverrideResponse
+	(*RemoveUserStorageQuotaOverrideRequest)(nil),  // 90: files.v1.RemoveUserStorageQuotaOverrideRequest
+	(*RemoveUserStorageQuotaOverrideResponse)(nil), // 91: files.v1.RemoveUserStorageQuotaOverrideResponse
+	(*ListUserStorageQuotaOverridesRequest)(nil),   // 92: files.v1.ListUserStorageQuotaOverridesRequest
+	(*ListUserStorageQuotaOverridesResponse)(nil),  // 93: files.v1.ListUserStorageQuotaOverridesResponse
+	(*StorageUsageInfo)(nil),                       // 94: files.v1.StorageUsageInfo
+	(*GetStorageUsageRequest)(nil),                 // 95: files.v1.GetStorageUsageRequest
+	(*GetStorageUsageResponse)(nil),                // 96: files.v1.GetStorageUsageResponse
+	(*ListOrgStorageUsageRequest)(nil),             // 97: files.v1.ListOrgStorageUsageRequest
+	(*ListOrgStorageUsageResponse)(nil),            // 98: files.v1.ListOrgStorageUsageResponse
+	(*RecalculateStorageUsageRequest)(nil),         // 99: files.v1.RecalculateStorageUsageRequest
+	(*RecalculateStorageUsageResponse)(nil),        // 100: files.v1.RecalculateStorageUsageResponse
+	(*CheckStorageQuotaRequest)(nil),               // 101: files.v1.CheckStorageQuotaRequest
+	(*CheckStorageQuotaResponse)(nil),              // 102: files.v1.CheckStorageQuotaResponse
+	(*FolderTreeNode)(nil),                         // 103: files.v1.FolderTreeNode
+	(*CreatedFolderInfo)(nil),                      // 104: files.v1.CreatedFolderInfo
+	(*CreateFolderTreeRequest)(nil),                // 105: files.v1.CreateFolderTreeRequest
+	(*CreateFolderTreeResponse)(nil),               // 106: files.v1.CreateFolderTreeResponse
+	(*EnsureRecordingsFolderRequest)(nil),          // 107: files.v1.EnsureRecordingsFolderRequest
+	(*Attachment)(nil),                             // 108: files.v1.Attachment
+	(*AttachedFileOwner)(nil),                      // 109: files.v1.AttachedFileOwner
+	(*AttachFileRequest)(nil),                      // 110: files.v1.AttachFileRequest
+	(*AttachFileResponse)(nil),                     // 111: files.v1.AttachFileResponse
+	(*DetachFileRequest)(nil),                      // 112: files.v1.DetachFileRequest
+	(*DetachFileResponse)(nil),                     // 113: files.v1.DetachFileResponse
+	(*ListAttachmentsRequest)(nil),                 // 114: files.v1.ListAttachmentsRequest
+	(*ListAttachmentsResponse)(nil),                // 115: files.v1.ListAttachmentsResponse
+	(*BatchListAttachmentsRequest)(nil),            // 116: files.v1.BatchListAttachmentsRequest
+	(*BatchListAttachmentsGroup)(nil),              // 117: files.v1.BatchListAttachmentsGroup
+	(*BatchListAttachmentsResponse)(nil),           // 118: files.v1.BatchListAttachmentsResponse
+	(*GetAttachmentsFolderRequest)(nil),            // 119: files.v1.GetAttachmentsFolderRequest
+	(*GetAttachmentsFolderResponse)(nil),           // 120: files.v1.GetAttachmentsFolderResponse
+	nil,                                            // 121: files.v1.FileMetadata.ExifEntry
+	(v1.AccessMode)(0),                             // 122: common.v1.AccessMode
+	(v1.ContentRole)(0),                            // 123: common.v1.ContentRole
+	(*timestamppb.Timestamp)(nil),                  // 124: google.protobuf.Timestamp
+	(*v11.Tag)(nil),                                // 125: tags.v1.Tag
+	(v1.ContentType)(0),                            // 126: common.v1.ContentType
 }
 var file_files_v1_files_proto_depIdxs = []int32{
-	120, // 0: files.v1.InitiateUploadRequest.access_mode:type_name -> common.v1.AccessMode
-	121, // 1: files.v1.InitiateUploadRequest.baseline_role:type_name -> common.v1.ContentRole
-	18,  // 2: files.v1.UploadChunksResponse.file:type_name -> files.v1.File
-	18,  // 3: files.v1.CompleteUploadResponse.file:type_name -> files.v1.File
+	122, // 0: files.v1.InitiateUploadRequest.access_mode:type_name -> common.v1.AccessMode
+	123, // 1: files.v1.InitiateUploadRequest.baseline_role:type_name -> common.v1.ContentRole
+	20,  // 2: files.v1.UploadChunksResponse.file:type_name -> files.v1.File
+	20,  // 3: files.v1.CompleteUploadResponse.file:type_name -> files.v1.File
 	0,   // 4: files.v1.GetUploadStatusResponse.status:type_name -> files.v1.UploadStatus
-	120, // 5: files.v1.File.access_mode:type_name -> common.v1.AccessMode
+	122, // 5: files.v1.File.access_mode:type_name -> common.v1.AccessMode
 	1,   // 6: files.v1.File.extraction_status:type_name -> files.v1.ExtractionStatus
-	122, // 7: files.v1.File.created_at:type_name -> google.protobuf.Timestamp
-	122, // 8: files.v1.File.updated_at:type_name -> google.protobuf.Timestamp
-	122, // 9: files.v1.File.deleted_at:type_name -> google.protobuf.Timestamp
-	121, // 10: files.v1.File.user_role:type_name -> common.v1.ContentRole
-	21,  // 11: files.v1.File.owner_info:type_name -> files.v1.FileOwner
-	20,  // 12: files.v1.File.metadata:type_name -> files.v1.FileMetadata
-	121, // 13: files.v1.File.baseline_role:type_name -> common.v1.ContentRole
-	123, // 14: files.v1.File.tags:type_name -> tags.v1.Tag
+	124, // 7: files.v1.File.created_at:type_name -> google.protobuf.Timestamp
+	124, // 8: files.v1.File.updated_at:type_name -> google.protobuf.Timestamp
+	124, // 9: files.v1.File.deleted_at:type_name -> google.protobuf.Timestamp
+	123, // 10: files.v1.File.user_role:type_name -> common.v1.ContentRole
+	23,  // 11: files.v1.File.owner_info:type_name -> files.v1.FileOwner
+	22,  // 12: files.v1.File.metadata:type_name -> files.v1.FileMetadata
+	123, // 13: files.v1.File.baseline_role:type_name -> common.v1.ContentRole
+	125, // 14: files.v1.File.tags:type_name -> tags.v1.Tag
 	2,   // 15: files.v1.File.transcode_status:type_name -> files.v1.TranscodeStatus
 	3,   // 16: files.v1.File.playback_status:type_name -> files.v1.PlaybackStatus
-	119, // 17: files.v1.FileMetadata.exif:type_name -> files.v1.FileMetadata.ExifEntry
-	18,  // 18: files.v1.GetFileResponse.file:type_name -> files.v1.File
-	18,  // 19: files.v1.UpdateFileResponse.file:type_name -> files.v1.File
-	18,  // 20: files.v1.RestoreFileResponse.file:type_name -> files.v1.File
-	18,  // 21: files.v1.RestoreFileVersionResponse.file:type_name -> files.v1.File
-	120, // 22: files.v1.UpdateFileRequest.access_mode:type_name -> common.v1.AccessMode
-	121, // 23: files.v1.UpdateFileRequest.baseline_role:type_name -> common.v1.ContentRole
-	19,  // 24: files.v1.UpdateFileRequest.tag_ids:type_name -> files.v1.FileTagIds
-	120, // 25: files.v1.ListFilesRequest.access_mode:type_name -> common.v1.AccessMode
-	18,  // 26: files.v1.ListFilesResponse.files:type_name -> files.v1.File
-	120, // 27: files.v1.Folder.access_mode:type_name -> common.v1.AccessMode
-	122, // 28: files.v1.Folder.created_at:type_name -> google.protobuf.Timestamp
-	122, // 29: files.v1.Folder.updated_at:type_name -> google.protobuf.Timestamp
-	121, // 30: files.v1.Folder.baseline_role:type_name -> common.v1.ContentRole
-	33,  // 31: files.v1.CreateFolderResponse.folder:type_name -> files.v1.Folder
-	33,  // 32: files.v1.UpdateFolderResponse.folder:type_name -> files.v1.Folder
-	33,  // 33: files.v1.EnsureRecordingsFolderResponse.folder:type_name -> files.v1.Folder
-	33,  // 34: files.v1.RestoreFolderResponse.folder:type_name -> files.v1.Folder
-	120, // 35: files.v1.CreateFolderRequest.access_mode:type_name -> common.v1.AccessMode
-	121, // 36: files.v1.CreateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
-	120, // 37: files.v1.UpdateFolderRequest.access_mode:type_name -> common.v1.AccessMode
-	121, // 38: files.v1.UpdateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
-	44,  // 39: files.v1.GetFilesTreeResponse.nodes:type_name -> files.v1.TreeNode
-	120, // 40: files.v1.TreeNode.access_mode:type_name -> common.v1.AccessMode
-	44,  // 41: files.v1.TreeNode.children:type_name -> files.v1.TreeNode
-	121, // 42: files.v1.TreeNode.baseline_role:type_name -> common.v1.ContentRole
-	120, // 43: files.v1.MoveItemsRequest.target_access_mode:type_name -> common.v1.AccessMode
-	121, // 44: files.v1.MoveItemsRequest.target_baseline_role:type_name -> common.v1.ContentRole
-	18,  // 45: files.v1.CopyItemsResponse.copied_files:type_name -> files.v1.File
-	18,  // 46: files.v1.ListTrashResponse.files:type_name -> files.v1.File
-	33,  // 47: files.v1.ListTrashResponse.folders:type_name -> files.v1.Folder
-	122, // 48: files.v1.FileVersion.created_at:type_name -> google.protobuf.Timestamp
-	56,  // 49: files.v1.ListFileVersionsResponse.versions:type_name -> files.v1.FileVersion
-	60,  // 50: files.v1.GetOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
-	60,  // 51: files.v1.UpdateOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
-	120, // 52: files.v1.FilterCriteria.access_mode:type_name -> common.v1.AccessMode
-	122, // 53: files.v1.FilterCriteria.created_after:type_name -> google.protobuf.Timestamp
-	122, // 54: files.v1.FilterCriteria.created_before:type_name -> google.protobuf.Timestamp
-	66,  // 55: files.v1.SavedFilter.icon:type_name -> files.v1.IconValue
-	65,  // 56: files.v1.SavedFilter.criteria:type_name -> files.v1.FilterCriteria
-	122, // 57: files.v1.SavedFilter.created_at:type_name -> google.protobuf.Timestamp
-	122, // 58: files.v1.SavedFilter.updated_at:type_name -> google.protobuf.Timestamp
-	67,  // 59: files.v1.CreateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
-	67,  // 60: files.v1.GetSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
-	67,  // 61: files.v1.UpdateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
-	66,  // 62: files.v1.CreateSavedFilterRequest.icon:type_name -> files.v1.IconValue
-	65,  // 63: files.v1.CreateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
-	66,  // 64: files.v1.UpdateSavedFilterRequest.icon:type_name -> files.v1.IconValue
-	65,  // 65: files.v1.UpdateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
-	67,  // 66: files.v1.ListSavedFiltersResponse.filters:type_name -> files.v1.SavedFilter
-	122, // 67: files.v1.OrgStorageQuota.created_at:type_name -> google.protobuf.Timestamp
-	122, // 68: files.v1.OrgStorageQuota.updated_at:type_name -> google.protobuf.Timestamp
-	78,  // 69: files.v1.GetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
-	78,  // 70: files.v1.SetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
-	122, // 71: files.v1.UserStorageQuotaOverrideInfo.created_at:type_name -> google.protobuf.Timestamp
-	122, // 72: files.v1.UserStorageQuotaOverrideInfo.updated_at:type_name -> google.protobuf.Timestamp
-	83,  // 73: files.v1.GetUserStorageQuotaResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
-	83,  // 74: files.v1.SetUserStorageQuotaOverrideResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
-	83,  // 75: files.v1.ListUserStorageQuotaOverridesResponse.overrides:type_name -> files.v1.UserStorageQuotaOverrideInfo
-	122, // 76: files.v1.StorageUsageInfo.last_recalculated_at:type_name -> google.protobuf.Timestamp
-	92,  // 77: files.v1.GetStorageUsageResponse.usage:type_name -> files.v1.StorageUsageInfo
-	92,  // 78: files.v1.ListOrgStorageUsageResponse.users:type_name -> files.v1.StorageUsageInfo
-	92,  // 79: files.v1.RecalculateStorageUsageResponse.recalculated:type_name -> files.v1.StorageUsageInfo
-	101, // 80: files.v1.FolderTreeNode.children:type_name -> files.v1.FolderTreeNode
-	101, // 81: files.v1.CreateFolderTreeRequest.tree:type_name -> files.v1.FolderTreeNode
-	120, // 82: files.v1.CreateFolderTreeRequest.access_mode:type_name -> common.v1.AccessMode
-	121, // 83: files.v1.CreateFolderTreeRequest.baseline_role:type_name -> common.v1.ContentRole
-	102, // 84: files.v1.CreateFolderTreeResponse.folders:type_name -> files.v1.CreatedFolderInfo
-	124, // 85: files.v1.Attachment.content_type:type_name -> common.v1.ContentType
-	122, // 86: files.v1.Attachment.attached_at:type_name -> google.protobuf.Timestamp
-	107, // 87: files.v1.Attachment.owner_info:type_name -> files.v1.AttachedFileOwner
-	124, // 88: files.v1.AttachFileRequest.content_type:type_name -> common.v1.ContentType
-	106, // 89: files.v1.AttachFileResponse.attachment:type_name -> files.v1.Attachment
-	124, // 90: files.v1.ListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
-	106, // 91: files.v1.ListAttachmentsResponse.attachments:type_name -> files.v1.Attachment
-	124, // 92: files.v1.BatchListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
-	106, // 93: files.v1.BatchListAttachmentsGroup.attachments:type_name -> files.v1.Attachment
-	115, // 94: files.v1.BatchListAttachmentsResponse.groups:type_name -> files.v1.BatchListAttachmentsGroup
-	4,   // 95: files.v1.FilesService.InitiateUpload:input_type -> files.v1.InitiateUploadRequest
-	6,   // 96: files.v1.FilesService.UploadChunk:input_type -> files.v1.UploadChunkRequest
-	9,   // 97: files.v1.FilesService.CompleteUpload:input_type -> files.v1.CompleteUploadRequest
-	7,   // 98: files.v1.FilesService.UploadChunks:input_type -> files.v1.UploadChunksRequest
-	12,  // 99: files.v1.FilesService.GetUploadStatus:input_type -> files.v1.GetUploadStatusRequest
-	14,  // 100: files.v1.FilesService.AbortUpload:input_type -> files.v1.AbortUploadRequest
-	16,  // 101: files.v1.FilesService.DownloadFile:input_type -> files.v1.DownloadFileRequest
-	26,  // 102: files.v1.FilesService.GetFile:input_type -> files.v1.GetFileRequest
-	27,  // 103: files.v1.FilesService.UpdateFile:input_type -> files.v1.UpdateFileRequest
-	28,  // 104: files.v1.FilesService.DeleteFile:input_type -> files.v1.DeleteFileRequest
-	30,  // 105: files.v1.FilesService.RestoreFile:input_type -> files.v1.RestoreFileRequest
-	31,  // 106: files.v1.FilesService.ListFiles:input_type -> files.v1.ListFilesRequest
-	38,  // 107: files.v1.FilesService.CreateFolder:input_type -> files.v1.CreateFolderRequest
-	39,  // 108: files.v1.FilesService.UpdateFolder:input_type -> files.v1.UpdateFolderRequest
-	40,  // 109: files.v1.FilesService.DeleteFolder:input_type -> files.v1.DeleteFolderRequest
-	42,  // 110: files.v1.FilesService.GetFilesTree:input_type -> files.v1.GetFilesTreeRequest
-	103, // 111: files.v1.FilesService.CreateFolderTree:input_type -> files.v1.CreateFolderTreeRequest
-	105, // 112: files.v1.FilesService.EnsureRecordingsFolder:input_type -> files.v1.EnsureRecordingsFolderRequest
-	45,  // 113: files.v1.FilesService.MoveItems:input_type -> files.v1.MoveItemsRequest
-	47,  // 114: files.v1.FilesService.CopyItems:input_type -> files.v1.CopyItemsRequest
-	49,  // 115: files.v1.FilesService.BulkDelete:input_type -> files.v1.BulkDeleteRequest
-	51,  // 116: files.v1.FilesService.EmptyTrash:input_type -> files.v1.EmptyTrashRequest
-	53,  // 117: files.v1.FilesService.ListTrash:input_type -> files.v1.ListTrashRequest
-	55,  // 118: files.v1.FilesService.RestoreFolder:input_type -> files.v1.RestoreFolderRequest
-	57,  // 119: files.v1.FilesService.ListFileVersions:input_type -> files.v1.ListFileVersionsRequest
-	59,  // 120: files.v1.FilesService.RestoreFileVersion:input_type -> files.v1.RestoreFileVersionRequest
-	61,  // 121: files.v1.FilesService.GetOrgFileVersionPolicy:input_type -> files.v1.GetOrgFileVersionPolicyRequest
-	63,  // 122: files.v1.FilesService.UpdateOrgFileVersionPolicy:input_type -> files.v1.UpdateOrgFileVersionPolicyRequest
-	79,  // 123: files.v1.FilesService.GetOrgStorageQuota:input_type -> files.v1.GetOrgStorageQuotaRequest
-	81,  // 124: files.v1.FilesService.SetOrgStorageQuota:input_type -> files.v1.SetOrgStorageQuotaRequest
-	84,  // 125: files.v1.FilesService.GetUserStorageQuota:input_type -> files.v1.GetUserStorageQuotaRequest
-	86,  // 126: files.v1.FilesService.SetUserStorageQuotaOverride:input_type -> files.v1.SetUserStorageQuotaOverrideRequest
-	88,  // 127: files.v1.FilesService.RemoveUserStorageQuotaOverride:input_type -> files.v1.RemoveUserStorageQuotaOverrideRequest
-	90,  // 128: files.v1.FilesService.ListUserStorageQuotaOverrides:input_type -> files.v1.ListUserStorageQuotaOverridesRequest
-	93,  // 129: files.v1.FilesService.GetStorageUsage:input_type -> files.v1.GetStorageUsageRequest
-	95,  // 130: files.v1.FilesService.ListOrgStorageUsage:input_type -> files.v1.ListOrgStorageUsageRequest
-	97,  // 131: files.v1.FilesService.RecalculateStorageUsage:input_type -> files.v1.RecalculateStorageUsageRequest
-	99,  // 132: files.v1.FilesService.CheckStorageQuota:input_type -> files.v1.CheckStorageQuotaRequest
-	71,  // 133: files.v1.FilesService.CreateSavedFilter:input_type -> files.v1.CreateSavedFilterRequest
-	72,  // 134: files.v1.FilesService.GetSavedFilter:input_type -> files.v1.GetSavedFilterRequest
-	73,  // 135: files.v1.FilesService.UpdateSavedFilter:input_type -> files.v1.UpdateSavedFilterRequest
-	74,  // 136: files.v1.FilesService.DeleteSavedFilter:input_type -> files.v1.DeleteSavedFilterRequest
-	76,  // 137: files.v1.FilesService.ListSavedFilters:input_type -> files.v1.ListSavedFiltersRequest
-	108, // 138: files.v1.FilesService.AttachFile:input_type -> files.v1.AttachFileRequest
-	110, // 139: files.v1.FilesService.DetachFile:input_type -> files.v1.DetachFileRequest
-	112, // 140: files.v1.FilesService.ListAttachments:input_type -> files.v1.ListAttachmentsRequest
-	114, // 141: files.v1.FilesService.BatchListAttachments:input_type -> files.v1.BatchListAttachmentsRequest
-	117, // 142: files.v1.FilesService.GetAttachmentsFolder:input_type -> files.v1.GetAttachmentsFolderRequest
-	5,   // 143: files.v1.FilesService.InitiateUpload:output_type -> files.v1.InitiateUploadResponse
-	8,   // 144: files.v1.FilesService.UploadChunk:output_type -> files.v1.UploadChunkResponse
-	11,  // 145: files.v1.FilesService.CompleteUpload:output_type -> files.v1.CompleteUploadResponse
-	10,  // 146: files.v1.FilesService.UploadChunks:output_type -> files.v1.UploadChunksResponse
-	13,  // 147: files.v1.FilesService.GetUploadStatus:output_type -> files.v1.GetUploadStatusResponse
-	15,  // 148: files.v1.FilesService.AbortUpload:output_type -> files.v1.AbortUploadResponse
-	17,  // 149: files.v1.FilesService.DownloadFile:output_type -> files.v1.DownloadFileResponse
-	22,  // 150: files.v1.FilesService.GetFile:output_type -> files.v1.GetFileResponse
-	23,  // 151: files.v1.FilesService.UpdateFile:output_type -> files.v1.UpdateFileResponse
-	29,  // 152: files.v1.FilesService.DeleteFile:output_type -> files.v1.DeleteFileResponse
-	24,  // 153: files.v1.FilesService.RestoreFile:output_type -> files.v1.RestoreFileResponse
-	32,  // 154: files.v1.FilesService.ListFiles:output_type -> files.v1.ListFilesResponse
-	34,  // 155: files.v1.FilesService.CreateFolder:output_type -> files.v1.CreateFolderResponse
-	35,  // 156: files.v1.FilesService.UpdateFolder:output_type -> files.v1.UpdateFolderResponse
-	41,  // 157: files.v1.FilesService.DeleteFolder:output_type -> files.v1.DeleteFolderResponse
-	43,  // 158: files.v1.FilesService.GetFilesTree:output_type -> files.v1.GetFilesTreeResponse
-	104, // 159: files.v1.FilesService.CreateFolderTree:output_type -> files.v1.CreateFolderTreeResponse
-	36,  // 160: files.v1.FilesService.EnsureRecordingsFolder:output_type -> files.v1.EnsureRecordingsFolderResponse
-	46,  // 161: files.v1.FilesService.MoveItems:output_type -> files.v1.MoveItemsResponse
-	48,  // 162: files.v1.FilesService.CopyItems:output_type -> files.v1.CopyItemsResponse
-	50,  // 163: files.v1.FilesService.BulkDelete:output_type -> files.v1.BulkDeleteResponse
-	52,  // 164: files.v1.FilesService.EmptyTrash:output_type -> files.v1.EmptyTrashResponse
-	54,  // 165: files.v1.FilesService.ListTrash:output_type -> files.v1.ListTrashResponse
-	37,  // 166: files.v1.FilesService.RestoreFolder:output_type -> files.v1.RestoreFolderResponse
-	58,  // 167: files.v1.FilesService.ListFileVersions:output_type -> files.v1.ListFileVersionsResponse
-	25,  // 168: files.v1.FilesService.RestoreFileVersion:output_type -> files.v1.RestoreFileVersionResponse
-	62,  // 169: files.v1.FilesService.GetOrgFileVersionPolicy:output_type -> files.v1.GetOrgFileVersionPolicyResponse
-	64,  // 170: files.v1.FilesService.UpdateOrgFileVersionPolicy:output_type -> files.v1.UpdateOrgFileVersionPolicyResponse
-	80,  // 171: files.v1.FilesService.GetOrgStorageQuota:output_type -> files.v1.GetOrgStorageQuotaResponse
-	82,  // 172: files.v1.FilesService.SetOrgStorageQuota:output_type -> files.v1.SetOrgStorageQuotaResponse
-	85,  // 173: files.v1.FilesService.GetUserStorageQuota:output_type -> files.v1.GetUserStorageQuotaResponse
-	87,  // 174: files.v1.FilesService.SetUserStorageQuotaOverride:output_type -> files.v1.SetUserStorageQuotaOverrideResponse
-	89,  // 175: files.v1.FilesService.RemoveUserStorageQuotaOverride:output_type -> files.v1.RemoveUserStorageQuotaOverrideResponse
-	91,  // 176: files.v1.FilesService.ListUserStorageQuotaOverrides:output_type -> files.v1.ListUserStorageQuotaOverridesResponse
-	94,  // 177: files.v1.FilesService.GetStorageUsage:output_type -> files.v1.GetStorageUsageResponse
-	96,  // 178: files.v1.FilesService.ListOrgStorageUsage:output_type -> files.v1.ListOrgStorageUsageResponse
-	98,  // 179: files.v1.FilesService.RecalculateStorageUsage:output_type -> files.v1.RecalculateStorageUsageResponse
-	100, // 180: files.v1.FilesService.CheckStorageQuota:output_type -> files.v1.CheckStorageQuotaResponse
-	68,  // 181: files.v1.FilesService.CreateSavedFilter:output_type -> files.v1.CreateSavedFilterResponse
-	69,  // 182: files.v1.FilesService.GetSavedFilter:output_type -> files.v1.GetSavedFilterResponse
-	70,  // 183: files.v1.FilesService.UpdateSavedFilter:output_type -> files.v1.UpdateSavedFilterResponse
-	75,  // 184: files.v1.FilesService.DeleteSavedFilter:output_type -> files.v1.DeleteSavedFilterResponse
-	77,  // 185: files.v1.FilesService.ListSavedFilters:output_type -> files.v1.ListSavedFiltersResponse
-	109, // 186: files.v1.FilesService.AttachFile:output_type -> files.v1.AttachFileResponse
-	111, // 187: files.v1.FilesService.DetachFile:output_type -> files.v1.DetachFileResponse
-	113, // 188: files.v1.FilesService.ListAttachments:output_type -> files.v1.ListAttachmentsResponse
-	116, // 189: files.v1.FilesService.BatchListAttachments:output_type -> files.v1.BatchListAttachmentsResponse
-	118, // 190: files.v1.FilesService.GetAttachmentsFolder:output_type -> files.v1.GetAttachmentsFolderResponse
-	143, // [143:191] is the sub-list for method output_type
-	95,  // [95:143] is the sub-list for method input_type
-	95,  // [95:95] is the sub-list for extension type_name
-	95,  // [95:95] is the sub-list for extension extendee
-	0,   // [0:95] is the sub-list for field type_name
+	121, // 17: files.v1.FileMetadata.exif:type_name -> files.v1.FileMetadata.ExifEntry
+	20,  // 18: files.v1.GetFileResponse.file:type_name -> files.v1.File
+	20,  // 19: files.v1.UpdateFileResponse.file:type_name -> files.v1.File
+	20,  // 20: files.v1.RestoreFileResponse.file:type_name -> files.v1.File
+	20,  // 21: files.v1.RestoreFileVersionResponse.file:type_name -> files.v1.File
+	122, // 22: files.v1.UpdateFileRequest.access_mode:type_name -> common.v1.AccessMode
+	123, // 23: files.v1.UpdateFileRequest.baseline_role:type_name -> common.v1.ContentRole
+	21,  // 24: files.v1.UpdateFileRequest.tag_ids:type_name -> files.v1.FileTagIds
+	4,   // 25: files.v1.ListFilesRequest.sort_field:type_name -> files.v1.FileSortField
+	5,   // 26: files.v1.ListFilesRequest.view_scope:type_name -> files.v1.FileViewScope
+	67,  // 27: files.v1.ListFilesRequest.filter:type_name -> files.v1.FilterCriteria
+	20,  // 28: files.v1.ListFilesResponse.files:type_name -> files.v1.File
+	122, // 29: files.v1.Folder.access_mode:type_name -> common.v1.AccessMode
+	124, // 30: files.v1.Folder.created_at:type_name -> google.protobuf.Timestamp
+	124, // 31: files.v1.Folder.updated_at:type_name -> google.protobuf.Timestamp
+	123, // 32: files.v1.Folder.baseline_role:type_name -> common.v1.ContentRole
+	35,  // 33: files.v1.CreateFolderResponse.folder:type_name -> files.v1.Folder
+	35,  // 34: files.v1.UpdateFolderResponse.folder:type_name -> files.v1.Folder
+	35,  // 35: files.v1.EnsureRecordingsFolderResponse.folder:type_name -> files.v1.Folder
+	35,  // 36: files.v1.RestoreFolderResponse.folder:type_name -> files.v1.Folder
+	122, // 37: files.v1.CreateFolderRequest.access_mode:type_name -> common.v1.AccessMode
+	123, // 38: files.v1.CreateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
+	122, // 39: files.v1.UpdateFolderRequest.access_mode:type_name -> common.v1.AccessMode
+	123, // 40: files.v1.UpdateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
+	46,  // 41: files.v1.GetFilesTreeResponse.nodes:type_name -> files.v1.TreeNode
+	122, // 42: files.v1.TreeNode.access_mode:type_name -> common.v1.AccessMode
+	46,  // 43: files.v1.TreeNode.children:type_name -> files.v1.TreeNode
+	123, // 44: files.v1.TreeNode.baseline_role:type_name -> common.v1.ContentRole
+	122, // 45: files.v1.MoveItemsRequest.target_access_mode:type_name -> common.v1.AccessMode
+	123, // 46: files.v1.MoveItemsRequest.target_baseline_role:type_name -> common.v1.ContentRole
+	20,  // 47: files.v1.CopyItemsResponse.copied_files:type_name -> files.v1.File
+	20,  // 48: files.v1.ListTrashResponse.files:type_name -> files.v1.File
+	35,  // 49: files.v1.ListTrashResponse.folders:type_name -> files.v1.Folder
+	124, // 50: files.v1.FileVersion.created_at:type_name -> google.protobuf.Timestamp
+	58,  // 51: files.v1.ListFileVersionsResponse.versions:type_name -> files.v1.FileVersion
+	62,  // 52: files.v1.GetOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
+	62,  // 53: files.v1.UpdateOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
+	122, // 54: files.v1.FilterCriteria.access_mode:type_name -> common.v1.AccessMode
+	124, // 55: files.v1.FilterCriteria.created_after:type_name -> google.protobuf.Timestamp
+	124, // 56: files.v1.FilterCriteria.created_before:type_name -> google.protobuf.Timestamp
+	68,  // 57: files.v1.SavedFilter.icon:type_name -> files.v1.IconValue
+	67,  // 58: files.v1.SavedFilter.criteria:type_name -> files.v1.FilterCriteria
+	124, // 59: files.v1.SavedFilter.created_at:type_name -> google.protobuf.Timestamp
+	124, // 60: files.v1.SavedFilter.updated_at:type_name -> google.protobuf.Timestamp
+	69,  // 61: files.v1.CreateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
+	69,  // 62: files.v1.GetSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
+	69,  // 63: files.v1.UpdateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
+	68,  // 64: files.v1.CreateSavedFilterRequest.icon:type_name -> files.v1.IconValue
+	67,  // 65: files.v1.CreateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
+	68,  // 66: files.v1.UpdateSavedFilterRequest.icon:type_name -> files.v1.IconValue
+	67,  // 67: files.v1.UpdateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
+	69,  // 68: files.v1.ListSavedFiltersResponse.filters:type_name -> files.v1.SavedFilter
+	124, // 69: files.v1.OrgStorageQuota.created_at:type_name -> google.protobuf.Timestamp
+	124, // 70: files.v1.OrgStorageQuota.updated_at:type_name -> google.protobuf.Timestamp
+	80,  // 71: files.v1.GetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
+	80,  // 72: files.v1.SetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
+	124, // 73: files.v1.UserStorageQuotaOverrideInfo.created_at:type_name -> google.protobuf.Timestamp
+	124, // 74: files.v1.UserStorageQuotaOverrideInfo.updated_at:type_name -> google.protobuf.Timestamp
+	85,  // 75: files.v1.GetUserStorageQuotaResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
+	85,  // 76: files.v1.SetUserStorageQuotaOverrideResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
+	85,  // 77: files.v1.ListUserStorageQuotaOverridesResponse.overrides:type_name -> files.v1.UserStorageQuotaOverrideInfo
+	124, // 78: files.v1.StorageUsageInfo.last_recalculated_at:type_name -> google.protobuf.Timestamp
+	94,  // 79: files.v1.GetStorageUsageResponse.usage:type_name -> files.v1.StorageUsageInfo
+	94,  // 80: files.v1.ListOrgStorageUsageResponse.users:type_name -> files.v1.StorageUsageInfo
+	94,  // 81: files.v1.RecalculateStorageUsageResponse.recalculated:type_name -> files.v1.StorageUsageInfo
+	103, // 82: files.v1.FolderTreeNode.children:type_name -> files.v1.FolderTreeNode
+	103, // 83: files.v1.CreateFolderTreeRequest.tree:type_name -> files.v1.FolderTreeNode
+	122, // 84: files.v1.CreateFolderTreeRequest.access_mode:type_name -> common.v1.AccessMode
+	123, // 85: files.v1.CreateFolderTreeRequest.baseline_role:type_name -> common.v1.ContentRole
+	104, // 86: files.v1.CreateFolderTreeResponse.folders:type_name -> files.v1.CreatedFolderInfo
+	126, // 87: files.v1.Attachment.content_type:type_name -> common.v1.ContentType
+	124, // 88: files.v1.Attachment.attached_at:type_name -> google.protobuf.Timestamp
+	109, // 89: files.v1.Attachment.owner_info:type_name -> files.v1.AttachedFileOwner
+	126, // 90: files.v1.AttachFileRequest.content_type:type_name -> common.v1.ContentType
+	108, // 91: files.v1.AttachFileResponse.attachment:type_name -> files.v1.Attachment
+	126, // 92: files.v1.ListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
+	108, // 93: files.v1.ListAttachmentsResponse.attachments:type_name -> files.v1.Attachment
+	126, // 94: files.v1.BatchListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
+	108, // 95: files.v1.BatchListAttachmentsGroup.attachments:type_name -> files.v1.Attachment
+	117, // 96: files.v1.BatchListAttachmentsResponse.groups:type_name -> files.v1.BatchListAttachmentsGroup
+	6,   // 97: files.v1.FilesService.InitiateUpload:input_type -> files.v1.InitiateUploadRequest
+	8,   // 98: files.v1.FilesService.UploadChunk:input_type -> files.v1.UploadChunkRequest
+	11,  // 99: files.v1.FilesService.CompleteUpload:input_type -> files.v1.CompleteUploadRequest
+	9,   // 100: files.v1.FilesService.UploadChunks:input_type -> files.v1.UploadChunksRequest
+	14,  // 101: files.v1.FilesService.GetUploadStatus:input_type -> files.v1.GetUploadStatusRequest
+	16,  // 102: files.v1.FilesService.AbortUpload:input_type -> files.v1.AbortUploadRequest
+	18,  // 103: files.v1.FilesService.DownloadFile:input_type -> files.v1.DownloadFileRequest
+	28,  // 104: files.v1.FilesService.GetFile:input_type -> files.v1.GetFileRequest
+	29,  // 105: files.v1.FilesService.UpdateFile:input_type -> files.v1.UpdateFileRequest
+	30,  // 106: files.v1.FilesService.DeleteFile:input_type -> files.v1.DeleteFileRequest
+	32,  // 107: files.v1.FilesService.RestoreFile:input_type -> files.v1.RestoreFileRequest
+	33,  // 108: files.v1.FilesService.ListFiles:input_type -> files.v1.ListFilesRequest
+	40,  // 109: files.v1.FilesService.CreateFolder:input_type -> files.v1.CreateFolderRequest
+	41,  // 110: files.v1.FilesService.UpdateFolder:input_type -> files.v1.UpdateFolderRequest
+	42,  // 111: files.v1.FilesService.DeleteFolder:input_type -> files.v1.DeleteFolderRequest
+	44,  // 112: files.v1.FilesService.GetFilesTree:input_type -> files.v1.GetFilesTreeRequest
+	105, // 113: files.v1.FilesService.CreateFolderTree:input_type -> files.v1.CreateFolderTreeRequest
+	107, // 114: files.v1.FilesService.EnsureRecordingsFolder:input_type -> files.v1.EnsureRecordingsFolderRequest
+	47,  // 115: files.v1.FilesService.MoveItems:input_type -> files.v1.MoveItemsRequest
+	49,  // 116: files.v1.FilesService.CopyItems:input_type -> files.v1.CopyItemsRequest
+	51,  // 117: files.v1.FilesService.BulkDelete:input_type -> files.v1.BulkDeleteRequest
+	53,  // 118: files.v1.FilesService.EmptyTrash:input_type -> files.v1.EmptyTrashRequest
+	55,  // 119: files.v1.FilesService.ListTrash:input_type -> files.v1.ListTrashRequest
+	57,  // 120: files.v1.FilesService.RestoreFolder:input_type -> files.v1.RestoreFolderRequest
+	59,  // 121: files.v1.FilesService.ListFileVersions:input_type -> files.v1.ListFileVersionsRequest
+	61,  // 122: files.v1.FilesService.RestoreFileVersion:input_type -> files.v1.RestoreFileVersionRequest
+	63,  // 123: files.v1.FilesService.GetOrgFileVersionPolicy:input_type -> files.v1.GetOrgFileVersionPolicyRequest
+	65,  // 124: files.v1.FilesService.UpdateOrgFileVersionPolicy:input_type -> files.v1.UpdateOrgFileVersionPolicyRequest
+	81,  // 125: files.v1.FilesService.GetOrgStorageQuota:input_type -> files.v1.GetOrgStorageQuotaRequest
+	83,  // 126: files.v1.FilesService.SetOrgStorageQuota:input_type -> files.v1.SetOrgStorageQuotaRequest
+	86,  // 127: files.v1.FilesService.GetUserStorageQuota:input_type -> files.v1.GetUserStorageQuotaRequest
+	88,  // 128: files.v1.FilesService.SetUserStorageQuotaOverride:input_type -> files.v1.SetUserStorageQuotaOverrideRequest
+	90,  // 129: files.v1.FilesService.RemoveUserStorageQuotaOverride:input_type -> files.v1.RemoveUserStorageQuotaOverrideRequest
+	92,  // 130: files.v1.FilesService.ListUserStorageQuotaOverrides:input_type -> files.v1.ListUserStorageQuotaOverridesRequest
+	95,  // 131: files.v1.FilesService.GetStorageUsage:input_type -> files.v1.GetStorageUsageRequest
+	97,  // 132: files.v1.FilesService.ListOrgStorageUsage:input_type -> files.v1.ListOrgStorageUsageRequest
+	99,  // 133: files.v1.FilesService.RecalculateStorageUsage:input_type -> files.v1.RecalculateStorageUsageRequest
+	101, // 134: files.v1.FilesService.CheckStorageQuota:input_type -> files.v1.CheckStorageQuotaRequest
+	73,  // 135: files.v1.FilesService.CreateSavedFilter:input_type -> files.v1.CreateSavedFilterRequest
+	74,  // 136: files.v1.FilesService.GetSavedFilter:input_type -> files.v1.GetSavedFilterRequest
+	75,  // 137: files.v1.FilesService.UpdateSavedFilter:input_type -> files.v1.UpdateSavedFilterRequest
+	76,  // 138: files.v1.FilesService.DeleteSavedFilter:input_type -> files.v1.DeleteSavedFilterRequest
+	78,  // 139: files.v1.FilesService.ListSavedFilters:input_type -> files.v1.ListSavedFiltersRequest
+	110, // 140: files.v1.FilesService.AttachFile:input_type -> files.v1.AttachFileRequest
+	112, // 141: files.v1.FilesService.DetachFile:input_type -> files.v1.DetachFileRequest
+	114, // 142: files.v1.FilesService.ListAttachments:input_type -> files.v1.ListAttachmentsRequest
+	116, // 143: files.v1.FilesService.BatchListAttachments:input_type -> files.v1.BatchListAttachmentsRequest
+	119, // 144: files.v1.FilesService.GetAttachmentsFolder:input_type -> files.v1.GetAttachmentsFolderRequest
+	7,   // 145: files.v1.FilesService.InitiateUpload:output_type -> files.v1.InitiateUploadResponse
+	10,  // 146: files.v1.FilesService.UploadChunk:output_type -> files.v1.UploadChunkResponse
+	13,  // 147: files.v1.FilesService.CompleteUpload:output_type -> files.v1.CompleteUploadResponse
+	12,  // 148: files.v1.FilesService.UploadChunks:output_type -> files.v1.UploadChunksResponse
+	15,  // 149: files.v1.FilesService.GetUploadStatus:output_type -> files.v1.GetUploadStatusResponse
+	17,  // 150: files.v1.FilesService.AbortUpload:output_type -> files.v1.AbortUploadResponse
+	19,  // 151: files.v1.FilesService.DownloadFile:output_type -> files.v1.DownloadFileResponse
+	24,  // 152: files.v1.FilesService.GetFile:output_type -> files.v1.GetFileResponse
+	25,  // 153: files.v1.FilesService.UpdateFile:output_type -> files.v1.UpdateFileResponse
+	31,  // 154: files.v1.FilesService.DeleteFile:output_type -> files.v1.DeleteFileResponse
+	26,  // 155: files.v1.FilesService.RestoreFile:output_type -> files.v1.RestoreFileResponse
+	34,  // 156: files.v1.FilesService.ListFiles:output_type -> files.v1.ListFilesResponse
+	36,  // 157: files.v1.FilesService.CreateFolder:output_type -> files.v1.CreateFolderResponse
+	37,  // 158: files.v1.FilesService.UpdateFolder:output_type -> files.v1.UpdateFolderResponse
+	43,  // 159: files.v1.FilesService.DeleteFolder:output_type -> files.v1.DeleteFolderResponse
+	45,  // 160: files.v1.FilesService.GetFilesTree:output_type -> files.v1.GetFilesTreeResponse
+	106, // 161: files.v1.FilesService.CreateFolderTree:output_type -> files.v1.CreateFolderTreeResponse
+	38,  // 162: files.v1.FilesService.EnsureRecordingsFolder:output_type -> files.v1.EnsureRecordingsFolderResponse
+	48,  // 163: files.v1.FilesService.MoveItems:output_type -> files.v1.MoveItemsResponse
+	50,  // 164: files.v1.FilesService.CopyItems:output_type -> files.v1.CopyItemsResponse
+	52,  // 165: files.v1.FilesService.BulkDelete:output_type -> files.v1.BulkDeleteResponse
+	54,  // 166: files.v1.FilesService.EmptyTrash:output_type -> files.v1.EmptyTrashResponse
+	56,  // 167: files.v1.FilesService.ListTrash:output_type -> files.v1.ListTrashResponse
+	39,  // 168: files.v1.FilesService.RestoreFolder:output_type -> files.v1.RestoreFolderResponse
+	60,  // 169: files.v1.FilesService.ListFileVersions:output_type -> files.v1.ListFileVersionsResponse
+	27,  // 170: files.v1.FilesService.RestoreFileVersion:output_type -> files.v1.RestoreFileVersionResponse
+	64,  // 171: files.v1.FilesService.GetOrgFileVersionPolicy:output_type -> files.v1.GetOrgFileVersionPolicyResponse
+	66,  // 172: files.v1.FilesService.UpdateOrgFileVersionPolicy:output_type -> files.v1.UpdateOrgFileVersionPolicyResponse
+	82,  // 173: files.v1.FilesService.GetOrgStorageQuota:output_type -> files.v1.GetOrgStorageQuotaResponse
+	84,  // 174: files.v1.FilesService.SetOrgStorageQuota:output_type -> files.v1.SetOrgStorageQuotaResponse
+	87,  // 175: files.v1.FilesService.GetUserStorageQuota:output_type -> files.v1.GetUserStorageQuotaResponse
+	89,  // 176: files.v1.FilesService.SetUserStorageQuotaOverride:output_type -> files.v1.SetUserStorageQuotaOverrideResponse
+	91,  // 177: files.v1.FilesService.RemoveUserStorageQuotaOverride:output_type -> files.v1.RemoveUserStorageQuotaOverrideResponse
+	93,  // 178: files.v1.FilesService.ListUserStorageQuotaOverrides:output_type -> files.v1.ListUserStorageQuotaOverridesResponse
+	96,  // 179: files.v1.FilesService.GetStorageUsage:output_type -> files.v1.GetStorageUsageResponse
+	98,  // 180: files.v1.FilesService.ListOrgStorageUsage:output_type -> files.v1.ListOrgStorageUsageResponse
+	100, // 181: files.v1.FilesService.RecalculateStorageUsage:output_type -> files.v1.RecalculateStorageUsageResponse
+	102, // 182: files.v1.FilesService.CheckStorageQuota:output_type -> files.v1.CheckStorageQuotaResponse
+	70,  // 183: files.v1.FilesService.CreateSavedFilter:output_type -> files.v1.CreateSavedFilterResponse
+	71,  // 184: files.v1.FilesService.GetSavedFilter:output_type -> files.v1.GetSavedFilterResponse
+	72,  // 185: files.v1.FilesService.UpdateSavedFilter:output_type -> files.v1.UpdateSavedFilterResponse
+	77,  // 186: files.v1.FilesService.DeleteSavedFilter:output_type -> files.v1.DeleteSavedFilterResponse
+	79,  // 187: files.v1.FilesService.ListSavedFilters:output_type -> files.v1.ListSavedFiltersResponse
+	111, // 188: files.v1.FilesService.AttachFile:output_type -> files.v1.AttachFileResponse
+	113, // 189: files.v1.FilesService.DetachFile:output_type -> files.v1.DetachFileResponse
+	115, // 190: files.v1.FilesService.ListAttachments:output_type -> files.v1.ListAttachmentsResponse
+	118, // 191: files.v1.FilesService.BatchListAttachments:output_type -> files.v1.BatchListAttachmentsResponse
+	120, // 192: files.v1.FilesService.GetAttachmentsFolder:output_type -> files.v1.GetAttachmentsFolderResponse
+	145, // [145:193] is the sub-list for method output_type
+	97,  // [97:145] is the sub-list for method input_type
+	97,  // [97:97] is the sub-list for extension type_name
+	97,  // [97:97] is the sub-list for extension extendee
+	0,   // [0:97] is the sub-list for field type_name
 }
 
 func init() { file_files_v1_files_proto_init() }
@@ -8770,6 +8865,7 @@ func file_files_v1_files_proto_init() {
 	file_files_v1_files_proto_msgTypes[16].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[23].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[27].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[28].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[29].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[34].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[35].OneofWrappers = []any{}
@@ -8800,7 +8896,7 @@ func file_files_v1_files_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_files_v1_files_proto_rawDesc), len(file_files_v1_files_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      6,
 			NumMessages:   116,
 			NumExtensions: 0,
 			NumServices:   1,

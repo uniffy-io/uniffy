@@ -10,6 +10,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql import Select
 
 from uniffy.core.auth.membership import get_active_membership
+from uniffy.core.auth.permissions.defaults import ORG_PERMISSION_DEFAULTS
 from uniffy.core.auth.permissions.support import get_active_support_access
 from uniffy.core.models.permissions.org_permission_defaults import (
     OrganizationPermissionDefaults,
@@ -118,23 +119,11 @@ class ContentAccessQuery:
             ),
         )
 
-        # Both halves of (organization_id, content_type) must be on the
-        # predicate so a defaults row for a different content type cannot leak in.
-        default_mode_scalar = (
-            select(OrganizationPermissionDefaults.default_access_mode)
-            .where(
-                OrganizationPermissionDefaults.organization_id == organization_id,
-                OrganizationPermissionDefaults.content_type == content_type,
-            )
-            .scalar_subquery()
+        default_mode_scalar = _org_default_scalar(
+            OrganizationPermissionDefaults.default_access_mode, organization_id, content_type
         )
-        default_baseline_scalar = (
-            select(OrganizationPermissionDefaults.default_baseline_role)
-            .where(
-                OrganizationPermissionDefaults.organization_id == organization_id,
-                OrganizationPermissionDefaults.content_type == content_type,
-            )
-            .scalar_subquery()
+        default_baseline_scalar = _org_default_scalar(
+            OrganizationPermissionDefaults.default_baseline_role, organization_id, content_type
         )
 
         # Row override wins; NULL falls back to the org default; absent default
@@ -181,6 +170,26 @@ class ContentAccessQuery:
                 content_id_column=content_id_column,
             ),
             has_any_access,
+        )
+
+    @staticmethod
+    def effective_access_mode(
+        organization_id: UUID,
+        content_type: ContentType,
+        access_mode_column: InstrumentedAttribute,
+    ) -> Any:
+        """The access mode a row reports to clients, as ``resolve_effective_policy`` resolves it.
+
+        A NULL row mode inherits the org default live; with no defaults row the coded
+        default applies, the same fallback ``resolve_content_defaults`` takes.
+        """
+        coded_default = ORG_PERMISSION_DEFAULTS.get(content_type)
+        return func.coalesce(
+            access_mode_column,
+            _org_default_scalar(
+                OrganizationPermissionDefaults.default_access_mode, organization_id, content_type
+            ),
+            coded_default["default_access_mode"] if coded_default else AccessMode.OWNER_ONLY,
         )
 
     def build_not_blocked_filter(
@@ -299,3 +308,20 @@ class ContentAccessQuery:
             baseline_role_column=baseline_role_column,
         )
         return query.where(filter_expr)
+
+
+def _org_default_scalar(
+    default_column: InstrumentedAttribute,
+    organization_id: UUID,
+    content_type: ContentType,
+) -> Any:
+    # Both halves of (organization_id, content_type) must be on the predicate so a
+    # defaults row for a different content type cannot leak in.
+    return (
+        select(default_column)
+        .where(
+            OrganizationPermissionDefaults.organization_id == organization_id,
+            OrganizationPermissionDefaults.content_type == content_type,
+        )
+        .scalar_subquery()
+    )

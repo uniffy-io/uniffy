@@ -14,6 +14,7 @@ from uniffy.core.types import AccessMode, ContentRole, ContentType, ParentSelect
 from uniffy.domains.files import routes
 from uniffy.domains.files.attachments.operations import AttachmentOperations
 from uniffy.domains.files.attachments.policy import migrate_attachment_policy
+from uniffy.domains.files.listing import FileListQuery
 from uniffy.domains.files.operations import FileOperations
 from uniffy.domains.permissions.access import (
     ResourceAccessPurpose,
@@ -94,10 +95,10 @@ async def test_attachment_reads_follow_parent_without_changing_source_share(
                     )
                 assert denied.value.status_code == 403
             storage.download_range.assert_not_awaited()
-            files, _ = await FileOperations(session).list_files(
-                access.peer_id, access.org_id, folder_id=ParentSelection.ALL
+            page = await FileOperations(session).list_files(
+                access.peer_id, access.org_id, FileListQuery(folder_id=ParentSelection.ALL)
             )
-            assert file.id not in {row.id for row in files}
+            assert file.id not in {row.id for row in page.files}
 
         await FileOperations(session).get_by_id(access.peer_id, access.org_id, source.id)
         assert source.access_mode == AccessMode.OPEN_TO_ORG
