@@ -56,8 +56,7 @@ what the calls feature needs from the native side. Follow **Each session** every
 
    Open the app; it connects to Metro over the LAN.
 
-3. **Log in** against staging (the default server URL) and run the "Calls: mobile client"
-   section of `/TESTING.md`.
+3. **Log in** against staging (the default server URL) and exercise the mobile calls flows.
 
 ## Screen sharing on iOS
 

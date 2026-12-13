@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 
 RULES_DIR = Path(__file__).resolve().parents[2] / ".agents" / "rules"
 LOCAL_GUIDE = Path(__file__).resolve().parents[2] / ".agents" / "local" / "AGENTS.md"
+LOCAL_MEMORY = LOCAL_GUIDE.with_name("MEMORY.md")
 STATE_DIR = Path(tempfile.gettempdir()) / "uniffy-codex-path-rules"
 PATCH_PATH_RE = re.compile(
     r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$",
@@ -163,6 +164,8 @@ def _startup(payload: dict[str, object], rules: tuple[Rule, ...]) -> None:
     context = _context(always_on, "These repository-wide rules apply to every task.")
     if LOCAL_GUIDE.is_file():
         context += f"\n\n## Source: .agents/local/AGENTS.md\n\n{LOCAL_GUIDE.read_text(encoding='utf-8')}"
+    if LOCAL_MEMORY.is_file():
+        context += f"\n\n## Source: .agents/local/MEMORY.md\n\n{LOCAL_MEMORY.read_text(encoding='utf-8')}"
     print(
         json.dumps({
             "hookSpecificOutput": {

@@ -113,4 +113,4 @@ Repo-wide basics not covered by a scoped rule:
 - All content carries a URN and is searchable; user-editable text is Markdown with `[[[label|urn]]]` mentions (see `architecture.md`).
 - Authenticated asset reads (`<img>`/`<video>`/`<audio>`) ride the asset-read cookie; `.agents/rules/files-domain.md` owns that contract.
 - Delegated agents do not reliably load these rules - require them to read the relevant files in their task prompt (see `comment-discipline.md` section 5).
-- When `.agents/local/` is present, its `AGENTS.md` carries additional working conventions and is injected at session start by the same hooks.
+- When `.agents/local/` is present, its `AGENTS.md` (working conventions) and `MEMORY.md` (index of active work and project facts) are injected at session start by the same hooks.
