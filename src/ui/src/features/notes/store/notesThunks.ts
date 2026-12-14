@@ -247,6 +247,26 @@ export const fetchNote = createAsyncThunk<
   }
 });
 
+/** Loads a note listed without content alongside the route change that opens it, so the content
+ * is usually in place when the editor switches. Opening the note still fetches it. */
+export const prefetchNote = createAsyncThunk<SerializedNote | null, string, { state: RootState }>(
+  "notes/prefetchNote",
+  async (noteId, { getState, dispatch }) => {
+    const state = getState();
+    const organizationId = state.auth.currentOrganizationId;
+    if (!organizationId || state.notes.notes[noteId]?.content) return null;
+    try {
+      const response = await notesApi.getNote({ noteId, organizationId });
+      if (!response.note) return null;
+      hydrateNoteTags(dispatch, [response.note]);
+      return noteToPlain(response.note);
+    } catch {
+      // Opening the note owns visible errors and retries.
+      return null;
+    }
+  },
+);
+
 export const createNote = createAsyncThunk<
   SerializedNote,
   {

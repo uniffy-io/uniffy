@@ -134,6 +134,9 @@ interface CrepeEditorProps {
   /** Fires once the realtime cold-start seed is settled and the editor accepts input; hosts keep a
    * read-only preview up until then. Realtime editable editors only. */
   onRealtimeSeeded?: () => void;
+  /** Fires when the cold-start seed gives up and the editor offers Retry, so a host that keeps the
+   * editor hidden behind a preview shows it. */
+  onRealtimeSeedFailed?: () => void;
   /** In-doc content rendered above the editor surface (e.g. title, cover) that scrolls with the document. */
   headerSlot?: React.ReactNode;
   /** Default true; notes opt out because they ship their own floating toolbar. */
@@ -484,6 +487,7 @@ export function CrepeEditor({
   autoEmbedMedia = false,
   onEditorReady,
   onRealtimeSeeded,
+  onRealtimeSeedFailed,
   headerSlot,
   floatingToolbar = true,
   allowImages = true,
@@ -544,6 +548,9 @@ export function CrepeEditor({
   const onRealtimeSeededRef = useRef(onRealtimeSeeded);
   // eslint-disable-next-line react/react-compiler -- latest-value ref for the one-shot editor plugins
   onRealtimeSeededRef.current = onRealtimeSeeded;
+  const onRealtimeSeedFailedRef = useRef(onRealtimeSeedFailed);
+  // eslint-disable-next-line react/react-compiler -- latest-value ref for the one-shot editor plugins
+  onRealtimeSeedFailedRef.current = onRealtimeSeedFailed;
 
   // Mention popup state
   const [mentionPopup, setMentionPopup] = useState<MentionTriggerEvent | null>(null);
@@ -1202,6 +1209,7 @@ export function CrepeEditor({
             if (!cancelled) {
               setWaitingForSeed(false);
               setSeedFailed(true);
+              onRealtimeSeedFailedRef.current?.();
             }
           } finally {
             clearTimeout(deadline);

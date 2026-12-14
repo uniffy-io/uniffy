@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTreeStateSync } from "@/features/notes/hooks/useTreeStateSync";
 import {
@@ -14,7 +14,7 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import {
   setCurrentNote,
   createNote,
-  fetchNote,
+  prefetchNote,
   deleteNote,
   updateNote,
   initializeNotesData,
@@ -96,7 +96,7 @@ function visibleNoteUrns(nodes: TreeNode[], expandedNodes: Set<string>): string[
   return urns;
 }
 
-export function NotesSidebar() {
+function NotesSidebarInner() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
@@ -188,15 +188,13 @@ export function NotesSidebar() {
     [dispatch],
   );
 
+  // NotesPage fetches the routed note and handles a failed load, as for every other route to it.
+  // A note listed without content starts loading here, during the route change.
   const handleSelectNote = useCallback(
-    async (noteId: string) => {
+    (noteId: string) => {
       dispatch(setSelectedNode(null));
+      void dispatch(prefetchNote(noteId));
       navigate(`/notes/${noteId}`);
-      try {
-        await dispatch(fetchNote(noteId)).unwrap();
-      } catch {
-        dispatch(setCurrentNote(null));
-      }
     },
     [dispatch, navigate],
   );
@@ -681,3 +679,6 @@ export function NotesSidebar() {
     </div>
   );
 }
+
+// Takes no props, so a page re-render for a notes change it does not read skips the whole tree.
+export const NotesSidebar = memo(NotesSidebarInner);

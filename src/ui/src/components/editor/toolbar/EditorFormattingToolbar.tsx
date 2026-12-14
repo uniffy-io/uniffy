@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   TextB,
   TextItalic,
@@ -54,7 +54,7 @@ interface EditorFormattingToolbarProps {
   className?: string;
 }
 
-export function EditorFormattingToolbar({
+function EditorFormattingToolbarInner({
   contentType,
   contentId,
   enableUpload = true,
@@ -324,3 +324,7 @@ export function EditorFormattingToolbar({
     </div>
   );
 }
+
+// The note header re-renders on every store change of the open note; the bar follows its own
+// props, the editor handle and the active marks.
+export const EditorFormattingToolbar = memo(EditorFormattingToolbarInner);

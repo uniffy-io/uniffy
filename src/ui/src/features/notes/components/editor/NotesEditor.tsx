@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useLocation } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
 import { EditorHeader } from "@/features/notes/components/editor/EditorHeader";
-import { CrepeEditor } from "@/components/editor/CrepeEditor";
+import { CrepeEditor, type CrepeRealtimeBinding } from "@/components/editor/CrepeEditor";
+import { cn } from "@/shared/utils/cn";
 import { MarkdownSplitEditor } from "@/features/notes/components/editor/MarkdownSplitEditor";
 import { ReadOnlyViewer } from "@/features/notes/components/editor/ReadOnlyViewer";
 import { CanvasEditor } from "@/features/notes/canvas/CanvasEditor";
@@ -24,14 +25,66 @@ import { useNoteRealtimeSession } from "@/features/notes/realtime/useNoteRealtim
 import { useInitialSync } from "@/features/realtime/hooks/useInitialSync";
 import { RealtimeConnectionNotice } from "@/features/realtime/components/RealtimeConnectionNotice";
 import { useCanvasRealtimeSession } from "@/features/notes/realtime/useCanvasRealtimeSession";
-import { ErrorBoundary } from "@/components/feedback";
+import { ErrorBoundary, PageLoader } from "@/components/feedback";
 import { isNoteLoading } from "@/features/notes/utils/noteLoading";
 import { noteAffordances } from "@/features/notes/utils/noteAffordances";
 import { EditorErrorFallback } from "@/features/notes/components/editor/EditorErrorFallback";
 import type { SerializedNote } from "@/features/notes/store/notesThunks";
 
+// A load shorter than this shows no spinner, so opening a note never flashes one.
+const LOADING_SPINNER_DELAY_MS = 300;
+
 function renderEditorErrorFallback({ reset }: { error: Error; reset: () => void }) {
   return <EditorErrorFallback onRetry={reset} />;
+}
+
+/** Scrolls to the heading the URL hash names, polling because the editor renders async. It holds
+ * the route subscription so a navigation does not re-render the whole editor. */
+function HeadingHashScroll({
+  noteId,
+  content,
+  scrolledRef,
+}: {
+  noteId: string;
+  content: string;
+  scrolledRef: RefObject<string | null>;
+}) {
+  const { hash: locationHash } = useLocation();
+
+  useEffect(() => {
+    const hash = locationHash.replace(/^#/, "");
+    if (!hash || !content) return;
+
+    if (scrolledRef.current === `${noteId}#${hash}`) return;
+
+    let attempts = 0;
+    const maxAttempts = 20;
+    let rafId: number;
+
+    const tryScroll = () => {
+      const heading = findHeadingBySlug(hash);
+      if (heading) {
+        heading.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrolledRef.current = `${noteId}#${hash}`;
+        return;
+      }
+      attempts++;
+      if (attempts < maxAttempts) {
+        rafId = requestAnimationFrame(tryScroll);
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      rafId = requestAnimationFrame(tryScroll);
+    }, 100);
+
+    return () => {
+      clearTimeout(timeoutId);
+      cancelAnimationFrame(rafId);
+    };
+  }, [locationHash, noteId, content, scrolledRef]);
+
+  return null;
 }
 
 interface NotesEditorProps {
@@ -42,8 +95,7 @@ interface NotesEditorProps {
   loadFailed?: boolean;
 }
 
-export function NotesEditor({ lostNote = null, loadFailed = false }: NotesEditorProps) {
-  const location = useLocation();
+function NotesEditorInner({ lostNote = null, loadFailed = false }: NotesEditorProps) {
   const notesState = useAppSelector((state) => state.notes);
   const editorState = useAppSelector((state) => state.editor);
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
@@ -94,42 +146,7 @@ export function NotesEditor({ lostNote = null, loadFailed = false }: NotesEditor
   const editorMode = canEdit ? userSelectedMode : "readonly";
 
   const noteContent = currentNote?.content ?? "";
-
-  // Poll until heading appears since editor renders async.
   const hashScrolledRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    const hash = location.hash.replace(/^#/, "");
-    if (!hash || !currentNote?.content) return;
-
-    if (hashScrolledRef.current === `${currentNoteId}#${hash}`) return;
-
-    let attempts = 0;
-    const maxAttempts = 20;
-    let rafId: number;
-
-    const tryScroll = () => {
-      const heading = findHeadingBySlug(hash);
-      if (heading) {
-        heading.scrollIntoView({ behavior: "smooth", block: "start" });
-        hashScrolledRef.current = `${currentNoteId}#${hash}`;
-        return;
-      }
-      attempts++;
-      if (attempts < maxAttempts) {
-        rafId = requestAnimationFrame(tryScroll);
-      }
-    };
-
-    const timeoutId = setTimeout(() => {
-      rafId = requestAnimationFrame(tryScroll);
-    }, 100);
-
-    return () => {
-      clearTimeout(timeoutId);
-      cancelAnimationFrame(rafId);
-    };
-  }, [location.hash, currentNoteId, currentNote?.content]);
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
 
@@ -139,21 +156,36 @@ export function NotesEditor({ lostNote = null, loadFailed = false }: NotesEditor
     setEditorHandle(handle);
   }, []);
 
+  // The rich editor mounts hidden behind the read-only preview and takes over in one frame once it
+  // holds the document, so opening a note never shows a blank or half-built editor.
+  const [revealedDoc, setRevealedDoc] = useState<CrepeRealtimeBinding["ydoc"] | null>(null);
+  const previewSlotRef = useRef<HTMLDivElement>(null);
+  const liveSlotRef = useRef<HTMLDivElement>(null);
+  const liveYdoc = realtimeBinding?.ydoc ?? null;
+  const revealLiveEditor = useCallback(() => {
+    // Keep the reader's place, including a heading deep link, across the swap.
+    const from = previewSlotRef.current?.querySelector<HTMLElement>(".crepe-editor-wrapper");
+    const to = liveSlotRef.current?.querySelector<HTMLElement>(".crepe-editor-wrapper");
+    if (from && to) to.scrollTop = from.scrollTop;
+    setRevealedDoc(liveYdoc);
+  }, [liveYdoc]);
+
   const canvasState = useMemo(
     () => (isCanvas ? parseCanvasContent(noteContent) : null),
     [isCanvas, noteContent],
   );
 
-  const shouldShowLoading = isLoadingCurrentNote && (!currentNote || !currentNote.content);
+  // A note listed without content is still loading it.
+  const awaitingContent = isLoadingCurrentNote && !currentNote?.content;
 
-  if (shouldShowLoading) {
+  // Without a listed row, or for a canvas, there is nothing to draw until the note arrives.
+  if (awaitingContent && (!currentNote || isCanvas)) {
     return (
-      <div className="flex flex-col h-full bg-surface">
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mb-4"></div>
-          <p className="text-sm">Loading note...</p>
-        </div>
-      </div>
+      <PageLoader
+        className="h-full min-h-0 bg-surface"
+        message="Loading note..."
+        delayMs={LOADING_SPINNER_DELAY_MS}
+      />
     );
   }
 
@@ -207,24 +239,27 @@ export function NotesEditor({ lostNote = null, loadFailed = false }: NotesEditor
     );
   }
 
+  const richMode = editorMode !== "markdown" && editorMode !== "readonly";
+  const liveShown =
+    initiallySynced && (!richMode || (liveYdoc !== null && revealedDoc === liveYdoc));
+  // Until the content arrives the title keeps the place the editor gives it and only the body waits.
+  const preview = awaitingContent ? (
+    <div className="crepe-editor-wrapper h-full overflow-y-auto">
+      {titleBlock}
+      <PageLoader
+        className="min-h-[40vh] bg-transparent"
+        message="Loading note..."
+        delayMs={LOADING_SPINNER_DELAY_MS}
+      />
+    </div>
+  ) : (
+    <ReadOnlyViewer note={currentNote} content={noteContent} titleSlot={titleBlock} />
+  );
+
   const renderEditor = () => {
-    if (!initiallySynced)
-      return <ReadOnlyViewer note={currentNote} content={noteContent} titleSlot={titleBlock} />;
     switch (editorMode) {
-      case "crepe":
-        return (
-          <CrepeEditor
-            contentType={ContentType.NOTE}
-            contentId={currentNote.id}
-            value={noteContent}
-            enableComments={true}
-            onEditorReady={handleEditorReady}
-            headerSlot={titleBlock}
-            floatingToolbar={false}
-            realtime={realtimeBinding ?? undefined}
-          />
-        );
       case "markdown":
+        if (!initiallySynced) return preview;
         return (
           <MarkdownSplitEditor
             note={currentNote}
@@ -234,26 +269,45 @@ export function NotesEditor({ lostNote = null, loadFailed = false }: NotesEditor
           />
         );
       case "readonly":
+        if (awaitingContent && !initiallySynced) return preview;
         return (
           <ReadOnlyViewer
             note={currentNote}
             content={noteContent}
             titleSlot={titleBlock}
-            realtime={realtimeBinding ?? undefined}
+            realtime={initiallySynced ? (realtimeBinding ?? undefined) : undefined}
           />
         );
       default:
+        // Each part keeps its slot, so the preview is not remounted when the editor mounts behind
+        // it. The preview comes first so document-wide heading lookups find the visible copy.
         return (
-          <CrepeEditor
-            contentType={ContentType.NOTE}
-            contentId={currentNote.id}
-            value={noteContent}
-            enableComments={true}
-            onEditorReady={handleEditorReady}
-            headerSlot={titleBlock}
-            floatingToolbar={false}
-            realtime={realtimeBinding ?? undefined}
-          />
+          <div className="relative h-full">
+            {!liveShown && (
+              <div ref={previewSlotRef} className="h-full">
+                {preview}
+              </div>
+            )}
+            {initiallySynced && (
+              <div
+                ref={liveSlotRef}
+                className={cn("h-full", !liveShown && "invisible absolute inset-0")}
+              >
+                <CrepeEditor
+                  contentType={ContentType.NOTE}
+                  contentId={currentNote.id}
+                  value={noteContent}
+                  enableComments={true}
+                  onEditorReady={handleEditorReady}
+                  onRealtimeSeeded={revealLiveEditor}
+                  onRealtimeSeedFailed={revealLiveEditor}
+                  headerSlot={titleBlock}
+                  floatingToolbar={false}
+                  realtime={realtimeBinding ?? undefined}
+                />
+              </div>
+            )}
+          </div>
         );
     }
   };
@@ -277,15 +331,23 @@ export function NotesEditor({ lostNote = null, loadFailed = false }: NotesEditor
               realtimeWhenSynced={realtimeBinding?.whenSynced}
             />
           )}
+          {/* The header chip already says Connecting, so the body copy waits for a slow connect
+              instead of flashing above the preview on every open. */}
           <RealtimeConnectionNotice
             key={currentNote.id}
-            waiting={!initiallySynced || lost}
+            waiting={!liveShown || lost}
             status={realtimeStatus}
+            quiet
           />
           <div ref={editorContainerRef} className="flex-1 overflow-hidden">
             <ErrorBoundary fallback={renderEditorErrorFallback}>{renderEditor()}</ErrorBoundary>
           </div>
-          {canEdit && initiallySynced && editorMode === "crepe" && (
+          <HeadingHashScroll
+            noteId={currentNote.id}
+            content={noteContent}
+            scrolledRef={hashScrolledRef}
+          />
+          {canEdit && liveShown && editorMode === "crepe" && (
             <FloatingFormattingToolbar showOnSelection={!toolbarPinned} />
           )}
         </div>
@@ -293,3 +355,7 @@ export function NotesEditor({ lostNote = null, loadFailed = false }: NotesEditor
     </MarkdownRecoveryContext.Provider>
   );
 }
+
+// Reads the open note from the store, so the page's route render, which still names the previous
+// note, does not re-render the whole editor.
+export const NotesEditor = memo(NotesEditorInner);
