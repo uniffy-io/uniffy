@@ -44,10 +44,15 @@ function HeadingHashScroll({
   noteId,
   content,
   scrolledRef,
+  visibleSurface,
+  settled,
 }: {
   noteId: string;
   content: string;
   scrolledRef: RefObject<string | null>;
+  visibleSurface: () => Element | null;
+  /** The editor on screen is the one that stays, so nothing swaps under a scroll. */
+  settled: boolean;
 }) {
   const { hash: locationHash } = useLocation();
 
@@ -62,9 +67,11 @@ function HeadingHashScroll({
     let rafId: number;
 
     const tryScroll = () => {
-      const heading = findHeadingBySlug(hash);
+      const heading = findHeadingBySlug(hash, visibleSurface());
       if (heading) {
-        heading.scrollIntoView({ behavior: "smooth", block: "start" });
+        // The swap copies the preview's offset and unmounts it, which would stop a smooth scroll
+        // short of the heading, so the preview lands at once.
+        heading.scrollIntoView({ behavior: settled ? "smooth" : "instant", block: "start" });
         scrolledRef.current = `${noteId}#${hash}`;
         return;
       }
@@ -82,7 +89,7 @@ function HeadingHashScroll({
       clearTimeout(timeoutId);
       cancelAnimationFrame(rafId);
     };
-  }, [locationHash, noteId, content, scrolledRef]);
+  }, [locationHash, noteId, content, scrolledRef, visibleSurface, settled]);
 
   return null;
 }
@@ -169,6 +176,12 @@ function NotesEditorInner({ lostNote = null, loadFailed = false }: NotesEditorPr
     if (from && to) to.scrollTop = from.scrollTop;
     setRevealedDoc(liveYdoc);
   }, [liveYdoc]);
+  // The preview slot exists only while the preview is on screen; scrolling the hidden live editor
+  // would be lost, since the swap gives it the preview's position.
+  const visibleSurface = useCallback(
+    () => previewSlotRef.current ?? liveSlotRef.current ?? editorContainerRef.current,
+    [],
+  );
 
   const canvasState = useMemo(
     () => (isCanvas ? parseCanvasContent(noteContent) : null),
@@ -280,7 +293,8 @@ function NotesEditorInner({ lostNote = null, loadFailed = false }: NotesEditorPr
         );
       default:
         // Each part keeps its slot, so the preview is not remounted when the editor mounts behind
-        // it. The preview comes first so document-wide heading lookups find the visible copy.
+        // it. The preview comes first so document-wide heading lookups, like the outline's, find
+        // the visible copy.
         return (
           <div className="relative h-full">
             {!liveShown && (
@@ -346,6 +360,8 @@ function NotesEditorInner({ lostNote = null, loadFailed = false }: NotesEditorPr
             noteId={currentNote.id}
             content={noteContent}
             scrolledRef={hashScrolledRef}
+            visibleSurface={visibleSurface}
+            settled={liveShown}
           />
           {canEdit && liveShown && editorMode === "crepe" && (
             <FloatingFormattingToolbar showOnSelection={!toolbarPinned} />
