@@ -16,21 +16,17 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { popoverShellClass } from "@/components/ui/popover";
-import { Select } from "@/components/ui/select";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
 import { FilesLayout } from "@/features/files/components/FilesLayout";
 import { FilesSidebar } from "@/features/files/components/sidebar/FilesSidebar";
-import { FileCard } from "@/features/files/components/list/FileCard";
-import { FolderCard } from "@/features/files/components/list/FolderCard";
 import { IconSizeSlider } from "@/features/files/components/list/IconSizeSlider";
+import { ICON_SIZE_CONFIG } from "@/features/files/components/list/constants";
+import type { FilesPaging } from "@/features/files/components/list/FilesViewItems";
 import {
-  ICON_SIZE_CONFIG,
-  SORT_OPTIONS,
-  SORT_ORDER_OPTIONS,
-  type SortByValue,
-  type SortOrderValue,
-} from "@/features/files/components/list/constants";
+  TrashItemsView,
+  type TrashItemActions,
+} from "@/features/files/components/trash/TrashItemsView";
 import {
   toggleSidebar,
   deleteFile,
@@ -40,20 +36,19 @@ import {
 import { deleteFolder, fetchFilesTree } from "@/features/files/store/filesTreeSlice";
 import {
   fetchTrash,
+  fetchMoreTrash,
   clearTrash,
   removeTrashFile,
   removeTrashFolder,
   setTrashFolderId,
+  type TrashFolderSummary,
 } from "@/features/files/store/trashSlice";
 import { filesApi } from "@/features/files/api/filesApi";
-import type { SerializedFile } from "@/features/files/store/filesThunks";
 import type { SerializedFolder, SerializedTreeNode } from "@/features/files/store/filesTreeThunks";
-import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 
 function folderToTreeNode(
   folder: SerializedFolder,
-  childCount: number,
-  sizeBytes: number,
+  summary: TrashFolderSummary | undefined,
 ): SerializedTreeNode {
   return {
     id: folder.id,
@@ -61,51 +56,9 @@ function folderToTreeNode(
     isFolder: true,
     parentId: folder.parentId,
     accessMode: folder.accessMode,
-    childCount,
-    sizeBytes,
+    childCount: summary?.itemCount ?? 0,
+    sizeBytes: summary?.sizeBytes ?? 0,
   };
-}
-
-type SortValue = SortByValue;
-type OrderValue = SortOrderValue;
-
-function sortFiles(
-  files: SerializedFile[],
-  sortBy: SortValue,
-  order: OrderValue,
-): SerializedFile[] {
-  const dir = order === "asc" ? 1 : -1;
-  const copy = [...files];
-  copy.sort((a, b) => {
-    switch (sortBy) {
-      case "filename":
-        return a.filename.localeCompare(b.filename) * dir;
-      case "size_bytes":
-        return (a.sizeBytes - b.sizeBytes) * dir;
-      case "created_at":
-        return ((a.createdAt?.seconds ?? 0) - (b.createdAt?.seconds ?? 0)) * dir;
-      case "updated_at":
-      default:
-        return ((a.updatedAt?.seconds ?? 0) - (b.updatedAt?.seconds ?? 0)) * dir;
-    }
-  });
-  return copy;
-}
-
-function sortFolders(
-  folders: SerializedTreeNode[],
-  sortBy: SortValue,
-  order: OrderValue,
-): SerializedTreeNode[] {
-  const dir = order === "asc" ? 1 : -1;
-  const copy = [...folders];
-  copy.sort((a, b) => {
-    if (sortBy === "size_bytes") {
-      return ((a.sizeBytes ?? 0) - (b.sizeBytes ?? 0)) * dir;
-    }
-    return a.name.localeCompare(b.name) * dir;
-  });
-  return copy;
 }
 
 function TrashView() {
@@ -115,14 +68,10 @@ function TrashView() {
   const trash = useAppSelector((state) => state.trash);
 
   const currentFolderId = trash.currentFolderId;
-  const currentFolder = currentFolderId
-    ? trash.folders.find((f) => f.id === currentFolderId)
-    : undefined;
+  const currentFolder = currentFolderId ? trash.path.at(-1) : undefined;
 
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [iconSize, setIconSize] = useState<0 | 1 | 2 | 3>(1);
-  const [sortBy, setSortBy] = useState<SortValue>("updated_at");
-  const [sortOrder, setSortOrder] = useState<OrderValue>("desc");
 
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
@@ -149,56 +98,17 @@ function TrashView() {
     if (organizationId) {
       dispatch(fetchTrash());
     }
-  }, [organizationId, dispatch]);
+  }, [organizationId, currentFolderId, dispatch]);
 
-  const { visibleFolders, visibleFiles } = useMemo(() => {
-    const folderMap = new Map(trash.folders.map((f) => [f.id, f] as const));
-
-    // At root: surface only top-level trashed items (skip children of trashed folders so they aren't listed twice).
-    const foldersHere: SerializedFolder[] = trash.folders.filter((f) => {
-      if (currentFolderId) {
-        return f.parentId === currentFolderId;
-      }
-      return !f.parentId || !folderMap.has(f.parentId);
-    });
-    const filesHere: SerializedFile[] = trash.files.filter((f) => {
-      if (currentFolderId) {
-        return f.folderId === currentFolderId;
-      }
-      return !f.folderId || !folderMap.has(f.folderId);
-    });
-
-    const folderNodes: SerializedTreeNode[] = foldersHere.map((f) => {
-      const childFolderCount = trash.folders.filter((x) => x.parentId === f.id).length;
-      const childFileCount = trash.files.filter((x) => x.folderId === f.id).length;
-      const size = trash.files
-        .filter((x) => x.folderId === f.id)
-        .reduce((acc, x) => acc + x.sizeBytes, 0);
-      return folderToTreeNode(f, childFolderCount + childFileCount, size);
-    });
-
-    return {
-      visibleFolders: sortFolders(folderNodes, sortBy, sortOrder),
-      visibleFiles: sortFiles(filesHere, sortBy, sortOrder),
-    };
-  }, [trash.files, trash.folders, currentFolderId, sortBy, sortOrder]);
-
-  // Build breadcrumbs from currentFolder up via parentId, stopping at the first non-trashed ancestor.
-  const breadcrumbs = useMemo(() => {
-    const crumbs: Array<{ id: string; name: string }> = [];
-    let folder = currentFolder;
-    while (folder) {
-      crumbs.unshift({ id: folder.id, name: folder.name });
-      folder = folder.parentId ? trash.folders.find((f) => f.id === folder!.parentId) : undefined;
-    }
-    return crumbs;
-  }, [currentFolder, trash.folders]);
-
-  // Only direct trash drops can be restored individually; descendants restore through their ancestor.
-  const isDirectTrashDrop = useCallback(
-    (parentId?: string) => !parentId || !trash.folders.some((f) => f.id === parentId),
-    [trash.folders],
+  // The server sends a level folders first, then files, each newest deleted first.
+  const visibleFolders = useMemo(
+    () => trash.folders.map((f) => folderToTreeNode(f, trash.summaries[f.id])),
+    [trash.folders, trash.summaries],
   );
+  const visibleFiles = trash.files;
+  const breadcrumbs = trash.path;
+  // Everything at the top was deleted on its own; inside a trashed folder, items come back with it.
+  const canRestore = currentFolderId === null;
 
   const totalSelected = selectedFileIds.size + selectedFolderIds.size;
   const totalVisible = visibleFolders.length + visibleFiles.length;
@@ -281,15 +191,9 @@ function TrashView() {
   const handleRestoreFolder = useCallback((id: string) => restoreOne("folder", id), [restoreOne]);
 
   const handleBulkRestore = useCallback(async () => {
-    if (!organizationId) return;
-    const folderIds = [...selectedFolderIds].filter((id) => {
-      const f = trash.folders.find((x) => x.id === id);
-      return f && isDirectTrashDrop(f.parentId);
-    });
-    const fileIds = [...selectedFileIds].filter((id) => {
-      const f = trash.files.find((x) => x.id === id);
-      return f && (!f.folderId || isDirectTrashDrop(f.folderId));
-    });
+    if (!organizationId || !canRestore) return;
+    const folderIds = [...selectedFolderIds];
+    const fileIds = [...selectedFileIds];
     for (const id of folderIds) {
       await filesApi.restoreFolder({ folderId: id, organizationId });
       dispatch(removeTrashFolder(id));
@@ -301,16 +205,7 @@ function TrashView() {
     }
     dispatch(fetchFilesTree());
     clearSelection();
-  }, [
-    organizationId,
-    selectedFolderIds,
-    selectedFileIds,
-    trash.folders,
-    trash.files,
-    isDirectTrashDrop,
-    dispatch,
-    clearSelection,
-  ]);
+  }, [organizationId, canRestore, selectedFolderIds, selectedFileIds, dispatch, clearSelection]);
 
   const confirmPermanentDelete = useCallback(async () => {
     if (!pendingPermanentDelete || !organizationId) return;
@@ -386,9 +281,42 @@ function TrashView() {
     setPendingPermanentDelete({ kind: "empty" });
   }, []);
 
-  // No-ops for props the trash view doesn't surface but FileCard requires.
-  const noop = useCallback(() => {}, []);
-  const noopWithName = useCallback(() => {}, []);
+  const itemActions = useMemo<TrashItemActions>(
+    () => ({
+      onOpenFolder: (folderId) => navigateToFolder(folderId),
+      onDeleteFolder: requestDeleteFolder,
+      onDeleteFile: requestDeleteFile,
+      onRestoreFolder: handleRestoreFolder,
+      onRestoreFile: handleRestoreFile,
+      onToggleFolderCheck: handleToggleFolderCheck,
+      onToggleFileCheck: handleToggleFileCheck,
+    }),
+    [
+      navigateToFolder,
+      requestDeleteFolder,
+      requestDeleteFile,
+      handleRestoreFolder,
+      handleRestoreFile,
+      handleToggleFolderCheck,
+      handleToggleFileCheck,
+    ],
+  );
+
+  const loadMore = useCallback(() => {
+    void dispatch(fetchMoreTrash());
+  }, [dispatch]);
+  const retryLoad = useCallback(() => {
+    void dispatch(trash.failedPage === "next" ? fetchMoreTrash() : fetchTrash());
+  }, [dispatch, trash.failedPage]);
+  const paging = useMemo<FilesPaging>(
+    () => ({
+      status: trash.status === "idle" ? null : trash.status,
+      failedPage: trash.failedPage,
+      refused: false,
+      onRetry: retryLoad,
+    }),
+    [trash.status, trash.failedPage, retryLoad],
+  );
 
   const iconConfig = ICON_SIZE_CONFIG[iconSize];
 
@@ -406,8 +334,9 @@ function TrashView() {
               <div className="min-w-0">
                 <h1 className="text-sm font-semibold text-foreground leading-none">Trash</h1>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {trash.files.length + trash.folders.length} item
-                  {trash.files.length + trash.folders.length === 1 ? "" : "s"}
+                  {totalVisible}
+                  {trash.nextCursor ? "+" : ""} item
+                  {totalVisible === 1 && !trash.nextCursor ? "" : "s"}
                 </p>
               </div>
             </div>
@@ -469,14 +398,16 @@ function TrashView() {
           {/* Bulk actions appear inline when in select mode */}
           {isSelectMode && totalSelected > 0 && (
             <>
-              <button
-                onClick={handleBulkRestore}
-                className="flex items-center gap-1.5 px-2 md:px-3 py-1.5 text-sm rounded-md text-primary hover:bg-primary/10 transition-colors"
-                title="Restore selected"
-              >
-                <ArrowUUpLeft size={16} weight="bold" />
-                <span className="hidden md:inline">Restore</span>
-              </button>
+              {canRestore && (
+                <button
+                  onClick={handleBulkRestore}
+                  className="flex items-center gap-1.5 px-2 md:px-3 py-1.5 text-sm rounded-md text-primary hover:bg-primary/10 transition-colors"
+                  title="Restore selected"
+                >
+                  <ArrowUUpLeft size={16} weight="bold" />
+                  <span className="hidden md:inline">Restore</span>
+                </button>
+              )}
               <button
                 onClick={requestBulkDelete}
                 className="flex items-center gap-1.5 px-2 md:px-3 py-1.5 text-sm rounded-md text-red-600 dark:text-red-400 hover:bg-red-600/10 dark:hover:bg-red-400/10 transition-colors"
@@ -485,29 +416,6 @@ function TrashView() {
                 <Trash size={16} />
                 <span className="hidden md:inline">Delete Permanently</span>
               </button>
-            </>
-          )}
-
-          {/* Sort (hidden in select mode to keep toolbar tidy, matches All Files) */}
-          {!isSelectMode && (
-            <>
-              <Select
-                value={sortBy}
-                onChange={(v) => setSortBy(v as SortValue)}
-                options={SORT_OPTIONS as unknown as { value: string; label: string }[]}
-                size="sm"
-              />
-              <Select
-                value={sortOrder}
-                onChange={(v) => setSortOrder(v as OrderValue)}
-                options={
-                  SORT_ORDER_OPTIONS as unknown as {
-                    value: string;
-                    label: string;
-                  }[]
-                }
-                size="sm"
-              />
             </>
           )}
 
@@ -550,7 +458,7 @@ function TrashView() {
               variant="outline"
               size="sm"
               onClick={requestEmptyTrash}
-              disabled={trash.files.length + trash.folders.length === 0}
+              disabled={trash.status === "succeeded" && totalVisible === 0 && !currentFolderId}
             >
               <Trash size={14} />
               Empty Trash
@@ -591,8 +499,8 @@ function TrashView() {
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto">
-        {trash.loading && totalVisible === 0 ? (
+      <div className="flex-1 min-h-0 flex flex-col">
+        {(trash.status === "loading" || trash.status === "idle") && totalVisible === 0 ? (
           <div className="flex items-center justify-center h-full">
             <ArrowsClockwise
               size={24}
@@ -600,7 +508,7 @@ function TrashView() {
               className="animate-spin text-muted-foreground"
             />
           </div>
-        ) : totalVisible === 0 ? (
+        ) : totalVisible === 0 && trash.status === "succeeded" ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
             <Trash size={64} weight="duotone" className="mb-4 opacity-50" />
             <p className="text-lg font-medium">
@@ -612,122 +520,20 @@ function TrashView() {
                 : "Deleted files and folders will appear here"}
             </p>
           </div>
-        ) : viewMode === "grid" ? (
-          <div className="p-4">
-            <div
-              className="grid"
-              style={{
-                gridTemplateColumns: `repeat(auto-fill, minmax(${iconConfig.cardMinWidth}px, 1fr))`,
-                gap: `${iconConfig.gap}px`,
-              }}
-            >
-              {visibleFolders.map((folder) => {
-                const parentId = trash.folders.find((f) => f.id === folder.id)?.parentId;
-                const canRestore = isDirectTrashDrop(parentId);
-                return (
-                  <FolderCard
-                    key={folder.id}
-                    folder={folder}
-                    onOpen={() => navigateToFolder(folder.id)}
-                    onDelete={requestDeleteFolder}
-                    onDownload={noop}
-                    onShare={noopWithName}
-                    onRename={noop}
-                    onMove={noop}
-                    viewMode="grid"
-                    sizeConfig={iconConfig}
-                    isSelectMode={isSelectMode}
-                    isChecked={selectedFolderIds.has(folder.id)}
-                    onToggleCheck={handleToggleFolderCheck}
-                    canShare={false}
-                    trashMode
-                    canRestore={canRestore}
-                    onRestore={canRestore ? handleRestoreFolder : undefined}
-                  />
-                );
-              })}
-              {visibleFiles.map((file) => {
-                const canRestore = !file.folderId || isDirectTrashDrop(file.folderId);
-                return (
-                  <FileCard
-                    key={file.id}
-                    file={file}
-                    isSelected={false}
-                    onSelect={noop}
-                    onOpen={noop}
-                    onDelete={requestDeleteFile}
-                    onDownload={noop}
-                    onShare={noopWithName}
-                    onRename={noop}
-                    onUpdateTags={noop}
-                    onMove={noop}
-                    viewMode="grid"
-                    sizeConfig={iconConfig}
-                    isSelectMode={isSelectMode}
-                    isChecked={selectedFileIds.has(file.id)}
-                    onToggleCheck={handleToggleFileCheck}
-                    canShare={false}
-                    trashMode
-                    canRestore={canRestore}
-                    onRestore={canRestore ? handleRestoreFile : undefined}
-                  />
-                );
-              })}
-            </div>
-          </div>
         ) : (
-          <div className="p-4 space-y-1">
-            {visibleFolders.map((folder) => {
-              const parentId = trash.folders.find((f) => f.id === folder.id)?.parentId;
-              const canRestore = isDirectTrashDrop(parentId);
-              return (
-                <FolderCard
-                  key={folder.id}
-                  folder={folder}
-                  onOpen={() => navigateToFolder(folder.id)}
-                  onDelete={requestDeleteFolder}
-                  onDownload={noop}
-                  onShare={noopWithName}
-                  onRename={noop}
-                  onMove={noop}
-                  viewMode="list"
-                  isSelectMode={isSelectMode}
-                  isChecked={selectedFolderIds.has(folder.id)}
-                  onToggleCheck={handleToggleFolderCheck}
-                  canShare={false}
-                  trashMode
-                  canRestore={canRestore}
-                  onRestore={canRestore ? handleRestoreFolder : undefined}
-                />
-              );
-            })}
-            {visibleFiles.map((file) => {
-              const canRestore = !file.folderId || isDirectTrashDrop(file.folderId);
-              return (
-                <FileCard
-                  key={file.id}
-                  file={file}
-                  isSelected={false}
-                  onSelect={noop}
-                  onOpen={noop}
-                  onDelete={requestDeleteFile}
-                  onDownload={noop}
-                  onShare={noopWithName}
-                  onRename={noop}
-                  onUpdateTags={noop}
-                  onMove={noop}
-                  viewMode="list"
-                  isSelectMode={isSelectMode}
-                  isChecked={selectedFileIds.has(file.id)}
-                  onToggleCheck={handleToggleFileCheck}
-                  canShare={false}
-                  trashMode
-                  canRestore={canRestore}
-                  onRestore={canRestore ? handleRestoreFile : undefined}
-                />
-              );
-            })}
-          </div>
+          <TrashItemsView
+            viewMode={viewMode}
+            folders={visibleFolders}
+            files={visibleFiles}
+            sizeConfig={iconConfig}
+            isSelectMode={isSelectMode}
+            selectedFiles={selectedFileIds}
+            selectedFolders={selectedFolderIds}
+            canRestore={canRestore}
+            actions={itemActions}
+            paging={paging}
+            onEndReached={loadMore}
+          />
         )}
       </div>
 
@@ -740,7 +546,7 @@ function TrashView() {
         title={pendingPermanentDelete?.kind === "empty" ? "Empty Trash?" : "Delete Permanently?"}
         message={
           pendingPermanentDelete?.kind === "empty"
-            ? `${trash.files.length + trash.folders.length} item${trash.files.length + trash.folders.length === 1 ? "" : "s"} will be permanently deleted. This cannot be undone.`
+            ? "Everything in the trash will be permanently deleted. This cannot be undone."
             : pendingPermanentDelete?.kind === "folder"
               ? `"${pendingPermanentDelete.name}" and everything inside it will be permanently deleted. This cannot be undone.`
               : pendingPermanentDelete?.kind === "bulk"
@@ -791,6 +597,3 @@ export function FilesTrashPage() {
     </>
   );
 }
-
-// Re-export so tree-shaking doesn't drop AccessMode used by folderToTreeNode types.
-void AccessMode;

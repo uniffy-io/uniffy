@@ -68,6 +68,7 @@ function list(params: FileListParams, overrides: Partial<FileList> = {}): FileLi
     ids: [],
     nextCursor: null,
     totalCount: 0,
+    totalCountCapped: false,
     status: "succeeded",
     error: null,
     failedPage: null,

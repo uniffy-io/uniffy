@@ -1,9 +1,9 @@
 """Shape of a files listing (sort, scope, filters) and the SQL each part contributes."""
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any
 from uuid import UUID
@@ -22,6 +22,9 @@ from uniffy.core.types import AccessMode, ContentType, ParentSelection, SortOrde
 
 DEFAULT_PAGE_SIZE = 200
 MAX_PAGE_SIZE = 500
+# The first page counts at most this many rows and reports the count as capped past it,
+# so a huge scope costs a bounded scan instead of a full one.
+TOTAL_COUNT_CAP = 10_000
 # Every tag is its own semi-join, and planning time grows much faster than the tag
 # count. The web tag picker stops at the same number.
 MAX_FILTER_TAGS = 20
@@ -48,6 +51,8 @@ class FileViewScope(str, Enum):
 
 
 class MimeCategory(str, Enum):
+    """What the SQL function ``files_mime_category`` returns; the migrations own its rules."""
+
     DOCUMENT = "document"
     IMAGE = "image"
     VIDEO = "video"
@@ -55,18 +60,13 @@ class MimeCategory(str, Enum):
     ARCHIVE = "archive"
 
 
-# POSIX regexes matched against the lowercased MIME type. They mirror the web
-# client's category patterns, so a saved filter selects the same files on both sides.
-MIME_CATEGORY_PATTERNS: dict[MimeCategory, str] = {
-    MimeCategory.DOCUMENT: r"^(application/(pdf|msword|vnd\.(ms-|openxmlformats-))|text/)",
-    MimeCategory.IMAGE: r"^image/",
-    MimeCategory.VIDEO: r"^video/",
-    MimeCategory.AUDIO: r"^audio/",
-    MimeCategory.ARCHIVE: r"(zip|compressed|archive|tar|gz|rar|7z)",
-}
-_PATTERNS_BY_CATEGORY = {
-    category.value: pattern for category, pattern in MIME_CATEGORY_PATTERNS.items()
-}
+_MIME_CATEGORY_VALUES = frozenset(category.value for category in MimeCategory)
+
+# A dashboard asks for two weeks; a month keeps the range scan bounded.
+MAX_ACTIVITY_DAYS = 31
+ACTIVITY_DAY = timedelta(days=1)
+# Local days run 23 to 25 hours across a daylight saving change.
+_MAX_ACTIVITY_DAY_GAP = timedelta(hours=25)
 
 SORT_VALUE_TYPES: dict[FileSortField, type[KeysetValue]] = {
     FileSortField.UPDATED_AT: datetime,
@@ -121,7 +121,8 @@ def _require_at_most(field_name: str, values: tuple[object, ...], limit: int) ->
 class FileListQuery:
     """Everything that decides which files a listing returns and in what order.
 
-    ``folder_id`` None is the root, ``ParentSelection.ALL`` every folder.
+    ``folder_id`` None is the root, ``ParentSelection.ALL`` every folder. A non-empty
+    ``folder_ids`` lists those folders instead and requires ``folder_id`` None.
     """
 
     folder_id: UUID | ParentSelection | None = None
@@ -131,6 +132,12 @@ class FileListQuery:
     include_deleted: bool = False
     sort_field: FileSortField = FileSortField.UPDATED_AT
     sort_order: SortOrder = SortOrder.DESCENDING
+    folder_ids: tuple[UUID, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_at_most("folder_ids", self.folder_ids, MAX_FILTER_VALUES)
+        if self.folder_ids and self.folder_id is not None:
+            raise ValidationError("folder_ids", "Set folder_id or folder_ids, not both")
 
     def fingerprint(self) -> str:
         """Stable digest a cursor carries, so it resumes only the listing it came from."""
@@ -145,6 +152,9 @@ class FileListQuery:
             "deleted": self.include_deleted,
             "sort": [self.sort_field.value, self.sort_order.value],
         }
+        # Only when set, so cursors of listings without it keep their digest.
+        if self.folder_ids:
+            shape["folders"] = sorted({str(folder_id) for folder_id in self.folder_ids})
         return hashlib.sha256(dumps_bytes(shape, option=OPTION_SORT_KEYS)).hexdigest()[:24]
 
 
@@ -154,6 +164,7 @@ class FileListPage:
     next_cursor: str | None
     # Counted on the first page only; later pages leave it to the caller's first count.
     total_count: int | None
+    total_count_capped: bool = False
 
 
 def sort_key(sort_field: FileSortField) -> Any:
@@ -232,16 +243,29 @@ def file_extension() -> Any:
     return func.lower(func.regexp_replace(File.filename, r"^.*\.", ""))
 
 
+def known_mime_categories(categories: Iterable[str]) -> tuple[str, ...]:
+    return tuple(sorted(set(categories) & _MIME_CATEGORY_VALUES))
+
+
 def mime_category_condition(categories: tuple[str, ...]) -> Any:
-    patterns = [
-        _PATTERNS_BY_CATEGORY[category]
-        for category in sorted(set(categories))
-        if category in _PATTERNS_BY_CATEGORY
-    ]
-    if not patterns:
+    """Calls the indexed SQL function, so one category reads its index in update order."""
+    known = known_mime_categories(categories)
+    if not known:
         return false()
-    mime_type = func.lower(File.mime_type)
-    return or_(*(mime_type.regexp_match(pattern) for pattern in patterns))
+    category = func.files_mime_category(File.mime_type, File.filename)
+    return category == known[0] if len(known) == 1 else category.in_(known)
+
+
+def mime_category_branches(listing: FileListQuery) -> tuple[str, ...]:
+    """Categories a page reads as one ordered index branch each, then merges.
+
+    Under several categories the planner sorts every match: it misjudges how many rows the
+    access filter keeps. A file has one category, so the branches never repeat a row.
+    """
+    if listing.sort_field != FileSortField.UPDATED_AT:
+        return ()
+    known = known_mime_categories(listing.filters.mime_categories)
+    return known if len(known) > 1 else ()
 
 
 def has_tag(tag_id: UUID, organization_id: UUID) -> Any:
@@ -283,3 +307,14 @@ def filter_conditions(
         conditions.append(File.created_at <= filters.created_before)
     conditions.extend(has_tag(tag_id, organization_id) for tag_id in sorted(set(filters.tag_ids)))
     return conditions
+
+
+def require_activity_days(day_starts: Sequence[datetime]) -> None:
+    """Consecutive day starts, so the counted range stays one bounded run of days."""
+    if not day_starts:
+        raise ValidationError("day_starts", "At least one day")
+    if len(day_starts) > MAX_ACTIVITY_DAYS:
+        raise ValidationError("day_starts", f"At most {MAX_ACTIVITY_DAYS} days")
+    for earlier, later in zip(day_starts, day_starts[1:], strict=False):
+        if not timedelta(0) < later - earlier <= _MAX_ACTIVITY_DAY_GAP:
+            raise ValidationError("day_starts", "Days must be consecutive and ascending")

@@ -85,7 +85,7 @@ export function firstPageOnly<TPage, TParam>(
  * the first occurrence wins so list keys stay unique.
  */
 export function folderFileRows(
-  data: InfiniteData<FolderFilesPage> | undefined,
+  data: { pages: readonly { files: FileRow[] }[] } | undefined,
   query: string,
 ): FileRow[] {
   const seen = new Set<string>();

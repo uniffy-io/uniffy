@@ -284,6 +284,7 @@ function previewDataToLiveState(urn: string, data: UrnPreviewData): MentionLiveS
         undefined) as MentionLiveState["fileProcessingStatus"];
       state.fileMimeType = m["mime_type"] || undefined;
       if (m["file_size"]) state.fileSize = parseInt(m["file_size"], 10) || undefined;
+      if (m["file_version"]) state.fileVersion = parseInt(m["file_version"], 10) || undefined;
       break;
     case UrnType.NOTE:
       state.noteNodeType = m["node_type"] || undefined;

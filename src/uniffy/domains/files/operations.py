@@ -1,5 +1,7 @@
 """Stable public operations façade for files and folders."""
 
+from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy.core.errors import NotFoundError
 from uniffy.core.models.files.file import ExtractionStatus, File, ThumbnailStatus, TranscodeStatus
 from uniffy.core.models.files.file_version import FileVersion
-from uniffy.core.models.files.folder import Folder
 from uniffy.core.models.files.multipart_upload import MultipartUpload
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.search.indexer import SearchIndexer
@@ -25,6 +26,7 @@ from uniffy.domains.files.registration import register_file_content
 from uniffy.domains.files.search import FileSearchOperations
 from uniffy.domains.files.thumbnails import ThumbnailSource, thumbnail_source_query
 from uniffy.domains.files.trash import FileTrashOperations
+from uniffy.domains.files.trash_listing import TrashPage, TrashReader
 from uniffy.domains.files.uploads import (
     FileUploadOperations,
     _file_uploaded_audit_enabled,
@@ -237,12 +239,22 @@ class FileOperations(FileSearchOperations):
     ) -> File:
         return await self.items.restore(user_id, organization_id, file_id)
 
-    async def list_trashed_items(
+    async def list_trash_page(
         self,
         user_id: UUID,
         organization_id: UUID,
-    ) -> tuple[list[File], list[Folder]]:
-        return await self.queries.list_trashed_items(user_id, organization_id)
+        *,
+        folder_id: UUID | None = None,
+        cursor: str | None = None,
+        page_size: int = DEFAULT_PAGE_SIZE,
+    ) -> TrashPage:
+        return await TrashReader(self.session, self.access_query).page(
+            user_id,
+            organization_id,
+            folder_id=folder_id,
+            cursor=cursor,
+            page_size=page_size,
+        )
 
     async def list_files(
         self,
@@ -252,6 +264,7 @@ class FileOperations(FileSearchOperations):
         *,
         cursor: str | None = None,
         page_size: int = DEFAULT_PAGE_SIZE,
+        count_total: bool = True,
     ) -> FileListPage:
         return await self.queries.list_files(
             user_id,
@@ -259,7 +272,16 @@ class FileOperations(FileSearchOperations):
             listing,
             cursor=cursor,
             page_size=page_size,
+            count_total=count_total,
         )
+
+    async def count_updates_by_day(
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        day_starts: Sequence[datetime],
+    ) -> list[int]:
+        return await self.queries.count_updates_by_day(user_id, organization_id, day_starts)
 
     def _explicit_grant_subquery(self, user_id: UUID, organization_id: UUID):
         return self.queries._explicit_grant_subquery(user_id, organization_id)

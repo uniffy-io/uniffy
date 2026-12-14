@@ -43,7 +43,13 @@ function loaded(count: number): FilesState {
   return filesReducer(
     pending,
     fetchFilesPage.fulfilled(
-      { files, nextCursor: null, totalCount: count, fetchedAt: Date.now() },
+      {
+        files,
+        nextCursor: null,
+        totalCount: count,
+        totalCountCapped: false,
+        fetchedAt: Date.now(),
+      },
       "seed",
       { params: ROOT },
     ),

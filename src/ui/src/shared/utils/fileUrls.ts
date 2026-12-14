@@ -9,8 +9,15 @@ export function buildFileUrl(organizationId: string, fileId: string): string {
   return `/api/files/${organizationId}/${fileId}`;
 }
 
-export function buildThumbnailUrl(organizationId: string, fileId: string): string {
-  return `/api/thumbnails/${organizationId}/${fileId}`;
+/** With the file's `version` the route lets the browser keep the thumbnail for a day;
+ *  without it every view past a few minutes revalidates. */
+export function buildThumbnailUrl(
+  organizationId: string,
+  fileId: string,
+  version?: number,
+): string {
+  const base = `/api/thumbnails/${organizationId}/${fileId}`;
+  return version ? `${base}?v=${version}` : base;
 }
 
 export function buildMediaUrl(organizationId: string, fileId: string): string {

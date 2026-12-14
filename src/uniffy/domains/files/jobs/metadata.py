@@ -15,6 +15,7 @@ from uniffy.core.events.realtime import NotificationPayloadType, publish_notific
 from uniffy.core.models.files.file import ExtractionStatus, File
 from uniffy.core.models.files.media_info import FileMediaInfo
 from uniffy.core.storage import OBJECT_STORAGE_CTX_KEY, ObjectStorage
+from uniffy.domains.files.jobs.processing import commit_processing
 from uniffy.domains.files.jobs.thumbnails import _create_thumbnail, get_thumbnail_key
 from uniffy.infrastructure.database.session import open_session
 from uniffy.vendor.arq import Retry
@@ -46,7 +47,7 @@ async def extract_image_metadata(
             return {"status": "skipped", "reason": "terminal_status", "file_id": file_id}
 
         file.extraction_status = ExtractionStatus.PROCESSING
-        await session.commit()
+        await commit_processing(session, file)
 
         try:
             image_bytes = await storage.download_bytes(file.storage_key)
@@ -78,7 +79,7 @@ async def extract_image_metadata(
             await session.execute(stmt)
 
             file.extraction_status = ExtractionStatus.COMPLETED
-            await session.commit()
+            await commit_processing(session, file)
 
             try:
                 await publish_notification(
@@ -102,7 +103,6 @@ async def extract_image_metadata(
             if job_try < 3:
                 raise Retry(defer=job_try * 10)
 
-            file.extraction_status = ExtractionStatus.FAILED
             error_stmt = pg_insert(FileMediaInfo).values(
                 file_id=file_uuid,
                 extraction_error=str(e)[:2000],
@@ -112,7 +112,8 @@ async def extract_image_metadata(
                 set_={"extraction_error": error_stmt.excluded.extraction_error},
             )
             await session.execute(error_stmt)
-            await session.commit()
+            file.extraction_status = ExtractionStatus.FAILED
+            await commit_processing(session, file)
 
             return {"status": "failed", "error": str(e)}
 
@@ -201,7 +202,7 @@ async def extract_audio_metadata(
             return {"status": "skipped", "reason": "terminal_status", "file_id": file_id}
 
         file.extraction_status = ExtractionStatus.PROCESSING
-        await session.commit()
+        await commit_processing(session, file)
 
         try:
             audio_bytes = await storage.download_bytes(file.storage_key)
@@ -211,7 +212,7 @@ async def extract_audio_metadata(
             if audio is None:
                 log.warning("Mutagen could not parse audio file")
                 file.extraction_status = ExtractionStatus.SKIPPED
-                await session.commit()
+                await commit_processing(session, file)
                 return {"status": "skipped", "file_id": file_id}
 
             metadata: dict[str, Any] = {}
@@ -279,7 +280,7 @@ async def extract_audio_metadata(
             await session.execute(stmt)
 
             file.extraction_status = ExtractionStatus.COMPLETED
-            await session.commit()
+            await commit_processing(session, file)
 
             try:
                 await publish_notification(
@@ -303,7 +304,6 @@ async def extract_audio_metadata(
             if job_try < 3:
                 raise Retry(defer=job_try * 10)
 
-            file.extraction_status = ExtractionStatus.FAILED
             error_stmt = pg_insert(FileMediaInfo).values(
                 file_id=file_uuid,
                 extraction_error=str(e)[:2000],
@@ -313,7 +313,8 @@ async def extract_audio_metadata(
                 set_={"extraction_error": error_stmt.excluded.extraction_error},
             )
             await session.execute(error_stmt)
-            await session.commit()
+            file.extraction_status = ExtractionStatus.FAILED
+            await commit_processing(session, file)
 
             return {"status": "failed", "error": str(e)}
 

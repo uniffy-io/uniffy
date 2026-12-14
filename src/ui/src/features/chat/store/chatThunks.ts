@@ -556,6 +556,7 @@ export async function loadMessagePage(
             filename: a.filename,
             mimeType: a.mimeType,
             sizeBytes: Number(a.sizeBytes),
+            fileVersion: a.fileVersion,
           })),
         );
       }

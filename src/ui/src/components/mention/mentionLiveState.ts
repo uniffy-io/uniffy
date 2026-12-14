@@ -67,6 +67,8 @@ export function metadataToLiveState(urn: string, meta: UrnMetadata): MentionLive
       state.fileMimeType = meta.fileMimeType || m.mime_type || undefined;
       if (meta.fileSize) state.fileSize = Number(meta.fileSize) || undefined;
       else if (m.size) state.fileSize = parseInt(m.size, 10) || undefined;
+      if (meta.fileVersion) state.fileVersion = meta.fileVersion;
+      else if (m.file_version) state.fileVersion = parseInt(m.file_version, 10) || undefined;
       break;
 
     case UrnType.NOTE:
@@ -285,6 +287,9 @@ export function streamChangesToLiveState(
         break;
       case "file_size":
         patch.fileSize = value ? parseInt(value, 10) || undefined : undefined;
+        break;
+      case "file_version":
+        patch.fileVersion = value ? parseInt(value, 10) || undefined : undefined;
         break;
 
       case "node_type":

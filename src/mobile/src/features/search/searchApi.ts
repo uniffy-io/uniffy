@@ -10,7 +10,10 @@ import { transport } from "@core/api/transport";
 const client = createClient(SearchService, transport);
 
 export const searchApi = {
-  search: (request: MessageInitShape<typeof SearchRequestSchema>) => client.search(request),
+  search: (
+    request: MessageInitShape<typeof SearchRequestSchema>,
+    options?: { signal?: AbortSignal },
+  ) => client.search(request, { signal: options?.signal }),
 
   resolveUrns: (
     request: MessageInitShape<typeof ResolveUrnsRequestSchema>,

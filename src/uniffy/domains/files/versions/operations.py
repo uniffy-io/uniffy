@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
+from uniffy.core.content.mentions import publish_mention_state
 from uniffy.core.errors import NotFoundError, ValidationError
 from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.files.file import File
@@ -21,7 +22,7 @@ from uniffy.core.types import (
 from uniffy.domains.files.folders.operations import FolderOperations
 from uniffy.domains.files.jobs.processing import (
     pending_jobs_for_file,
-    reset_playback,
+    restart_processing,
 )
 from uniffy.domains.files.quota.operations import QuotaOperations
 from uniffy.domains.files.uploads import _file_uploaded_audit_enabled
@@ -93,17 +94,12 @@ class FileVersionOperations:
         file.size_bytes = actual_size
         file.current_version_id = version.id
         file.version = new_version_number
-        file.extraction_status = self.files.uploads._get_initial_extraction_status(file.mime_type)
-        file.thumbnail_status = self.files.uploads._get_initial_thumbnail_status(file.mime_type)
-        file.transcode_status = self.files.uploads._get_initial_transcode_status(
-            file.mime_type,
-            file.filename,
-        )
-        reset_playback(file)
-        file.updated_at = datetime.now(UTC)
+        now = datetime.now(UTC)
+        restart_processing(file, now)
+        file.updated_at = now
 
         upload.status = UploadStatus.COMPLETED
-        upload.updated_at = datetime.now(UTC)
+        upload.updated_at = now
 
         if _file_uploaded_audit_enabled():
             await write_audit_event(
@@ -137,8 +133,7 @@ class FileVersionOperations:
                 "Failed to increment storage usage", file_id=str(file.id)
             )
 
-        await self.files._index_for_search(model=file, skip_member_lookup=False)
-        await self.session.commit()
+        await self._project_new_version(file)
 
         await FolderOperations(
             self.session,
@@ -217,14 +212,9 @@ class FileVersionOperations:
         file.size_bytes = source_size
         file.current_version_id = version.id
         file.version = new_version_number
-        file.extraction_status = self.files.uploads._get_initial_extraction_status(file.mime_type)
-        file.thumbnail_status = self.files.uploads._get_initial_thumbnail_status(file.mime_type)
-        file.transcode_status = self.files.uploads._get_initial_transcode_status(
-            file.mime_type,
-            file.filename,
-        )
-        reset_playback(file)
-        file.updated_at = datetime.now(UTC)
+        now = datetime.now(UTC)
+        restart_processing(file, now)
+        file.updated_at = now
 
         await write_audit_event(
             self.session,
@@ -257,8 +247,7 @@ class FileVersionOperations:
                 "Failed to increment storage usage", file_id=str(file.id)
             )
 
-        await self.files._index_for_search(model=file, skip_member_lookup=False)
-        await self.session.commit()
+        await self._project_new_version(file)
 
         await FolderOperations(
             self.session,
@@ -330,3 +319,18 @@ class FileVersionOperations:
             .order_by(FileVersion.version_number.desc())
         )
         return list(result.scalars().all())
+
+    async def _project_new_version(self, file: File) -> None:
+        """Re-index, then push the new version to open mention chips so their thumbnail URL moves."""
+        metadata = await self.files._index_for_search(model=file, skip_member_lookup=False)
+        await self.session.commit()
+        try:
+            await publish_mention_state(
+                organization_id=file.organization_id,
+                urn=file.urn,
+                changes={"title": file.filename, **(metadata or {})},
+            )
+        except Exception:
+            logger.opt(exception=True).warning(
+                "Failed to publish file version", file_id=str(file.id)
+            )

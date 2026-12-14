@@ -576,6 +576,7 @@ export const filesSlice = createSlice({
           ids: [],
           nextCursor: null,
           totalCount: null,
+          totalCountCapped: false,
           status: "loading",
           error: null,
           failedPage: null,
@@ -589,12 +590,13 @@ export const filesSlice = createSlice({
         const key = fileListKey(action.meta.arg.params);
         const list = state.lists[key];
         if (!list || list.requestId !== action.meta.requestId) return;
-        const { files, nextCursor, totalCount, fetchedAt } = action.payload;
+        const { files, nextCursor, totalCount, totalCountCapped, fetchedAt } = action.payload;
         const ids = files.map((file) => file.id);
         if (action.meta.arg.cursor === undefined) {
           // A row that moved while a refresh walked its pages can come back twice.
           list.ids = [...new Set(ids)];
           list.totalCount = totalCount ?? ids.length;
+          list.totalCountCapped = totalCountCapped;
           list.invalidated = false;
           // A shown list keeps its live position and writes it back when it is left.
           list.scrollIndex = 0;

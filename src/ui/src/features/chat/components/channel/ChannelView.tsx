@@ -156,6 +156,7 @@ export function ChannelView({
             filename: a.filename,
             mimeType: a.mimeType,
             sizeBytes: Number(a.sizeBytes),
+            fileVersion: a.fileVersion,
           }));
           if (attachments.length > 0) {
             dispatch(

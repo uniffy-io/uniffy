@@ -12,7 +12,7 @@ from loguru import logger
 from uniffy.core.auth.http import get_current_user_id
 from uniffy.core.errors import NotFoundError, PermissionDeniedError
 from uniffy.core.models.files.file import PlaybackStatus, TranscodeStatus
-from uniffy.core.storage import ObjectStorage
+from uniffy.core.storage import ObjectNotFoundError, ObjectStorage
 from uniffy.domains.files.naming import content_disposition
 from uniffy.domains.files.operations import FileOperations
 from uniffy.domains.files.thumbnails import etag_matches
@@ -90,7 +90,14 @@ async def get_thumbnail(
             return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
 
         # Thumbnails are small fixed-size JPEGs, so one GET returns the body and its length.
-        body = await storage.download_bytes(source.key)
+        try:
+            body = await storage.download_bytes(source.key)
+        except ObjectNotFoundError:
+            logger.warning(f"Thumbnail object missing for file {file_id}")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Thumbnail not available",
+            ) from None
         return Response(content=body, media_type="image/jpeg", headers=headers)
 
     except NotFoundError:

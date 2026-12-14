@@ -42,6 +42,7 @@ function recentList(overrides: Partial<FileList>): Record<string, FileList> {
       ids: [],
       nextCursor: null,
       totalCount: 0,
+      totalCountCapped: false,
       status: "succeeded",
       error: null,
       failedPage: null,

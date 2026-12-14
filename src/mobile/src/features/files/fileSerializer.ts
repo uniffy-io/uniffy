@@ -4,6 +4,7 @@ import type {
   PlaybackStatus,
   TranscodeStatus,
 } from "@uniffy/proto/files/v1/files_pb";
+import type { SearchResultItem } from "@uniffy/proto/search/v1/search_pb";
 
 export interface SerializedFileTag {
   id: string;
@@ -58,6 +59,7 @@ export interface FileRow {
   ext: string;
   mimeType: string;
   size: string;
+  version?: number;
 }
 
 export function formatSize(bytes: number): string {
@@ -135,6 +137,22 @@ export function treeToFolders(nodes: TreeNode[]): FolderNode[] {
     }));
 }
 
+/** A file search hit as a list row. Size and version come from the search projection, so a
+ *  hit indexed before they were projected shows neither. */
+export function searchHitToRow(hit: SearchResultItem): FileRow {
+  const mimeType = hit.metadata["mime_type"] ?? "";
+  const sizeBytes = Number(hit.metadata["file_size"]);
+  const version = Number(hit.metadata["file_version"]);
+  return {
+    id: hit.urn.split(":").pop() ?? hit.urn,
+    name: hit.title,
+    ext: extFromFilename(hit.title) || extFromMime(mimeType) || "",
+    mimeType,
+    size: Number.isFinite(sizeBytes) && hit.metadata["file_size"] ? formatSize(sizeBytes) : "",
+    version: Number.isInteger(version) && version > 0 ? version : undefined,
+  };
+}
+
 export function fileToRow(file: File): FileRow {
   return {
     id: file.id,
@@ -143,5 +161,6 @@ export function fileToRow(file: File): FileRow {
     ext: extFromFilename(file.filename) || extFromMime(file.mimeType) || "",
     mimeType: file.mimeType,
     size: formatSize(Number(file.sizeBytes)),
+    version: file.version,
   };
 }

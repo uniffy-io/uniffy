@@ -172,6 +172,29 @@ describe("container and room live-state translation", () => {
     expect(patch.eventStatus).toBe("CONFIRMED");
   });
 
+  it("carries the file version through every translator", () => {
+    const FILE_URN = "urn:uniffy:content:FILE:019fc01f-12b6-7f11-a000-000000000002";
+    const typed = metadataToLiveState(
+      FILE_URN,
+      create(UrnMetadataSchema, { availability: UrnAvailability.AVAILABLE, fileVersion: 4 }),
+    );
+    expect(typed.fileVersion).toBe(4);
+
+    const fromMap = metadataToLiveState(
+      FILE_URN,
+      create(UrnMetadataSchema, {
+        availability: UrnAvailability.AVAILABLE,
+        metadata: { file_version: "5" },
+      }),
+    );
+    expect(fromMap.fileVersion).toBe(5);
+
+    expect(buildLiveStateFromMetadata(FILE_URN, "a.png", { file_version: "6" }).fileVersion).toBe(
+      6,
+    );
+    expect(streamChangesToLiveState({ file_version: "7" }).fileVersion).toBe(7);
+  });
+
   it("translates availability stream states", () => {
     expect(streamChangesToLiveState({ availability: "RESTRICTED" }).availability).toBe(
       MentionAvailability.Restricted,

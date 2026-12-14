@@ -10,6 +10,7 @@ import {
   DeleteFileRequestSchema,
   RestoreFileRequestSchema,
   ListFilesRequestSchema,
+  GetFileActivityRequestSchema,
   CreateFolderRequestSchema,
   UpdateFolderRequestSchema,
   DeleteFolderRequestSchema,
@@ -76,6 +77,10 @@ export const filesApi = {
 
   listFiles: async (request: MessageInitShape<typeof ListFilesRequestSchema>) => {
     return filesClient.listFiles(request);
+  },
+
+  getFileActivity: async (request: MessageInitShape<typeof GetFileActivityRequestSchema>) => {
+    return filesClient.getFileActivity(request);
   },
 
   createFolder: async (request: MessageInitShape<typeof CreateFolderRequestSchema>) => {

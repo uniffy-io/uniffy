@@ -2229,12 +2229,17 @@ type ListFilesRequest struct {
 	// Opaque cursor from a previous response. First page omits it. A cursor is
 	// bound to the sort, scope, folder and filter it was issued for; reusing it
 	// with any other request shape is INVALID_ARGUMENT.
-	Cursor        *string         `protobuf:"bytes,13,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
-	SortField     FileSortField   `protobuf:"varint,14,opt,name=sort_field,json=sortField,proto3,enum=files.v1.FileSortField" json:"sort_field,omitempty"`
-	ViewScope     FileViewScope   `protobuf:"varint,15,opt,name=view_scope,json=viewScope,proto3,enum=files.v1.FileViewScope" json:"view_scope,omitempty"`
-	Filter        *FilterCriteria `protobuf:"bytes,16,opt,name=filter,proto3" json:"filter,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Cursor    *string         `protobuf:"bytes,13,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
+	SortField FileSortField   `protobuf:"varint,14,opt,name=sort_field,json=sortField,proto3,enum=files.v1.FileSortField" json:"sort_field,omitempty"`
+	ViewScope FileViewScope   `protobuf:"varint,15,opt,name=view_scope,json=viewScope,proto3,enum=files.v1.FileViewScope" json:"view_scope,omitempty"`
+	Filter    *FilterCriteria `protobuf:"bytes,16,opt,name=filter,proto3" json:"filter,omitempty"`
+	// Files directly inside any of these folders, at most 100. Replaces
+	// `folder_id`, so setting both is INVALID_ARGUMENT.
+	FolderIds []string `protobuf:"bytes,17,rep,name=folder_ids,json=folderIds,proto3" json:"folder_ids,omitempty"`
+	// Leave `total_count` unset on the first page, for callers that do not show it.
+	SkipTotalCount bool `protobuf:"varint,18,opt,name=skip_total_count,json=skipTotalCount,proto3" json:"skip_total_count,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListFilesRequest) Reset() {
@@ -2337,15 +2342,31 @@ func (x *ListFilesRequest) GetFilter() *FilterCriteria {
 	return nil
 }
 
+func (x *ListFilesRequest) GetFolderIds() []string {
+	if x != nil {
+		return x.FolderIds
+	}
+	return nil
+}
+
+func (x *ListFilesRequest) GetSkipTotalCount() bool {
+	if x != nil {
+		return x.SkipTotalCount
+	}
+	return false
+}
+
 type ListFilesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Files []*File                `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
 	// Every matching file. Counted on the first page only; cursor pages leave it unset.
 	TotalCount *int32 `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3,oneof" json:"total_count,omitempty"`
 	// Set when more pages exist. Pass back as `cursor` on the next request.
-	NextCursor    *string `protobuf:"bytes,6,opt,name=next_cursor,json=nextCursor,proto3,oneof" json:"next_cursor,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NextCursor *string `protobuf:"bytes,6,opt,name=next_cursor,json=nextCursor,proto3,oneof" json:"next_cursor,omitempty"`
+	// The count stopped at its cap: more than `total_count` files match.
+	TotalCountCapped bool `protobuf:"varint,7,opt,name=total_count_capped,json=totalCountCapped,proto3" json:"total_count_capped,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ListFilesResponse) Reset() {
@@ -2399,6 +2420,112 @@ func (x *ListFilesResponse) GetNextCursor() string {
 	return ""
 }
 
+func (x *ListFilesResponse) GetTotalCountCapped() bool {
+	if x != nil {
+		return x.TotalCountCapped
+	}
+	return false
+}
+
+type GetFileActivityRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	// Start of each day in the caller's time zone, ascending, at most 31. The
+	// last day ends 24 hours after its start.
+	DayStarts     []*timestamppb.Timestamp `protobuf:"bytes,2,rep,name=day_starts,json=dayStarts,proto3" json:"day_starts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFileActivityRequest) Reset() {
+	*x = GetFileActivityRequest{}
+	mi := &file_files_v1_files_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFileActivityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFileActivityRequest) ProtoMessage() {}
+
+func (x *GetFileActivityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_files_v1_files_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFileActivityRequest.ProtoReflect.Descriptor instead.
+func (*GetFileActivityRequest) Descriptor() ([]byte, []int) {
+	return file_files_v1_files_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *GetFileActivityRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *GetFileActivityRequest) GetDayStarts() []*timestamppb.Timestamp {
+	if x != nil {
+		return x.DayStarts
+	}
+	return nil
+}
+
+type GetFileActivityResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Files updated in each day, aligned with `day_starts`.
+	Counts        []int32 `protobuf:"varint,1,rep,packed,name=counts,proto3" json:"counts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetFileActivityResponse) Reset() {
+	*x = GetFileActivityResponse{}
+	mi := &file_files_v1_files_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetFileActivityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetFileActivityResponse) ProtoMessage() {}
+
+func (x *GetFileActivityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_files_v1_files_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetFileActivityResponse.ProtoReflect.Descriptor instead.
+func (*GetFileActivityResponse) Descriptor() ([]byte, []int) {
+	return file_files_v1_files_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *GetFileActivityResponse) GetCounts() []int32 {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
 type Folder struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2413,13 +2540,14 @@ type Folder struct {
 	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	IsSystem       bool                   `protobuf:"varint,11,opt,name=is_system,json=isSystem,proto3" json:"is_system,omitempty"` // System folders (e.g., Attachments) cannot be deleted
 	BaselineRole   *v1.ContentRole        `protobuf:"varint,12,opt,name=baseline_role,json=baselineRole,proto3,enum=common.v1.ContentRole,oneof" json:"baseline_role,omitempty"`
+	DeletedAt      *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=deleted_at,json=deletedAt,proto3,oneof" json:"deleted_at,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Folder) Reset() {
 	*x = Folder{}
-	mi := &file_files_v1_files_proto_msgTypes[29]
+	mi := &file_files_v1_files_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2431,7 +2559,7 @@ func (x *Folder) String() string {
 func (*Folder) ProtoMessage() {}
 
 func (x *Folder) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[29]
+	mi := &file_files_v1_files_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2444,7 +2572,7 @@ func (x *Folder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Folder.ProtoReflect.Descriptor instead.
 func (*Folder) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{29}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Folder) GetId() string {
@@ -2531,6 +2659,13 @@ func (x *Folder) GetBaselineRole() v1.ContentRole {
 	return v1.ContentRole(0)
 }
 
+func (x *Folder) GetDeletedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DeletedAt
+	}
+	return nil
+}
+
 type CreateFolderResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Folder        *Folder                `protobuf:"bytes,1,opt,name=folder,proto3" json:"folder,omitempty"`
@@ -2540,7 +2675,7 @@ type CreateFolderResponse struct {
 
 func (x *CreateFolderResponse) Reset() {
 	*x = CreateFolderResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[30]
+	mi := &file_files_v1_files_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2552,7 +2687,7 @@ func (x *CreateFolderResponse) String() string {
 func (*CreateFolderResponse) ProtoMessage() {}
 
 func (x *CreateFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[30]
+	mi := &file_files_v1_files_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2565,7 +2700,7 @@ func (x *CreateFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFolderResponse.ProtoReflect.Descriptor instead.
 func (*CreateFolderResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{30}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateFolderResponse) GetFolder() *Folder {
@@ -2584,7 +2719,7 @@ type UpdateFolderResponse struct {
 
 func (x *UpdateFolderResponse) Reset() {
 	*x = UpdateFolderResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[31]
+	mi := &file_files_v1_files_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2596,7 +2731,7 @@ func (x *UpdateFolderResponse) String() string {
 func (*UpdateFolderResponse) ProtoMessage() {}
 
 func (x *UpdateFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[31]
+	mi := &file_files_v1_files_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2609,7 +2744,7 @@ func (x *UpdateFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateFolderResponse.ProtoReflect.Descriptor instead.
 func (*UpdateFolderResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{31}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UpdateFolderResponse) GetFolder() *Folder {
@@ -2628,7 +2763,7 @@ type EnsureRecordingsFolderResponse struct {
 
 func (x *EnsureRecordingsFolderResponse) Reset() {
 	*x = EnsureRecordingsFolderResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[32]
+	mi := &file_files_v1_files_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2640,7 +2775,7 @@ func (x *EnsureRecordingsFolderResponse) String() string {
 func (*EnsureRecordingsFolderResponse) ProtoMessage() {}
 
 func (x *EnsureRecordingsFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[32]
+	mi := &file_files_v1_files_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2653,7 +2788,7 @@ func (x *EnsureRecordingsFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureRecordingsFolderResponse.ProtoReflect.Descriptor instead.
 func (*EnsureRecordingsFolderResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{32}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *EnsureRecordingsFolderResponse) GetFolder() *Folder {
@@ -2672,7 +2807,7 @@ type RestoreFolderResponse struct {
 
 func (x *RestoreFolderResponse) Reset() {
 	*x = RestoreFolderResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[33]
+	mi := &file_files_v1_files_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2684,7 +2819,7 @@ func (x *RestoreFolderResponse) String() string {
 func (*RestoreFolderResponse) ProtoMessage() {}
 
 func (x *RestoreFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[33]
+	mi := &file_files_v1_files_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2697,7 +2832,7 @@ func (x *RestoreFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreFolderResponse.ProtoReflect.Descriptor instead.
 func (*RestoreFolderResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{33}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RestoreFolderResponse) GetFolder() *Folder {
@@ -2720,7 +2855,7 @@ type CreateFolderRequest struct {
 
 func (x *CreateFolderRequest) Reset() {
 	*x = CreateFolderRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[34]
+	mi := &file_files_v1_files_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2732,7 +2867,7 @@ func (x *CreateFolderRequest) String() string {
 func (*CreateFolderRequest) ProtoMessage() {}
 
 func (x *CreateFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[34]
+	mi := &file_files_v1_files_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2745,7 +2880,7 @@ func (x *CreateFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFolderRequest.ProtoReflect.Descriptor instead.
 func (*CreateFolderRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{34}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CreateFolderRequest) GetOrganizationId() string {
@@ -2797,7 +2932,7 @@ type UpdateFolderRequest struct {
 
 func (x *UpdateFolderRequest) Reset() {
 	*x = UpdateFolderRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[35]
+	mi := &file_files_v1_files_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2809,7 +2944,7 @@ func (x *UpdateFolderRequest) String() string {
 func (*UpdateFolderRequest) ProtoMessage() {}
 
 func (x *UpdateFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[35]
+	mi := &file_files_v1_files_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2822,7 +2957,7 @@ func (x *UpdateFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateFolderRequest.ProtoReflect.Descriptor instead.
 func (*UpdateFolderRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{35}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateFolderRequest) GetFolderId() string {
@@ -2879,7 +3014,7 @@ type DeleteFolderRequest struct {
 
 func (x *DeleteFolderRequest) Reset() {
 	*x = DeleteFolderRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[36]
+	mi := &file_files_v1_files_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2891,7 +3026,7 @@ func (x *DeleteFolderRequest) String() string {
 func (*DeleteFolderRequest) ProtoMessage() {}
 
 func (x *DeleteFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[36]
+	mi := &file_files_v1_files_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2904,7 +3039,7 @@ func (x *DeleteFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFolderRequest.ProtoReflect.Descriptor instead.
 func (*DeleteFolderRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{36}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DeleteFolderRequest) GetFolderId() string {
@@ -2947,7 +3082,7 @@ type DeleteFolderResponse struct {
 
 func (x *DeleteFolderResponse) Reset() {
 	*x = DeleteFolderResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[37]
+	mi := &file_files_v1_files_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2959,7 +3094,7 @@ func (x *DeleteFolderResponse) String() string {
 func (*DeleteFolderResponse) ProtoMessage() {}
 
 func (x *DeleteFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[37]
+	mi := &file_files_v1_files_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2972,7 +3107,7 @@ func (x *DeleteFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFolderResponse.ProtoReflect.Descriptor instead.
 func (*DeleteFolderResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{37}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *DeleteFolderResponse) GetSuccess() bool {
@@ -3014,7 +3149,7 @@ type GetFilesTreeRequest struct {
 
 func (x *GetFilesTreeRequest) Reset() {
 	*x = GetFilesTreeRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[38]
+	mi := &file_files_v1_files_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3026,7 +3161,7 @@ func (x *GetFilesTreeRequest) String() string {
 func (*GetFilesTreeRequest) ProtoMessage() {}
 
 func (x *GetFilesTreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[38]
+	mi := &file_files_v1_files_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3039,7 +3174,7 @@ func (x *GetFilesTreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFilesTreeRequest.ProtoReflect.Descriptor instead.
 func (*GetFilesTreeRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{38}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetFilesTreeRequest) GetOrganizationId() string {
@@ -3072,7 +3207,7 @@ type GetFilesTreeResponse struct {
 
 func (x *GetFilesTreeResponse) Reset() {
 	*x = GetFilesTreeResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[39]
+	mi := &file_files_v1_files_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3084,7 +3219,7 @@ func (x *GetFilesTreeResponse) String() string {
 func (*GetFilesTreeResponse) ProtoMessage() {}
 
 func (x *GetFilesTreeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[39]
+	mi := &file_files_v1_files_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3097,7 +3232,7 @@ func (x *GetFilesTreeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFilesTreeResponse.ProtoReflect.Descriptor instead.
 func (*GetFilesTreeResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{39}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetFilesTreeResponse) GetNodes() []*TreeNode {
@@ -3126,7 +3261,7 @@ type TreeNode struct {
 
 func (x *TreeNode) Reset() {
 	*x = TreeNode{}
-	mi := &file_files_v1_files_proto_msgTypes[40]
+	mi := &file_files_v1_files_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3138,7 +3273,7 @@ func (x *TreeNode) String() string {
 func (*TreeNode) ProtoMessage() {}
 
 func (x *TreeNode) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[40]
+	mi := &file_files_v1_files_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3151,7 +3286,7 @@ func (x *TreeNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TreeNode.ProtoReflect.Descriptor instead.
 func (*TreeNode) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{40}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *TreeNode) GetId() string {
@@ -3245,7 +3380,7 @@ type MoveItemsRequest struct {
 
 func (x *MoveItemsRequest) Reset() {
 	*x = MoveItemsRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[41]
+	mi := &file_files_v1_files_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3257,7 +3392,7 @@ func (x *MoveItemsRequest) String() string {
 func (*MoveItemsRequest) ProtoMessage() {}
 
 func (x *MoveItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[41]
+	mi := &file_files_v1_files_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3270,7 +3405,7 @@ func (x *MoveItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveItemsRequest.ProtoReflect.Descriptor instead.
 func (*MoveItemsRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{41}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *MoveItemsRequest) GetOrganizationId() string {
@@ -3327,7 +3462,7 @@ type MoveItemsResponse struct {
 
 func (x *MoveItemsResponse) Reset() {
 	*x = MoveItemsResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[42]
+	mi := &file_files_v1_files_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3339,7 +3474,7 @@ func (x *MoveItemsResponse) String() string {
 func (*MoveItemsResponse) ProtoMessage() {}
 
 func (x *MoveItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[42]
+	mi := &file_files_v1_files_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3352,7 +3487,7 @@ func (x *MoveItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveItemsResponse.ProtoReflect.Descriptor instead.
 func (*MoveItemsResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{42}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *MoveItemsResponse) GetSuccess() bool {
@@ -3394,7 +3529,7 @@ type CopyItemsRequest struct {
 
 func (x *CopyItemsRequest) Reset() {
 	*x = CopyItemsRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[43]
+	mi := &file_files_v1_files_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3406,7 +3541,7 @@ func (x *CopyItemsRequest) String() string {
 func (*CopyItemsRequest) ProtoMessage() {}
 
 func (x *CopyItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[43]
+	mi := &file_files_v1_files_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3419,7 +3554,7 @@ func (x *CopyItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyItemsRequest.ProtoReflect.Descriptor instead.
 func (*CopyItemsRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{43}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CopyItemsRequest) GetOrganizationId() string {
@@ -3454,7 +3589,7 @@ type CopyItemsResponse struct {
 
 func (x *CopyItemsResponse) Reset() {
 	*x = CopyItemsResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[44]
+	mi := &file_files_v1_files_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3466,7 +3601,7 @@ func (x *CopyItemsResponse) String() string {
 func (*CopyItemsResponse) ProtoMessage() {}
 
 func (x *CopyItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[44]
+	mi := &file_files_v1_files_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3479,7 +3614,7 @@ func (x *CopyItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CopyItemsResponse.ProtoReflect.Descriptor instead.
 func (*CopyItemsResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{44}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CopyItemsResponse) GetSuccess() bool {
@@ -3515,7 +3650,7 @@ type BulkDeleteRequest struct {
 
 func (x *BulkDeleteRequest) Reset() {
 	*x = BulkDeleteRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[45]
+	mi := &file_files_v1_files_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3527,7 +3662,7 @@ func (x *BulkDeleteRequest) String() string {
 func (*BulkDeleteRequest) ProtoMessage() {}
 
 func (x *BulkDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[45]
+	mi := &file_files_v1_files_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3540,7 +3675,7 @@ func (x *BulkDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BulkDeleteRequest.ProtoReflect.Descriptor instead.
 func (*BulkDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{45}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *BulkDeleteRequest) GetOrganizationId() string {
@@ -3583,7 +3718,7 @@ type BulkDeleteResponse struct {
 
 func (x *BulkDeleteResponse) Reset() {
 	*x = BulkDeleteResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[46]
+	mi := &file_files_v1_files_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3595,7 +3730,7 @@ func (x *BulkDeleteResponse) String() string {
 func (*BulkDeleteResponse) ProtoMessage() {}
 
 func (x *BulkDeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[46]
+	mi := &file_files_v1_files_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3608,7 +3743,7 @@ func (x *BulkDeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BulkDeleteResponse.ProtoReflect.Descriptor instead.
 func (*BulkDeleteResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{46}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *BulkDeleteResponse) GetSuccess() bool {
@@ -3648,7 +3783,7 @@ type EmptyTrashRequest struct {
 
 func (x *EmptyTrashRequest) Reset() {
 	*x = EmptyTrashRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[47]
+	mi := &file_files_v1_files_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3660,7 +3795,7 @@ func (x *EmptyTrashRequest) String() string {
 func (*EmptyTrashRequest) ProtoMessage() {}
 
 func (x *EmptyTrashRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[47]
+	mi := &file_files_v1_files_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3673,7 +3808,7 @@ func (x *EmptyTrashRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmptyTrashRequest.ProtoReflect.Descriptor instead.
 func (*EmptyTrashRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{47}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *EmptyTrashRequest) GetOrganizationId() string {
@@ -3695,7 +3830,7 @@ type EmptyTrashResponse struct {
 
 func (x *EmptyTrashResponse) Reset() {
 	*x = EmptyTrashResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[48]
+	mi := &file_files_v1_files_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3707,7 +3842,7 @@ func (x *EmptyTrashResponse) String() string {
 func (*EmptyTrashResponse) ProtoMessage() {}
 
 func (x *EmptyTrashResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[48]
+	mi := &file_files_v1_files_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3720,7 +3855,7 @@ func (x *EmptyTrashResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmptyTrashResponse.ProtoReflect.Descriptor instead.
 func (*EmptyTrashResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{48}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *EmptyTrashResponse) GetSuccess() bool {
@@ -3751,16 +3886,25 @@ func (x *EmptyTrashResponse) GetFoldersDeleted() int32 {
 	return 0
 }
 
+// One level of the caller's trash, most recently deleted first, folders and
+// files interleaved by `deleted_at`.
 type ListTrashRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// A trashed folder to open. Unset lists the items deleted on their own,
+	// whose parent folder is not in the trash.
+	FolderId *string `protobuf:"bytes,2,opt,name=folder_id,json=folderId,proto3,oneof" json:"folder_id,omitempty"`
+	// Max rows per page. Server clamps to <= 500; defaults to 200 when zero.
+	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// Opaque cursor from a previous response, bound to `folder_id`.
+	Cursor        *string `protobuf:"bytes,4,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTrashRequest) Reset() {
 	*x = ListTrashRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[49]
+	mi := &file_files_v1_files_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3772,7 +3916,7 @@ func (x *ListTrashRequest) String() string {
 func (*ListTrashRequest) ProtoMessage() {}
 
 func (x *ListTrashRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[49]
+	mi := &file_files_v1_files_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3785,7 +3929,7 @@ func (x *ListTrashRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTrashRequest.ProtoReflect.Descriptor instead.
 func (*ListTrashRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{49}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListTrashRequest) GetOrganizationId() string {
@@ -3795,17 +3939,44 @@ func (x *ListTrashRequest) GetOrganizationId() string {
 	return ""
 }
 
+func (x *ListTrashRequest) GetFolderId() string {
+	if x != nil && x.FolderId != nil {
+		return *x.FolderId
+	}
+	return ""
+}
+
+func (x *ListTrashRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListTrashRequest) GetCursor() string {
+	if x != nil && x.Cursor != nil {
+		return *x.Cursor
+	}
+	return ""
+}
+
 type ListTrashResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Files         []*File                `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
-	Folders       []*Folder              `protobuf:"bytes,2,rep,name=folders,proto3" json:"folders,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Files   []*File                `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
+	Folders []*Folder              `protobuf:"bytes,2,rep,name=folders,proto3" json:"folders,omitempty"`
+	// Set when more pages exist. Pass back as `cursor` on the next request.
+	NextCursor *string `protobuf:"bytes,3,opt,name=next_cursor,json=nextCursor,proto3,oneof" json:"next_cursor,omitempty"`
+	// The opened folder and its trashed ancestors, outermost first.
+	Path []*Folder `protobuf:"bytes,4,rep,name=path,proto3" json:"path,omitempty"`
+	// Trashed direct children of each folder in `folders`, keyed by folder id.
+	FolderSummaries map[string]*TrashFolderSummary `protobuf:"bytes,5,rep,name=folder_summaries,json=folderSummaries,proto3" json:"folder_summaries,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ListTrashResponse) Reset() {
 	*x = ListTrashResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[50]
+	mi := &file_files_v1_files_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3817,7 +3988,7 @@ func (x *ListTrashResponse) String() string {
 func (*ListTrashResponse) ProtoMessage() {}
 
 func (x *ListTrashResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[50]
+	mi := &file_files_v1_files_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3830,7 +4001,7 @@ func (x *ListTrashResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTrashResponse.ProtoReflect.Descriptor instead.
 func (*ListTrashResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{50}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListTrashResponse) GetFiles() []*File {
@@ -3847,6 +4018,79 @@ func (x *ListTrashResponse) GetFolders() []*Folder {
 	return nil
 }
 
+func (x *ListTrashResponse) GetNextCursor() string {
+	if x != nil && x.NextCursor != nil {
+		return *x.NextCursor
+	}
+	return ""
+}
+
+func (x *ListTrashResponse) GetPath() []*Folder {
+	if x != nil {
+		return x.Path
+	}
+	return nil
+}
+
+func (x *ListTrashResponse) GetFolderSummaries() map[string]*TrashFolderSummary {
+	if x != nil {
+		return x.FolderSummaries
+	}
+	return nil
+}
+
+type TrashFolderSummary struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemCount     int32                  `protobuf:"varint,1,opt,name=item_count,json=itemCount,proto3" json:"item_count,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrashFolderSummary) Reset() {
+	*x = TrashFolderSummary{}
+	mi := &file_files_v1_files_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrashFolderSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrashFolderSummary) ProtoMessage() {}
+
+func (x *TrashFolderSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_files_v1_files_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrashFolderSummary.ProtoReflect.Descriptor instead.
+func (*TrashFolderSummary) Descriptor() ([]byte, []int) {
+	return file_files_v1_files_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *TrashFolderSummary) GetItemCount() int32 {
+	if x != nil {
+		return x.ItemCount
+	}
+	return 0
+}
+
+func (x *TrashFolderSummary) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
 type RestoreFolderRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	FolderId       string                 `protobuf:"bytes,1,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"`
@@ -3857,7 +4101,7 @@ type RestoreFolderRequest struct {
 
 func (x *RestoreFolderRequest) Reset() {
 	*x = RestoreFolderRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[51]
+	mi := &file_files_v1_files_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3869,7 +4113,7 @@ func (x *RestoreFolderRequest) String() string {
 func (*RestoreFolderRequest) ProtoMessage() {}
 
 func (x *RestoreFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[51]
+	mi := &file_files_v1_files_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3882,7 +4126,7 @@ func (x *RestoreFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreFolderRequest.ProtoReflect.Descriptor instead.
 func (*RestoreFolderRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{51}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *RestoreFolderRequest) GetFolderId() string {
@@ -3914,7 +4158,7 @@ type FileVersion struct {
 
 func (x *FileVersion) Reset() {
 	*x = FileVersion{}
-	mi := &file_files_v1_files_proto_msgTypes[52]
+	mi := &file_files_v1_files_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3926,7 +4170,7 @@ func (x *FileVersion) String() string {
 func (*FileVersion) ProtoMessage() {}
 
 func (x *FileVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[52]
+	mi := &file_files_v1_files_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3939,7 +4183,7 @@ func (x *FileVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileVersion.ProtoReflect.Descriptor instead.
 func (*FileVersion) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{52}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *FileVersion) GetId() string {
@@ -4001,7 +4245,7 @@ type ListFileVersionsRequest struct {
 
 func (x *ListFileVersionsRequest) Reset() {
 	*x = ListFileVersionsRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[53]
+	mi := &file_files_v1_files_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4013,7 +4257,7 @@ func (x *ListFileVersionsRequest) String() string {
 func (*ListFileVersionsRequest) ProtoMessage() {}
 
 func (x *ListFileVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[53]
+	mi := &file_files_v1_files_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4026,7 +4270,7 @@ func (x *ListFileVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFileVersionsRequest.ProtoReflect.Descriptor instead.
 func (*ListFileVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{53}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListFileVersionsRequest) GetFileId() string {
@@ -4052,7 +4296,7 @@ type ListFileVersionsResponse struct {
 
 func (x *ListFileVersionsResponse) Reset() {
 	*x = ListFileVersionsResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[54]
+	mi := &file_files_v1_files_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4064,7 +4308,7 @@ func (x *ListFileVersionsResponse) String() string {
 func (*ListFileVersionsResponse) ProtoMessage() {}
 
 func (x *ListFileVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[54]
+	mi := &file_files_v1_files_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4077,7 +4321,7 @@ func (x *ListFileVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFileVersionsResponse.ProtoReflect.Descriptor instead.
 func (*ListFileVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{54}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ListFileVersionsResponse) GetVersions() []*FileVersion {
@@ -4098,7 +4342,7 @@ type RestoreFileVersionRequest struct {
 
 func (x *RestoreFileVersionRequest) Reset() {
 	*x = RestoreFileVersionRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[55]
+	mi := &file_files_v1_files_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4110,7 +4354,7 @@ func (x *RestoreFileVersionRequest) String() string {
 func (*RestoreFileVersionRequest) ProtoMessage() {}
 
 func (x *RestoreFileVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[55]
+	mi := &file_files_v1_files_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4123,7 +4367,7 @@ func (x *RestoreFileVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreFileVersionRequest.ProtoReflect.Descriptor instead.
 func (*RestoreFileVersionRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{55}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *RestoreFileVersionRequest) GetFileId() string {
@@ -4159,7 +4403,7 @@ type OrgFileVersionPolicy struct {
 
 func (x *OrgFileVersionPolicy) Reset() {
 	*x = OrgFileVersionPolicy{}
-	mi := &file_files_v1_files_proto_msgTypes[56]
+	mi := &file_files_v1_files_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4171,7 +4415,7 @@ func (x *OrgFileVersionPolicy) String() string {
 func (*OrgFileVersionPolicy) ProtoMessage() {}
 
 func (x *OrgFileVersionPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[56]
+	mi := &file_files_v1_files_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4184,7 +4428,7 @@ func (x *OrgFileVersionPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgFileVersionPolicy.ProtoReflect.Descriptor instead.
 func (*OrgFileVersionPolicy) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{56}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *OrgFileVersionPolicy) GetOrganizationId() string {
@@ -4210,7 +4454,7 @@ type GetOrgFileVersionPolicyRequest struct {
 
 func (x *GetOrgFileVersionPolicyRequest) Reset() {
 	*x = GetOrgFileVersionPolicyRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[57]
+	mi := &file_files_v1_files_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4222,7 +4466,7 @@ func (x *GetOrgFileVersionPolicyRequest) String() string {
 func (*GetOrgFileVersionPolicyRequest) ProtoMessage() {}
 
 func (x *GetOrgFileVersionPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[57]
+	mi := &file_files_v1_files_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4235,7 +4479,7 @@ func (x *GetOrgFileVersionPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgFileVersionPolicyRequest.ProtoReflect.Descriptor instead.
 func (*GetOrgFileVersionPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{57}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetOrgFileVersionPolicyRequest) GetOrganizationId() string {
@@ -4254,7 +4498,7 @@ type GetOrgFileVersionPolicyResponse struct {
 
 func (x *GetOrgFileVersionPolicyResponse) Reset() {
 	*x = GetOrgFileVersionPolicyResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[58]
+	mi := &file_files_v1_files_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4266,7 +4510,7 @@ func (x *GetOrgFileVersionPolicyResponse) String() string {
 func (*GetOrgFileVersionPolicyResponse) ProtoMessage() {}
 
 func (x *GetOrgFileVersionPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[58]
+	mi := &file_files_v1_files_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4279,7 +4523,7 @@ func (x *GetOrgFileVersionPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgFileVersionPolicyResponse.ProtoReflect.Descriptor instead.
 func (*GetOrgFileVersionPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{58}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GetOrgFileVersionPolicyResponse) GetPolicy() *OrgFileVersionPolicy {
@@ -4299,7 +4543,7 @@ type UpdateOrgFileVersionPolicyRequest struct {
 
 func (x *UpdateOrgFileVersionPolicyRequest) Reset() {
 	*x = UpdateOrgFileVersionPolicyRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[59]
+	mi := &file_files_v1_files_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4311,7 +4555,7 @@ func (x *UpdateOrgFileVersionPolicyRequest) String() string {
 func (*UpdateOrgFileVersionPolicyRequest) ProtoMessage() {}
 
 func (x *UpdateOrgFileVersionPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[59]
+	mi := &file_files_v1_files_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4324,7 +4568,7 @@ func (x *UpdateOrgFileVersionPolicyRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use UpdateOrgFileVersionPolicyRequest.ProtoReflect.Descriptor instead.
 func (*UpdateOrgFileVersionPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{59}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *UpdateOrgFileVersionPolicyRequest) GetOrganizationId() string {
@@ -4350,7 +4594,7 @@ type UpdateOrgFileVersionPolicyResponse struct {
 
 func (x *UpdateOrgFileVersionPolicyResponse) Reset() {
 	*x = UpdateOrgFileVersionPolicyResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[60]
+	mi := &file_files_v1_files_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4362,7 +4606,7 @@ func (x *UpdateOrgFileVersionPolicyResponse) String() string {
 func (*UpdateOrgFileVersionPolicyResponse) ProtoMessage() {}
 
 func (x *UpdateOrgFileVersionPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[60]
+	mi := &file_files_v1_files_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4375,7 +4619,7 @@ func (x *UpdateOrgFileVersionPolicyResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use UpdateOrgFileVersionPolicyResponse.ProtoReflect.Descriptor instead.
 func (*UpdateOrgFileVersionPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{60}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *UpdateOrgFileVersionPolicyResponse) GetPolicy() *OrgFileVersionPolicy {
@@ -4404,7 +4648,7 @@ type FilterCriteria struct {
 
 func (x *FilterCriteria) Reset() {
 	*x = FilterCriteria{}
-	mi := &file_files_v1_files_proto_msgTypes[61]
+	mi := &file_files_v1_files_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4416,7 +4660,7 @@ func (x *FilterCriteria) String() string {
 func (*FilterCriteria) ProtoMessage() {}
 
 func (x *FilterCriteria) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[61]
+	mi := &file_files_v1_files_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4429,7 +4673,7 @@ func (x *FilterCriteria) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FilterCriteria.ProtoReflect.Descriptor instead.
 func (*FilterCriteria) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{61}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *FilterCriteria) GetExtensions() []string {
@@ -4506,7 +4750,7 @@ type IconValue struct {
 
 func (x *IconValue) Reset() {
 	*x = IconValue{}
-	mi := &file_files_v1_files_proto_msgTypes[62]
+	mi := &file_files_v1_files_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4518,7 +4762,7 @@ func (x *IconValue) String() string {
 func (*IconValue) ProtoMessage() {}
 
 func (x *IconValue) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[62]
+	mi := &file_files_v1_files_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4531,7 +4775,7 @@ func (x *IconValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IconValue.ProtoReflect.Descriptor instead.
 func (*IconValue) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{62}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *IconValue) GetType() string {
@@ -4569,7 +4813,7 @@ type SavedFilter struct {
 
 func (x *SavedFilter) Reset() {
 	*x = SavedFilter{}
-	mi := &file_files_v1_files_proto_msgTypes[63]
+	mi := &file_files_v1_files_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4581,7 +4825,7 @@ func (x *SavedFilter) String() string {
 func (*SavedFilter) ProtoMessage() {}
 
 func (x *SavedFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[63]
+	mi := &file_files_v1_files_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4594,7 +4838,7 @@ func (x *SavedFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SavedFilter.ProtoReflect.Descriptor instead.
 func (*SavedFilter) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{63}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *SavedFilter) GetId() string {
@@ -4690,7 +4934,7 @@ type CreateSavedFilterResponse struct {
 
 func (x *CreateSavedFilterResponse) Reset() {
 	*x = CreateSavedFilterResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[64]
+	mi := &file_files_v1_files_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4702,7 +4946,7 @@ func (x *CreateSavedFilterResponse) String() string {
 func (*CreateSavedFilterResponse) ProtoMessage() {}
 
 func (x *CreateSavedFilterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[64]
+	mi := &file_files_v1_files_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4715,7 +4959,7 @@ func (x *CreateSavedFilterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSavedFilterResponse.ProtoReflect.Descriptor instead.
 func (*CreateSavedFilterResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{64}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *CreateSavedFilterResponse) GetFilter() *SavedFilter {
@@ -4734,7 +4978,7 @@ type GetSavedFilterResponse struct {
 
 func (x *GetSavedFilterResponse) Reset() {
 	*x = GetSavedFilterResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[65]
+	mi := &file_files_v1_files_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4746,7 +4990,7 @@ func (x *GetSavedFilterResponse) String() string {
 func (*GetSavedFilterResponse) ProtoMessage() {}
 
 func (x *GetSavedFilterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[65]
+	mi := &file_files_v1_files_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4759,7 +5003,7 @@ func (x *GetSavedFilterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSavedFilterResponse.ProtoReflect.Descriptor instead.
 func (*GetSavedFilterResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{65}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *GetSavedFilterResponse) GetFilter() *SavedFilter {
@@ -4778,7 +5022,7 @@ type UpdateSavedFilterResponse struct {
 
 func (x *UpdateSavedFilterResponse) Reset() {
 	*x = UpdateSavedFilterResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[66]
+	mi := &file_files_v1_files_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4790,7 +5034,7 @@ func (x *UpdateSavedFilterResponse) String() string {
 func (*UpdateSavedFilterResponse) ProtoMessage() {}
 
 func (x *UpdateSavedFilterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[66]
+	mi := &file_files_v1_files_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4803,7 +5047,7 @@ func (x *UpdateSavedFilterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSavedFilterResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSavedFilterResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{66}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *UpdateSavedFilterResponse) GetFilter() *SavedFilter {
@@ -4828,7 +5072,7 @@ type CreateSavedFilterRequest struct {
 
 func (x *CreateSavedFilterRequest) Reset() {
 	*x = CreateSavedFilterRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[67]
+	mi := &file_files_v1_files_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4840,7 +5084,7 @@ func (x *CreateSavedFilterRequest) String() string {
 func (*CreateSavedFilterRequest) ProtoMessage() {}
 
 func (x *CreateSavedFilterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[67]
+	mi := &file_files_v1_files_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4853,7 +5097,7 @@ func (x *CreateSavedFilterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSavedFilterRequest.ProtoReflect.Descriptor instead.
 func (*CreateSavedFilterRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{67}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *CreateSavedFilterRequest) GetOrganizationId() string {
@@ -4915,7 +5159,7 @@ type GetSavedFilterRequest struct {
 
 func (x *GetSavedFilterRequest) Reset() {
 	*x = GetSavedFilterRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[68]
+	mi := &file_files_v1_files_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4927,7 +5171,7 @@ func (x *GetSavedFilterRequest) String() string {
 func (*GetSavedFilterRequest) ProtoMessage() {}
 
 func (x *GetSavedFilterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[68]
+	mi := &file_files_v1_files_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4940,7 +5184,7 @@ func (x *GetSavedFilterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSavedFilterRequest.ProtoReflect.Descriptor instead.
 func (*GetSavedFilterRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{68}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *GetSavedFilterRequest) GetFilterId() string {
@@ -4973,7 +5217,7 @@ type UpdateSavedFilterRequest struct {
 
 func (x *UpdateSavedFilterRequest) Reset() {
 	*x = UpdateSavedFilterRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[69]
+	mi := &file_files_v1_files_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4985,7 +5229,7 @@ func (x *UpdateSavedFilterRequest) String() string {
 func (*UpdateSavedFilterRequest) ProtoMessage() {}
 
 func (x *UpdateSavedFilterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[69]
+	mi := &file_files_v1_files_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4998,7 +5242,7 @@ func (x *UpdateSavedFilterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSavedFilterRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSavedFilterRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{69}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *UpdateSavedFilterRequest) GetFilterId() string {
@@ -5067,7 +5311,7 @@ type DeleteSavedFilterRequest struct {
 
 func (x *DeleteSavedFilterRequest) Reset() {
 	*x = DeleteSavedFilterRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[70]
+	mi := &file_files_v1_files_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5079,7 +5323,7 @@ func (x *DeleteSavedFilterRequest) String() string {
 func (*DeleteSavedFilterRequest) ProtoMessage() {}
 
 func (x *DeleteSavedFilterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[70]
+	mi := &file_files_v1_files_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5092,7 +5336,7 @@ func (x *DeleteSavedFilterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSavedFilterRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSavedFilterRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{70}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *DeleteSavedFilterRequest) GetFilterId() string {
@@ -5119,7 +5363,7 @@ type DeleteSavedFilterResponse struct {
 
 func (x *DeleteSavedFilterResponse) Reset() {
 	*x = DeleteSavedFilterResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[71]
+	mi := &file_files_v1_files_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5131,7 +5375,7 @@ func (x *DeleteSavedFilterResponse) String() string {
 func (*DeleteSavedFilterResponse) ProtoMessage() {}
 
 func (x *DeleteSavedFilterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[71]
+	mi := &file_files_v1_files_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5144,7 +5388,7 @@ func (x *DeleteSavedFilterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSavedFilterResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSavedFilterResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{71}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *DeleteSavedFilterResponse) GetSuccess() bool {
@@ -5171,7 +5415,7 @@ type ListSavedFiltersRequest struct {
 
 func (x *ListSavedFiltersRequest) Reset() {
 	*x = ListSavedFiltersRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[72]
+	mi := &file_files_v1_files_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5183,7 +5427,7 @@ func (x *ListSavedFiltersRequest) String() string {
 func (*ListSavedFiltersRequest) ProtoMessage() {}
 
 func (x *ListSavedFiltersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[72]
+	mi := &file_files_v1_files_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5196,7 +5440,7 @@ func (x *ListSavedFiltersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSavedFiltersRequest.ProtoReflect.Descriptor instead.
 func (*ListSavedFiltersRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{72}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ListSavedFiltersRequest) GetOrganizationId() string {
@@ -5222,7 +5466,7 @@ type ListSavedFiltersResponse struct {
 
 func (x *ListSavedFiltersResponse) Reset() {
 	*x = ListSavedFiltersResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[73]
+	mi := &file_files_v1_files_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5234,7 +5478,7 @@ func (x *ListSavedFiltersResponse) String() string {
 func (*ListSavedFiltersResponse) ProtoMessage() {}
 
 func (x *ListSavedFiltersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[73]
+	mi := &file_files_v1_files_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5247,7 +5491,7 @@ func (x *ListSavedFiltersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSavedFiltersResponse.ProtoReflect.Descriptor instead.
 func (*ListSavedFiltersResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{73}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ListSavedFiltersResponse) GetFilters() []*SavedFilter {
@@ -5274,7 +5518,7 @@ type OrgStorageQuota struct {
 
 func (x *OrgStorageQuota) Reset() {
 	*x = OrgStorageQuota{}
-	mi := &file_files_v1_files_proto_msgTypes[74]
+	mi := &file_files_v1_files_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5286,7 +5530,7 @@ func (x *OrgStorageQuota) String() string {
 func (*OrgStorageQuota) ProtoMessage() {}
 
 func (x *OrgStorageQuota) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[74]
+	mi := &file_files_v1_files_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5299,7 +5543,7 @@ func (x *OrgStorageQuota) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgStorageQuota.ProtoReflect.Descriptor instead.
 func (*OrgStorageQuota) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{74}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *OrgStorageQuota) GetId() string {
@@ -5367,7 +5611,7 @@ type GetOrgStorageQuotaRequest struct {
 
 func (x *GetOrgStorageQuotaRequest) Reset() {
 	*x = GetOrgStorageQuotaRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[75]
+	mi := &file_files_v1_files_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5379,7 +5623,7 @@ func (x *GetOrgStorageQuotaRequest) String() string {
 func (*GetOrgStorageQuotaRequest) ProtoMessage() {}
 
 func (x *GetOrgStorageQuotaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[75]
+	mi := &file_files_v1_files_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5392,7 +5636,7 @@ func (x *GetOrgStorageQuotaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgStorageQuotaRequest.ProtoReflect.Descriptor instead.
 func (*GetOrgStorageQuotaRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{75}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GetOrgStorageQuotaRequest) GetOrganizationId() string {
@@ -5416,7 +5660,7 @@ type GetOrgStorageQuotaResponse struct {
 
 func (x *GetOrgStorageQuotaResponse) Reset() {
 	*x = GetOrgStorageQuotaResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[76]
+	mi := &file_files_v1_files_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5428,7 +5672,7 @@ func (x *GetOrgStorageQuotaResponse) String() string {
 func (*GetOrgStorageQuotaResponse) ProtoMessage() {}
 
 func (x *GetOrgStorageQuotaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[76]
+	mi := &file_files_v1_files_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5441,7 +5685,7 @@ func (x *GetOrgStorageQuotaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgStorageQuotaResponse.ProtoReflect.Descriptor instead.
 func (*GetOrgStorageQuotaResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{76}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *GetOrgStorageQuotaResponse) GetQuota() *OrgStorageQuota {
@@ -5485,7 +5729,7 @@ type SetOrgStorageQuotaRequest struct {
 
 func (x *SetOrgStorageQuotaRequest) Reset() {
 	*x = SetOrgStorageQuotaRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[77]
+	mi := &file_files_v1_files_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5497,7 +5741,7 @@ func (x *SetOrgStorageQuotaRequest) String() string {
 func (*SetOrgStorageQuotaRequest) ProtoMessage() {}
 
 func (x *SetOrgStorageQuotaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[77]
+	mi := &file_files_v1_files_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5510,7 +5754,7 @@ func (x *SetOrgStorageQuotaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrgStorageQuotaRequest.ProtoReflect.Descriptor instead.
 func (*SetOrgStorageQuotaRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{77}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *SetOrgStorageQuotaRequest) GetOrganizationId() string {
@@ -5557,7 +5801,7 @@ type SetOrgStorageQuotaResponse struct {
 
 func (x *SetOrgStorageQuotaResponse) Reset() {
 	*x = SetOrgStorageQuotaResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[78]
+	mi := &file_files_v1_files_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5569,7 +5813,7 @@ func (x *SetOrgStorageQuotaResponse) String() string {
 func (*SetOrgStorageQuotaResponse) ProtoMessage() {}
 
 func (x *SetOrgStorageQuotaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[78]
+	mi := &file_files_v1_files_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5582,7 +5826,7 @@ func (x *SetOrgStorageQuotaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrgStorageQuotaResponse.ProtoReflect.Descriptor instead.
 func (*SetOrgStorageQuotaResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{78}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *SetOrgStorageQuotaResponse) GetQuota() *OrgStorageQuota {
@@ -5609,7 +5853,7 @@ type UserStorageQuotaOverrideInfo struct {
 
 func (x *UserStorageQuotaOverrideInfo) Reset() {
 	*x = UserStorageQuotaOverrideInfo{}
-	mi := &file_files_v1_files_proto_msgTypes[79]
+	mi := &file_files_v1_files_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5621,7 +5865,7 @@ func (x *UserStorageQuotaOverrideInfo) String() string {
 func (*UserStorageQuotaOverrideInfo) ProtoMessage() {}
 
 func (x *UserStorageQuotaOverrideInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[79]
+	mi := &file_files_v1_files_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5634,7 +5878,7 @@ func (x *UserStorageQuotaOverrideInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserStorageQuotaOverrideInfo.ProtoReflect.Descriptor instead.
 func (*UserStorageQuotaOverrideInfo) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{79}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *UserStorageQuotaOverrideInfo) GetId() string {
@@ -5703,7 +5947,7 @@ type GetUserStorageQuotaRequest struct {
 
 func (x *GetUserStorageQuotaRequest) Reset() {
 	*x = GetUserStorageQuotaRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[80]
+	mi := &file_files_v1_files_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5715,7 +5959,7 @@ func (x *GetUserStorageQuotaRequest) String() string {
 func (*GetUserStorageQuotaRequest) ProtoMessage() {}
 
 func (x *GetUserStorageQuotaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[80]
+	mi := &file_files_v1_files_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5728,7 +5972,7 @@ func (x *GetUserStorageQuotaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserStorageQuotaRequest.ProtoReflect.Descriptor instead.
 func (*GetUserStorageQuotaRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{80}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *GetUserStorageQuotaRequest) GetOrganizationId() string {
@@ -5758,7 +6002,7 @@ type GetUserStorageQuotaResponse struct {
 
 func (x *GetUserStorageQuotaResponse) Reset() {
 	*x = GetUserStorageQuotaResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[81]
+	mi := &file_files_v1_files_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5770,7 +6014,7 @@ func (x *GetUserStorageQuotaResponse) String() string {
 func (*GetUserStorageQuotaResponse) ProtoMessage() {}
 
 func (x *GetUserStorageQuotaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[81]
+	mi := &file_files_v1_files_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5783,7 +6027,7 @@ func (x *GetUserStorageQuotaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserStorageQuotaResponse.ProtoReflect.Descriptor instead.
 func (*GetUserStorageQuotaResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{81}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *GetUserStorageQuotaResponse) GetEffectiveQuotaBytes() int64 {
@@ -5833,7 +6077,7 @@ type SetUserStorageQuotaOverrideRequest struct {
 
 func (x *SetUserStorageQuotaOverrideRequest) Reset() {
 	*x = SetUserStorageQuotaOverrideRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[82]
+	mi := &file_files_v1_files_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5845,7 +6089,7 @@ func (x *SetUserStorageQuotaOverrideRequest) String() string {
 func (*SetUserStorageQuotaOverrideRequest) ProtoMessage() {}
 
 func (x *SetUserStorageQuotaOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[82]
+	mi := &file_files_v1_files_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5858,7 +6102,7 @@ func (x *SetUserStorageQuotaOverrideRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SetUserStorageQuotaOverrideRequest.ProtoReflect.Descriptor instead.
 func (*SetUserStorageQuotaOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{82}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *SetUserStorageQuotaOverrideRequest) GetOrganizationId() string {
@@ -5898,7 +6142,7 @@ type SetUserStorageQuotaOverrideResponse struct {
 
 func (x *SetUserStorageQuotaOverrideResponse) Reset() {
 	*x = SetUserStorageQuotaOverrideResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[83]
+	mi := &file_files_v1_files_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5910,7 +6154,7 @@ func (x *SetUserStorageQuotaOverrideResponse) String() string {
 func (*SetUserStorageQuotaOverrideResponse) ProtoMessage() {}
 
 func (x *SetUserStorageQuotaOverrideResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[83]
+	mi := &file_files_v1_files_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5923,7 +6167,7 @@ func (x *SetUserStorageQuotaOverrideResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SetUserStorageQuotaOverrideResponse.ProtoReflect.Descriptor instead.
 func (*SetUserStorageQuotaOverrideResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{83}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *SetUserStorageQuotaOverrideResponse) GetOverride() *UserStorageQuotaOverrideInfo {
@@ -5943,7 +6187,7 @@ type RemoveUserStorageQuotaOverrideRequest struct {
 
 func (x *RemoveUserStorageQuotaOverrideRequest) Reset() {
 	*x = RemoveUserStorageQuotaOverrideRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[84]
+	mi := &file_files_v1_files_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5955,7 +6199,7 @@ func (x *RemoveUserStorageQuotaOverrideRequest) String() string {
 func (*RemoveUserStorageQuotaOverrideRequest) ProtoMessage() {}
 
 func (x *RemoveUserStorageQuotaOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[84]
+	mi := &file_files_v1_files_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5968,7 +6212,7 @@ func (x *RemoveUserStorageQuotaOverrideRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use RemoveUserStorageQuotaOverrideRequest.ProtoReflect.Descriptor instead.
 func (*RemoveUserStorageQuotaOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{84}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *RemoveUserStorageQuotaOverrideRequest) GetOrganizationId() string {
@@ -5994,7 +6238,7 @@ type RemoveUserStorageQuotaOverrideResponse struct {
 
 func (x *RemoveUserStorageQuotaOverrideResponse) Reset() {
 	*x = RemoveUserStorageQuotaOverrideResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[85]
+	mi := &file_files_v1_files_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6006,7 +6250,7 @@ func (x *RemoveUserStorageQuotaOverrideResponse) String() string {
 func (*RemoveUserStorageQuotaOverrideResponse) ProtoMessage() {}
 
 func (x *RemoveUserStorageQuotaOverrideResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[85]
+	mi := &file_files_v1_files_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6019,7 +6263,7 @@ func (x *RemoveUserStorageQuotaOverrideResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use RemoveUserStorageQuotaOverrideResponse.ProtoReflect.Descriptor instead.
 func (*RemoveUserStorageQuotaOverrideResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{85}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *RemoveUserStorageQuotaOverrideResponse) GetSuccess() bool {
@@ -6038,7 +6282,7 @@ type ListUserStorageQuotaOverridesRequest struct {
 
 func (x *ListUserStorageQuotaOverridesRequest) Reset() {
 	*x = ListUserStorageQuotaOverridesRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[86]
+	mi := &file_files_v1_files_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6050,7 +6294,7 @@ func (x *ListUserStorageQuotaOverridesRequest) String() string {
 func (*ListUserStorageQuotaOverridesRequest) ProtoMessage() {}
 
 func (x *ListUserStorageQuotaOverridesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[86]
+	mi := &file_files_v1_files_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6063,7 +6307,7 @@ func (x *ListUserStorageQuotaOverridesRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListUserStorageQuotaOverridesRequest.ProtoReflect.Descriptor instead.
 func (*ListUserStorageQuotaOverridesRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{86}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ListUserStorageQuotaOverridesRequest) GetOrganizationId() string {
@@ -6082,7 +6326,7 @@ type ListUserStorageQuotaOverridesResponse struct {
 
 func (x *ListUserStorageQuotaOverridesResponse) Reset() {
 	*x = ListUserStorageQuotaOverridesResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[87]
+	mi := &file_files_v1_files_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6094,7 +6338,7 @@ func (x *ListUserStorageQuotaOverridesResponse) String() string {
 func (*ListUserStorageQuotaOverridesResponse) ProtoMessage() {}
 
 func (x *ListUserStorageQuotaOverridesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[87]
+	mi := &file_files_v1_files_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6107,7 +6351,7 @@ func (x *ListUserStorageQuotaOverridesResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListUserStorageQuotaOverridesResponse.ProtoReflect.Descriptor instead.
 func (*ListUserStorageQuotaOverridesResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{87}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ListUserStorageQuotaOverridesResponse) GetOverrides() []*UserStorageQuotaOverrideInfo {
@@ -6134,7 +6378,7 @@ type StorageUsageInfo struct {
 
 func (x *StorageUsageInfo) Reset() {
 	*x = StorageUsageInfo{}
-	mi := &file_files_v1_files_proto_msgTypes[88]
+	mi := &file_files_v1_files_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6146,7 +6390,7 @@ func (x *StorageUsageInfo) String() string {
 func (*StorageUsageInfo) ProtoMessage() {}
 
 func (x *StorageUsageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[88]
+	mi := &file_files_v1_files_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6159,7 +6403,7 @@ func (x *StorageUsageInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageUsageInfo.ProtoReflect.Descriptor instead.
 func (*StorageUsageInfo) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{88}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *StorageUsageInfo) GetUserId() string {
@@ -6228,7 +6472,7 @@ type GetStorageUsageRequest struct {
 
 func (x *GetStorageUsageRequest) Reset() {
 	*x = GetStorageUsageRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[89]
+	mi := &file_files_v1_files_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6240,7 +6484,7 @@ func (x *GetStorageUsageRequest) String() string {
 func (*GetStorageUsageRequest) ProtoMessage() {}
 
 func (x *GetStorageUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[89]
+	mi := &file_files_v1_files_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6253,7 +6497,7 @@ func (x *GetStorageUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStorageUsageRequest.ProtoReflect.Descriptor instead.
 func (*GetStorageUsageRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{89}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *GetStorageUsageRequest) GetOrganizationId() string {
@@ -6279,7 +6523,7 @@ type GetStorageUsageResponse struct {
 
 func (x *GetStorageUsageResponse) Reset() {
 	*x = GetStorageUsageResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[90]
+	mi := &file_files_v1_files_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6291,7 +6535,7 @@ func (x *GetStorageUsageResponse) String() string {
 func (*GetStorageUsageResponse) ProtoMessage() {}
 
 func (x *GetStorageUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[90]
+	mi := &file_files_v1_files_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6304,7 +6548,7 @@ func (x *GetStorageUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStorageUsageResponse.ProtoReflect.Descriptor instead.
 func (*GetStorageUsageResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{90}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *GetStorageUsageResponse) GetUsage() *StorageUsageInfo {
@@ -6323,7 +6567,7 @@ type ListOrgStorageUsageRequest struct {
 
 func (x *ListOrgStorageUsageRequest) Reset() {
 	*x = ListOrgStorageUsageRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[91]
+	mi := &file_files_v1_files_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6335,7 +6579,7 @@ func (x *ListOrgStorageUsageRequest) String() string {
 func (*ListOrgStorageUsageRequest) ProtoMessage() {}
 
 func (x *ListOrgStorageUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[91]
+	mi := &file_files_v1_files_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6348,7 +6592,7 @@ func (x *ListOrgStorageUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgStorageUsageRequest.ProtoReflect.Descriptor instead.
 func (*ListOrgStorageUsageRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{91}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ListOrgStorageUsageRequest) GetOrganizationId() string {
@@ -6369,7 +6613,7 @@ type ListOrgStorageUsageResponse struct {
 
 func (x *ListOrgStorageUsageResponse) Reset() {
 	*x = ListOrgStorageUsageResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[92]
+	mi := &file_files_v1_files_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6381,7 +6625,7 @@ func (x *ListOrgStorageUsageResponse) String() string {
 func (*ListOrgStorageUsageResponse) ProtoMessage() {}
 
 func (x *ListOrgStorageUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[92]
+	mi := &file_files_v1_files_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6394,7 +6638,7 @@ func (x *ListOrgStorageUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgStorageUsageResponse.ProtoReflect.Descriptor instead.
 func (*ListOrgStorageUsageResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{92}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *ListOrgStorageUsageResponse) GetUsers() []*StorageUsageInfo {
@@ -6428,7 +6672,7 @@ type RecalculateStorageUsageRequest struct {
 
 func (x *RecalculateStorageUsageRequest) Reset() {
 	*x = RecalculateStorageUsageRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[93]
+	mi := &file_files_v1_files_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6440,7 +6684,7 @@ func (x *RecalculateStorageUsageRequest) String() string {
 func (*RecalculateStorageUsageRequest) ProtoMessage() {}
 
 func (x *RecalculateStorageUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[93]
+	mi := &file_files_v1_files_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6453,7 +6697,7 @@ func (x *RecalculateStorageUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecalculateStorageUsageRequest.ProtoReflect.Descriptor instead.
 func (*RecalculateStorageUsageRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{93}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *RecalculateStorageUsageRequest) GetOrganizationId() string {
@@ -6479,7 +6723,7 @@ type RecalculateStorageUsageResponse struct {
 
 func (x *RecalculateStorageUsageResponse) Reset() {
 	*x = RecalculateStorageUsageResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[94]
+	mi := &file_files_v1_files_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6491,7 +6735,7 @@ func (x *RecalculateStorageUsageResponse) String() string {
 func (*RecalculateStorageUsageResponse) ProtoMessage() {}
 
 func (x *RecalculateStorageUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[94]
+	mi := &file_files_v1_files_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6504,7 +6748,7 @@ func (x *RecalculateStorageUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecalculateStorageUsageResponse.ProtoReflect.Descriptor instead.
 func (*RecalculateStorageUsageResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{94}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *RecalculateStorageUsageResponse) GetRecalculated() []*StorageUsageInfo {
@@ -6524,7 +6768,7 @@ type CheckStorageQuotaRequest struct {
 
 func (x *CheckStorageQuotaRequest) Reset() {
 	*x = CheckStorageQuotaRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[95]
+	mi := &file_files_v1_files_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6536,7 +6780,7 @@ func (x *CheckStorageQuotaRequest) String() string {
 func (*CheckStorageQuotaRequest) ProtoMessage() {}
 
 func (x *CheckStorageQuotaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[95]
+	mi := &file_files_v1_files_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6549,7 +6793,7 @@ func (x *CheckStorageQuotaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckStorageQuotaRequest.ProtoReflect.Descriptor instead.
 func (*CheckStorageQuotaRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{95}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *CheckStorageQuotaRequest) GetOrganizationId() string {
@@ -6580,7 +6824,7 @@ type CheckStorageQuotaResponse struct {
 
 func (x *CheckStorageQuotaResponse) Reset() {
 	*x = CheckStorageQuotaResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[96]
+	mi := &file_files_v1_files_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6592,7 +6836,7 @@ func (x *CheckStorageQuotaResponse) String() string {
 func (*CheckStorageQuotaResponse) ProtoMessage() {}
 
 func (x *CheckStorageQuotaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[96]
+	mi := &file_files_v1_files_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6605,7 +6849,7 @@ func (x *CheckStorageQuotaResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckStorageQuotaResponse.ProtoReflect.Descriptor instead.
 func (*CheckStorageQuotaResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{96}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *CheckStorageQuotaResponse) GetAllowed() bool {
@@ -6661,7 +6905,7 @@ type FolderTreeNode struct {
 
 func (x *FolderTreeNode) Reset() {
 	*x = FolderTreeNode{}
-	mi := &file_files_v1_files_proto_msgTypes[97]
+	mi := &file_files_v1_files_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6673,7 +6917,7 @@ func (x *FolderTreeNode) String() string {
 func (*FolderTreeNode) ProtoMessage() {}
 
 func (x *FolderTreeNode) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[97]
+	mi := &file_files_v1_files_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6686,7 +6930,7 @@ func (x *FolderTreeNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderTreeNode.ProtoReflect.Descriptor instead.
 func (*FolderTreeNode) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{97}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *FolderTreeNode) GetName() string {
@@ -6715,7 +6959,7 @@ type CreatedFolderInfo struct {
 
 func (x *CreatedFolderInfo) Reset() {
 	*x = CreatedFolderInfo{}
-	mi := &file_files_v1_files_proto_msgTypes[98]
+	mi := &file_files_v1_files_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6727,7 +6971,7 @@ func (x *CreatedFolderInfo) String() string {
 func (*CreatedFolderInfo) ProtoMessage() {}
 
 func (x *CreatedFolderInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[98]
+	mi := &file_files_v1_files_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6740,7 +6984,7 @@ func (x *CreatedFolderInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatedFolderInfo.ProtoReflect.Descriptor instead.
 func (*CreatedFolderInfo) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{98}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *CreatedFolderInfo) GetId() string {
@@ -6784,7 +7028,7 @@ type CreateFolderTreeRequest struct {
 
 func (x *CreateFolderTreeRequest) Reset() {
 	*x = CreateFolderTreeRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[99]
+	mi := &file_files_v1_files_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6796,7 +7040,7 @@ func (x *CreateFolderTreeRequest) String() string {
 func (*CreateFolderTreeRequest) ProtoMessage() {}
 
 func (x *CreateFolderTreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[99]
+	mi := &file_files_v1_files_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6809,7 +7053,7 @@ func (x *CreateFolderTreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFolderTreeRequest.ProtoReflect.Descriptor instead.
 func (*CreateFolderTreeRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{99}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *CreateFolderTreeRequest) GetOrganizationId() string {
@@ -6856,7 +7100,7 @@ type CreateFolderTreeResponse struct {
 
 func (x *CreateFolderTreeResponse) Reset() {
 	*x = CreateFolderTreeResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[100]
+	mi := &file_files_v1_files_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6868,7 +7112,7 @@ func (x *CreateFolderTreeResponse) String() string {
 func (*CreateFolderTreeResponse) ProtoMessage() {}
 
 func (x *CreateFolderTreeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[100]
+	mi := &file_files_v1_files_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6881,7 +7125,7 @@ func (x *CreateFolderTreeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFolderTreeResponse.ProtoReflect.Descriptor instead.
 func (*CreateFolderTreeResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{100}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *CreateFolderTreeResponse) GetFolders() []*CreatedFolderInfo {
@@ -6900,7 +7144,7 @@ type EnsureRecordingsFolderRequest struct {
 
 func (x *EnsureRecordingsFolderRequest) Reset() {
 	*x = EnsureRecordingsFolderRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[101]
+	mi := &file_files_v1_files_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6912,7 +7156,7 @@ func (x *EnsureRecordingsFolderRequest) String() string {
 func (*EnsureRecordingsFolderRequest) ProtoMessage() {}
 
 func (x *EnsureRecordingsFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[101]
+	mi := &file_files_v1_files_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6925,7 +7169,7 @@ func (x *EnsureRecordingsFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureRecordingsFolderRequest.ProtoReflect.Descriptor instead.
 func (*EnsureRecordingsFolderRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{101}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *EnsureRecordingsFolderRequest) GetOrganizationId() string {
@@ -6949,17 +7193,20 @@ type Attachment struct {
 	// against its attachment copy.
 	SourceFileId *string `protobuf:"bytes,8,opt,name=source_file_id,json=sourceFileId,proto3,oneof" json:"source_file_id,omitempty"`
 	// File details (populated from the linked file)
-	Filename      string             `protobuf:"bytes,10,opt,name=filename,proto3" json:"filename,omitempty"`
-	MimeType      string             `protobuf:"bytes,11,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	SizeBytes     int64              `protobuf:"varint,12,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	OwnerInfo     *AttachedFileOwner `protobuf:"bytes,13,opt,name=owner_info,json=ownerInfo,proto3,oneof" json:"owner_info,omitempty"`
+	Filename  string             `protobuf:"bytes,10,opt,name=filename,proto3" json:"filename,omitempty"`
+	MimeType  string             `protobuf:"bytes,11,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	SizeBytes int64              `protobuf:"varint,12,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	OwnerInfo *AttachedFileOwner `protobuf:"bytes,13,opt,name=owner_info,json=ownerInfo,proto3,oneof" json:"owner_info,omitempty"`
+	// Version of the linked file; clients put it on thumbnail URLs so the
+	// browser may cache them.
+	FileVersion   *int32 `protobuf:"varint,14,opt,name=file_version,json=fileVersion,proto3,oneof" json:"file_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Attachment) Reset() {
 	*x = Attachment{}
-	mi := &file_files_v1_files_proto_msgTypes[102]
+	mi := &file_files_v1_files_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6971,7 +7218,7 @@ func (x *Attachment) String() string {
 func (*Attachment) ProtoMessage() {}
 
 func (x *Attachment) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[102]
+	mi := &file_files_v1_files_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6984,7 +7231,7 @@ func (x *Attachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attachment.ProtoReflect.Descriptor instead.
 func (*Attachment) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{102}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *Attachment) GetId() string {
@@ -7071,6 +7318,13 @@ func (x *Attachment) GetOwnerInfo() *AttachedFileOwner {
 	return nil
 }
 
+func (x *Attachment) GetFileVersion() int32 {
+	if x != nil && x.FileVersion != nil {
+		return *x.FileVersion
+	}
+	return 0
+}
+
 type AttachedFileOwner struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -7082,7 +7336,7 @@ type AttachedFileOwner struct {
 
 func (x *AttachedFileOwner) Reset() {
 	*x = AttachedFileOwner{}
-	mi := &file_files_v1_files_proto_msgTypes[103]
+	mi := &file_files_v1_files_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7094,7 +7348,7 @@ func (x *AttachedFileOwner) String() string {
 func (*AttachedFileOwner) ProtoMessage() {}
 
 func (x *AttachedFileOwner) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[103]
+	mi := &file_files_v1_files_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7107,7 +7361,7 @@ func (x *AttachedFileOwner) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachedFileOwner.ProtoReflect.Descriptor instead.
 func (*AttachedFileOwner) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{103}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *AttachedFileOwner) GetId() string {
@@ -7143,7 +7397,7 @@ type AttachFileRequest struct {
 
 func (x *AttachFileRequest) Reset() {
 	*x = AttachFileRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[104]
+	mi := &file_files_v1_files_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7155,7 +7409,7 @@ func (x *AttachFileRequest) String() string {
 func (*AttachFileRequest) ProtoMessage() {}
 
 func (x *AttachFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[104]
+	mi := &file_files_v1_files_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7168,7 +7422,7 @@ func (x *AttachFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachFileRequest.ProtoReflect.Descriptor instead.
 func (*AttachFileRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{104}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *AttachFileRequest) GetOrganizationId() string {
@@ -7208,7 +7462,7 @@ type AttachFileResponse struct {
 
 func (x *AttachFileResponse) Reset() {
 	*x = AttachFileResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[105]
+	mi := &file_files_v1_files_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7220,7 +7474,7 @@ func (x *AttachFileResponse) String() string {
 func (*AttachFileResponse) ProtoMessage() {}
 
 func (x *AttachFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[105]
+	mi := &file_files_v1_files_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7233,7 +7487,7 @@ func (x *AttachFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachFileResponse.ProtoReflect.Descriptor instead.
 func (*AttachFileResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{105}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *AttachFileResponse) GetAttachment() *Attachment {
@@ -7253,7 +7507,7 @@ type DetachFileRequest struct {
 
 func (x *DetachFileRequest) Reset() {
 	*x = DetachFileRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[106]
+	mi := &file_files_v1_files_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7265,7 +7519,7 @@ func (x *DetachFileRequest) String() string {
 func (*DetachFileRequest) ProtoMessage() {}
 
 func (x *DetachFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[106]
+	mi := &file_files_v1_files_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7278,7 +7532,7 @@ func (x *DetachFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetachFileRequest.ProtoReflect.Descriptor instead.
 func (*DetachFileRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{106}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *DetachFileRequest) GetOrganizationId() string {
@@ -7305,7 +7559,7 @@ type DetachFileResponse struct {
 
 func (x *DetachFileResponse) Reset() {
 	*x = DetachFileResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[107]
+	mi := &file_files_v1_files_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7317,7 +7571,7 @@ func (x *DetachFileResponse) String() string {
 func (*DetachFileResponse) ProtoMessage() {}
 
 func (x *DetachFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[107]
+	mi := &file_files_v1_files_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7330,7 +7584,7 @@ func (x *DetachFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetachFileResponse.ProtoReflect.Descriptor instead.
 func (*DetachFileResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{107}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *DetachFileResponse) GetSuccess() bool {
@@ -7358,7 +7612,7 @@ type ListAttachmentsRequest struct {
 
 func (x *ListAttachmentsRequest) Reset() {
 	*x = ListAttachmentsRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[108]
+	mi := &file_files_v1_files_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7370,7 +7624,7 @@ func (x *ListAttachmentsRequest) String() string {
 func (*ListAttachmentsRequest) ProtoMessage() {}
 
 func (x *ListAttachmentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[108]
+	mi := &file_files_v1_files_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7383,7 +7637,7 @@ func (x *ListAttachmentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAttachmentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAttachmentsRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{108}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *ListAttachmentsRequest) GetOrganizationId() string {
@@ -7417,7 +7671,7 @@ type ListAttachmentsResponse struct {
 
 func (x *ListAttachmentsResponse) Reset() {
 	*x = ListAttachmentsResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[109]
+	mi := &file_files_v1_files_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7429,7 +7683,7 @@ func (x *ListAttachmentsResponse) String() string {
 func (*ListAttachmentsResponse) ProtoMessage() {}
 
 func (x *ListAttachmentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[109]
+	mi := &file_files_v1_files_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7442,7 +7696,7 @@ func (x *ListAttachmentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAttachmentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAttachmentsResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{109}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *ListAttachmentsResponse) GetAttachments() []*Attachment {
@@ -7472,7 +7726,7 @@ type BatchListAttachmentsRequest struct {
 
 func (x *BatchListAttachmentsRequest) Reset() {
 	*x = BatchListAttachmentsRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[110]
+	mi := &file_files_v1_files_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7484,7 +7738,7 @@ func (x *BatchListAttachmentsRequest) String() string {
 func (*BatchListAttachmentsRequest) ProtoMessage() {}
 
 func (x *BatchListAttachmentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[110]
+	mi := &file_files_v1_files_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7497,7 +7751,7 @@ func (x *BatchListAttachmentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchListAttachmentsRequest.ProtoReflect.Descriptor instead.
 func (*BatchListAttachmentsRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{110}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *BatchListAttachmentsRequest) GetOrganizationId() string {
@@ -7533,7 +7787,7 @@ type BatchListAttachmentsGroup struct {
 
 func (x *BatchListAttachmentsGroup) Reset() {
 	*x = BatchListAttachmentsGroup{}
-	mi := &file_files_v1_files_proto_msgTypes[111]
+	mi := &file_files_v1_files_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7545,7 +7799,7 @@ func (x *BatchListAttachmentsGroup) String() string {
 func (*BatchListAttachmentsGroup) ProtoMessage() {}
 
 func (x *BatchListAttachmentsGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[111]
+	mi := &file_files_v1_files_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7558,7 +7812,7 @@ func (x *BatchListAttachmentsGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchListAttachmentsGroup.ProtoReflect.Descriptor instead.
 func (*BatchListAttachmentsGroup) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{111}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *BatchListAttachmentsGroup) GetContentId() string {
@@ -7584,7 +7838,7 @@ type BatchListAttachmentsResponse struct {
 
 func (x *BatchListAttachmentsResponse) Reset() {
 	*x = BatchListAttachmentsResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[112]
+	mi := &file_files_v1_files_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7596,7 +7850,7 @@ func (x *BatchListAttachmentsResponse) String() string {
 func (*BatchListAttachmentsResponse) ProtoMessage() {}
 
 func (x *BatchListAttachmentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[112]
+	mi := &file_files_v1_files_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7609,7 +7863,7 @@ func (x *BatchListAttachmentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchListAttachmentsResponse.ProtoReflect.Descriptor instead.
 func (*BatchListAttachmentsResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{112}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *BatchListAttachmentsResponse) GetGroups() []*BatchListAttachmentsGroup {
@@ -7628,7 +7882,7 @@ type GetAttachmentsFolderRequest struct {
 
 func (x *GetAttachmentsFolderRequest) Reset() {
 	*x = GetAttachmentsFolderRequest{}
-	mi := &file_files_v1_files_proto_msgTypes[113]
+	mi := &file_files_v1_files_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7640,7 +7894,7 @@ func (x *GetAttachmentsFolderRequest) String() string {
 func (*GetAttachmentsFolderRequest) ProtoMessage() {}
 
 func (x *GetAttachmentsFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[113]
+	mi := &file_files_v1_files_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7653,7 +7907,7 @@ func (x *GetAttachmentsFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAttachmentsFolderRequest.ProtoReflect.Descriptor instead.
 func (*GetAttachmentsFolderRequest) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{113}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *GetAttachmentsFolderRequest) GetOrganizationId() string {
@@ -7672,7 +7926,7 @@ type GetAttachmentsFolderResponse struct {
 
 func (x *GetAttachmentsFolderResponse) Reset() {
 	*x = GetAttachmentsFolderResponse{}
-	mi := &file_files_v1_files_proto_msgTypes[114]
+	mi := &file_files_v1_files_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7684,7 +7938,7 @@ func (x *GetAttachmentsFolderResponse) String() string {
 func (*GetAttachmentsFolderResponse) ProtoMessage() {}
 
 func (x *GetAttachmentsFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_files_v1_files_proto_msgTypes[114]
+	mi := &file_files_v1_files_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7697,7 +7951,7 @@ func (x *GetAttachmentsFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAttachmentsFolderResponse.ProtoReflect.Descriptor instead.
 func (*GetAttachmentsFolderResponse) Descriptor() ([]byte, []int) {
-	return file_files_v1_files_proto_rawDescGZIP(), []int{114}
+	return file_files_v1_files_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *GetAttachmentsFolderResponse) GetFolderId() string {
@@ -7900,7 +8154,7 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"V\n" +
 	"\x12RestoreFileRequest\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12'\n" +
-	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\xac\x04\n" +
+	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\xf5\x04\n" +
 	"\x10ListFilesRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12 \n" +
 	"\tfolder_id\x18\x02 \x01(\tH\x00R\bfolderId\x88\x01\x01\x12'\n" +
@@ -7915,20 +8169,30 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"sort_field\x18\x0e \x01(\x0e2\x17.files.v1.FileSortFieldR\tsortField\x126\n" +
 	"\n" +
 	"view_scope\x18\x0f \x01(\x0e2\x17.files.v1.FileViewScopeR\tviewScope\x120\n" +
-	"\x06filter\x18\x10 \x01(\v2\x18.files.v1.FilterCriteriaR\x06filterB\f\n" +
+	"\x06filter\x18\x10 \x01(\v2\x18.files.v1.FilterCriteriaR\x06filter\x12\x1d\n" +
+	"\n" +
+	"folder_ids\x18\x11 \x03(\tR\tfolderIds\x12(\n" +
+	"\x10skip_total_count\x18\x12 \x01(\bR\x0eskipTotalCountB\f\n" +
 	"\n" +
 	"_folder_idB\v\n" +
 	"\t_group_idB\t\n" +
 	"\a_cursorJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\a\x10\bJ\x04\b\t\x10\n" +
-	"J\x04\b\v\x10\fJ\x04\b\f\x10\rR\rpersonal_onlyR\vaccess_modeR\x04pageR\asort_byR\vshared_onlyR\atag_ids\"\xd5\x01\n" +
+	"J\x04\b\v\x10\fJ\x04\b\f\x10\rR\rpersonal_onlyR\vaccess_modeR\x04pageR\asort_byR\vshared_onlyR\atag_ids\"\x83\x02\n" +
 	"\x11ListFilesResponse\x12$\n" +
 	"\x05files\x18\x01 \x03(\v2\x0e.files.v1.FileR\x05files\x12$\n" +
 	"\vtotal_count\x18\x02 \x01(\x05H\x00R\n" +
 	"totalCount\x88\x01\x01\x12$\n" +
 	"\vnext_cursor\x18\x06 \x01(\tH\x01R\n" +
-	"nextCursor\x88\x01\x01B\x0e\n" +
+	"nextCursor\x88\x01\x01\x12,\n" +
+	"\x12total_count_capped\x18\a \x01(\bR\x10totalCountCappedB\x0e\n" +
 	"\f_total_countB\x0e\n" +
-	"\f_next_cursorJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x04pageR\tpage_sizeR\vtotal_pages\"\xf0\x03\n" +
+	"\f_next_cursorJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x04pageR\tpage_sizeR\vtotal_pages\"|\n" +
+	"\x16GetFileActivityRequest\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x129\n" +
+	"\n" +
+	"day_starts\x18\x02 \x03(\v2\x1a.google.protobuf.TimestampR\tdayStarts\"1\n" +
+	"\x17GetFileActivityResponse\x12\x16\n" +
+	"\x06counts\x18\x01 \x03(\x05R\x06counts\"\xbf\x04\n" +
 	"\x06Folder\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03urn\x18\x02 \x01(\tR\x03urn\x12'\n" +
@@ -7946,10 +8210,13 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"updated_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1b\n" +
 	"\tis_system\x18\v \x01(\bR\bisSystem\x12@\n" +
-	"\rbaseline_role\x18\f \x01(\x0e2\x16.common.v1.ContentRoleH\x01R\fbaselineRole\x88\x01\x01B\f\n" +
+	"\rbaseline_role\x18\f \x01(\x0e2\x16.common.v1.ContentRoleH\x01R\fbaselineRole\x88\x01\x01\x12>\n" +
+	"\n" +
+	"deleted_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampH\x02R\tdeletedAt\x88\x01\x01B\f\n" +
 	"\n" +
 	"_parent_idB\x10\n" +
-	"\x0e_baseline_role\"@\n" +
+	"\x0e_baseline_roleB\r\n" +
+	"\v_deleted_at\"@\n" +
 	"\x14CreateFolderResponse\x12(\n" +
 	"\x06folder\x18\x01 \x01(\v2\x10.files.v1.FolderR\x06folder\"@\n" +
 	"\x14UpdateFolderResponse\x12(\n" +
@@ -8063,12 +8330,31 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12#\n" +
 	"\rfiles_deleted\x18\x03 \x01(\x05R\ffilesDeleted\x12'\n" +
-	"\x0ffolders_deleted\x18\x04 \x01(\x05R\x0efoldersDeleted\";\n" +
+	"\x0ffolders_deleted\x18\x04 \x01(\x05R\x0efoldersDeleted\"\xb0\x01\n" +
 	"\x10ListTrashRequest\x12'\n" +
-	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"e\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12 \n" +
+	"\tfolder_id\x18\x02 \x01(\tH\x00R\bfolderId\x88\x01\x01\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1b\n" +
+	"\x06cursor\x18\x04 \x01(\tH\x01R\x06cursor\x88\x01\x01B\f\n" +
+	"\n" +
+	"_folder_idB\t\n" +
+	"\a_cursor\"\x80\x03\n" +
 	"\x11ListTrashResponse\x12$\n" +
 	"\x05files\x18\x01 \x03(\v2\x0e.files.v1.FileR\x05files\x12*\n" +
-	"\afolders\x18\x02 \x03(\v2\x10.files.v1.FolderR\afolders\"\\\n" +
+	"\afolders\x18\x02 \x03(\v2\x10.files.v1.FolderR\afolders\x12$\n" +
+	"\vnext_cursor\x18\x03 \x01(\tH\x00R\n" +
+	"nextCursor\x88\x01\x01\x12$\n" +
+	"\x04path\x18\x04 \x03(\v2\x10.files.v1.FolderR\x04path\x12[\n" +
+	"\x10folder_summaries\x18\x05 \x03(\v20.files.v1.ListTrashResponse.FolderSummariesEntryR\x0ffolderSummaries\x1a`\n" +
+	"\x14FolderSummariesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.files.v1.TrashFolderSummaryR\x05value:\x028\x01B\x0e\n" +
+	"\f_next_cursor\"R\n" +
+	"\x12TrashFolderSummary\x12\x1d\n" +
+	"\n" +
+	"item_count\x18\x01 \x01(\x05R\titemCount\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x02 \x01(\x03R\tsizeBytes\"\\\n" +
 	"\x14RestoreFolderRequest\x12\x1b\n" +
 	"\tfolder_id\x18\x01 \x01(\tR\bfolderId\x12'\n" +
 	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\x9a\x02\n" +
@@ -8347,7 +8633,7 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\x18CreateFolderTreeResponse\x125\n" +
 	"\afolders\x18\x01 \x03(\v2\x1b.files.v1.CreatedFolderInfoR\afolders\"H\n" +
 	"\x1dEnsureRecordingsFolderRequest\x12'\n" +
-	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"\x8a\x04\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"\xc3\x04\n" +
 	"\n" +
 	"Attachment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
@@ -8366,9 +8652,11 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\f \x01(\x03R\tsizeBytes\x12?\n" +
 	"\n" +
-	"owner_info\x18\r \x01(\v2\x1b.files.v1.AttachedFileOwnerH\x01R\townerInfo\x88\x01\x01B\x11\n" +
+	"owner_info\x18\r \x01(\v2\x1b.files.v1.AttachedFileOwnerH\x01R\townerInfo\x88\x01\x01\x12&\n" +
+	"\ffile_version\x18\x0e \x01(\x05H\x02R\vfileVersion\x88\x01\x01B\x11\n" +
 	"\x0f_source_file_idB\r\n" +
-	"\v_owner_info\"M\n" +
+	"\v_owner_infoB\x0f\n" +
+	"\r_file_version\"M\n" +
 	"\x11AttachedFileOwner\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -8451,7 +8739,7 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\x13FILE_VIEW_SCOPE_ALL\x10\x01\x12\x1c\n" +
 	"\x18FILE_VIEW_SCOPE_PERSONAL\x10\x02\x12\x1a\n" +
 	"\x16FILE_VIEW_SCOPE_SHARED\x10\x03\x12 \n" +
-	"\x1cFILE_VIEW_SCOPE_ORGANIZATION\x10\x042\xc4!\n" +
+	"\x1cFILE_VIEW_SCOPE_ORGANIZATION\x10\x042\x9c\"\n" +
 	"\fFilesService\x12S\n" +
 	"\x0eInitiateUpload\x12\x1f.files.v1.InitiateUploadRequest\x1a .files.v1.InitiateUploadResponse\x12J\n" +
 	"\vUploadChunk\x12\x1c.files.v1.UploadChunkRequest\x1a\x1d.files.v1.UploadChunkResponse\x12S\n" +
@@ -8466,7 +8754,8 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\n" +
 	"DeleteFile\x12\x1b.files.v1.DeleteFileRequest\x1a\x1c.files.v1.DeleteFileResponse\x12J\n" +
 	"\vRestoreFile\x12\x1c.files.v1.RestoreFileRequest\x1a\x1d.files.v1.RestoreFileResponse\x12D\n" +
-	"\tListFiles\x12\x1a.files.v1.ListFilesRequest\x1a\x1b.files.v1.ListFilesResponse\x12M\n" +
+	"\tListFiles\x12\x1a.files.v1.ListFilesRequest\x1a\x1b.files.v1.ListFilesResponse\x12V\n" +
+	"\x0fGetFileActivity\x12 .files.v1.GetFileActivityRequest\x1a!.files.v1.GetFileActivityResponse\x12M\n" +
 	"\fCreateFolder\x12\x1d.files.v1.CreateFolderRequest\x1a\x1e.files.v1.CreateFolderResponse\x12M\n" +
 	"\fUpdateFolder\x12\x1d.files.v1.UpdateFolderRequest\x1a\x1e.files.v1.UpdateFolderResponse\x12M\n" +
 	"\fDeleteFolder\x12\x1d.files.v1.DeleteFolderRequest\x1a\x1e.files.v1.DeleteFolderResponse\x12M\n" +
@@ -8521,7 +8810,7 @@ func file_files_v1_files_proto_rawDescGZIP() []byte {
 }
 
 var file_files_v1_files_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_files_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 116)
+var file_files_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 120)
 var file_files_v1_files_proto_goTypes = []any{
 	(UploadStatus)(0),                              // 0: files.v1.UploadStatus
 	(ExtractionStatus)(0),                          // 1: files.v1.ExtractionStatus
@@ -8558,298 +8847,309 @@ var file_files_v1_files_proto_goTypes = []any{
 	(*RestoreFileRequest)(nil),                     // 32: files.v1.RestoreFileRequest
 	(*ListFilesRequest)(nil),                       // 33: files.v1.ListFilesRequest
 	(*ListFilesResponse)(nil),                      // 34: files.v1.ListFilesResponse
-	(*Folder)(nil),                                 // 35: files.v1.Folder
-	(*CreateFolderResponse)(nil),                   // 36: files.v1.CreateFolderResponse
-	(*UpdateFolderResponse)(nil),                   // 37: files.v1.UpdateFolderResponse
-	(*EnsureRecordingsFolderResponse)(nil),         // 38: files.v1.EnsureRecordingsFolderResponse
-	(*RestoreFolderResponse)(nil),                  // 39: files.v1.RestoreFolderResponse
-	(*CreateFolderRequest)(nil),                    // 40: files.v1.CreateFolderRequest
-	(*UpdateFolderRequest)(nil),                    // 41: files.v1.UpdateFolderRequest
-	(*DeleteFolderRequest)(nil),                    // 42: files.v1.DeleteFolderRequest
-	(*DeleteFolderResponse)(nil),                   // 43: files.v1.DeleteFolderResponse
-	(*GetFilesTreeRequest)(nil),                    // 44: files.v1.GetFilesTreeRequest
-	(*GetFilesTreeResponse)(nil),                   // 45: files.v1.GetFilesTreeResponse
-	(*TreeNode)(nil),                               // 46: files.v1.TreeNode
-	(*MoveItemsRequest)(nil),                       // 47: files.v1.MoveItemsRequest
-	(*MoveItemsResponse)(nil),                      // 48: files.v1.MoveItemsResponse
-	(*CopyItemsRequest)(nil),                       // 49: files.v1.CopyItemsRequest
-	(*CopyItemsResponse)(nil),                      // 50: files.v1.CopyItemsResponse
-	(*BulkDeleteRequest)(nil),                      // 51: files.v1.BulkDeleteRequest
-	(*BulkDeleteResponse)(nil),                     // 52: files.v1.BulkDeleteResponse
-	(*EmptyTrashRequest)(nil),                      // 53: files.v1.EmptyTrashRequest
-	(*EmptyTrashResponse)(nil),                     // 54: files.v1.EmptyTrashResponse
-	(*ListTrashRequest)(nil),                       // 55: files.v1.ListTrashRequest
-	(*ListTrashResponse)(nil),                      // 56: files.v1.ListTrashResponse
-	(*RestoreFolderRequest)(nil),                   // 57: files.v1.RestoreFolderRequest
-	(*FileVersion)(nil),                            // 58: files.v1.FileVersion
-	(*ListFileVersionsRequest)(nil),                // 59: files.v1.ListFileVersionsRequest
-	(*ListFileVersionsResponse)(nil),               // 60: files.v1.ListFileVersionsResponse
-	(*RestoreFileVersionRequest)(nil),              // 61: files.v1.RestoreFileVersionRequest
-	(*OrgFileVersionPolicy)(nil),                   // 62: files.v1.OrgFileVersionPolicy
-	(*GetOrgFileVersionPolicyRequest)(nil),         // 63: files.v1.GetOrgFileVersionPolicyRequest
-	(*GetOrgFileVersionPolicyResponse)(nil),        // 64: files.v1.GetOrgFileVersionPolicyResponse
-	(*UpdateOrgFileVersionPolicyRequest)(nil),      // 65: files.v1.UpdateOrgFileVersionPolicyRequest
-	(*UpdateOrgFileVersionPolicyResponse)(nil),     // 66: files.v1.UpdateOrgFileVersionPolicyResponse
-	(*FilterCriteria)(nil),                         // 67: files.v1.FilterCriteria
-	(*IconValue)(nil),                              // 68: files.v1.IconValue
-	(*SavedFilter)(nil),                            // 69: files.v1.SavedFilter
-	(*CreateSavedFilterResponse)(nil),              // 70: files.v1.CreateSavedFilterResponse
-	(*GetSavedFilterResponse)(nil),                 // 71: files.v1.GetSavedFilterResponse
-	(*UpdateSavedFilterResponse)(nil),              // 72: files.v1.UpdateSavedFilterResponse
-	(*CreateSavedFilterRequest)(nil),               // 73: files.v1.CreateSavedFilterRequest
-	(*GetSavedFilterRequest)(nil),                  // 74: files.v1.GetSavedFilterRequest
-	(*UpdateSavedFilterRequest)(nil),               // 75: files.v1.UpdateSavedFilterRequest
-	(*DeleteSavedFilterRequest)(nil),               // 76: files.v1.DeleteSavedFilterRequest
-	(*DeleteSavedFilterResponse)(nil),              // 77: files.v1.DeleteSavedFilterResponse
-	(*ListSavedFiltersRequest)(nil),                // 78: files.v1.ListSavedFiltersRequest
-	(*ListSavedFiltersResponse)(nil),               // 79: files.v1.ListSavedFiltersResponse
-	(*OrgStorageQuota)(nil),                        // 80: files.v1.OrgStorageQuota
-	(*GetOrgStorageQuotaRequest)(nil),              // 81: files.v1.GetOrgStorageQuotaRequest
-	(*GetOrgStorageQuotaResponse)(nil),             // 82: files.v1.GetOrgStorageQuotaResponse
-	(*SetOrgStorageQuotaRequest)(nil),              // 83: files.v1.SetOrgStorageQuotaRequest
-	(*SetOrgStorageQuotaResponse)(nil),             // 84: files.v1.SetOrgStorageQuotaResponse
-	(*UserStorageQuotaOverrideInfo)(nil),           // 85: files.v1.UserStorageQuotaOverrideInfo
-	(*GetUserStorageQuotaRequest)(nil),             // 86: files.v1.GetUserStorageQuotaRequest
-	(*GetUserStorageQuotaResponse)(nil),            // 87: files.v1.GetUserStorageQuotaResponse
-	(*SetUserStorageQuotaOverrideRequest)(nil),     // 88: files.v1.SetUserStorageQuotaOverrideRequest
-	(*SetUserStorageQuotaOverrideResponse)(nil),    // 89: files.v1.SetUserStorageQuotaOverrideResponse
-	(*RemoveUserStorageQuotaOverrideRequest)(nil),  // 90: files.v1.RemoveUserStorageQuotaOverrideRequest
-	(*RemoveUserStorageQuotaOverrideResponse)(nil), // 91: files.v1.RemoveUserStorageQuotaOverrideResponse
-	(*ListUserStorageQuotaOverridesRequest)(nil),   // 92: files.v1.ListUserStorageQuotaOverridesRequest
-	(*ListUserStorageQuotaOverridesResponse)(nil),  // 93: files.v1.ListUserStorageQuotaOverridesResponse
-	(*StorageUsageInfo)(nil),                       // 94: files.v1.StorageUsageInfo
-	(*GetStorageUsageRequest)(nil),                 // 95: files.v1.GetStorageUsageRequest
-	(*GetStorageUsageResponse)(nil),                // 96: files.v1.GetStorageUsageResponse
-	(*ListOrgStorageUsageRequest)(nil),             // 97: files.v1.ListOrgStorageUsageRequest
-	(*ListOrgStorageUsageResponse)(nil),            // 98: files.v1.ListOrgStorageUsageResponse
-	(*RecalculateStorageUsageRequest)(nil),         // 99: files.v1.RecalculateStorageUsageRequest
-	(*RecalculateStorageUsageResponse)(nil),        // 100: files.v1.RecalculateStorageUsageResponse
-	(*CheckStorageQuotaRequest)(nil),               // 101: files.v1.CheckStorageQuotaRequest
-	(*CheckStorageQuotaResponse)(nil),              // 102: files.v1.CheckStorageQuotaResponse
-	(*FolderTreeNode)(nil),                         // 103: files.v1.FolderTreeNode
-	(*CreatedFolderInfo)(nil),                      // 104: files.v1.CreatedFolderInfo
-	(*CreateFolderTreeRequest)(nil),                // 105: files.v1.CreateFolderTreeRequest
-	(*CreateFolderTreeResponse)(nil),               // 106: files.v1.CreateFolderTreeResponse
-	(*EnsureRecordingsFolderRequest)(nil),          // 107: files.v1.EnsureRecordingsFolderRequest
-	(*Attachment)(nil),                             // 108: files.v1.Attachment
-	(*AttachedFileOwner)(nil),                      // 109: files.v1.AttachedFileOwner
-	(*AttachFileRequest)(nil),                      // 110: files.v1.AttachFileRequest
-	(*AttachFileResponse)(nil),                     // 111: files.v1.AttachFileResponse
-	(*DetachFileRequest)(nil),                      // 112: files.v1.DetachFileRequest
-	(*DetachFileResponse)(nil),                     // 113: files.v1.DetachFileResponse
-	(*ListAttachmentsRequest)(nil),                 // 114: files.v1.ListAttachmentsRequest
-	(*ListAttachmentsResponse)(nil),                // 115: files.v1.ListAttachmentsResponse
-	(*BatchListAttachmentsRequest)(nil),            // 116: files.v1.BatchListAttachmentsRequest
-	(*BatchListAttachmentsGroup)(nil),              // 117: files.v1.BatchListAttachmentsGroup
-	(*BatchListAttachmentsResponse)(nil),           // 118: files.v1.BatchListAttachmentsResponse
-	(*GetAttachmentsFolderRequest)(nil),            // 119: files.v1.GetAttachmentsFolderRequest
-	(*GetAttachmentsFolderResponse)(nil),           // 120: files.v1.GetAttachmentsFolderResponse
-	nil,                                            // 121: files.v1.FileMetadata.ExifEntry
-	(v1.AccessMode)(0),                             // 122: common.v1.AccessMode
-	(v1.ContentRole)(0),                            // 123: common.v1.ContentRole
-	(*timestamppb.Timestamp)(nil),                  // 124: google.protobuf.Timestamp
-	(*v11.Tag)(nil),                                // 125: tags.v1.Tag
-	(v1.ContentType)(0),                            // 126: common.v1.ContentType
+	(*GetFileActivityRequest)(nil),                 // 35: files.v1.GetFileActivityRequest
+	(*GetFileActivityResponse)(nil),                // 36: files.v1.GetFileActivityResponse
+	(*Folder)(nil),                                 // 37: files.v1.Folder
+	(*CreateFolderResponse)(nil),                   // 38: files.v1.CreateFolderResponse
+	(*UpdateFolderResponse)(nil),                   // 39: files.v1.UpdateFolderResponse
+	(*EnsureRecordingsFolderResponse)(nil),         // 40: files.v1.EnsureRecordingsFolderResponse
+	(*RestoreFolderResponse)(nil),                  // 41: files.v1.RestoreFolderResponse
+	(*CreateFolderRequest)(nil),                    // 42: files.v1.CreateFolderRequest
+	(*UpdateFolderRequest)(nil),                    // 43: files.v1.UpdateFolderRequest
+	(*DeleteFolderRequest)(nil),                    // 44: files.v1.DeleteFolderRequest
+	(*DeleteFolderResponse)(nil),                   // 45: files.v1.DeleteFolderResponse
+	(*GetFilesTreeRequest)(nil),                    // 46: files.v1.GetFilesTreeRequest
+	(*GetFilesTreeResponse)(nil),                   // 47: files.v1.GetFilesTreeResponse
+	(*TreeNode)(nil),                               // 48: files.v1.TreeNode
+	(*MoveItemsRequest)(nil),                       // 49: files.v1.MoveItemsRequest
+	(*MoveItemsResponse)(nil),                      // 50: files.v1.MoveItemsResponse
+	(*CopyItemsRequest)(nil),                       // 51: files.v1.CopyItemsRequest
+	(*CopyItemsResponse)(nil),                      // 52: files.v1.CopyItemsResponse
+	(*BulkDeleteRequest)(nil),                      // 53: files.v1.BulkDeleteRequest
+	(*BulkDeleteResponse)(nil),                     // 54: files.v1.BulkDeleteResponse
+	(*EmptyTrashRequest)(nil),                      // 55: files.v1.EmptyTrashRequest
+	(*EmptyTrashResponse)(nil),                     // 56: files.v1.EmptyTrashResponse
+	(*ListTrashRequest)(nil),                       // 57: files.v1.ListTrashRequest
+	(*ListTrashResponse)(nil),                      // 58: files.v1.ListTrashResponse
+	(*TrashFolderSummary)(nil),                     // 59: files.v1.TrashFolderSummary
+	(*RestoreFolderRequest)(nil),                   // 60: files.v1.RestoreFolderRequest
+	(*FileVersion)(nil),                            // 61: files.v1.FileVersion
+	(*ListFileVersionsRequest)(nil),                // 62: files.v1.ListFileVersionsRequest
+	(*ListFileVersionsResponse)(nil),               // 63: files.v1.ListFileVersionsResponse
+	(*RestoreFileVersionRequest)(nil),              // 64: files.v1.RestoreFileVersionRequest
+	(*OrgFileVersionPolicy)(nil),                   // 65: files.v1.OrgFileVersionPolicy
+	(*GetOrgFileVersionPolicyRequest)(nil),         // 66: files.v1.GetOrgFileVersionPolicyRequest
+	(*GetOrgFileVersionPolicyResponse)(nil),        // 67: files.v1.GetOrgFileVersionPolicyResponse
+	(*UpdateOrgFileVersionPolicyRequest)(nil),      // 68: files.v1.UpdateOrgFileVersionPolicyRequest
+	(*UpdateOrgFileVersionPolicyResponse)(nil),     // 69: files.v1.UpdateOrgFileVersionPolicyResponse
+	(*FilterCriteria)(nil),                         // 70: files.v1.FilterCriteria
+	(*IconValue)(nil),                              // 71: files.v1.IconValue
+	(*SavedFilter)(nil),                            // 72: files.v1.SavedFilter
+	(*CreateSavedFilterResponse)(nil),              // 73: files.v1.CreateSavedFilterResponse
+	(*GetSavedFilterResponse)(nil),                 // 74: files.v1.GetSavedFilterResponse
+	(*UpdateSavedFilterResponse)(nil),              // 75: files.v1.UpdateSavedFilterResponse
+	(*CreateSavedFilterRequest)(nil),               // 76: files.v1.CreateSavedFilterRequest
+	(*GetSavedFilterRequest)(nil),                  // 77: files.v1.GetSavedFilterRequest
+	(*UpdateSavedFilterRequest)(nil),               // 78: files.v1.UpdateSavedFilterRequest
+	(*DeleteSavedFilterRequest)(nil),               // 79: files.v1.DeleteSavedFilterRequest
+	(*DeleteSavedFilterResponse)(nil),              // 80: files.v1.DeleteSavedFilterResponse
+	(*ListSavedFiltersRequest)(nil),                // 81: files.v1.ListSavedFiltersRequest
+	(*ListSavedFiltersResponse)(nil),               // 82: files.v1.ListSavedFiltersResponse
+	(*OrgStorageQuota)(nil),                        // 83: files.v1.OrgStorageQuota
+	(*GetOrgStorageQuotaRequest)(nil),              // 84: files.v1.GetOrgStorageQuotaRequest
+	(*GetOrgStorageQuotaResponse)(nil),             // 85: files.v1.GetOrgStorageQuotaResponse
+	(*SetOrgStorageQuotaRequest)(nil),              // 86: files.v1.SetOrgStorageQuotaRequest
+	(*SetOrgStorageQuotaResponse)(nil),             // 87: files.v1.SetOrgStorageQuotaResponse
+	(*UserStorageQuotaOverrideInfo)(nil),           // 88: files.v1.UserStorageQuotaOverrideInfo
+	(*GetUserStorageQuotaRequest)(nil),             // 89: files.v1.GetUserStorageQuotaRequest
+	(*GetUserStorageQuotaResponse)(nil),            // 90: files.v1.GetUserStorageQuotaResponse
+	(*SetUserStorageQuotaOverrideRequest)(nil),     // 91: files.v1.SetUserStorageQuotaOverrideRequest
+	(*SetUserStorageQuotaOverrideResponse)(nil),    // 92: files.v1.SetUserStorageQuotaOverrideResponse
+	(*RemoveUserStorageQuotaOverrideRequest)(nil),  // 93: files.v1.RemoveUserStorageQuotaOverrideRequest
+	(*RemoveUserStorageQuotaOverrideResponse)(nil), // 94: files.v1.RemoveUserStorageQuotaOverrideResponse
+	(*ListUserStorageQuotaOverridesRequest)(nil),   // 95: files.v1.ListUserStorageQuotaOverridesRequest
+	(*ListUserStorageQuotaOverridesResponse)(nil),  // 96: files.v1.ListUserStorageQuotaOverridesResponse
+	(*StorageUsageInfo)(nil),                       // 97: files.v1.StorageUsageInfo
+	(*GetStorageUsageRequest)(nil),                 // 98: files.v1.GetStorageUsageRequest
+	(*GetStorageUsageResponse)(nil),                // 99: files.v1.GetStorageUsageResponse
+	(*ListOrgStorageUsageRequest)(nil),             // 100: files.v1.ListOrgStorageUsageRequest
+	(*ListOrgStorageUsageResponse)(nil),            // 101: files.v1.ListOrgStorageUsageResponse
+	(*RecalculateStorageUsageRequest)(nil),         // 102: files.v1.RecalculateStorageUsageRequest
+	(*RecalculateStorageUsageResponse)(nil),        // 103: files.v1.RecalculateStorageUsageResponse
+	(*CheckStorageQuotaRequest)(nil),               // 104: files.v1.CheckStorageQuotaRequest
+	(*CheckStorageQuotaResponse)(nil),              // 105: files.v1.CheckStorageQuotaResponse
+	(*FolderTreeNode)(nil),                         // 106: files.v1.FolderTreeNode
+	(*CreatedFolderInfo)(nil),                      // 107: files.v1.CreatedFolderInfo
+	(*CreateFolderTreeRequest)(nil),                // 108: files.v1.CreateFolderTreeRequest
+	(*CreateFolderTreeResponse)(nil),               // 109: files.v1.CreateFolderTreeResponse
+	(*EnsureRecordingsFolderRequest)(nil),          // 110: files.v1.EnsureRecordingsFolderRequest
+	(*Attachment)(nil),                             // 111: files.v1.Attachment
+	(*AttachedFileOwner)(nil),                      // 112: files.v1.AttachedFileOwner
+	(*AttachFileRequest)(nil),                      // 113: files.v1.AttachFileRequest
+	(*AttachFileResponse)(nil),                     // 114: files.v1.AttachFileResponse
+	(*DetachFileRequest)(nil),                      // 115: files.v1.DetachFileRequest
+	(*DetachFileResponse)(nil),                     // 116: files.v1.DetachFileResponse
+	(*ListAttachmentsRequest)(nil),                 // 117: files.v1.ListAttachmentsRequest
+	(*ListAttachmentsResponse)(nil),                // 118: files.v1.ListAttachmentsResponse
+	(*BatchListAttachmentsRequest)(nil),            // 119: files.v1.BatchListAttachmentsRequest
+	(*BatchListAttachmentsGroup)(nil),              // 120: files.v1.BatchListAttachmentsGroup
+	(*BatchListAttachmentsResponse)(nil),           // 121: files.v1.BatchListAttachmentsResponse
+	(*GetAttachmentsFolderRequest)(nil),            // 122: files.v1.GetAttachmentsFolderRequest
+	(*GetAttachmentsFolderResponse)(nil),           // 123: files.v1.GetAttachmentsFolderResponse
+	nil,                                            // 124: files.v1.FileMetadata.ExifEntry
+	nil,                                            // 125: files.v1.ListTrashResponse.FolderSummariesEntry
+	(v1.AccessMode)(0),                             // 126: common.v1.AccessMode
+	(v1.ContentRole)(0),                            // 127: common.v1.ContentRole
+	(*timestamppb.Timestamp)(nil),                  // 128: google.protobuf.Timestamp
+	(*v11.Tag)(nil),                                // 129: tags.v1.Tag
+	(v1.ContentType)(0),                            // 130: common.v1.ContentType
 }
 var file_files_v1_files_proto_depIdxs = []int32{
-	122, // 0: files.v1.InitiateUploadRequest.access_mode:type_name -> common.v1.AccessMode
-	123, // 1: files.v1.InitiateUploadRequest.baseline_role:type_name -> common.v1.ContentRole
+	126, // 0: files.v1.InitiateUploadRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 1: files.v1.InitiateUploadRequest.baseline_role:type_name -> common.v1.ContentRole
 	20,  // 2: files.v1.UploadChunksResponse.file:type_name -> files.v1.File
 	20,  // 3: files.v1.CompleteUploadResponse.file:type_name -> files.v1.File
 	0,   // 4: files.v1.GetUploadStatusResponse.status:type_name -> files.v1.UploadStatus
-	122, // 5: files.v1.File.access_mode:type_name -> common.v1.AccessMode
+	126, // 5: files.v1.File.access_mode:type_name -> common.v1.AccessMode
 	1,   // 6: files.v1.File.extraction_status:type_name -> files.v1.ExtractionStatus
-	124, // 7: files.v1.File.created_at:type_name -> google.protobuf.Timestamp
-	124, // 8: files.v1.File.updated_at:type_name -> google.protobuf.Timestamp
-	124, // 9: files.v1.File.deleted_at:type_name -> google.protobuf.Timestamp
-	123, // 10: files.v1.File.user_role:type_name -> common.v1.ContentRole
+	128, // 7: files.v1.File.created_at:type_name -> google.protobuf.Timestamp
+	128, // 8: files.v1.File.updated_at:type_name -> google.protobuf.Timestamp
+	128, // 9: files.v1.File.deleted_at:type_name -> google.protobuf.Timestamp
+	127, // 10: files.v1.File.user_role:type_name -> common.v1.ContentRole
 	23,  // 11: files.v1.File.owner_info:type_name -> files.v1.FileOwner
 	22,  // 12: files.v1.File.metadata:type_name -> files.v1.FileMetadata
-	123, // 13: files.v1.File.baseline_role:type_name -> common.v1.ContentRole
-	125, // 14: files.v1.File.tags:type_name -> tags.v1.Tag
+	127, // 13: files.v1.File.baseline_role:type_name -> common.v1.ContentRole
+	129, // 14: files.v1.File.tags:type_name -> tags.v1.Tag
 	2,   // 15: files.v1.File.transcode_status:type_name -> files.v1.TranscodeStatus
 	3,   // 16: files.v1.File.playback_status:type_name -> files.v1.PlaybackStatus
-	121, // 17: files.v1.FileMetadata.exif:type_name -> files.v1.FileMetadata.ExifEntry
+	124, // 17: files.v1.FileMetadata.exif:type_name -> files.v1.FileMetadata.ExifEntry
 	20,  // 18: files.v1.GetFileResponse.file:type_name -> files.v1.File
 	20,  // 19: files.v1.UpdateFileResponse.file:type_name -> files.v1.File
 	20,  // 20: files.v1.RestoreFileResponse.file:type_name -> files.v1.File
 	20,  // 21: files.v1.RestoreFileVersionResponse.file:type_name -> files.v1.File
-	122, // 22: files.v1.UpdateFileRequest.access_mode:type_name -> common.v1.AccessMode
-	123, // 23: files.v1.UpdateFileRequest.baseline_role:type_name -> common.v1.ContentRole
+	126, // 22: files.v1.UpdateFileRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 23: files.v1.UpdateFileRequest.baseline_role:type_name -> common.v1.ContentRole
 	21,  // 24: files.v1.UpdateFileRequest.tag_ids:type_name -> files.v1.FileTagIds
 	4,   // 25: files.v1.ListFilesRequest.sort_field:type_name -> files.v1.FileSortField
 	5,   // 26: files.v1.ListFilesRequest.view_scope:type_name -> files.v1.FileViewScope
-	67,  // 27: files.v1.ListFilesRequest.filter:type_name -> files.v1.FilterCriteria
+	70,  // 27: files.v1.ListFilesRequest.filter:type_name -> files.v1.FilterCriteria
 	20,  // 28: files.v1.ListFilesResponse.files:type_name -> files.v1.File
-	122, // 29: files.v1.Folder.access_mode:type_name -> common.v1.AccessMode
-	124, // 30: files.v1.Folder.created_at:type_name -> google.protobuf.Timestamp
-	124, // 31: files.v1.Folder.updated_at:type_name -> google.protobuf.Timestamp
-	123, // 32: files.v1.Folder.baseline_role:type_name -> common.v1.ContentRole
-	35,  // 33: files.v1.CreateFolderResponse.folder:type_name -> files.v1.Folder
-	35,  // 34: files.v1.UpdateFolderResponse.folder:type_name -> files.v1.Folder
-	35,  // 35: files.v1.EnsureRecordingsFolderResponse.folder:type_name -> files.v1.Folder
-	35,  // 36: files.v1.RestoreFolderResponse.folder:type_name -> files.v1.Folder
-	122, // 37: files.v1.CreateFolderRequest.access_mode:type_name -> common.v1.AccessMode
-	123, // 38: files.v1.CreateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
-	122, // 39: files.v1.UpdateFolderRequest.access_mode:type_name -> common.v1.AccessMode
-	123, // 40: files.v1.UpdateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
-	46,  // 41: files.v1.GetFilesTreeResponse.nodes:type_name -> files.v1.TreeNode
-	122, // 42: files.v1.TreeNode.access_mode:type_name -> common.v1.AccessMode
-	46,  // 43: files.v1.TreeNode.children:type_name -> files.v1.TreeNode
-	123, // 44: files.v1.TreeNode.baseline_role:type_name -> common.v1.ContentRole
-	122, // 45: files.v1.MoveItemsRequest.target_access_mode:type_name -> common.v1.AccessMode
-	123, // 46: files.v1.MoveItemsRequest.target_baseline_role:type_name -> common.v1.ContentRole
-	20,  // 47: files.v1.CopyItemsResponse.copied_files:type_name -> files.v1.File
-	20,  // 48: files.v1.ListTrashResponse.files:type_name -> files.v1.File
-	35,  // 49: files.v1.ListTrashResponse.folders:type_name -> files.v1.Folder
-	124, // 50: files.v1.FileVersion.created_at:type_name -> google.protobuf.Timestamp
-	58,  // 51: files.v1.ListFileVersionsResponse.versions:type_name -> files.v1.FileVersion
-	62,  // 52: files.v1.GetOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
-	62,  // 53: files.v1.UpdateOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
-	122, // 54: files.v1.FilterCriteria.access_mode:type_name -> common.v1.AccessMode
-	124, // 55: files.v1.FilterCriteria.created_after:type_name -> google.protobuf.Timestamp
-	124, // 56: files.v1.FilterCriteria.created_before:type_name -> google.protobuf.Timestamp
-	68,  // 57: files.v1.SavedFilter.icon:type_name -> files.v1.IconValue
-	67,  // 58: files.v1.SavedFilter.criteria:type_name -> files.v1.FilterCriteria
-	124, // 59: files.v1.SavedFilter.created_at:type_name -> google.protobuf.Timestamp
-	124, // 60: files.v1.SavedFilter.updated_at:type_name -> google.protobuf.Timestamp
-	69,  // 61: files.v1.CreateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
-	69,  // 62: files.v1.GetSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
-	69,  // 63: files.v1.UpdateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
-	68,  // 64: files.v1.CreateSavedFilterRequest.icon:type_name -> files.v1.IconValue
-	67,  // 65: files.v1.CreateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
-	68,  // 66: files.v1.UpdateSavedFilterRequest.icon:type_name -> files.v1.IconValue
-	67,  // 67: files.v1.UpdateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
-	69,  // 68: files.v1.ListSavedFiltersResponse.filters:type_name -> files.v1.SavedFilter
-	124, // 69: files.v1.OrgStorageQuota.created_at:type_name -> google.protobuf.Timestamp
-	124, // 70: files.v1.OrgStorageQuota.updated_at:type_name -> google.protobuf.Timestamp
-	80,  // 71: files.v1.GetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
-	80,  // 72: files.v1.SetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
-	124, // 73: files.v1.UserStorageQuotaOverrideInfo.created_at:type_name -> google.protobuf.Timestamp
-	124, // 74: files.v1.UserStorageQuotaOverrideInfo.updated_at:type_name -> google.protobuf.Timestamp
-	85,  // 75: files.v1.GetUserStorageQuotaResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
-	85,  // 76: files.v1.SetUserStorageQuotaOverrideResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
-	85,  // 77: files.v1.ListUserStorageQuotaOverridesResponse.overrides:type_name -> files.v1.UserStorageQuotaOverrideInfo
-	124, // 78: files.v1.StorageUsageInfo.last_recalculated_at:type_name -> google.protobuf.Timestamp
-	94,  // 79: files.v1.GetStorageUsageResponse.usage:type_name -> files.v1.StorageUsageInfo
-	94,  // 80: files.v1.ListOrgStorageUsageResponse.users:type_name -> files.v1.StorageUsageInfo
-	94,  // 81: files.v1.RecalculateStorageUsageResponse.recalculated:type_name -> files.v1.StorageUsageInfo
-	103, // 82: files.v1.FolderTreeNode.children:type_name -> files.v1.FolderTreeNode
-	103, // 83: files.v1.CreateFolderTreeRequest.tree:type_name -> files.v1.FolderTreeNode
-	122, // 84: files.v1.CreateFolderTreeRequest.access_mode:type_name -> common.v1.AccessMode
-	123, // 85: files.v1.CreateFolderTreeRequest.baseline_role:type_name -> common.v1.ContentRole
-	104, // 86: files.v1.CreateFolderTreeResponse.folders:type_name -> files.v1.CreatedFolderInfo
-	126, // 87: files.v1.Attachment.content_type:type_name -> common.v1.ContentType
-	124, // 88: files.v1.Attachment.attached_at:type_name -> google.protobuf.Timestamp
-	109, // 89: files.v1.Attachment.owner_info:type_name -> files.v1.AttachedFileOwner
-	126, // 90: files.v1.AttachFileRequest.content_type:type_name -> common.v1.ContentType
-	108, // 91: files.v1.AttachFileResponse.attachment:type_name -> files.v1.Attachment
-	126, // 92: files.v1.ListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
-	108, // 93: files.v1.ListAttachmentsResponse.attachments:type_name -> files.v1.Attachment
-	126, // 94: files.v1.BatchListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
-	108, // 95: files.v1.BatchListAttachmentsGroup.attachments:type_name -> files.v1.Attachment
-	117, // 96: files.v1.BatchListAttachmentsResponse.groups:type_name -> files.v1.BatchListAttachmentsGroup
-	6,   // 97: files.v1.FilesService.InitiateUpload:input_type -> files.v1.InitiateUploadRequest
-	8,   // 98: files.v1.FilesService.UploadChunk:input_type -> files.v1.UploadChunkRequest
-	11,  // 99: files.v1.FilesService.CompleteUpload:input_type -> files.v1.CompleteUploadRequest
-	9,   // 100: files.v1.FilesService.UploadChunks:input_type -> files.v1.UploadChunksRequest
-	14,  // 101: files.v1.FilesService.GetUploadStatus:input_type -> files.v1.GetUploadStatusRequest
-	16,  // 102: files.v1.FilesService.AbortUpload:input_type -> files.v1.AbortUploadRequest
-	18,  // 103: files.v1.FilesService.DownloadFile:input_type -> files.v1.DownloadFileRequest
-	28,  // 104: files.v1.FilesService.GetFile:input_type -> files.v1.GetFileRequest
-	29,  // 105: files.v1.FilesService.UpdateFile:input_type -> files.v1.UpdateFileRequest
-	30,  // 106: files.v1.FilesService.DeleteFile:input_type -> files.v1.DeleteFileRequest
-	32,  // 107: files.v1.FilesService.RestoreFile:input_type -> files.v1.RestoreFileRequest
-	33,  // 108: files.v1.FilesService.ListFiles:input_type -> files.v1.ListFilesRequest
-	40,  // 109: files.v1.FilesService.CreateFolder:input_type -> files.v1.CreateFolderRequest
-	41,  // 110: files.v1.FilesService.UpdateFolder:input_type -> files.v1.UpdateFolderRequest
-	42,  // 111: files.v1.FilesService.DeleteFolder:input_type -> files.v1.DeleteFolderRequest
-	44,  // 112: files.v1.FilesService.GetFilesTree:input_type -> files.v1.GetFilesTreeRequest
-	105, // 113: files.v1.FilesService.CreateFolderTree:input_type -> files.v1.CreateFolderTreeRequest
-	107, // 114: files.v1.FilesService.EnsureRecordingsFolder:input_type -> files.v1.EnsureRecordingsFolderRequest
-	47,  // 115: files.v1.FilesService.MoveItems:input_type -> files.v1.MoveItemsRequest
-	49,  // 116: files.v1.FilesService.CopyItems:input_type -> files.v1.CopyItemsRequest
-	51,  // 117: files.v1.FilesService.BulkDelete:input_type -> files.v1.BulkDeleteRequest
-	53,  // 118: files.v1.FilesService.EmptyTrash:input_type -> files.v1.EmptyTrashRequest
-	55,  // 119: files.v1.FilesService.ListTrash:input_type -> files.v1.ListTrashRequest
-	57,  // 120: files.v1.FilesService.RestoreFolder:input_type -> files.v1.RestoreFolderRequest
-	59,  // 121: files.v1.FilesService.ListFileVersions:input_type -> files.v1.ListFileVersionsRequest
-	61,  // 122: files.v1.FilesService.RestoreFileVersion:input_type -> files.v1.RestoreFileVersionRequest
-	63,  // 123: files.v1.FilesService.GetOrgFileVersionPolicy:input_type -> files.v1.GetOrgFileVersionPolicyRequest
-	65,  // 124: files.v1.FilesService.UpdateOrgFileVersionPolicy:input_type -> files.v1.UpdateOrgFileVersionPolicyRequest
-	81,  // 125: files.v1.FilesService.GetOrgStorageQuota:input_type -> files.v1.GetOrgStorageQuotaRequest
-	83,  // 126: files.v1.FilesService.SetOrgStorageQuota:input_type -> files.v1.SetOrgStorageQuotaRequest
-	86,  // 127: files.v1.FilesService.GetUserStorageQuota:input_type -> files.v1.GetUserStorageQuotaRequest
-	88,  // 128: files.v1.FilesService.SetUserStorageQuotaOverride:input_type -> files.v1.SetUserStorageQuotaOverrideRequest
-	90,  // 129: files.v1.FilesService.RemoveUserStorageQuotaOverride:input_type -> files.v1.RemoveUserStorageQuotaOverrideRequest
-	92,  // 130: files.v1.FilesService.ListUserStorageQuotaOverrides:input_type -> files.v1.ListUserStorageQuotaOverridesRequest
-	95,  // 131: files.v1.FilesService.GetStorageUsage:input_type -> files.v1.GetStorageUsageRequest
-	97,  // 132: files.v1.FilesService.ListOrgStorageUsage:input_type -> files.v1.ListOrgStorageUsageRequest
-	99,  // 133: files.v1.FilesService.RecalculateStorageUsage:input_type -> files.v1.RecalculateStorageUsageRequest
-	101, // 134: files.v1.FilesService.CheckStorageQuota:input_type -> files.v1.CheckStorageQuotaRequest
-	73,  // 135: files.v1.FilesService.CreateSavedFilter:input_type -> files.v1.CreateSavedFilterRequest
-	74,  // 136: files.v1.FilesService.GetSavedFilter:input_type -> files.v1.GetSavedFilterRequest
-	75,  // 137: files.v1.FilesService.UpdateSavedFilter:input_type -> files.v1.UpdateSavedFilterRequest
-	76,  // 138: files.v1.FilesService.DeleteSavedFilter:input_type -> files.v1.DeleteSavedFilterRequest
-	78,  // 139: files.v1.FilesService.ListSavedFilters:input_type -> files.v1.ListSavedFiltersRequest
-	110, // 140: files.v1.FilesService.AttachFile:input_type -> files.v1.AttachFileRequest
-	112, // 141: files.v1.FilesService.DetachFile:input_type -> files.v1.DetachFileRequest
-	114, // 142: files.v1.FilesService.ListAttachments:input_type -> files.v1.ListAttachmentsRequest
-	116, // 143: files.v1.FilesService.BatchListAttachments:input_type -> files.v1.BatchListAttachmentsRequest
-	119, // 144: files.v1.FilesService.GetAttachmentsFolder:input_type -> files.v1.GetAttachmentsFolderRequest
-	7,   // 145: files.v1.FilesService.InitiateUpload:output_type -> files.v1.InitiateUploadResponse
-	10,  // 146: files.v1.FilesService.UploadChunk:output_type -> files.v1.UploadChunkResponse
-	13,  // 147: files.v1.FilesService.CompleteUpload:output_type -> files.v1.CompleteUploadResponse
-	12,  // 148: files.v1.FilesService.UploadChunks:output_type -> files.v1.UploadChunksResponse
-	15,  // 149: files.v1.FilesService.GetUploadStatus:output_type -> files.v1.GetUploadStatusResponse
-	17,  // 150: files.v1.FilesService.AbortUpload:output_type -> files.v1.AbortUploadResponse
-	19,  // 151: files.v1.FilesService.DownloadFile:output_type -> files.v1.DownloadFileResponse
-	24,  // 152: files.v1.FilesService.GetFile:output_type -> files.v1.GetFileResponse
-	25,  // 153: files.v1.FilesService.UpdateFile:output_type -> files.v1.UpdateFileResponse
-	31,  // 154: files.v1.FilesService.DeleteFile:output_type -> files.v1.DeleteFileResponse
-	26,  // 155: files.v1.FilesService.RestoreFile:output_type -> files.v1.RestoreFileResponse
-	34,  // 156: files.v1.FilesService.ListFiles:output_type -> files.v1.ListFilesResponse
-	36,  // 157: files.v1.FilesService.CreateFolder:output_type -> files.v1.CreateFolderResponse
-	37,  // 158: files.v1.FilesService.UpdateFolder:output_type -> files.v1.UpdateFolderResponse
-	43,  // 159: files.v1.FilesService.DeleteFolder:output_type -> files.v1.DeleteFolderResponse
-	45,  // 160: files.v1.FilesService.GetFilesTree:output_type -> files.v1.GetFilesTreeResponse
-	106, // 161: files.v1.FilesService.CreateFolderTree:output_type -> files.v1.CreateFolderTreeResponse
-	38,  // 162: files.v1.FilesService.EnsureRecordingsFolder:output_type -> files.v1.EnsureRecordingsFolderResponse
-	48,  // 163: files.v1.FilesService.MoveItems:output_type -> files.v1.MoveItemsResponse
-	50,  // 164: files.v1.FilesService.CopyItems:output_type -> files.v1.CopyItemsResponse
-	52,  // 165: files.v1.FilesService.BulkDelete:output_type -> files.v1.BulkDeleteResponse
-	54,  // 166: files.v1.FilesService.EmptyTrash:output_type -> files.v1.EmptyTrashResponse
-	56,  // 167: files.v1.FilesService.ListTrash:output_type -> files.v1.ListTrashResponse
-	39,  // 168: files.v1.FilesService.RestoreFolder:output_type -> files.v1.RestoreFolderResponse
-	60,  // 169: files.v1.FilesService.ListFileVersions:output_type -> files.v1.ListFileVersionsResponse
-	27,  // 170: files.v1.FilesService.RestoreFileVersion:output_type -> files.v1.RestoreFileVersionResponse
-	64,  // 171: files.v1.FilesService.GetOrgFileVersionPolicy:output_type -> files.v1.GetOrgFileVersionPolicyResponse
-	66,  // 172: files.v1.FilesService.UpdateOrgFileVersionPolicy:output_type -> files.v1.UpdateOrgFileVersionPolicyResponse
-	82,  // 173: files.v1.FilesService.GetOrgStorageQuota:output_type -> files.v1.GetOrgStorageQuotaResponse
-	84,  // 174: files.v1.FilesService.SetOrgStorageQuota:output_type -> files.v1.SetOrgStorageQuotaResponse
-	87,  // 175: files.v1.FilesService.GetUserStorageQuota:output_type -> files.v1.GetUserStorageQuotaResponse
-	89,  // 176: files.v1.FilesService.SetUserStorageQuotaOverride:output_type -> files.v1.SetUserStorageQuotaOverrideResponse
-	91,  // 177: files.v1.FilesService.RemoveUserStorageQuotaOverride:output_type -> files.v1.RemoveUserStorageQuotaOverrideResponse
-	93,  // 178: files.v1.FilesService.ListUserStorageQuotaOverrides:output_type -> files.v1.ListUserStorageQuotaOverridesResponse
-	96,  // 179: files.v1.FilesService.GetStorageUsage:output_type -> files.v1.GetStorageUsageResponse
-	98,  // 180: files.v1.FilesService.ListOrgStorageUsage:output_type -> files.v1.ListOrgStorageUsageResponse
-	100, // 181: files.v1.FilesService.RecalculateStorageUsage:output_type -> files.v1.RecalculateStorageUsageResponse
-	102, // 182: files.v1.FilesService.CheckStorageQuota:output_type -> files.v1.CheckStorageQuotaResponse
-	70,  // 183: files.v1.FilesService.CreateSavedFilter:output_type -> files.v1.CreateSavedFilterResponse
-	71,  // 184: files.v1.FilesService.GetSavedFilter:output_type -> files.v1.GetSavedFilterResponse
-	72,  // 185: files.v1.FilesService.UpdateSavedFilter:output_type -> files.v1.UpdateSavedFilterResponse
-	77,  // 186: files.v1.FilesService.DeleteSavedFilter:output_type -> files.v1.DeleteSavedFilterResponse
-	79,  // 187: files.v1.FilesService.ListSavedFilters:output_type -> files.v1.ListSavedFiltersResponse
-	111, // 188: files.v1.FilesService.AttachFile:output_type -> files.v1.AttachFileResponse
-	113, // 189: files.v1.FilesService.DetachFile:output_type -> files.v1.DetachFileResponse
-	115, // 190: files.v1.FilesService.ListAttachments:output_type -> files.v1.ListAttachmentsResponse
-	118, // 191: files.v1.FilesService.BatchListAttachments:output_type -> files.v1.BatchListAttachmentsResponse
-	120, // 192: files.v1.FilesService.GetAttachmentsFolder:output_type -> files.v1.GetAttachmentsFolderResponse
-	145, // [145:193] is the sub-list for method output_type
-	97,  // [97:145] is the sub-list for method input_type
-	97,  // [97:97] is the sub-list for extension type_name
-	97,  // [97:97] is the sub-list for extension extendee
-	0,   // [0:97] is the sub-list for field type_name
+	128, // 29: files.v1.GetFileActivityRequest.day_starts:type_name -> google.protobuf.Timestamp
+	126, // 30: files.v1.Folder.access_mode:type_name -> common.v1.AccessMode
+	128, // 31: files.v1.Folder.created_at:type_name -> google.protobuf.Timestamp
+	128, // 32: files.v1.Folder.updated_at:type_name -> google.protobuf.Timestamp
+	127, // 33: files.v1.Folder.baseline_role:type_name -> common.v1.ContentRole
+	128, // 34: files.v1.Folder.deleted_at:type_name -> google.protobuf.Timestamp
+	37,  // 35: files.v1.CreateFolderResponse.folder:type_name -> files.v1.Folder
+	37,  // 36: files.v1.UpdateFolderResponse.folder:type_name -> files.v1.Folder
+	37,  // 37: files.v1.EnsureRecordingsFolderResponse.folder:type_name -> files.v1.Folder
+	37,  // 38: files.v1.RestoreFolderResponse.folder:type_name -> files.v1.Folder
+	126, // 39: files.v1.CreateFolderRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 40: files.v1.CreateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
+	126, // 41: files.v1.UpdateFolderRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 42: files.v1.UpdateFolderRequest.baseline_role:type_name -> common.v1.ContentRole
+	48,  // 43: files.v1.GetFilesTreeResponse.nodes:type_name -> files.v1.TreeNode
+	126, // 44: files.v1.TreeNode.access_mode:type_name -> common.v1.AccessMode
+	48,  // 45: files.v1.TreeNode.children:type_name -> files.v1.TreeNode
+	127, // 46: files.v1.TreeNode.baseline_role:type_name -> common.v1.ContentRole
+	126, // 47: files.v1.MoveItemsRequest.target_access_mode:type_name -> common.v1.AccessMode
+	127, // 48: files.v1.MoveItemsRequest.target_baseline_role:type_name -> common.v1.ContentRole
+	20,  // 49: files.v1.CopyItemsResponse.copied_files:type_name -> files.v1.File
+	20,  // 50: files.v1.ListTrashResponse.files:type_name -> files.v1.File
+	37,  // 51: files.v1.ListTrashResponse.folders:type_name -> files.v1.Folder
+	37,  // 52: files.v1.ListTrashResponse.path:type_name -> files.v1.Folder
+	125, // 53: files.v1.ListTrashResponse.folder_summaries:type_name -> files.v1.ListTrashResponse.FolderSummariesEntry
+	128, // 54: files.v1.FileVersion.created_at:type_name -> google.protobuf.Timestamp
+	61,  // 55: files.v1.ListFileVersionsResponse.versions:type_name -> files.v1.FileVersion
+	65,  // 56: files.v1.GetOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
+	65,  // 57: files.v1.UpdateOrgFileVersionPolicyResponse.policy:type_name -> files.v1.OrgFileVersionPolicy
+	126, // 58: files.v1.FilterCriteria.access_mode:type_name -> common.v1.AccessMode
+	128, // 59: files.v1.FilterCriteria.created_after:type_name -> google.protobuf.Timestamp
+	128, // 60: files.v1.FilterCriteria.created_before:type_name -> google.protobuf.Timestamp
+	71,  // 61: files.v1.SavedFilter.icon:type_name -> files.v1.IconValue
+	70,  // 62: files.v1.SavedFilter.criteria:type_name -> files.v1.FilterCriteria
+	128, // 63: files.v1.SavedFilter.created_at:type_name -> google.protobuf.Timestamp
+	128, // 64: files.v1.SavedFilter.updated_at:type_name -> google.protobuf.Timestamp
+	72,  // 65: files.v1.CreateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
+	72,  // 66: files.v1.GetSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
+	72,  // 67: files.v1.UpdateSavedFilterResponse.filter:type_name -> files.v1.SavedFilter
+	71,  // 68: files.v1.CreateSavedFilterRequest.icon:type_name -> files.v1.IconValue
+	70,  // 69: files.v1.CreateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
+	71,  // 70: files.v1.UpdateSavedFilterRequest.icon:type_name -> files.v1.IconValue
+	70,  // 71: files.v1.UpdateSavedFilterRequest.criteria:type_name -> files.v1.FilterCriteria
+	72,  // 72: files.v1.ListSavedFiltersResponse.filters:type_name -> files.v1.SavedFilter
+	128, // 73: files.v1.OrgStorageQuota.created_at:type_name -> google.protobuf.Timestamp
+	128, // 74: files.v1.OrgStorageQuota.updated_at:type_name -> google.protobuf.Timestamp
+	83,  // 75: files.v1.GetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
+	83,  // 76: files.v1.SetOrgStorageQuotaResponse.quota:type_name -> files.v1.OrgStorageQuota
+	128, // 77: files.v1.UserStorageQuotaOverrideInfo.created_at:type_name -> google.protobuf.Timestamp
+	128, // 78: files.v1.UserStorageQuotaOverrideInfo.updated_at:type_name -> google.protobuf.Timestamp
+	88,  // 79: files.v1.GetUserStorageQuotaResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
+	88,  // 80: files.v1.SetUserStorageQuotaOverrideResponse.override:type_name -> files.v1.UserStorageQuotaOverrideInfo
+	88,  // 81: files.v1.ListUserStorageQuotaOverridesResponse.overrides:type_name -> files.v1.UserStorageQuotaOverrideInfo
+	128, // 82: files.v1.StorageUsageInfo.last_recalculated_at:type_name -> google.protobuf.Timestamp
+	97,  // 83: files.v1.GetStorageUsageResponse.usage:type_name -> files.v1.StorageUsageInfo
+	97,  // 84: files.v1.ListOrgStorageUsageResponse.users:type_name -> files.v1.StorageUsageInfo
+	97,  // 85: files.v1.RecalculateStorageUsageResponse.recalculated:type_name -> files.v1.StorageUsageInfo
+	106, // 86: files.v1.FolderTreeNode.children:type_name -> files.v1.FolderTreeNode
+	106, // 87: files.v1.CreateFolderTreeRequest.tree:type_name -> files.v1.FolderTreeNode
+	126, // 88: files.v1.CreateFolderTreeRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 89: files.v1.CreateFolderTreeRequest.baseline_role:type_name -> common.v1.ContentRole
+	107, // 90: files.v1.CreateFolderTreeResponse.folders:type_name -> files.v1.CreatedFolderInfo
+	130, // 91: files.v1.Attachment.content_type:type_name -> common.v1.ContentType
+	128, // 92: files.v1.Attachment.attached_at:type_name -> google.protobuf.Timestamp
+	112, // 93: files.v1.Attachment.owner_info:type_name -> files.v1.AttachedFileOwner
+	130, // 94: files.v1.AttachFileRequest.content_type:type_name -> common.v1.ContentType
+	111, // 95: files.v1.AttachFileResponse.attachment:type_name -> files.v1.Attachment
+	130, // 96: files.v1.ListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
+	111, // 97: files.v1.ListAttachmentsResponse.attachments:type_name -> files.v1.Attachment
+	130, // 98: files.v1.BatchListAttachmentsRequest.content_type:type_name -> common.v1.ContentType
+	111, // 99: files.v1.BatchListAttachmentsGroup.attachments:type_name -> files.v1.Attachment
+	120, // 100: files.v1.BatchListAttachmentsResponse.groups:type_name -> files.v1.BatchListAttachmentsGroup
+	59,  // 101: files.v1.ListTrashResponse.FolderSummariesEntry.value:type_name -> files.v1.TrashFolderSummary
+	6,   // 102: files.v1.FilesService.InitiateUpload:input_type -> files.v1.InitiateUploadRequest
+	8,   // 103: files.v1.FilesService.UploadChunk:input_type -> files.v1.UploadChunkRequest
+	11,  // 104: files.v1.FilesService.CompleteUpload:input_type -> files.v1.CompleteUploadRequest
+	9,   // 105: files.v1.FilesService.UploadChunks:input_type -> files.v1.UploadChunksRequest
+	14,  // 106: files.v1.FilesService.GetUploadStatus:input_type -> files.v1.GetUploadStatusRequest
+	16,  // 107: files.v1.FilesService.AbortUpload:input_type -> files.v1.AbortUploadRequest
+	18,  // 108: files.v1.FilesService.DownloadFile:input_type -> files.v1.DownloadFileRequest
+	28,  // 109: files.v1.FilesService.GetFile:input_type -> files.v1.GetFileRequest
+	29,  // 110: files.v1.FilesService.UpdateFile:input_type -> files.v1.UpdateFileRequest
+	30,  // 111: files.v1.FilesService.DeleteFile:input_type -> files.v1.DeleteFileRequest
+	32,  // 112: files.v1.FilesService.RestoreFile:input_type -> files.v1.RestoreFileRequest
+	33,  // 113: files.v1.FilesService.ListFiles:input_type -> files.v1.ListFilesRequest
+	35,  // 114: files.v1.FilesService.GetFileActivity:input_type -> files.v1.GetFileActivityRequest
+	42,  // 115: files.v1.FilesService.CreateFolder:input_type -> files.v1.CreateFolderRequest
+	43,  // 116: files.v1.FilesService.UpdateFolder:input_type -> files.v1.UpdateFolderRequest
+	44,  // 117: files.v1.FilesService.DeleteFolder:input_type -> files.v1.DeleteFolderRequest
+	46,  // 118: files.v1.FilesService.GetFilesTree:input_type -> files.v1.GetFilesTreeRequest
+	108, // 119: files.v1.FilesService.CreateFolderTree:input_type -> files.v1.CreateFolderTreeRequest
+	110, // 120: files.v1.FilesService.EnsureRecordingsFolder:input_type -> files.v1.EnsureRecordingsFolderRequest
+	49,  // 121: files.v1.FilesService.MoveItems:input_type -> files.v1.MoveItemsRequest
+	51,  // 122: files.v1.FilesService.CopyItems:input_type -> files.v1.CopyItemsRequest
+	53,  // 123: files.v1.FilesService.BulkDelete:input_type -> files.v1.BulkDeleteRequest
+	55,  // 124: files.v1.FilesService.EmptyTrash:input_type -> files.v1.EmptyTrashRequest
+	57,  // 125: files.v1.FilesService.ListTrash:input_type -> files.v1.ListTrashRequest
+	60,  // 126: files.v1.FilesService.RestoreFolder:input_type -> files.v1.RestoreFolderRequest
+	62,  // 127: files.v1.FilesService.ListFileVersions:input_type -> files.v1.ListFileVersionsRequest
+	64,  // 128: files.v1.FilesService.RestoreFileVersion:input_type -> files.v1.RestoreFileVersionRequest
+	66,  // 129: files.v1.FilesService.GetOrgFileVersionPolicy:input_type -> files.v1.GetOrgFileVersionPolicyRequest
+	68,  // 130: files.v1.FilesService.UpdateOrgFileVersionPolicy:input_type -> files.v1.UpdateOrgFileVersionPolicyRequest
+	84,  // 131: files.v1.FilesService.GetOrgStorageQuota:input_type -> files.v1.GetOrgStorageQuotaRequest
+	86,  // 132: files.v1.FilesService.SetOrgStorageQuota:input_type -> files.v1.SetOrgStorageQuotaRequest
+	89,  // 133: files.v1.FilesService.GetUserStorageQuota:input_type -> files.v1.GetUserStorageQuotaRequest
+	91,  // 134: files.v1.FilesService.SetUserStorageQuotaOverride:input_type -> files.v1.SetUserStorageQuotaOverrideRequest
+	93,  // 135: files.v1.FilesService.RemoveUserStorageQuotaOverride:input_type -> files.v1.RemoveUserStorageQuotaOverrideRequest
+	95,  // 136: files.v1.FilesService.ListUserStorageQuotaOverrides:input_type -> files.v1.ListUserStorageQuotaOverridesRequest
+	98,  // 137: files.v1.FilesService.GetStorageUsage:input_type -> files.v1.GetStorageUsageRequest
+	100, // 138: files.v1.FilesService.ListOrgStorageUsage:input_type -> files.v1.ListOrgStorageUsageRequest
+	102, // 139: files.v1.FilesService.RecalculateStorageUsage:input_type -> files.v1.RecalculateStorageUsageRequest
+	104, // 140: files.v1.FilesService.CheckStorageQuota:input_type -> files.v1.CheckStorageQuotaRequest
+	76,  // 141: files.v1.FilesService.CreateSavedFilter:input_type -> files.v1.CreateSavedFilterRequest
+	77,  // 142: files.v1.FilesService.GetSavedFilter:input_type -> files.v1.GetSavedFilterRequest
+	78,  // 143: files.v1.FilesService.UpdateSavedFilter:input_type -> files.v1.UpdateSavedFilterRequest
+	79,  // 144: files.v1.FilesService.DeleteSavedFilter:input_type -> files.v1.DeleteSavedFilterRequest
+	81,  // 145: files.v1.FilesService.ListSavedFilters:input_type -> files.v1.ListSavedFiltersRequest
+	113, // 146: files.v1.FilesService.AttachFile:input_type -> files.v1.AttachFileRequest
+	115, // 147: files.v1.FilesService.DetachFile:input_type -> files.v1.DetachFileRequest
+	117, // 148: files.v1.FilesService.ListAttachments:input_type -> files.v1.ListAttachmentsRequest
+	119, // 149: files.v1.FilesService.BatchListAttachments:input_type -> files.v1.BatchListAttachmentsRequest
+	122, // 150: files.v1.FilesService.GetAttachmentsFolder:input_type -> files.v1.GetAttachmentsFolderRequest
+	7,   // 151: files.v1.FilesService.InitiateUpload:output_type -> files.v1.InitiateUploadResponse
+	10,  // 152: files.v1.FilesService.UploadChunk:output_type -> files.v1.UploadChunkResponse
+	13,  // 153: files.v1.FilesService.CompleteUpload:output_type -> files.v1.CompleteUploadResponse
+	12,  // 154: files.v1.FilesService.UploadChunks:output_type -> files.v1.UploadChunksResponse
+	15,  // 155: files.v1.FilesService.GetUploadStatus:output_type -> files.v1.GetUploadStatusResponse
+	17,  // 156: files.v1.FilesService.AbortUpload:output_type -> files.v1.AbortUploadResponse
+	19,  // 157: files.v1.FilesService.DownloadFile:output_type -> files.v1.DownloadFileResponse
+	24,  // 158: files.v1.FilesService.GetFile:output_type -> files.v1.GetFileResponse
+	25,  // 159: files.v1.FilesService.UpdateFile:output_type -> files.v1.UpdateFileResponse
+	31,  // 160: files.v1.FilesService.DeleteFile:output_type -> files.v1.DeleteFileResponse
+	26,  // 161: files.v1.FilesService.RestoreFile:output_type -> files.v1.RestoreFileResponse
+	34,  // 162: files.v1.FilesService.ListFiles:output_type -> files.v1.ListFilesResponse
+	36,  // 163: files.v1.FilesService.GetFileActivity:output_type -> files.v1.GetFileActivityResponse
+	38,  // 164: files.v1.FilesService.CreateFolder:output_type -> files.v1.CreateFolderResponse
+	39,  // 165: files.v1.FilesService.UpdateFolder:output_type -> files.v1.UpdateFolderResponse
+	45,  // 166: files.v1.FilesService.DeleteFolder:output_type -> files.v1.DeleteFolderResponse
+	47,  // 167: files.v1.FilesService.GetFilesTree:output_type -> files.v1.GetFilesTreeResponse
+	109, // 168: files.v1.FilesService.CreateFolderTree:output_type -> files.v1.CreateFolderTreeResponse
+	40,  // 169: files.v1.FilesService.EnsureRecordingsFolder:output_type -> files.v1.EnsureRecordingsFolderResponse
+	50,  // 170: files.v1.FilesService.MoveItems:output_type -> files.v1.MoveItemsResponse
+	52,  // 171: files.v1.FilesService.CopyItems:output_type -> files.v1.CopyItemsResponse
+	54,  // 172: files.v1.FilesService.BulkDelete:output_type -> files.v1.BulkDeleteResponse
+	56,  // 173: files.v1.FilesService.EmptyTrash:output_type -> files.v1.EmptyTrashResponse
+	58,  // 174: files.v1.FilesService.ListTrash:output_type -> files.v1.ListTrashResponse
+	41,  // 175: files.v1.FilesService.RestoreFolder:output_type -> files.v1.RestoreFolderResponse
+	63,  // 176: files.v1.FilesService.ListFileVersions:output_type -> files.v1.ListFileVersionsResponse
+	27,  // 177: files.v1.FilesService.RestoreFileVersion:output_type -> files.v1.RestoreFileVersionResponse
+	67,  // 178: files.v1.FilesService.GetOrgFileVersionPolicy:output_type -> files.v1.GetOrgFileVersionPolicyResponse
+	69,  // 179: files.v1.FilesService.UpdateOrgFileVersionPolicy:output_type -> files.v1.UpdateOrgFileVersionPolicyResponse
+	85,  // 180: files.v1.FilesService.GetOrgStorageQuota:output_type -> files.v1.GetOrgStorageQuotaResponse
+	87,  // 181: files.v1.FilesService.SetOrgStorageQuota:output_type -> files.v1.SetOrgStorageQuotaResponse
+	90,  // 182: files.v1.FilesService.GetUserStorageQuota:output_type -> files.v1.GetUserStorageQuotaResponse
+	92,  // 183: files.v1.FilesService.SetUserStorageQuotaOverride:output_type -> files.v1.SetUserStorageQuotaOverrideResponse
+	94,  // 184: files.v1.FilesService.RemoveUserStorageQuotaOverride:output_type -> files.v1.RemoveUserStorageQuotaOverrideResponse
+	96,  // 185: files.v1.FilesService.ListUserStorageQuotaOverrides:output_type -> files.v1.ListUserStorageQuotaOverridesResponse
+	99,  // 186: files.v1.FilesService.GetStorageUsage:output_type -> files.v1.GetStorageUsageResponse
+	101, // 187: files.v1.FilesService.ListOrgStorageUsage:output_type -> files.v1.ListOrgStorageUsageResponse
+	103, // 188: files.v1.FilesService.RecalculateStorageUsage:output_type -> files.v1.RecalculateStorageUsageResponse
+	105, // 189: files.v1.FilesService.CheckStorageQuota:output_type -> files.v1.CheckStorageQuotaResponse
+	73,  // 190: files.v1.FilesService.CreateSavedFilter:output_type -> files.v1.CreateSavedFilterResponse
+	74,  // 191: files.v1.FilesService.GetSavedFilter:output_type -> files.v1.GetSavedFilterResponse
+	75,  // 192: files.v1.FilesService.UpdateSavedFilter:output_type -> files.v1.UpdateSavedFilterResponse
+	80,  // 193: files.v1.FilesService.DeleteSavedFilter:output_type -> files.v1.DeleteSavedFilterResponse
+	82,  // 194: files.v1.FilesService.ListSavedFilters:output_type -> files.v1.ListSavedFiltersResponse
+	114, // 195: files.v1.FilesService.AttachFile:output_type -> files.v1.AttachFileResponse
+	116, // 196: files.v1.FilesService.DetachFile:output_type -> files.v1.DetachFileResponse
+	118, // 197: files.v1.FilesService.ListAttachments:output_type -> files.v1.ListAttachmentsResponse
+	121, // 198: files.v1.FilesService.BatchListAttachments:output_type -> files.v1.BatchListAttachmentsResponse
+	123, // 199: files.v1.FilesService.GetAttachmentsFolder:output_type -> files.v1.GetAttachmentsFolderResponse
+	151, // [151:200] is the sub-list for method output_type
+	102, // [102:151] is the sub-list for method input_type
+	102, // [102:102] is the sub-list for extension type_name
+	102, // [102:102] is the sub-list for extension extendee
+	0,   // [0:102] is the sub-list for field type_name
 }
 
 func init() { file_files_v1_files_proto_init() }
@@ -8866,38 +9166,40 @@ func file_files_v1_files_proto_init() {
 	file_files_v1_files_proto_msgTypes[23].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[27].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[28].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[29].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[34].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[35].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[38].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[31].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[36].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[37].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[40].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[41].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[42].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[43].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[45].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[51].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[52].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[61].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[63].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[67].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[69].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[74].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[76].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[55].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[64].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[66].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[70].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[72].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[77].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[79].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[81].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[80].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[82].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[88].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[89].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[93].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[84].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[85].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[91].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[92].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[96].OneofWrappers = []any{}
-	file_files_v1_files_proto_msgTypes[98].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[99].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[101].OneofWrappers = []any{}
 	file_files_v1_files_proto_msgTypes[102].OneofWrappers = []any{}
+	file_files_v1_files_proto_msgTypes[105].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_files_v1_files_proto_rawDesc), len(file_files_v1_files_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   116,
+			NumMessages:   120,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

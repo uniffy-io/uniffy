@@ -1,6 +1,11 @@
 """Own file-processing status selection and deterministic ARQ identities."""
 
+from datetime import UTC, datetime
 from uuid import UUID
+
+from sqlalchemy import inspect
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_attribute
 
 from uniffy.core.jobs import JobRef
 from uniffy.core.models.files.file import (
@@ -41,6 +46,18 @@ _PROCESSING_JOB_REFS = (
     | _EXTRACTION_JOB_REFS
     | {TRANSCODE_VIDEO_TO_MP4, GENERATE_PLAYBACK_RENDITION}
 )
+_PROCESSING_COLUMNS = frozenset({
+    "thumbnail_status",
+    "extraction_status",
+    "transcode_status",
+    "playback_status",
+    "playback_key",
+    "playback_version",
+    "playback_attempts",
+    "playback_started_at",
+    "playback_error",
+    "processing_changed_at",
+})
 
 
 def initial_thumbnail_status(mime_type: str) -> ThumbnailStatus:
@@ -79,6 +96,37 @@ def reset_playback(file: File) -> None:
     file.playback_attempts = 0
     file.playback_started_at = None
     file.playback_error = None
+
+
+def restart_processing(file: File, now: datetime) -> None:
+    """Start every processing step over for new file bytes."""
+    file.extraction_status = initial_extraction_status(file.mime_type)
+    file.thumbnail_status = initial_thumbnail_status(file.mime_type)
+    file.transcode_status = initial_transcode_status(file.mime_type, file.filename)
+    reset_playback(file)
+    file.processing_changed_at = now
+
+
+async def commit_processing(session: AsyncSession, file: File) -> None:
+    """Commit a processing status change without moving the file's modified time.
+
+    Call it right after the status assignment: a flush in between (any ``session.execute``
+    autoflushes) writes the change with a new ``updated_at``. A change to any other column is a
+    content change and moves ``updated_at`` as usual.
+    """
+    file.processing_changed_at = datetime.now(UTC)
+    state = inspect(file)
+    changed = {
+        prop.key for prop in state.mapper.column_attrs if state.attrs[prop.key].history.has_changes()
+    }
+    if changed <= _PROCESSING_COLUMNS:
+        # Writing the column back to itself skips the ORM onupdate without overwriting a
+        # concurrent edit's time, but expires the attribute, and an async read of an expired
+        # attribute fails.
+        set_attribute(file, "updated_at", File.updated_at)
+        await session.flush()
+        await session.refresh(file, ["updated_at"])
+    await session.commit()
 
 
 def pending_jobs_for_file(file: File) -> tuple[JobRef, ...]:

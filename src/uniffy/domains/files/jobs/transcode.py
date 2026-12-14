@@ -23,6 +23,7 @@ from uniffy.core.types import ContentType, generate_id
 from uniffy.domains.files.jobs.contracts import DELETE_S3_OBJECT
 from uniffy.domains.files.jobs.media import MediaError, MediaSource, probe, rendition_args, run_media
 from uniffy.domains.files.jobs.playback import record_multipart
+from uniffy.domains.files.jobs.processing import commit_processing
 from uniffy.domains.files.jobs.scratch import upload_video
 from uniffy.domains.files.jobs.settings import MEDIA_SETTINGS
 from uniffy.domains.files.jobs.slots import MEDIA_SLOTS_CTX_KEY, MediaSlots
@@ -142,7 +143,7 @@ async def _transcode_video_to_mp4(
 
             storage = cast(ObjectStorage, ctx[OBJECT_STORAGE_CTX_KEY])
             file.transcode_status = TranscodeStatus.PROCESSING
-            await session.commit()
+            await commit_processing(session, file)
 
             old_storage_key = file.storage_key
             old_bucket = file.storage_bucket
@@ -216,7 +217,7 @@ async def _transcode_video_to_mp4(
             file.version = new_version_number
             file.transcode_status = TranscodeStatus.COMPLETED
             file.playback_status = PlaybackStatus.NOT_NEEDED
-            file.updated_at = datetime.now(UTC)
+            file.updated_at = file.processing_changed_at = datetime.now(UTC)
             # The MP4 is a stored version like an upload; pruning the original later subtracts it.
             await stage_usage_change(
                 session,
@@ -290,7 +291,12 @@ async def _transcode_video_to_mp4(
                         File.transcode_status == TranscodeStatus.PROCESSING,
                         File.is_deleted.is_(False),
                     )
-                    .values(transcode_status=TranscodeStatus.PENDING)
+                    .values(
+                        transcode_status=TranscodeStatus.PENDING,
+                        processing_changed_at=datetime.now(UTC),
+                        # Writing the column back to itself skips the ORM onupdate.
+                        updated_at=File.updated_at,
+                    )
                 )
                 await session.commit()
         raise
@@ -312,8 +318,7 @@ async def _transcode_video_to_mp4(
                     )
                 ):
                     file.transcode_status = TranscodeStatus.FAILED
-                    file.updated_at = datetime.now(UTC)
-                    await session.commit()
+                    await commit_processing(session, file)
         except Exception:
             log.exception("Failed to mark transcode_status=FAILED")
         return {"status": "error", "error": str(exc)[:500], "file_id": file_id}

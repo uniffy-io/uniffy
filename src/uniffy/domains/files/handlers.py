@@ -1,5 +1,6 @@
 """Stable files RPC handler façade."""
 
+from uniffy.domains.files.rpc.activity import ActivityHandlers
 from uniffy.domains.files.rpc.bulk import BulkHandlers
 from uniffy.domains.files.rpc.folders import FolderHandlers
 from uniffy.domains.files.rpc.items import FileItemHandlers
@@ -17,5 +18,6 @@ class FilesHandlers(
     TreeHandlers,
     VersionHandlers,
     BulkHandlers,
+    ActivityHandlers,
 ):
     pass

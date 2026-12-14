@@ -147,6 +147,8 @@ def search_result_to_urn_metadata(item: SearchResult) -> UrnMetadata:
         metadata["mime_type"] = item.file_mime_type
     if item.file_size:
         metadata["file_size"] = str(item.file_size)
+    if item.file_version:
+        metadata["file_version"] = str(item.file_version)
     if item.note_node_type:
         metadata["node_type"] = item.note_node_type
     if item.channel_type:
@@ -160,7 +162,7 @@ def search_result_to_urn_metadata(item: SearchResult) -> UrnMetadata:
     if item.user_email:
         metadata["user_email"] = item.user_email
 
-    return UrnMetadata(
+    urn_metadata = UrnMetadata(
         title="" if restricted else item.title,
         description="" if restricted else item.description or "",
         type=entity_type_to_proto(item.entity_type),
@@ -200,3 +202,6 @@ def search_result_to_urn_metadata(item: SearchResult) -> UrnMetadata:
         assignee_ids=item.assignee_ids or [],
         content_tags=item.content_tags or [],
     )
+    if item.file_version:
+        urn_metadata.file_version = item.file_version
+    return urn_metadata

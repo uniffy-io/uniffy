@@ -109,7 +109,7 @@ function MessageAttachmentsInner({ attachments, organizationId }: MessageAttachm
           )}
         >
           <ChatImage
-            src={buildThumbnailUrl(organizationId, images[0].fileId)}
+            src={buildThumbnailUrl(organizationId, images[0].fileId, images[0].fileVersion)}
             alt={images[0].filename}
             className="block w-auto h-auto max-w-full max-h-[420px] object-contain"
           />
@@ -138,7 +138,7 @@ function MessageAttachmentsInner({ attachments, organizationId }: MessageAttachm
                 )}
               >
                 <ChatImage
-                  src={buildThumbnailUrl(organizationId, img.fileId)}
+                  src={buildThumbnailUrl(organizationId, img.fileId, img.fileVersion)}
                   alt={img.filename}
                   className="absolute inset-0 w-full h-full object-cover"
                 />

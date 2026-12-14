@@ -9,10 +9,11 @@ from dataclasses import dataclass
 
 import aioboto3
 from botocore.config import Config as BotocoreConfig
+from botocore.exceptions import ClientError
 from loguru import logger
 from types_aiobotocore_s3.client import S3Client as S3ClientType
 
-from uniffy.core.storage import DEFAULT_CHUNK_SIZE
+from uniffy.core.storage import DEFAULT_CHUNK_SIZE, ObjectNotFoundError
 from uniffy.infrastructure.storage.metrics import (
     S3_BYTES_TRANSFERRED,
     S3_OPERATION_DURATION,
@@ -21,6 +22,9 @@ from uniffy.infrastructure.storage.metrics import (
 )
 
 logger = logger.bind(component="infrastructure.storage.s3")
+
+# S3 answers a GET of a missing key with NoSuchKey; some compatible stores send a bare 404.
+_MISSING_OBJECT_CODES = frozenset({"NoSuchKey", "404"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +190,11 @@ class S3Storage:
             )
             logger.debug(f"Downloaded {len(data)} bytes from {key}")
             return data
+        except ClientError as error:
+            S3_OPERATION_ERRORS_TOTAL.labels(operation="download_bytes").inc()
+            if error.response.get("Error", {}).get("Code") in _MISSING_OBJECT_CODES:
+                raise ObjectNotFoundError(key) from error
+            raise
         except Exception:
             S3_OPERATION_ERRORS_TOTAL.labels(operation="download_bytes").inc()
             raise
@@ -496,25 +505,3 @@ class S3Storage:
         except Exception:
             S3_OPERATION_ERRORS_TOTAL.labels(operation="object_exists").inc()
             raise
-
-    async def generate_presigned_url(
-        self,
-        key: str,
-        expires_in: int = 3600,
-        content_type: str | None = None,
-    ) -> str:
-        """Presigned ``get_object`` URL valid for ``expires_in`` seconds."""
-        async with self._get_client() as client:
-            params = {
-                "Bucket": self.config.bucket_name,
-                "Key": key,
-            }
-            if content_type:
-                params["ResponseContentType"] = content_type
-
-            url = await client.generate_presigned_url(
-                "get_object",
-                Params=params,
-                ExpiresIn=expires_in,
-            )
-        return url

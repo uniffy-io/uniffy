@@ -52,6 +52,7 @@ export function buildLiveStateFromMetadata(
       metadata.processing_status as MentionLiveState["fileProcessingStatus"];
   if (metadata.mime_type) state.fileMimeType = metadata.mime_type;
   if (metadata.file_size) state.fileSize = parseInt(metadata.file_size, 10) || undefined;
+  if (metadata.file_version) state.fileVersion = parseInt(metadata.file_version, 10) || undefined;
 
   if (metadata.node_type) state.noteNodeType = metadata.node_type;
   if (metadata.child_count) state.noteChildCount = parseInt(metadata.child_count, 10) || 0;

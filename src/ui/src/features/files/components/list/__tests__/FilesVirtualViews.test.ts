@@ -164,7 +164,13 @@ function storeWith(loaded: string[], nextCursor: string | null, totalCount = loa
   store.dispatch(fetchFilesPage.pending("seed", { params: ROOT }));
   store.dispatch(
     fetchFilesPage.fulfilled(
-      { files: loaded.map(fileRow), nextCursor, totalCount, fetchedAt: Date.now() },
+      {
+        files: loaded.map(fileRow),
+        nextCursor,
+        totalCount,
+        totalCountCapped: false,
+        fetchedAt: Date.now(),
+      },
       "seed",
       { params: ROOT },
     ),

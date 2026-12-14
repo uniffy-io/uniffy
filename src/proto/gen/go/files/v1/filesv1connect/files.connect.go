@@ -65,6 +65,9 @@ const (
 	FilesServiceRestoreFileProcedure = "/files.v1.FilesService/RestoreFile"
 	// FilesServiceListFilesProcedure is the fully-qualified name of the FilesService's ListFiles RPC.
 	FilesServiceListFilesProcedure = "/files.v1.FilesService/ListFiles"
+	// FilesServiceGetFileActivityProcedure is the fully-qualified name of the FilesService's
+	// GetFileActivity RPC.
+	FilesServiceGetFileActivityProcedure = "/files.v1.FilesService/GetFileActivity"
 	// FilesServiceCreateFolderProcedure is the fully-qualified name of the FilesService's CreateFolder
 	// RPC.
 	FilesServiceCreateFolderProcedure = "/files.v1.FilesService/CreateFolder"
@@ -196,6 +199,8 @@ type FilesServiceClient interface {
 	RestoreFile(context.Context, *connect.Request[v1.RestoreFileRequest]) (*connect.Response[v1.RestoreFileResponse], error)
 	// List files with pagination and filters.
 	ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error)
+	// Count accessible files updated in each of a run of days.
+	GetFileActivity(context.Context, *connect.Request[v1.GetFileActivityRequest]) (*connect.Response[v1.GetFileActivityResponse], error)
 	// Create a new folder.
 	CreateFolder(context.Context, *connect.Request[v1.CreateFolderRequest]) (*connect.Response[v1.CreateFolderResponse], error)
 	// Update a folder.
@@ -358,6 +363,12 @@ func NewFilesServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+FilesServiceListFilesProcedure,
 			connect.WithSchema(filesServiceMethods.ByName("ListFiles")),
+			connect.WithClientOptions(opts...),
+		),
+		getFileActivity: connect.NewClient[v1.GetFileActivityRequest, v1.GetFileActivityResponse](
+			httpClient,
+			baseURL+FilesServiceGetFileActivityProcedure,
+			connect.WithSchema(filesServiceMethods.ByName("GetFileActivity")),
 			connect.WithClientOptions(opts...),
 		),
 		createFolder: connect.NewClient[v1.CreateFolderRequest, v1.CreateFolderResponse](
@@ -593,6 +604,7 @@ type filesServiceClient struct {
 	deleteFile                     *connect.Client[v1.DeleteFileRequest, v1.DeleteFileResponse]
 	restoreFile                    *connect.Client[v1.RestoreFileRequest, v1.RestoreFileResponse]
 	listFiles                      *connect.Client[v1.ListFilesRequest, v1.ListFilesResponse]
+	getFileActivity                *connect.Client[v1.GetFileActivityRequest, v1.GetFileActivityResponse]
 	createFolder                   *connect.Client[v1.CreateFolderRequest, v1.CreateFolderResponse]
 	updateFolder                   *connect.Client[v1.UpdateFolderRequest, v1.UpdateFolderResponse]
 	deleteFolder                   *connect.Client[v1.DeleteFolderRequest, v1.DeleteFolderResponse]
@@ -689,6 +701,11 @@ func (c *filesServiceClient) RestoreFile(ctx context.Context, req *connect.Reque
 // ListFiles calls files.v1.FilesService.ListFiles.
 func (c *filesServiceClient) ListFiles(ctx context.Context, req *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error) {
 	return c.listFiles.CallUnary(ctx, req)
+}
+
+// GetFileActivity calls files.v1.FilesService.GetFileActivity.
+func (c *filesServiceClient) GetFileActivity(ctx context.Context, req *connect.Request[v1.GetFileActivityRequest]) (*connect.Response[v1.GetFileActivityResponse], error) {
+	return c.getFileActivity.CallUnary(ctx, req)
 }
 
 // CreateFolder calls files.v1.FilesService.CreateFolder.
@@ -899,6 +916,8 @@ type FilesServiceHandler interface {
 	RestoreFile(context.Context, *connect.Request[v1.RestoreFileRequest]) (*connect.Response[v1.RestoreFileResponse], error)
 	// List files with pagination and filters.
 	ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error)
+	// Count accessible files updated in each of a run of days.
+	GetFileActivity(context.Context, *connect.Request[v1.GetFileActivityRequest]) (*connect.Response[v1.GetFileActivityResponse], error)
 	// Create a new folder.
 	CreateFolder(context.Context, *connect.Request[v1.CreateFolderRequest]) (*connect.Response[v1.CreateFolderResponse], error)
 	// Update a folder.
@@ -1057,6 +1076,12 @@ func NewFilesServiceHandler(svc FilesServiceHandler, opts ...connect.HandlerOpti
 		FilesServiceListFilesProcedure,
 		svc.ListFiles,
 		connect.WithSchema(filesServiceMethods.ByName("ListFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	filesServiceGetFileActivityHandler := connect.NewUnaryHandler(
+		FilesServiceGetFileActivityProcedure,
+		svc.GetFileActivity,
+		connect.WithSchema(filesServiceMethods.ByName("GetFileActivity")),
 		connect.WithHandlerOptions(opts...),
 	)
 	filesServiceCreateFolderHandler := connect.NewUnaryHandler(
@@ -1301,6 +1326,8 @@ func NewFilesServiceHandler(svc FilesServiceHandler, opts ...connect.HandlerOpti
 			filesServiceRestoreFileHandler.ServeHTTP(w, r)
 		case FilesServiceListFilesProcedure:
 			filesServiceListFilesHandler.ServeHTTP(w, r)
+		case FilesServiceGetFileActivityProcedure:
+			filesServiceGetFileActivityHandler.ServeHTTP(w, r)
 		case FilesServiceCreateFolderProcedure:
 			filesServiceCreateFolderHandler.ServeHTTP(w, r)
 		case FilesServiceUpdateFolderProcedure:
@@ -1428,6 +1455,10 @@ func (UnimplementedFilesServiceHandler) RestoreFile(context.Context, *connect.Re
 
 func (UnimplementedFilesServiceHandler) ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("files.v1.FilesService.ListFiles is not implemented"))
+}
+
+func (UnimplementedFilesServiceHandler) GetFileActivity(context.Context, *connect.Request[v1.GetFileActivityRequest]) (*connect.Response[v1.GetFileActivityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("files.v1.FilesService.GetFileActivity is not implemented"))
 }
 
 func (UnimplementedFilesServiceHandler) CreateFolder(context.Context, *connect.Request[v1.CreateFolderRequest]) (*connect.Response[v1.CreateFolderResponse], error) {

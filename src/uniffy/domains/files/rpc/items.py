@@ -38,6 +38,7 @@ from uniffy.domains.files.converters import (
     file_sort_field_from_proto,
     file_to_proto,
     file_view_scope_from_proto,
+    folder_ids_from_proto,
 )
 from uniffy.domains.files.listing import DEFAULT_PAGE_SIZE, FileListQuery
 from uniffy.domains.files.operations import FileOperations
@@ -369,6 +370,7 @@ class FileItemHandlers:
                 include_deleted=request.include_deleted,
                 sort_field=file_sort_field_from_proto(request.sort_field),
                 sort_order=sort_order,
+                folder_ids=folder_ids_from_proto(list(request.folder_ids)),
             )
             async with open_session() as session:
                 ops = FileOperations(session, self.storage, self.search_indexer)
@@ -378,6 +380,7 @@ class FileItemHandlers:
                     listing,
                     cursor=request.cursor if request.has_field("cursor") else None,
                     page_size=request.page_size or DEFAULT_PAGE_SIZE,
+                    count_total=not request.skip_total_count,
                 )
                 files = page.files
 
@@ -423,6 +426,7 @@ class FileItemHandlers:
                     files=proto_files,
                     total_count=page.total_count,
                     next_cursor=page.next_cursor,
+                    total_count_capped=page.total_count_capped,
                 )
 
         except ValidationError as e:

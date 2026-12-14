@@ -9,8 +9,15 @@ export function buildFileUrl(organizationId: string, fileId: string): string {
   return `${getApiBaseUrl()}/files/${organizationId}/${fileId}`;
 }
 
-export function buildThumbnailUrl(organizationId: string, fileId: string): string {
-  return `${getApiBaseUrl()}/thumbnails/${organizationId}/${fileId}`;
+/** The version moves the URL when the file gets a new one, so the image cache cannot show
+ *  the previous thumbnail. */
+export function buildThumbnailUrl(
+  organizationId: string,
+  fileId: string,
+  version?: number,
+): string {
+  const base = `${getApiBaseUrl()}/thumbnails/${organizationId}/${fileId}`;
+  return version ? `${base}?v=${version}` : base;
 }
 
 export function buildMediaUrl(organizationId: string, fileId: string): string {

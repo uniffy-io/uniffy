@@ -30,6 +30,8 @@ export interface FileList {
   nextCursor: string | null;
   /** Every match on the server, counted with the first page. */
   totalCount: number | null;
+  /** The server stopped counting at its cap, so `totalCount` is a lower bound. */
+  totalCountCapped: boolean;
   status: "loading" | "loadingMore" | "succeeded" | "failed";
   error: string | null;
   /** Which request failed, so a retry repeats that one and not the other. */
@@ -319,7 +321,9 @@ export function removeFromLists(state: FileCacheState, fileId: string): void {
     const index = list.ids.indexOf(fileId);
     if (index === -1) continue;
     list.ids.splice(index, 1);
-    if (list.totalCount !== null) list.totalCount = Math.max(0, list.totalCount - 1);
+    if (list.totalCount !== null && !list.totalCountCapped) {
+      list.totalCount = Math.max(0, list.totalCount - 1);
+    }
   }
 }
 
@@ -344,7 +348,7 @@ export function placeFile(
     }
     if (placement === "head") list.ids.unshift(file.id);
     else list.ids.push(file.id);
-    if (list.totalCount !== null) list.totalCount += 1;
+    if (list.totalCount !== null && !list.totalCountCapped) list.totalCount += 1;
   }
   cacheFiles(state, [file]);
 }

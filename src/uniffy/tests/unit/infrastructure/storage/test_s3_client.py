@@ -6,7 +6,9 @@ import asyncio
 from typing import Any
 
 import pytest
+from botocore.exceptions import ClientError
 
+from uniffy.core.storage import ObjectNotFoundError
 from uniffy.infrastructure.storage.s3 import S3Config, S3Storage
 
 
@@ -110,3 +112,19 @@ def test_a_new_event_loop_opens_its_own_client(monkeypatch: pytest.MonkeyPatch) 
     asyncio.run(storage.download_bytes("k"))
 
     assert len(factory.clients) == 2
+
+
+@pytest.mark.parametrize(("code", "missing"), [("NoSuchKey", True), ("404", True), ("AccessDenied", False)])
+async def test_a_missing_key_reads_as_object_not_found(
+    monkeypatch: pytest.MonkeyPatch, code: str, missing: bool
+) -> None:
+    storage, _ = _storage(monkeypatch)
+
+    async def refuse(**_kwargs: Any) -> dict[str, Any]:
+        raise ClientError({"Error": {"Code": code}}, "GetObject")
+
+    monkeypatch.setattr(_FakeClient, "get_object", lambda _self, **kwargs: refuse(**kwargs))
+
+    expected = ObjectNotFoundError if missing else ClientError
+    with pytest.raises(expected):
+        await storage.download_bytes("thumbs/gone.jpg")
