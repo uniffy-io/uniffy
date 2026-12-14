@@ -141,8 +141,20 @@ export function collectAllDownloadFiles(
   return result;
 }
 
-export function createFileInfoArray(
-  files: Record<string, { id: string; filename: string; folderId?: string }>,
-): FileInfo[] {
-  return Object.values(files);
+/** The given folders and every folder below them, each once. */
+export function collectSubtreeFolderIds(
+  folderIds: string[],
+  tree: {
+    personal: SerializedTreeNode[];
+    shared: SerializedTreeNode[];
+    organization: SerializedTreeNode[];
+  },
+): string[] {
+  const allNodes = [...tree.personal, ...tree.shared, ...tree.organization];
+  const result = new Set<string>();
+  for (const folderId of folderIds) {
+    const node = findNodeById(allNodes, folderId);
+    if (node) collectSubfolderIds(node).forEach((id) => result.add(id));
+  }
+  return [...result];
 }

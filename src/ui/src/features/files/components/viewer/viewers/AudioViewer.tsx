@@ -86,8 +86,8 @@ export function AudioViewer({ file }: AudioViewerProps) {
     supportsThumbnail(file.mimeType) &&
     !albumArtError;
   const { url: thumbnailUrl } = useThumbnailUrl(hasAlbumArt ? file.id : null);
-  const albumArtUrl =
-    hasAlbumArt && thumbnailUrl ? `${thumbnailUrl}?v=${file.extractionStatus}` : null;
+  // The thumbnail route caches a `?v=` URL for a day only when `v` is the file version.
+  const albumArtUrl = hasAlbumArt && thumbnailUrl ? `${thumbnailUrl}?v=${file.version}` : null;
 
   const [primaryColor] = useState(() => {
     const root = document.documentElement;

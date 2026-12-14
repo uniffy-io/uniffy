@@ -40,7 +40,7 @@ import { RibbonRail } from "@features/library/components/RibbonRail";
 import { LibraryTabs, type LibraryTab } from "@features/library/components/LibraryTabs";
 import { SectionRule } from "@features/library/components/SectionRule";
 import { LibraryCard, type LibraryCardItem } from "@features/library/components/LibraryCard";
-import { LoadFailed } from "@features/library/components/LoadFailed";
+import { LoadFailed } from "@shared/components/LoadFailed";
 import { cardSnippet } from "@features/library/snippet";
 
 const DAY_MS = 86_400_000;

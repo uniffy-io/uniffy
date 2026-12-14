@@ -1,16 +1,4 @@
-"""Unit tests for the files <-> tags wiring.
-
-Covers the pure-Python pieces that don't require a live DB:
-
-- ``FileOperations._build_search_keywords`` emits the file metadata stream
-  without per-tag tokens (the tag-assignment table is the source of truth).
-- ``FileOperations._tag_filter_subquery`` builds the right join shape for
-  the ``ListFilesRequest.tag_ids[]`` filter.
-- ``criteria_to_proto`` / ``criteria_from_proto`` on saved file filters
-  round-trip the ``tag_ids`` shape.
-
-Live-DB integration coverage runs under the files-domain harness.
-"""
+"""Files and tags wiring: search keywords carry no tag tokens, saved filters round-trip tag ids."""
 
 from unittest.mock import MagicMock
 

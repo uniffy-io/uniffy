@@ -7,7 +7,7 @@ import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { TagChip, TagPicker } from "@/features/tags";
 import { useTagsByIds } from "@/features/tags/store/selectors";
 import type { SerializedFile } from "@/features/files/store/filesThunks";
-import type { ICON_SIZE_CONFIG } from "@/features/files/components/list/constants";
+import { LIST_ROW_HEIGHT, type ICON_SIZE_CONFIG } from "@/features/files/components/list/constants";
 import {
   renderFileIcon,
   formatFileSize,
@@ -203,11 +203,12 @@ export function FileCard({
       <div
         ref={cardRef}
         className={cn(
-          "flex items-center gap-3 md:gap-4 px-3 md:px-4 py-2.5 hover:bg-foreground/5 transition-colors cursor-pointer border-b border-border group",
+          "flex items-center gap-3 md:gap-4 px-3 md:px-4 overflow-hidden hover:bg-foreground/5 transition-colors cursor-pointer border-b border-border/60 group",
           isSelected && !isSelectMode && "bg-accent",
           isChecked && "bg-primary/10",
           isSelectMode && "select-none",
         )}
+        style={{ height: LIST_ROW_HEIGHT }}
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
@@ -373,14 +374,12 @@ export function FileCard({
     );
   }
 
-  // Grid view
   return (
     <div
       ref={cardRef}
       className={cn(
-        "group relative flex flex-col rounded-xl border border-border bg-card overflow-hidden hover:border-primary/30 hover:shadow-md transition-all cursor-pointer",
-        isSelected && !isSelectMode && "ring-2 ring-primary border-primary",
-        isChecked && "ring-2 ring-primary border-primary bg-primary/5",
+        "group relative flex flex-col rounded-xl bg-card shadow-edge overflow-hidden transition-shadow duration-150 hover:shadow-edge-strong cursor-pointer",
+        ((isSelected && !isSelectMode) || isChecked) && "bg-primary/5 shadow-edge-primary",
         isSelectMode && "select-none",
       )}
       onClick={handleClick}
@@ -417,8 +416,8 @@ export function FileCard({
                 <CheckSquare size={18} weight="fill" className="text-primary-foreground" />
               </div>
             ) : (
-              <div className="p-0.5 rounded bg-black/40 hover:bg-black/60">
-                <Square size={18} weight="regular" className="text-white" />
+              <div className="p-0.5 rounded bg-background/70 hover:bg-background/90">
+                <Square size={18} weight="regular" className="text-foreground" />
               </div>
             )}
           </div>
@@ -426,16 +425,16 @@ export function FileCard({
 
         {/* Bookmark indicator (always visible when bookmarked) */}
         {isBookmarked && !isChecked && (
-          <div className="absolute top-2 right-2 z-10">
-            <BookmarkSimple size={18} weight="fill" className="text-primary drop-shadow-md" />
+          <div className="absolute top-2 right-2 z-10 rounded bg-background/70 p-0.5">
+            <BookmarkSimple size={18} weight="fill" className="text-primary" />
           </div>
         )}
       </div>
 
-      {/* File info */}
+      {/* File info. Every line keeps its height while renaming or without tags. */}
       <div className={cn("p-2 min-w-0 overflow-hidden", config.iconSize >= 48 && "p-3")}>
         {isRenaming ? (
-          <div onClick={(e) => e.stopPropagation()} className="min-w-0">
+          <div onClick={(e) => e.stopPropagation()} className="flex h-7 items-center min-w-0">
             <RenameInput
               initialValue={file.filename}
               lockedSuffix={fileExtension(file.filename)}
@@ -446,35 +445,35 @@ export function FileCard({
           </div>
         ) : (
           <p
-            className={cn("font-medium truncate", config.iconSize <= 32 ? "text-xs" : "text-sm")}
+            className={cn(
+              "flex h-7 items-center font-medium min-w-0",
+              config.iconSize <= 32 ? "text-xs" : "text-sm",
+            )}
             title={file.filename}
           >
-            {file.filename}
+            <span className="truncate min-w-0">{file.filename}</span>
           </p>
         )}
-        {config.showDetails && !isRenaming && (
-          <>
+        {config.showDetails && (
+          <div className={cn(isRenaming && "invisible")}>
             <div className="flex items-center justify-between mt-1">
               <span className="text-xs text-muted-foreground">
                 {formatFileSize(file.sizeBytes)}
               </span>
               <span className="text-xs text-muted-foreground">{formatDate(file.updatedAt)}</span>
             </div>
-            {/* Tags display */}
-            {fileTags.length > 0 && (
-              <div
-                className="flex items-center gap-1 mt-2 flex-wrap"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {fileTags.slice(0, 3).map((tag) => (
-                  <TagChip key={tag.id} tag={tag} />
-                ))}
-                {fileTags.length > 3 && (
-                  <span className="text-[10px] text-muted-foreground">+{fileTags.length - 3}</span>
-                )}
-              </div>
-            )}
-          </>
+            <div
+              className="flex h-5 items-center gap-1 mt-2 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {fileTags.slice(0, 3).map((tag) => (
+                <TagChip key={tag.id} tag={tag} className="shrink-0" />
+              ))}
+              {fileTags.length > 3 && (
+                <span className="text-[10px] text-muted-foreground">+{fileTags.length - 3}</span>
+              )}
+            </div>
+          </div>
         )}
       </div>
 

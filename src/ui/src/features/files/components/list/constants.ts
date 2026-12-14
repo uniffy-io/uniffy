@@ -5,6 +5,9 @@ export const ICON_SIZE_CONFIG = {
   3: { cardMinWidth: 240, iconSize: 80, gap: 24, showDetails: true },
 } as const;
 
+/** List rows are exactly this tall; the virtual list positions rows by it without measuring. */
+export const LIST_ROW_HEIGHT = 56;
+
 export const SORT_OPTIONS = [
   { value: "updated_at", label: "Modified" },
   { value: "created_at", label: "Created" },

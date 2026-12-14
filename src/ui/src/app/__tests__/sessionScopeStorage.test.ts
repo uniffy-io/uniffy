@@ -54,7 +54,7 @@ async function fixture() {
   const { withSessionScope } = await import("@/app/sessionScope");
   const files = await import("@/features/files/store/filesSlice");
   const agents = await import("@/features/agents/store/agentMessagesSlice");
-  const { selectFilesForCurrentFolderAndScope } = await import("@/features/files/store/selectors");
+  const { selectActiveFileListParams } = await import("@/features/files/store/selectors");
   const { projectsUiReducer } = await import("@/features/projects/store/projectsUiSlice");
   const reducer = withSessionScope(
     combineReducers({
@@ -64,7 +64,7 @@ async function fixture() {
       auth: (state = { user: { id: "user-b" } }) => state,
     }),
   );
-  return { local, session, files, agents, reducer, selectFilesForCurrentFolderAndScope };
+  return { local, session, files, agents, reducer, selectActiveFileListParams };
 }
 
 afterEach(() => {
@@ -79,7 +79,7 @@ describe.each(["auth/logout", "auth/resetOrganizationScope"])("%s storage cleanu
   }, 15000);
 
   it("resets the tab's filter in state only and retains layout and sorting", async () => {
-    const { reducer, files, local, selectFilesForCurrentFolderAndScope } = context;
+    const { reducer, files, local, selectActiveFileListParams } = context;
     const { fileToPlain } = await import("@/features/files/store/filesThunks");
     let state = reducer(undefined, { type: "init" });
     expect(state.files.activeFilter).toEqual({ id: null, name: null, criteria: null });
@@ -97,11 +97,14 @@ describe.each(["auth/logout", "auth/resetOrganizationScope"])("%s storage cleanu
     state = reducer(state, files.setSortBy("filename"));
     state = reducer(state, files.setSortOrder("asc"));
     state = reducer(state, files.setCurrentFile("file-a"));
+    state = reducer(state, files.setActiveFileList({ key: "org-a-list", now: 1 }));
     state = reducer(state, { type });
 
     expect(state.files.activeFilter).toEqual({ id: null, name: null, criteria: null });
     expect(state.files.filterScope).toBeNull();
     expect(state.files.currentFileId).toBeNull();
+    expect(state.files.activeListKey).toBeNull();
+    expect(state.files.lists).toEqual({});
     expect(state.files.viewMode).toBe("list");
     expect(state.files.iconSize).toBe(3);
     expect(state.files.filters).toMatchObject({ sortBy: "filename", sortOrder: "asc" });
@@ -127,9 +130,9 @@ describe.each(["auth/logout", "auth/resetOrganizationScope"])("%s storage cleanu
         ),
       ),
     );
-    expect(
-      selectFilesForCurrentFolderAndScope(state as unknown as RootState).map((file) => file.id),
-    ).toEqual(["file-b"]);
+    expect(state.files.filesById).toHaveProperty("file-b");
+    // The org A filter stays behind, so the next listing asks the server for every file.
+    expect(selectActiveFileListParams(state as unknown as RootState).filter).toBeNull();
   });
 
   it("does not restore a cleared run ID from startup or keep a later stored ID", async () => {

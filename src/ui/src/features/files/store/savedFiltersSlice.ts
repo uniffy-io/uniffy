@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk, createSelector } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import { savedFiltersApi } from "@/features/files/api/savedFiltersApi";
+import { filterCriteriaToProto } from "@/features/files/store/fileLists";
 import type { RootState } from "@/app/store";
 
 export interface SerializedFilterCriteria {
@@ -153,14 +154,7 @@ export const createSavedFilter = createAsyncThunk(
         name,
         description,
         icon: icon ? { type: icon.type, value: icon.value } : undefined,
-        criteria: {
-          extensions: criteria.extensions,
-          mimeCategories: criteria.mimeCategories,
-          ownerIds: criteria.ownerIds,
-          tagIds: criteria.tagIds,
-          sizeMinBytes: criteria.sizeMinBytes ? BigInt(criteria.sizeMinBytes) : undefined,
-          sizeMaxBytes: criteria.sizeMaxBytes ? BigInt(criteria.sizeMaxBytes) : undefined,
-        },
+        criteria: filterCriteriaToProto(criteria),
         sortBy,
         sortOrder,
       });
@@ -202,16 +196,7 @@ export const updateSavedFilter = createAsyncThunk(
         name,
         description,
         icon: icon ? { type: icon.type, value: icon.value } : undefined,
-        criteria: criteria
-          ? {
-              extensions: criteria.extensions,
-              mimeCategories: criteria.mimeCategories,
-              ownerIds: criteria.ownerIds,
-              tagIds: criteria.tagIds,
-              sizeMinBytes: criteria.sizeMinBytes ? BigInt(criteria.sizeMinBytes) : undefined,
-              sizeMaxBytes: criteria.sizeMaxBytes ? BigInt(criteria.sizeMaxBytes) : undefined,
-            }
-          : undefined,
+        criteria: criteria ? filterCriteriaToProto(criteria) : undefined,
         sortBy,
         sortOrder,
       });

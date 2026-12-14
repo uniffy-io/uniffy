@@ -13,28 +13,24 @@ from uniffy_proto.files.v1.files_pb import (
     DeleteFolderResponse,
     GetFilesTreeRequest,
     GetFilesTreeResponse,
-    TreeNode,
     UpdateFolderRequest,
     UpdateFolderResponse,
 )
 
-from uniffy.core.auth.permissions import resolve_access_policy, resolve_effective_policy
-from uniffy.core.auth.permissions.checker import PermissionChecker
+from uniffy.core.auth.permissions import resolve_access_policy
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
 from uniffy.core.converters.common_proto import (
     access_mode_from_proto,
     content_role_from_proto,
 )
 from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
-from uniffy.core.models.files.file import File
-from uniffy.core.models.files.folder import Folder
-from uniffy.core.types import AccessMode, ContentType
+from uniffy.core.types import ContentType
 from uniffy.domains.files.converters import (
+    files_tree_to_proto,
     folder_to_proto,
-    tree_node_from_file,
-    tree_node_from_folder,
 )
-from uniffy.domains.files.operations import FileOperations, FolderOperations
+from uniffy.domains.files.folders.tree_reads import FolderTreeReader
+from uniffy.domains.files.operations import FolderOperations
 from uniffy.domains.permissions.members import ContentMembersOperations
 from uniffy.infrastructure.database import open_session
 
@@ -253,163 +249,13 @@ class FolderHandlers:
 
         try:
             async with open_session() as session:
-                folder_ops = FolderOperations(session, self.storage, self.search_indexer)
-                file_ops = FileOperations(session, self.storage, self.search_indexer)
-
-                checker = PermissionChecker(session)
-                file_default_mode, file_default_baseline = await checker.get_org_defaults(
+                roots = await FolderTreeReader(session).read(
+                    user_id,
                     organization_id,
-                    ContentType.FILE,
+                    root_folder_id=root_folder_id,
+                    personal_only=request.personal_only,
                 )
-                folder_default_mode, folder_default_baseline = await checker.get_org_defaults(
-                    organization_id,
-                    ContentType.FOLDER,
-                )
-
-                def _file_eff_mode(f: File) -> AccessMode | None:
-                    mode, _ = resolve_effective_policy(
-                        f.access_mode,
-                        f.baseline_role,
-                        file_default_mode,
-                        file_default_baseline,
-                    )
-                    return mode
-
-                def _folder_eff_mode(fld: Folder) -> AccessMode | None:
-                    mode, _ = resolve_effective_policy(
-                        fld.access_mode,
-                        fld.baseline_role,
-                        folder_default_mode,
-                        folder_default_baseline,
-                    )
-                    return mode
-
-                async def build_folder_tree(
-                    parent_id: UUID | None,
-                    _folder_ops: FolderOperations = folder_ops,
-                    _file_ops: FileOperations = file_ops,
-                ) -> tuple[list[TreeNode], int]:
-                    folders = await _folder_ops.list_folders(
-                        user_id=user_id,
-                        organization_id=organization_id,
-                        parent_id=parent_id,
-                        personal_only=request.personal_only,
-                    )
-
-                    nodes = []
-                    parent_total_size = 0
-
-                    for folder in folders:
-                        child_nodes, children_size = await build_folder_tree(folder.id)
-
-                        child_files, _ = await _file_ops.list_files(
-                            user_id=user_id,
-                            organization_id=organization_id,
-                            folder_id=folder.id,
-                            personal_only=request.personal_only,
-                        )
-
-                        folder_files_size = sum(f.size_bytes for f in child_files)
-                        folder_total_size = folder_files_size + children_size
-
-                        if request.include_files:
-                            for file in child_files:
-                                child_nodes.append(
-                                    tree_node_from_file(
-                                        file,
-                                        effective_access_mode=_file_eff_mode(file),
-                                    )
-                                )
-
-                        file_count = 0 if request.include_files else len(child_files)
-                        child_count = len(child_nodes) + file_count
-                        node = tree_node_from_folder(
-                            folder,
-                            child_count,
-                            folder_total_size,
-                            effective_access_mode=_folder_eff_mode(folder),
-                        )
-                        node.children.extend(child_nodes)
-                        nodes.append(node)
-
-                        parent_total_size += folder_total_size
-
-                    return nodes, parent_total_size
-
-                async def folder_subtree(folder: Folder, present_as_root: bool) -> TreeNode:
-                    child_nodes, children_size = await build_folder_tree(folder.id)
-                    child_files, _ = await file_ops.list_files(
-                        user_id=user_id,
-                        organization_id=organization_id,
-                        folder_id=folder.id,
-                        personal_only=request.personal_only,
-                    )
-                    folder_total_size = sum(f.size_bytes for f in child_files) + children_size
-                    if request.include_files:
-                        for file in child_files:
-                            child_nodes.append(
-                                tree_node_from_file(
-                                    file,
-                                    effective_access_mode=_file_eff_mode(file),
-                                )
-                            )
-                    file_count = 0 if request.include_files else len(child_files)
-                    node = tree_node_from_folder(
-                        folder,
-                        len(child_nodes) + file_count,
-                        folder_total_size,
-                        effective_access_mode=_folder_eff_mode(folder),
-                        present_as_root=present_as_root,
-                    )
-                    node.children.extend(child_nodes)
-                    return node
-
-                nodes, _ = await build_folder_tree(root_folder_id)
-
-                # The top-down recursion never reaches a shared folder nested
-                # under an inaccessible parent; graft those as extra roots
-                # without echoing the hidden parent.
-                if root_folder_id is None and not request.personal_only:
-                    accessible = await folder_ops.list_accessible_folders(
-                        user_id=user_id,
-                        organization_id=organization_id,
-                    )
-                    accessible_ids = {f.id for f in accessible}
-                    included: set[UUID] = set()
-
-                    def collect_folder_ids(tree_nodes: list[TreeNode]) -> None:
-                        for tree_node in tree_nodes:
-                            if tree_node.is_folder:
-                                included.add(UUID(tree_node.id))
-                                collect_folder_ids(list(tree_node.children))
-
-                    collect_folder_ids(nodes)
-                    for folder in accessible:
-                        if folder.id in included:
-                            continue
-                        # An accessible parent grafts (or already carries) it.
-                        if folder.parent_id is not None and folder.parent_id in accessible_ids:
-                            continue
-                        orphan_node = await folder_subtree(folder, present_as_root=True)
-                        collect_folder_ids([orphan_node])
-                        nodes.append(orphan_node)
-
-                if request.include_files:
-                    files, _ = await file_ops.list_files(
-                        user_id=user_id,
-                        organization_id=organization_id,
-                        folder_id=root_folder_id,
-                        personal_only=request.personal_only,
-                    )
-                    for file in files:
-                        nodes.append(
-                            tree_node_from_file(
-                                file,
-                                effective_access_mode=_file_eff_mode(file),
-                            )
-                        )
-
-                return GetFilesTreeResponse(nodes=nodes)
+                return GetFilesTreeResponse(nodes=files_tree_to_proto(roots))
 
         except ConnectError:
             raise

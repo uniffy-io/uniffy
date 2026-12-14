@@ -1,6 +1,5 @@
 import { filesApi } from "@/features/files/api/filesApi";
-import { setFile } from "@/features/files/store/filesSlice";
-import { fileToPlain } from "@/features/files/store/filesThunks";
+import { projectFileVersion, projectUploadedFile } from "@/features/files/store/fileListThunks";
 import type { AppDispatch } from "@/app/store";
 
 export function ensurePdfExtension(name: string): string {
@@ -42,7 +41,7 @@ export async function uploadPdfBlob(
     uploadId,
     versionOfFileId: options?.versionOfFileId,
   });
-  if (completed.file) {
-    dispatch(setFile(fileToPlain(completed.file)));
-  }
+  if (!completed.file) return;
+  if (options?.versionOfFileId) dispatch(projectFileVersion(completed.file));
+  else dispatch(projectUploadedFile(completed.file));
 }

@@ -13,24 +13,29 @@ import { useFolderUpload } from "@/features/files/hooks/useFolderUpload";
 import { scanInputFiles, isFolderUploadSupported } from "@/features/files/utils/folderScanner";
 import { resolveUploadAccessMode } from "@/features/files/utils/resolveUploadAccessMode";
 import {
-  initializeFilesData,
+  fetchFile,
+  leaveActiveFileList,
   setFolderId,
   setDetailsPanelOpen,
   toggleSidebar,
 } from "@/features/files/store/filesSlice";
+import { openFileList, refreshActiveFileList } from "@/features/files/store/fileListThunks";
 import {
   fetchFilesTree,
   setSelectedFolder,
   createFolder,
 } from "@/features/files/store/filesTreeSlice";
 import {
-  selectFilesForCurrentFolderAndScope,
-  selectAllFiles,
+  selectActiveFileList,
+  selectActiveFileListKey,
+  selectActiveFileListParams,
+  selectActiveListFiles,
 } from "@/features/files/store/selectors";
 import { openViewer } from "@/features/files/store/viewerSlice";
 import { enqueueFileUploads } from "@/features/files/upload/enqueueFileUploads";
 import { filesApi } from "@/features/files/api/filesApi";
 import { downloadAsArchive, type FileDownloadItem } from "@/features/files/utils/archiveDownload";
+import { deepLinkStep } from "@/features/files/utils/deepLink";
 import { useContentAccessRefetch } from "@/features/notifications/hooks/useContentAccessRefetch";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 
@@ -49,15 +54,20 @@ export function FilesPage() {
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
   const folderTree = useAppSelector((state) => state.filesTree.tree);
   const folders = useAppSelector((state) => state.filesTree.folders);
-  const loading = useAppSelector((state) => state.files.loading);
   const isDetailsPanelOpen = useAppSelector((state) => state.files.isDetailsPanelOpen);
-  const currentFileId = useAppSelector((state) => state.files.currentFileId);
-  const filesMap = useAppSelector((state) => state.files.files);
+  const currentFile = useAppSelector((state) =>
+    state.files.currentFileId ? (state.files.filesById[state.files.currentFileId] ?? null) : null,
+  );
+  const deepLinkFile = useAppSelector((state) =>
+    urlFileId ? (state.files.filesById[urlFileId] ?? null) : null,
+  );
 
-  const files = useAppSelector(selectFilesForCurrentFolderAndScope);
-  const allFiles = useAppSelector(selectAllFiles);
-
-  const currentFile = currentFileId ? filesMap[currentFileId] : null;
+  const listParams = useAppSelector(selectActiveFileListParams);
+  const listKey = useAppSelector(selectActiveFileListKey);
+  const activeList = useAppSelector(selectActiveFileList);
+  const files = useAppSelector(selectActiveListFiles);
+  // Rows already on screen stay while a first page refetches.
+  const loading = !activeList || (activeList.status === "loading" && activeList.ids.length === 0);
 
   const viewerIsOpen = useAppSelector((state) => state.fileViewer.isOpen);
 
@@ -79,28 +89,38 @@ export function FilesPage() {
 
   // Latches so a deep link only opens the viewer once.
   const deepLinkHandledRef = useRef(false);
+  const deepLinkFetchedRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (organizationId) {
-      dispatch(initializeFilesData());
-      dispatch(fetchFilesTree({ includeFiles: false }));
+      dispatch(fetchFilesTree());
     }
   }, [dispatch, organizationId]);
 
-  // Refetch files when viewScope changes
+  // Folder, scope, sort and filter pick the list; a fresh list is only re-marked active. Until
+  // the URL folder reaches the store the list would name a folder nobody asked for.
+  const urlFolderId = searchParams.get("folder");
   useEffect(() => {
-    if (organizationId) {
-      dispatch(initializeFilesData({ forceRefresh: true }));
+    if (organizationId && urlFolderId === currentFolderId) {
+      void dispatch(openFileList(listParams));
     }
-  }, [dispatch, organizationId, viewScope]);
+  }, [dispatch, organizationId, listParams, urlFolderId, currentFolderId]);
+
+  // Idle time for the shown list counts from when the page goes away.
+  useEffect(
+    () => () => {
+      dispatch(leaveActiveFileList(Date.now()));
+    },
+    [dispatch],
+  );
 
   // A file/folder shared with this user or flipped to OPEN_TO_ORG won't be in
   // the loaded list/tree; refresh both when access changes.
   useContentAccessRefetch(
     FILE_CONTENT_TYPES,
     useCallback(() => {
-      dispatch(initializeFilesData({ forceRefresh: true }));
-      dispatch(fetchFilesTree({ includeFiles: false }));
+      void dispatch(refreshActiveFileList());
+      dispatch(fetchFilesTree());
     }, [dispatch]),
   );
 
@@ -116,27 +136,36 @@ export function FilesPage() {
   // This only runs once on initial load, not when viewer state changes
   useEffect(() => {
     // Only handle deep link once, and only if viewer isn't already open
-    if (deepLinkHandledRef.current || viewerIsOpen || !urlFileId || loading) {
+    if (deepLinkHandledRef.current || viewerIsOpen || !urlFileId) {
       return;
     }
 
-    // Check if file exists in our store
-    const file = allFiles.find((f) => f.id === urlFileId);
-    if (file) {
-      deepLinkHandledRef.current = true;
-      // Create playlist from all files
-      const playlist = allFiles.map((f) => f.id);
-      const parsedPage = Number.parseInt(searchParams.get("page") ?? "", 10);
-      dispatch(
-        openViewer({
-          fileId: urlFileId,
-          playlist,
-          fileData: file,
-          initialPage: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : undefined,
-        }),
-      );
+    const step = deepLinkStep(
+      urlFileId,
+      deepLinkFile,
+      loading,
+      files.map((file) => file.id),
+    );
+    if (step.action === "fetch") {
+      if (deepLinkFetchedRef.current !== urlFileId) {
+        deepLinkFetchedRef.current = urlFileId;
+        void dispatch(fetchFile(urlFileId));
+      }
+      return;
     }
-  }, [urlFileId, loading, allFiles, viewerIsOpen, searchParams, dispatch]);
+    if (step.action === "wait") return;
+
+    deepLinkHandledRef.current = true;
+    const parsedPage = Number.parseInt(searchParams.get("page") ?? "", 10);
+    dispatch(
+      openViewer({
+        fileId: urlFileId,
+        playlist: step.playlist,
+        fileData: step.file,
+        initialPage: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : undefined,
+      }),
+    );
+  }, [urlFileId, deepLinkFile, loading, files, viewerIsOpen, searchParams, dispatch]);
 
   const handleDownload = useCallback(
     async (fileId: string) => {
@@ -301,8 +330,9 @@ export function FilesPage() {
         }
         content={
           <FilesList
+            listKey={listKey}
+            list={activeList}
             files={files}
-            allFiles={allFiles}
             loading={loading}
             onDownload={handleDownload}
             onBulkDownload={handleBulkDownload}

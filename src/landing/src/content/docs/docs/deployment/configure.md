@@ -175,6 +175,7 @@ Stores original uploads, attachments, file versions, thumbnails, and completed v
 | `S3_CONNECT_TIMEOUT` | `10` | Seconds. |
 | `S3_READ_TIMEOUT` | `30` | Seconds. |
 | `S3_MAX_RETRIES` | `3` | Adaptive backoff. |
+| `S3_MAX_POOL_CONNECTIONS` | `64` | Open connections each process keeps to the endpoint for short calls. Raise it if uploads or thumbnail reads queue under load. |
 
 ## Chat
 

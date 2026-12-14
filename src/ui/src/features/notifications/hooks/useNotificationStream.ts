@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { fetchAgents } from "@/features/agents/store/agentsThunks";
-import { fetchFile, initializeFilesData, removeFile } from "@/features/files/store/filesSlice";
+import { fetchFile, invalidateFileLists, removeFile } from "@/features/files/store/filesSlice";
 import { fetchFilesTree } from "@/features/files/store/filesTreeSlice";
 import { fetchActiveTimer } from "@/features/projects/store/timeThunks";
 import { initializeNotesData } from "@/features/notes/store/notesThunks";
@@ -366,14 +366,16 @@ export function useNotificationStream() {
                 }
                 const filesState = getState();
                 const filesLoaded =
-                  Object.keys(filesState?.files.files ?? {}).length > 0 ||
+                  Object.keys(filesState?.files.lists ?? {}).length > 0 ||
                   Object.keys(filesState?.filesTree.folders ?? {}).length > 0;
                 if (filesLoaded) {
                   if (pendingFilesRefresh) clearTimeout(pendingFilesRefresh);
                   pendingFilesRefresh = setTimeout(() => {
                     pendingFilesRefresh = null;
-                    dispatch(initializeFilesData({ forceRefresh: true }));
-                    dispatch(fetchFilesTree({ includeFiles: false }));
+                    // Which lists a grant or a folder change reaches is unknown here, so each
+                    // refetches its first page on next use; the Files page refreshes its own now.
+                    dispatch(invalidateFileLists());
+                    dispatch(fetchFilesTree());
                   }, 500);
                 }
               }

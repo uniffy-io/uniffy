@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { IconPicker, renderIcon, type IconValue } from "@/components/icon-picker";
 import { cn } from "@/shared/utils/cn";
 import { TagPicker } from "@/features/tags";
+import { filterCriteriaLimitError } from "@/features/files/store/fileLists";
 import type {
   SerializedFilterCriteria,
   SerializedSavedFilter,
@@ -171,6 +172,13 @@ export function FilterBuilder({
     }
     if (sizeMax !== undefined) {
       criteria.sizeMaxBytes = sizeMax;
+    }
+
+    // A filter the listing refuses could never show a file, so it is not saved.
+    const limitError = filterCriteriaLimitError(criteria);
+    if (limitError) {
+      setError(limitError);
+      return;
     }
 
     try {

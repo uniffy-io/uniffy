@@ -26,7 +26,7 @@ export function usePlaylistPrefetch() {
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
   const nextFileId = playlist[playlistIndex + 1] ?? null;
   const nextFile = useAppSelector((state) =>
-    nextFileId ? (state.files.files[nextFileId] ?? null) : null,
+    nextFileId ? (state.files.filesById[nextFileId] ?? null) : null,
   );
 
   const inFlightRef = useRef(false);

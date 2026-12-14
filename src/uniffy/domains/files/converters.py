@@ -1,5 +1,9 @@
 """Proto <-> domain converters for files domain."""
 
+from datetime import datetime
+from uuid import UUID
+
+from protobuf.wkt import Timestamp
 from uniffy_proto.files.v1.files_pb import (
     ExtractionStatus as ProtoExtractionStatus,
 )
@@ -13,7 +17,16 @@ from uniffy_proto.files.v1.files_pb import (
     FileOwner as ProtoFileOwner,
 )
 from uniffy_proto.files.v1.files_pb import (
+    FileSortField as ProtoFileSortField,
+)
+from uniffy_proto.files.v1.files_pb import (
     FileVersion as ProtoFileVersion,
+)
+from uniffy_proto.files.v1.files_pb import (
+    FileViewScope as ProtoFileViewScope,
+)
+from uniffy_proto.files.v1.files_pb import (
+    FilterCriteria as ProtoFilterCriteria,
 )
 from uniffy_proto.files.v1.files_pb import (
     Folder as ProtoFolder,
@@ -29,11 +42,13 @@ from uniffy_proto.files.v1.files_pb import (
     UploadStatus as ProtoUploadStatus,
 )
 
-from uniffy.core.converters import datetime_to_timestamp
+from uniffy.core.converters import datetime_to_timestamp, timestamp_to_datetime
 from uniffy.core.converters.common_proto import (
+    access_mode_from_proto,
     access_mode_to_proto,
     content_role_to_proto,
 )
+from uniffy.core.errors import ValidationError
 from uniffy.core.models.files.file import ExtractionStatus, File, PlaybackStatus, TranscodeStatus
 from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.folder import Folder
@@ -41,6 +56,8 @@ from uniffy.core.models.files.media_info import FileMediaInfo
 from uniffy.core.models.files.multipart_upload import MultipartUpload, UploadStatus
 from uniffy.core.models.tags.tag import Tag
 from uniffy.core.types import AccessMode, ContentRole
+from uniffy.domains.files.folders.tree_reads import FolderBranch, walk
+from uniffy.domains.files.listing import FileFilters, FileSortField, FileViewScope
 from uniffy.domains.files.uploads import effective_upload_status
 from uniffy.domains.tags.converters import tag_to_proto
 
@@ -237,29 +254,6 @@ def upload_to_proto_status(upload: MultipartUpload) -> ProtoUploadStatus:
     )
 
 
-def tree_node_from_file(
-    file: File,
-    child_count: int = 0,
-    effective_access_mode: AccessMode | None = None,
-) -> ProtoTreeNode:
-    resolved_mode = effective_access_mode if effective_access_mode is not None else file.access_mode
-    node = ProtoTreeNode(
-        id=str(file.id),
-        name=file.filename,
-        is_folder=False,
-        access_mode=access_mode_to_proto(resolved_mode) if resolved_mode is not None else 0,
-        child_count=0,
-        size_bytes=file.size_bytes,
-        mime_type=file.mime_type,
-        owner_id=str(file.owner_id),
-    )
-
-    if file.folder_id:
-        node.parent_id = str(file.folder_id)
-
-    return node
-
-
 def tree_node_from_folder(
     folder: Folder,
     child_count: int = 0,
@@ -289,3 +283,94 @@ def tree_node_from_folder(
         node.size_bytes = size_bytes
 
     return node
+
+
+def files_tree_to_proto(roots: list[FolderBranch]) -> list[ProtoTreeNode]:
+    # Leaves first, without recursion, so folder depth never meets the interpreter's limit.
+    nodes: dict[UUID, ProtoTreeNode] = {}
+    for branch in reversed(walk(roots)):
+        node = tree_node_from_folder(
+            branch.folder,
+            branch.child_count,
+            branch.size_bytes,
+            effective_access_mode=branch.access_mode,
+            present_as_root=branch.present_as_root,
+        )
+        node.children.extend(nodes.pop(child.folder.id) for child in branch.folders)
+        nodes[branch.folder.id] = node
+    return [nodes[branch.folder.id] for branch in roots]
+
+
+FILE_SORT_FIELD_FROM_PROTO = {
+    ProtoFileSortField.UNSPECIFIED: FileSortField.UPDATED_AT,
+    ProtoFileSortField.UPDATED_AT: FileSortField.UPDATED_AT,
+    ProtoFileSortField.CREATED_AT: FileSortField.CREATED_AT,
+    ProtoFileSortField.FILENAME: FileSortField.FILENAME,
+    ProtoFileSortField.SIZE: FileSortField.SIZE,
+}
+
+FILE_VIEW_SCOPE_FROM_PROTO = {
+    ProtoFileViewScope.UNSPECIFIED: FileViewScope.ALL,
+    ProtoFileViewScope.ALL: FileViewScope.ALL,
+    ProtoFileViewScope.PERSONAL: FileViewScope.PERSONAL,
+    ProtoFileViewScope.SHARED: FileViewScope.SHARED,
+    ProtoFileViewScope.ORGANIZATION: FileViewScope.ORGANIZATION,
+}
+
+
+def file_sort_field_from_proto(value: ProtoFileSortField) -> FileSortField:
+    sort_field = FILE_SORT_FIELD_FROM_PROTO.get(value)
+    if sort_field is None:
+        raise ValidationError("sort_field", "Unknown sort field")
+    return sort_field
+
+
+def file_view_scope_from_proto(value: ProtoFileViewScope) -> FileViewScope:
+    scope = FILE_VIEW_SCOPE_FROM_PROTO.get(value)
+    if scope is None:
+        raise ValidationError("view_scope", "Unknown view scope")
+    return scope
+
+
+def file_filters_from_proto(criteria: ProtoFilterCriteria | None) -> FileFilters:
+    if criteria is None:
+        return FileFilters()
+    access_mode = None
+    if criteria.access_mode:
+        access_mode = access_mode_from_proto(criteria.access_mode)
+        # Dropping a criterion the server does not know would widen the listing.
+        if access_mode is None:
+            raise ValidationError("filter.access_mode", "Unknown access mode")
+    return FileFilters(
+        extensions=tuple(criteria.extensions),
+        mime_categories=tuple(criteria.mime_categories),
+        owner_ids=_uuid_tuple(criteria.owner_ids, "filter.owner_ids"),
+        access_mode=access_mode,
+        size_min_bytes=(criteria.size_min_bytes if criteria.has_field("size_min_bytes") else None),
+        size_max_bytes=(criteria.size_max_bytes if criteria.has_field("size_max_bytes") else None),
+        created_after=(
+            _moment(criteria.created_after, "filter.created_after")
+            if criteria.has_field("created_after")
+            else None
+        ),
+        created_before=(
+            _moment(criteria.created_before, "filter.created_before")
+            if criteria.has_field("created_before")
+            else None
+        ),
+        tag_ids=_uuid_tuple(criteria.tag_ids, "filter.tag_ids"),
+    )
+
+
+def _moment(timestamp: Timestamp, field: str) -> datetime:
+    try:
+        return timestamp_to_datetime(timestamp)
+    except ValueError, OverflowError, OSError:
+        raise ValidationError(field, "Out of range") from None
+
+
+def _uuid_tuple(values: list[str], field: str) -> tuple[UUID, ...]:
+    try:
+        return tuple(UUID(value) for value in values)
+    except ValueError:
+        raise ValidationError(field, "Not a valid id") from None

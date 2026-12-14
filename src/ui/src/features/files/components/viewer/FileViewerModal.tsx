@@ -57,7 +57,7 @@ export function FileViewerModal() {
   // Narrow the files-store subscription to the single row we need so an
   // unrelated file mutation does not re-render the viewer.
   const fileFromStore = useAppSelector((state) =>
-    currentFileId ? (state.files.files[currentFileId] ?? null) : null,
+    currentFileId ? (state.files.filesById[currentFileId] ?? null) : null,
   );
 
   // Prefer viewer-owned fileData (e.g. opened from search) over the files cache.

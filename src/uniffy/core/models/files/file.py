@@ -4,12 +4,15 @@ from datetime import UTC, datetime
 from enum import Enum
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Column, DateTime, Index
+from sqlalchemy import BigInteger, Column, DateTime, Index, text
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field, Relationship, SQLModel
 
 from uniffy.core.models.files.media_info import FileMediaInfo  # noqa: F401
 from uniffy.core.types import AccessMode, ContentRole, generate_id
+
+# Listings never show trashed files, so the listing indexes leave them out.
+_LIVE_ROWS = text("is_deleted = false")
 
 
 class ExtractionStatus(str, Enum):
@@ -54,8 +57,79 @@ class File(SQLModel, table=True):
     """Uploaded file row. Org-scoped, supports versioning and folder placement."""
 
     __tablename__ = "files_files"
-    # Serves the per-folder COUNT/SUM aggregate behind folder mention stats.
-    __table_args__ = (Index("ix_files_files_folder_id_is_deleted", "folder_id", "is_deleted"),)
+    __table_args__ = (
+        # Serves the per-folder COUNT/SUM aggregate behind folder mention stats.
+        Index("ix_files_files_folder_id_is_deleted", "folder_id", "is_deleted"),
+        # Every folder by update time: organization leads, id breaks ties for keyset pages.
+        Index(
+            "ix_files_files_org_updated_at",
+            "organization_id",
+            "updated_at",
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # Every folder by creation time: organization leads, id breaks ties.
+        Index(
+            "ix_files_files_org_created_at",
+            "organization_id",
+            "created_at",
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # Every folder by case-folded name: organization leads, id breaks ties between equal names.
+        Index(
+            "ix_files_files_org_filename",
+            "organization_id",
+            text("lower(filename)"),
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # Every folder by size: organization leads, id breaks ties.
+        Index(
+            "ix_files_files_org_size",
+            "organization_id",
+            "size_bytes",
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # One folder by update time: organization and folder lead, id breaks ties. A root page
+        # (folder IS NULL) gets no order from these, so it reads the every-folder index instead.
+        Index(
+            "ix_files_files_org_folder_updated_at",
+            "organization_id",
+            "folder_id",
+            "updated_at",
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # One folder by creation time: organization and folder lead, id breaks ties.
+        Index(
+            "ix_files_files_org_folder_created_at",
+            "organization_id",
+            "folder_id",
+            "created_at",
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # One folder by case-folded name: organization and folder lead, id breaks ties.
+        Index(
+            "ix_files_files_org_folder_filename",
+            "organization_id",
+            "folder_id",
+            text("lower(filename)"),
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # One folder by size: organization and folder lead, id breaks ties.
+        Index(
+            "ix_files_files_org_folder_size",
+            "organization_id",
+            "folder_id",
+            "size_bytes",
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+    )
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)
     organization_id: UUID = Field(foreign_key="login_organizations.id", nullable=False, index=True)
@@ -159,7 +233,13 @@ class File(SQLModel, table=True):
     )
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
-        sa_column=Column(DateTime(timezone=True), onupdate=lambda: datetime.now(UTC)),
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            # Bulk inserts skip the Python default; listings sort and page on this column.
+            server_default=text("now()"),
+            onupdate=lambda: datetime.now(UTC),
+        ),
     )
 
     media_info: FileMediaInfo | None = Relationship(

@@ -5,6 +5,7 @@ import { WidgetCard, EmptyWidget } from "@/features/dashboard/components/widgets
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { AreaChart, Area, Tooltip, XAxis } from "recharts";
 import type { Task } from "@/features/projects/types/project";
+import { selectRecentFiles } from "@/features/files/store/selectors";
 
 function getDayLabel(date: Date): string {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -30,7 +31,9 @@ export function PersonalAnalyticsWidget() {
   const { isMobile } = useBreakpoint();
 
   const notes = useAppSelector((state) => state.notes?.notes ?? {});
-  const files = useAppSelector((state) => state.files?.files ?? {});
+  // The dashboard's one page of the most recently updated files. An organization that changes
+  // more files in two weeks than that page holds undercounts file activity on the older days.
+  const files = useAppSelector(selectRecentFiles);
   const tasks = useAppSelector((state) => state.projects?.tasks ?? {});
   const userId = useAppSelector((state) => state.auth.user?.id ?? "");
 
@@ -54,7 +57,7 @@ export function PersonalAnalyticsWidget() {
         }
       });
 
-      Object.values(files).forEach((f) => {
+      files.forEach((f) => {
         if (!f.isDeleted && isInDateRange(f.updatedAt, dayStart, dayEnd)) {
           count++;
         }

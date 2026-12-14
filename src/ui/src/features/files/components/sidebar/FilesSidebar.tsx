@@ -29,7 +29,8 @@ import {
   expandAll,
   collapseAll,
 } from "@/features/files/store/filesTreeSlice";
-import { setViewScope, initializeFilesData } from "@/features/files/store/filesSlice";
+import { setViewScope } from "@/features/files/store/filesSlice";
+import { refreshActiveFileList } from "@/features/files/store/fileListThunks";
 import { StorageUsageIndicator } from "@/features/admin/components/storage/StorageUsageIndicator";
 import { setTrayView } from "@/features/files/store/uploadSlice";
 import type { SerializedTreeNode } from "@/features/files/store/filesTreeThunks";
@@ -132,8 +133,8 @@ export function FilesSidebar({ onToggleSidebar, onUpload, onUploadFolder }: File
 
   // Refresh tree
   const handleRefresh = useCallback(() => {
-    dispatch(fetchFilesTree({ includeFiles: false }));
-    dispatch(initializeFilesData({ forceRefresh: true }));
+    dispatch(fetchFilesTree());
+    void dispatch(refreshActiveFileList());
   }, [dispatch]);
 
   const handleScopeChange = useCallback(

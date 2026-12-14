@@ -1,9 +1,10 @@
 """Async S3-compatible object-storage adapter."""
 
+import asyncio
 import os
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
 import aioboto3
@@ -36,6 +37,7 @@ class S3Config:
     connect_timeout: int = 10
     read_timeout: int = 30
     max_retries: int = 3
+    max_pool_connections: int = 64
 
     @classmethod
     def from_env(cls) -> S3Config:
@@ -49,6 +51,7 @@ class S3Config:
             connect_timeout=int(os.getenv("S3_CONNECT_TIMEOUT", "10")),
             read_timeout=int(os.getenv("S3_READ_TIMEOUT", "30")),
             max_retries=int(os.getenv("S3_MAX_RETRIES", "3")),
+            max_pool_connections=int(os.getenv("S3_MAX_POOL_CONNECTIONS", "64")),
         )
 
 
@@ -65,7 +68,12 @@ class S3Storage:
                 "max_attempts": self.config.max_retries,
                 "mode": "adaptive",
             },
+            max_pool_connections=self.config.max_pool_connections,
         )
+        self._client: S3ClientType | None = None
+        self._client_stack: AsyncExitStack | None = None
+        self._client_loop: asyncio.AbstractEventLoop | None = None
+        self._client_lock: asyncio.Lock | None = None
 
     @property
     def bucket_name(self) -> str:
@@ -76,11 +84,14 @@ class S3Storage:
         logger.info("S3 storage initialized")
 
     async def shutdown(self) -> None:
+        stack, loop = self._client_stack, self._client_loop
+        self._client = self._client_stack = self._client_loop = self._client_lock = None
+        if stack is not None and loop is asyncio.get_running_loop():
+            await stack.aclose()
         logger.info("S3 storage closed")
 
-    @asynccontextmanager
-    async def _get_client(self) -> AsyncGenerator[S3ClientType]:
-        async with self._session.client(
+    def _open_client(self) -> AbstractAsyncContextManager[S3ClientType]:
+        return self._session.client(
             "s3",
             endpoint_url=self.config.endpoint_url,
             aws_access_key_id=self.config.access_key,
@@ -88,7 +99,38 @@ class S3Storage:
             region_name=self.config.region,
             use_ssl=self.config.use_ssl,
             config=self._botocore_config,
-        ) as client:
+        )
+
+    async def _shared_client(self) -> S3ClientType:
+        # Building a client costs ~5 ms of event-loop CPU plus a new connection, which
+        # serialises concurrent requests, so short calls share one pooled client per loop.
+        loop = asyncio.get_running_loop()
+        lock = self._client_lock
+        if self._client_loop is not loop or lock is None:
+            # A client belongs to the loop that opened it; a new loop opens its own.
+            self._client, self._client_stack = None, None
+            lock = asyncio.Lock()
+            self._client_loop, self._client_lock = loop, lock
+        client = self._client
+        if client is not None:
+            return client
+        async with lock:
+            client = self._client
+            if client is None:
+                stack = AsyncExitStack()
+                client = await stack.enter_async_context(self._open_client())
+                self._client, self._client_stack = client, stack
+        return client
+
+    @asynccontextmanager
+    async def _get_client(self) -> AsyncGenerator[S3ClientType]:
+        yield await self._shared_client()
+
+    @asynccontextmanager
+    async def _stream_client(self) -> AsyncGenerator[S3ClientType]:
+        # A stream holds its connection until the reader finishes or walks away, so it
+        # gets its own client and can never starve the shared pool.
+        async with self._open_client() as client:
             yield client
 
     async def ensure_bucket_exists(self) -> None:
@@ -157,7 +199,7 @@ class S3Storage:
         start = time.perf_counter()
         S3_OPERATIONS_TOTAL.labels(operation="download_stream").inc()
         try:
-            async with self._get_client() as client:
+            async with self._stream_client() as client:
                 head = await client.head_object(
                     Bucket=self.config.bucket_name,
                     Key=key,
@@ -205,7 +247,7 @@ class S3Storage:
         op_start = time.perf_counter()
         S3_OPERATIONS_TOTAL.labels(operation="download_range").inc()
         try:
-            async with self._get_client() as client:
+            async with self._stream_client() as client:
                 head = await client.head_object(
                     Bucket=self.config.bucket_name,
                     Key=key,

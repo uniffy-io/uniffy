@@ -62,7 +62,9 @@ Consumption (the engine owns its own state - a `Map` of `UploadRecord` + a blob 
 - Chat: consumes `uploadService` DIRECTLY via the returned handle + a scoped `subscribe` - NEVER Redux (see
   `feedback_chat_upload_pattern`). The mirror filters `context === 'chat'` out of the tray.
 - Completion -> File row: `enqueueFileUploads(inputs, dispatch)` awaits each handle and dispatches
-  `setFile(fileToPlain(file))` + `bulkUpsertTags`. The engine never touches the files store itself.
+  `projectUploadedFile(file)` (`store/fileListThunks.ts`), which hydrates tags and places the row into
+  every loaded list it plainly belongs to, or marks the list stale for a refetch. The engine never
+  touches the files store itself.
 
 Persistence + resume (`uploadStore.ts`, one IndexedDB DB `uniffy-uploads` with `records` / `blobs` / `chunks`):
 - Metadata persisted once the tab knows its account; the blob only when `size <= UPLOAD_PERSIST_MAX_BYTES`
@@ -125,6 +127,20 @@ NO service-worker auth proxy.
   (`src/mobile/src/core/auth/assetAuth.ts`) on every
   asset request (expo-image, WebView PDFs, downloads, audio). Image error handlers use `assetAuthStale()` +
   `refreshSession()` to recover from an expired pair. Same rule as web: the pair is GET-read-only.
+
+## 3. File lists (web store)
+
+The server owns sort, scope, folder and filter semantics; `ListFiles` pages by opaque cursor. The web
+store keeps `filesById` plus `lists[listKey]` (key from folder, view scope, sort field, sort order and
+a filter fingerprint) with ids, `nextCursor`, `totalCount` and freshness. No code path loads every
+file: callers open the list they show (`openFileList`, `ensureFileList`), page with
+`fetchNextFilesPage`, and invalidate lists after a mutation instead of reloading. Rows no live list
+references are evicted past a 5000-row cap; the active list, `currentFileId` and the selection are
+pinned. The Files page renders lists through `react-virtuoso` (`FilesListView`, `FilesGridView`).
+Folders are virtual rows like files (`utils/filesViewRows.ts`), never content of the scroller
+`Header`: react-virtuoso ends its window one header height past the viewport, so a tall header
+mounts that many extra rows. The grid is a `Virtuoso` list of card rows, not `VirtuosoGrid`, because
+folder and file cards differ in height.
 
 ## Hard rules
 

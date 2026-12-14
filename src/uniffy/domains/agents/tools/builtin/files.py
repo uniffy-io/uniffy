@@ -9,13 +9,12 @@ from sqlalchemy import select
 from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.auth.permissions.queries import ContentAccessQuery
 from uniffy.core.content.references import sanitize_mention_label
-from uniffy.core.errors import PermissionDeniedError
+from uniffy.core.errors import PermissionDeniedError, ValidationError
 from uniffy.core.extraction import UnsupportedFormatError, can_extract, extract_text
 from uniffy.core.json_codec import dumps_str
 from uniffy.core.models.files.folder import Folder
-from uniffy.core.types import ContentType
+from uniffy.core.types import ContentType, ParentSelection
 from uniffy.domains.agents.tools.builtin.args import (
-    MAX_PAGE,
     clamp_int,
     clamp_page,
     parse_uuid,
@@ -46,16 +45,13 @@ _FOLDER_ARG_DESC = (
 )
 
 
-def _paging_hint(total: int, shown: int, page: int, kind: str, narrower: str) -> str | None:
-    """Tell the model to narrow instead of walking a large workspace page by page."""
-    seen = (page - 1) * shown + shown
-    if total <= seen:
+def _continuation_hint(next_cursor: str | None, kind: str, narrower: str) -> str | None:
+    """Hand the model the cursor for the next page, and a nudge to narrow instead."""
+    if next_cursor is None:
         return None
-    if page >= MAX_PAGE:
-        return f"Page {MAX_PAGE} is the last page available; narrow the request with {narrower}."
     return (
-        f"{total - seen} more {kind} not shown. Ask for the next page, or narrow the "
-        f"request with {narrower}."
+        f'More {kind} not shown. Call again with cursor="{next_cursor}" for the next page, '
+        f"or narrow the request with {narrower}."
     )
 
 
@@ -164,15 +160,16 @@ async def _execute_search_files(ctx: ToolContext, args: dict) -> ToolResult:
 
 async def _execute_list_files(ctx: ToolContext, args: dict) -> ToolResult:
     """List files, optionally scoped to one folder. Never returns folders."""
+    from uniffy.domains.files.listing import FileListQuery
     from uniffy.domains.files.operations import FileOperations
 
     limit = clamp_int(args.get("limit", 20), 20, 1, 50)
-    page = clamp_page(args.get("page", 1))
+    cursor = str(args.get("cursor") or "").strip() or None
 
     raw_folder = args.get("folder_id")
-    # "all" is the domain's cross-folder sentinel; None means root only, which
+    # ALL is the domain's cross-folder selection; None means root only, which
     # is why an omitted argument must not fall through as None.
-    folder_id: UUID | str | None = "all"
+    folder_id: UUID | ParentSelection | None = ParentSelection.ALL
     scope = "every folder"
     if raw_folder is not None:
         if str(raw_folder).strip().lower() in _ROOT_VALUES:
@@ -186,23 +183,35 @@ async def _execute_list_files(ctx: ToolContext, args: dict) -> ToolResult:
             scope = "this folder"
 
     ops = FileOperations(ctx.session, ctx.storage, ctx.search_indexer)
-    files, total = await ops.list_files(
-        user_id=ctx.user_id,
-        organization_id=ctx.organization_id,
-        folder_id=folder_id,
-        page=page,
-        page_size=limit,
-    )
+    try:
+        page = await ops.list_files(
+            ctx.user_id,
+            ctx.organization_id,
+            FileListQuery(folder_id=folder_id),
+            cursor=cursor,
+            page_size=limit,
+        )
+    except ValidationError:
+        return ToolResult(
+            success=False,
+            data="",
+            error="That cursor does not belong to this listing. Call again without a cursor.",
+        )
+    files = page.files
 
     if not files:
+        more = "No more files" if cursor else "No files"
         return ToolResult(
             success=True,
-            data=f"No files in {scope}. Folders are listed by files.list_folders.",
+            data=f"{more} in {scope}. Folders are listed by files.list_folders.",
         )
 
     folder_names = await _fetch_folder_names(ctx, {f.folder_id for f in files if f.folder_id})
 
-    lines = [f"Found {total} files in {scope} (showing {len(files)}, page {page}):"]
+    if page.total_count is None:
+        lines = [f"Next {len(files)} files in {scope}:"]
+    else:
+        lines = [f"Found {page.total_count} files in {scope} (showing {len(files)}):"]
     for f in files:
         size = _format_size(f.size_bytes)
         mime = f.mime_type or "unknown"
@@ -210,7 +219,7 @@ async def _execute_list_files(ctx: ToolContext, args: dict) -> ToolResult:
         location = f" [in {folder_names.get(f.folder_id, 'unknown folder')}]" if f.folder_id else ""
         lines.append(f"- [[[{f.filename}|{urn}]]] ({mime}, {size}){location}")
 
-    hint = _paging_hint(total, len(files), page, "files", "files.search_files or a folder_id")
+    hint = _continuation_hint(page.next_cursor, "files", "files.search_files or a folder_id")
     if hint:
         lines.append(hint)
 
@@ -625,9 +634,12 @@ list_files = ToolDefinition(
                 "type": "integer",
                 "description": "Maximum number of results (default 20, max 50).",
             },
-            "page": {
-                "type": "integer",
-                "description": "Page number for pagination (default 1).",
+            "cursor": {
+                "type": "string",
+                "description": (
+                    "Cursor from a previous files.list_files result, to read its next page. "
+                    "Keep folder_id the same as that call. Omit for the first page."
+                ),
             },
         },
     },

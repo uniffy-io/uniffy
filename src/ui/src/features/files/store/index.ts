@@ -1,10 +1,8 @@
 export {
   filesReducer,
-  setFiles,
   setFile,
   removeFile,
   setCurrentFile,
-  setLoading,
   setLoadingFileId,
   setError,
   clearError,
@@ -15,15 +13,13 @@ export {
   setFolderId,
   setActiveFilter,
   clearActiveFilter,
-  setPagination,
   setViewMode,
   clearFiles,
-  fetchFiles,
+  fetchFilesPage,
   fetchFile,
   updateFile,
   deleteFile,
   restoreFile,
-  initializeFilesData,
 } from "@/features/files/store/filesSlice";
 export type { SerializedFile } from "@/features/files/store/filesThunks";
 
@@ -65,11 +61,10 @@ export {
 export type { DownloadItem, TrayView } from "@/features/files/store/uploadSlice";
 
 export {
-  selectAllFiles,
-  selectFilesForCurrentFolder,
+  selectActiveListFiles,
+  selectRecentFiles,
+  selectRecentFilesLoading,
   selectSubfoldersForCurrentFolder,
-  selectActiveFiles,
-  selectDeletedFiles,
   selectAllTreeNodes,
 } from "@/features/files/store/selectors";
 

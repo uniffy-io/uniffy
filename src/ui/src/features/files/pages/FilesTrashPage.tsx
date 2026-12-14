@@ -31,7 +31,12 @@ import {
   type SortByValue,
   type SortOrderValue,
 } from "@/features/files/components/list/constants";
-import { toggleSidebar, deleteFile, restoreFile } from "@/features/files/store/filesSlice";
+import {
+  toggleSidebar,
+  deleteFile,
+  invalidateFileLists,
+  restoreFile,
+} from "@/features/files/store/filesSlice";
 import { deleteFolder, fetchFilesTree } from "@/features/files/store/filesTreeSlice";
 import {
   fetchTrash,
@@ -254,8 +259,10 @@ function TrashView() {
         } else {
           await filesApi.restoreFolder({ folderId: id, organizationId });
           dispatch(removeTrashFolder(id));
+          // Its whole subtree comes back, and no loaded list knows where those files go.
+          dispatch(invalidateFileLists());
         }
-        dispatch(fetchFilesTree({ includeFiles: false }));
+        dispatch(fetchFilesTree());
       } finally {
         setRestoring((prev) => {
           const next = new Set(prev);
@@ -287,11 +294,12 @@ function TrashView() {
       await filesApi.restoreFolder({ folderId: id, organizationId });
       dispatch(removeTrashFolder(id));
     }
+    if (folderIds.length > 0) dispatch(invalidateFileLists());
     for (const id of fileIds) {
       await dispatch(restoreFile(id)).unwrap();
       dispatch(removeTrashFile(id));
     }
-    dispatch(fetchFilesTree({ includeFiles: false }));
+    dispatch(fetchFilesTree());
     clearSelection();
   }, [
     organizationId,
@@ -316,7 +324,7 @@ function TrashView() {
           dispatch(fetchTrash());
           throw error;
         }
-        dispatch(fetchFilesTree({ includeFiles: false }));
+        dispatch(fetchFilesTree());
       } else if (pendingPermanentDelete.kind === "file") {
         await dispatch(deleteFile({ fileId: pendingPermanentDelete.id, permanent: true })).unwrap();
         dispatch(removeTrashFile(pendingPermanentDelete.id));

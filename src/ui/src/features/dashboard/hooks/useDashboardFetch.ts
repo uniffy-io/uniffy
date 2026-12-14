@@ -5,7 +5,10 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import type { AppDispatch } from "@/app/store";
 import { fetchNotes } from "@/features/notes/store/notesThunks";
 import { fetchNotifications } from "@/features/notifications/store/notificationsSlice";
-import { initializeFilesData } from "@/features/files/store/filesSlice";
+import { fetchFilesPage } from "@/features/files/store/filesThunks";
+import { ensureFileList } from "@/features/files/store/fileListThunks";
+import { RECENT_FILES_LIST, RECENT_FILES_PAGE_SIZE } from "@/features/files/store/fileLists";
+import { selectRecentFilesStale } from "@/features/files/store/selectors";
 import { fetchEventsInRange, fetchCategories } from "@/features/calendar/store/calendarThunks";
 import { fetchCalendars } from "@/features/calendar/store/calendarsThunks";
 import { fetchProjects, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
@@ -32,7 +35,6 @@ export function useDashboardFetch(): { refresh: () => void } {
 
   const orgId = useAppSelector((state) => state.auth.currentOrganizationId);
   const notesCount = useAppSelector((state) => Object.keys(state.notes?.notes ?? {}).length);
-  const filesCount = useAppSelector((state) => Object.keys(state.files?.files ?? {}).length);
   const eventsCount = useAppSelector((state) => Object.keys(state.calendar?.events ?? {}).length);
   const calendarsCount = useAppSelector((state) => state.calendar.calendarOrder.length);
   const projectsCount = useAppSelector(
@@ -40,6 +42,7 @@ export function useDashboardFetch(): { refresh: () => void } {
   );
   const projects = useAppSelector((state) => state.projects.projects);
   const taskListLoadedIds = useAppSelector(selectTaskListLoadedIds);
+  const recentFilesStale = useAppSelector(selectRecentFilesStale);
 
   useEffect(() => {
     if (!orgId || fetchedRef.current) return;
@@ -47,10 +50,6 @@ export function useDashboardFetch(): { refresh: () => void } {
 
     if (notesCount === 0) {
       dispatch(fetchNotes({ page: 1, pageSize: 50 }));
-    }
-
-    if (filesCount === 0) {
-      dispatch(initializeFilesData());
     }
 
     if (eventsCount === 0) {
@@ -73,6 +72,14 @@ export function useDashboardFetch(): { refresh: () => void } {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgId]);
 
+  // The widgets read one page of the most recently updated files. It loads on mount and again
+  // whenever a change marks it stale or the cache drops it while the dashboard stays open.
+  useEffect(() => {
+    if (orgId && recentFilesStale) {
+      void dispatch(ensureFileList(RECENT_FILES_LIST, RECENT_FILES_PAGE_SIZE));
+    }
+  }, [dispatch, orgId, recentFilesStale]);
+
   // Tasks are scoped per project, so this waits for the project list. A project opened earlier in
   // the session already holds its tasks; every other project still needs its sample.
   useEffect(() => {
@@ -88,7 +95,7 @@ export function useDashboardFetch(): { refresh: () => void } {
 
   const refresh = useCallback(() => {
     dispatch(fetchNotes({ page: 1, pageSize: 50 }));
-    dispatch(initializeFilesData());
+    dispatch(fetchFilesPage({ params: RECENT_FILES_LIST, pageSize: RECENT_FILES_PAGE_SIZE }));
     fetchUpcomingEvents(dispatch);
     dispatch(fetchNotifications());
     void dispatch(refreshTaskMetrics());

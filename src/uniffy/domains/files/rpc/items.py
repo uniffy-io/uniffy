@@ -24,7 +24,6 @@ from uniffy_proto.files.v1.files_pb import (
 )
 
 from uniffy.core.auth.permissions import resolve_access_policy, resolve_effective_policy
-from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
 from uniffy.core.converters.common_proto import (
     access_mode_from_proto,
@@ -35,8 +34,12 @@ from uniffy.core.models.login.user import User
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.types import ContentType, ParentSelection, SortOrder
 from uniffy.domains.files.converters import (
+    file_filters_from_proto,
+    file_sort_field_from_proto,
     file_to_proto,
+    file_view_scope_from_proto,
 )
+from uniffy.domains.files.listing import DEFAULT_PAGE_SIZE, FileListQuery
 from uniffy.domains.files.operations import FileOperations
 from uniffy.domains.permissions.members import ContentMembersOperations
 from uniffy.infrastructure.database import open_session
@@ -326,7 +329,6 @@ class FileItemHandlers:
         request: ListFilesRequest,
         ctx: RequestContext,
     ) -> ListFilesResponse:
-        """List files with filters and pagination."""
         try:
             organization_id = resolve_organization_id(request.organization_id)
         except ValueError:
@@ -353,32 +355,32 @@ class FileItemHandlers:
             except ValueError:
                 raise ConnectError(Code.INVALID_ARGUMENT, "Invalid group_id")
 
-        access_mode_filter = None
-        if request.access_mode:
-            access_mode_filter = access_mode_from_proto(request.access_mode)
-
-        tag_ids = _parse_tag_id_list(list(request.tag_ids)) if request.tag_ids else None
+        try:
+            sort_order = SortOrder(request.sort_order or SortOrder.DESCENDING)
+        except ValueError:
+            raise ConnectError(Code.INVALID_ARGUMENT, "Invalid sort_order")
 
         try:
+            listing = FileListQuery(
+                folder_id=folder_id,
+                view_scope=file_view_scope_from_proto(request.view_scope),
+                filters=file_filters_from_proto(request.filter),
+                group_id=group_id,
+                include_deleted=request.include_deleted,
+                sort_field=file_sort_field_from_proto(request.sort_field),
+                sort_order=sort_order,
+            )
             async with open_session() as session:
                 ops = FileOperations(session, self.storage, self.search_indexer)
-                files, total = await ops.list_files(
-                    user_id=user_id,
-                    organization_id=organization_id,
-                    folder_id=folder_id,
-                    access_mode=access_mode_filter,
-                    group_id=group_id,
-                    personal_only=request.personal_only,
-                    shared_only=request.shared_only,
-                    include_deleted=request.include_deleted,
-                    tag_ids=tag_ids,
-                    page=max(1, request.page or 1),
-                    page_size=min(100, max(1, request.page_size or 50)),
-                    sort_by=request.sort_by or "updated_at",
-                    sort_order=SortOrder(request.sort_order or SortOrder.DESCENDING),
+                page = await ops.list_files(
+                    user_id,
+                    organization_id,
+                    listing,
+                    cursor=request.cursor if request.has_field("cursor") else None,
+                    page_size=request.page_size or DEFAULT_PAGE_SIZE,
                 )
+                files = page.files
 
-                # Fetch owner info for all files
                 owner_ids = list({f.owner_id for f in files})
                 owner_info_map: dict[UUID, dict] = {}
                 if owner_ids:
@@ -393,11 +395,9 @@ class FileItemHandlers:
                         }
 
                 tags_by_urn = await _hydrate_file_tags(session, organization_id, files)
-                page_size = request.page_size or 50
-                total_pages = (total + page_size - 1) // page_size
 
-                checker = PermissionChecker(session)
-                default_mode, default_baseline = await checker.get_org_defaults(
+                # Same checker as the listing, so the defaults it read are not fetched again.
+                default_mode, default_baseline = await ops.permission_checker.get_org_defaults(
                     organization_id,
                     ContentType.FILE,
                 )
@@ -421,12 +421,12 @@ class FileItemHandlers:
 
                 return ListFilesResponse(
                     files=proto_files,
-                    total_count=total,
-                    page=request.page or 1,
-                    page_size=page_size,
-                    total_pages=total_pages,
+                    total_count=page.total_count,
+                    next_cursor=page.next_cursor,
                 )
 
+        except ValidationError as e:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(e))
         except ConnectError:
             raise
         except Exception as e:
