@@ -31,6 +31,7 @@ const (
 	FilesService_DeleteFile_FullMethodName                     = "/files.v1.FilesService/DeleteFile"
 	FilesService_RestoreFile_FullMethodName                    = "/files.v1.FilesService/RestoreFile"
 	FilesService_ListFiles_FullMethodName                      = "/files.v1.FilesService/ListFiles"
+	FilesService_GetFileActivity_FullMethodName                = "/files.v1.FilesService/GetFileActivity"
 	FilesService_CreateFolder_FullMethodName                   = "/files.v1.FilesService/CreateFolder"
 	FilesService_UpdateFolder_FullMethodName                   = "/files.v1.FilesService/UpdateFolder"
 	FilesService_DeleteFolder_FullMethodName                   = "/files.v1.FilesService/DeleteFolder"
@@ -101,6 +102,8 @@ type FilesServiceClient interface {
 	RestoreFile(ctx context.Context, in *RestoreFileRequest, opts ...grpc.CallOption) (*RestoreFileResponse, error)
 	// List files with pagination and filters.
 	ListFiles(ctx context.Context, in *ListFilesRequest, opts ...grpc.CallOption) (*ListFilesResponse, error)
+	// Count accessible files updated in each of a run of days.
+	GetFileActivity(ctx context.Context, in *GetFileActivityRequest, opts ...grpc.CallOption) (*GetFileActivityResponse, error)
 	// Create a new folder.
 	CreateFolder(ctx context.Context, in *CreateFolderRequest, opts ...grpc.CallOption) (*CreateFolderResponse, error)
 	// Update a folder.
@@ -316,6 +319,16 @@ func (c *filesServiceClient) ListFiles(ctx context.Context, in *ListFilesRequest
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListFilesResponse)
 	err := c.cc.Invoke(ctx, FilesService_ListFiles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *filesServiceClient) GetFileActivity(ctx context.Context, in *GetFileActivityRequest, opts ...grpc.CallOption) (*GetFileActivityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetFileActivityResponse)
+	err := c.cc.Invoke(ctx, FilesService_GetFileActivity_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -714,6 +727,8 @@ type FilesServiceServer interface {
 	RestoreFile(context.Context, *RestoreFileRequest) (*RestoreFileResponse, error)
 	// List files with pagination and filters.
 	ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error)
+	// Count accessible files updated in each of a run of days.
+	GetFileActivity(context.Context, *GetFileActivityRequest) (*GetFileActivityResponse, error)
 	// Create a new folder.
 	CreateFolder(context.Context, *CreateFolderRequest) (*CreateFolderResponse, error)
 	// Update a folder.
@@ -838,6 +853,9 @@ func (UnimplementedFilesServiceServer) RestoreFile(context.Context, *RestoreFile
 }
 func (UnimplementedFilesServiceServer) ListFiles(context.Context, *ListFilesRequest) (*ListFilesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListFiles not implemented")
+}
+func (UnimplementedFilesServiceServer) GetFileActivity(context.Context, *GetFileActivityRequest) (*GetFileActivityResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetFileActivity not implemented")
 }
 func (UnimplementedFilesServiceServer) CreateFolder(context.Context, *CreateFolderRequest) (*CreateFolderResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateFolder not implemented")
@@ -1162,6 +1180,24 @@ func _FilesService_ListFiles_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(FilesServiceServer).ListFiles(ctx, req.(*ListFilesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _FilesService_GetFileActivity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetFileActivityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FilesServiceServer).GetFileActivity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FilesService_GetFileActivity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FilesServiceServer).GetFileActivity(ctx, req.(*GetFileActivityRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1860,6 +1896,10 @@ var FilesService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListFiles",
 			Handler:    _FilesService_ListFiles_Handler,
+		},
+		{
+			MethodName: "GetFileActivity",
+			Handler:    _FilesService_GetFileActivity_Handler,
 		},
 		{
 			MethodName: "CreateFolder",

@@ -31,11 +31,13 @@ export function FileThumb({
   radius = 12,
   textSize = 10,
   refreshKey,
+  version,
 }: {
   fileId: string;
   organizationId?: string | null;
   mimeType?: string;
   ext: string;
+  version?: number;
   style?: StyleProp<ViewStyle>;
   radius?: number;
   textSize?: number;
@@ -90,8 +92,8 @@ export function FileThumb({
   const canThumbnail = !!organizationId && supportsThumbnail(mimeType) && !failed;
 
   if (canThumbnail) {
-    const base = buildThumbnailUrl(organizationId!, fileId);
-    const uri = tick > 0 ? `${base}?r=${tick}` : base;
+    const base = buildThumbnailUrl(organizationId!, fileId, version);
+    const uri = tick > 0 ? `${base}${base.includes("?") ? "&" : "?"}r=${tick}` : base;
     return (
       <View style={[style, { borderRadius: radius, overflow: "hidden", backgroundColor: tint }]}>
         <Image

@@ -67,6 +67,7 @@ def attachment_to_proto(
         filename=file.filename,
         mime_type=file.mime_type,
         size_bytes=file.size_bytes,
+        file_version=file.version,
     )
 
     if attachment.source_file_id and include_source_file_id:

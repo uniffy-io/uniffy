@@ -55,7 +55,9 @@ class FileSearchOperations(BaseContentOperations[File]):
             metadata["mime_type"] = model.mime_type
         if model.folder_id:
             metadata["folder_id"] = str(model.folder_id)
-        return metadata or None
+        metadata["file_version"] = str(model.version)
+        metadata["file_size"] = str(model.size_bytes or 0)
+        return metadata
 
     async def _get_search_metadata_async(self, model: File) -> dict[str, str] | None:
         metadata = dict(self._get_search_metadata(model) or {})

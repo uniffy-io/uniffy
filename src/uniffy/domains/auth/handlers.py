@@ -170,6 +170,12 @@ def _clear_asset_cookie(ctx: RequestContext) -> None:
     ctx.response_headers.add("set-cookie", build_clear_cookie(resolve_asset_cookie_config()))
 
 
+def _clear_browser_cache(ctx: RequestContext) -> None:
+    # Versioned thumbnails stay in the HTTP cache for a day, so the next account in this browser
+    # profile could replay one by URL. Only the cache: cookies, storage and service workers stay.
+    ctx.response_headers.add("clear-site-data", '"cache"')
+
+
 def _login_outcome_to_proto(
     outcome: AuthResult | MfaChallengeRequired | MfaEnrollmentRequired,
 ) -> LoginResponse:
@@ -379,6 +385,7 @@ class AuthHandlers:
                     await auth_ops.logout_session(user_id, session_id)
 
             _clear_asset_cookie(ctx)
+            _clear_browser_cache(ctx)
             return LogoutResponse(success=True)
         except Exception as e:
             # Logout never surfaces failure to the user; log a single line

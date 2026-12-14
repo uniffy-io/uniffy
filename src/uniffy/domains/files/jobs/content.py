@@ -22,6 +22,7 @@ from uniffy.core.search.indexer import SEARCH_INDEXER_CTX_KEY, SearchIndexer, bu
 from uniffy.core.storage import OBJECT_STORAGE_CTX_KEY, ObjectStorage
 from uniffy.core.types import ContentType
 from uniffy.domains.files.attachments.folders import is_attachment_staging_folder
+from uniffy.domains.files.jobs.processing import commit_processing
 from uniffy.domains.tags.reader import TagReader
 from uniffy.infrastructure.database.session import open_session
 from uniffy.vendor.arq import Retry
@@ -59,7 +60,7 @@ async def extract_document_content(
             return {"status": "skipped", "reason": "terminal_status", "file_id": file_id}
 
         file.extraction_status = ExtractionStatus.PROCESSING
-        await session.commit()
+        await commit_processing(session, file)
 
         mime_type = file.mime_type or ""
 
@@ -101,7 +102,7 @@ async def extract_document_content(
             await session.execute(stmt)
 
             file.extraction_status = ExtractionStatus.COMPLETED
-            await session.commit()
+            await commit_processing(session, file)
 
             await _reindex_file(
                 session,
@@ -133,7 +134,7 @@ async def extract_document_content(
         except UnsupportedFormatError:
             log.info("Unsupported format, skipping", mime_type=mime_type)
             file.extraction_status = ExtractionStatus.SKIPPED
-            await session.commit()
+            await commit_processing(session, file)
             return {"status": "skipped", "file_id": file_id}
 
         except Exception as e:
@@ -143,7 +144,6 @@ async def extract_document_content(
             if job_try < 3:
                 raise Retry(defer=job_try * 10)
 
-            file.extraction_status = ExtractionStatus.FAILED
             error_stmt = pg_insert(FileMediaInfo).values(
                 file_id=file_uuid,
                 extraction_error=str(e)[:2000],
@@ -153,7 +153,8 @@ async def extract_document_content(
                 set_={"extraction_error": error_stmt.excluded.extraction_error},
             )
             await session.execute(error_stmt)
-            await session.commit()
+            file.extraction_status = ExtractionStatus.FAILED
+            await commit_processing(session, file)
 
             return {"status": "failed", "error": str(e)}
 

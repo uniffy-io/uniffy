@@ -7,6 +7,10 @@ DEFAULT_CHUNK_SIZE = 5 * 1024 * 1024
 OBJECT_STORAGE_CTX_KEY = "object_storage"
 
 
+class ObjectNotFoundError(LookupError):
+    """The key names no object, so callers can answer not found instead of failing."""
+
+
 class ObjectStorage(Protocol):
     @property
     def bucket_name(self) -> str: ...
@@ -86,16 +90,10 @@ class ObjectStorage(Protocol):
 
     async def object_exists(self, key: str) -> bool: ...
 
-    async def generate_presigned_url(
-        self,
-        key: str,
-        expires_in: int = 3600,
-        content_type: str | None = None,
-    ) -> str: ...
-
 
 __all__ = [
     "DEFAULT_CHUNK_SIZE",
     "OBJECT_STORAGE_CTX_KEY",
+    "ObjectNotFoundError",
     "ObjectStorage",
 ]

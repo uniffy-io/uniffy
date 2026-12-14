@@ -198,6 +198,7 @@ message UrnMetadata {
   // File enrichment
   string file_mime_type = 38; // MIME type
   int64 file_size = 39; // size in bytes
+  optional int32 file_version = 53; // current version, for cacheable thumbnail URLs
 
   // Note enrichment
   string note_node_type = 40; // NOTE/FOLDER/TEMPLATE/CANVAS

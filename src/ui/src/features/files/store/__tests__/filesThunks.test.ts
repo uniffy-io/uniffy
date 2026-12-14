@@ -343,60 +343,55 @@ describe("callers", () => {
     });
   });
 
-  it("lists every page of each folder for an archive without caching the rows", async () => {
-    listFiles.mockImplementation(async (request: { folderId: string; cursor?: string }) => {
-      if (request.folderId === "f1" && !request.cursor) {
-        return page(["a"], { nextCursor: "after-a" });
+  it("lists every page of the folders for an archive in folder order without caching the rows", async () => {
+    const inFolder = (id: string, folderId: string) => protoFile(id, { folderId });
+    listFiles.mockImplementation(async (request: { folderIds: string[]; cursor?: string }) => {
+      if (!request.cursor) {
+        return create(ListFilesResponseSchema, {
+          files: [inFolder("c", "f2"), inFolder("a", "f1")],
+          nextCursor: "after-a",
+        });
       }
-      if (request.folderId === "f1") return page(["b"]);
-      return page(["c"]);
+      return create(ListFilesResponseSchema, { files: [inFolder("b", "f1")] });
     });
     const store = makeStore();
 
-    const result = await store.dispatch(listFolderFiles(["f1", "f2"]));
+    const result = await store.dispatch(listFolderFiles(["f1", "f2", "f1"]));
 
     // Folder order, whatever order the answers came in.
     expect(result.payload).toEqual([
-      { id: "a", filename: "", folderId: undefined },
-      { id: "b", filename: "", folderId: undefined },
-      { id: "c", filename: "", folderId: undefined },
+      { id: "a", filename: "", folderId: "f1" },
+      { id: "b", filename: "", folderId: "f1" },
+      { id: "c", filename: "", folderId: "f2" },
     ]);
-    const cursorsOf = (folderId: string) =>
-      listFiles.mock.calls
-        .filter(([request]) => request.folderId === folderId)
-        .map(([request]) => request.cursor);
-    expect(cursorsOf("f1")).toEqual([undefined, "after-a"]);
-    expect(cursorsOf("f2")).toEqual([undefined]);
+    expect(listFiles.mock.calls.map(([request]) => [request.folderIds, request.cursor])).toEqual([
+      [["f1", "f2"], undefined],
+      [["f1", "f2"], "after-a"],
+    ]);
+    const [firstRequest] = listFiles.mock.calls[0];
+    expect(firstRequest.folderId).toBeUndefined();
+    expect(firstRequest.skipTotalCount).toBe(true);
     expect(store.getState().files.filesById).toEqual({});
   });
 
-  it("lists a few folders of an archive at a time", async () => {
-    const answers = new Map<string, ReturnType<typeof deferred<ListFilesResponse>>>();
-    listFiles.mockImplementation((request: { folderId: string }) => {
-      const answer = deferred<ListFilesResponse>();
-      answers.set(request.folderId, answer);
-      return answer.promise;
-    });
+  it("walks a large subtree in listings of a hundred folders", async () => {
+    listFiles.mockImplementation(async (request: { folderIds: string[] }) =>
+      create(ListFilesResponseSchema, {
+        files: [protoFile(`in-${request.folderIds[0]}`, { folderId: request.folderIds[0] })],
+      }),
+    );
     const store = makeStore();
-    const folders = ["f1", "f2", "f3", "f4", "f5", "f6"];
+    const folders = Array.from({ length: 250 }, (_, index) => `f${index}`);
 
-    const listing = store.dispatch(listFolderFiles(folders));
-    await vi.waitFor(() => expect(listFiles).toHaveBeenCalledTimes(4));
-    answers.get("f2")?.resolve(page(["b"]));
-    await vi.waitFor(() => expect(listFiles).toHaveBeenCalledTimes(5));
-    for (const folderId of folders) {
-      await vi.waitFor(() => expect(answers.has(folderId)).toBe(true));
-      answers.get(folderId)?.resolve(page([`in-${folderId}`]));
-    }
-    const result = await listing;
+    const result = await store.dispatch(listFolderFiles(folders));
 
+    expect(listFiles.mock.calls.map(([request]) => request.folderIds.length)).toEqual([
+      100, 100, 50,
+    ]);
     expect((result.payload as { id: string }[]).map((entry) => entry.id)).toEqual([
-      "in-f1",
-      "b",
-      "in-f3",
-      "in-f4",
-      "in-f5",
-      "in-f6",
+      "in-f0",
+      "in-f100",
+      "in-f200",
     ]);
   });
 });

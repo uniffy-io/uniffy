@@ -85,6 +85,7 @@ class SearchResult:
     # File fields
     file_mime_type: str | None = None
     file_size: int = 0
+    file_version: int | None = None
 
     # Note fields
     note_node_type: str | None = None

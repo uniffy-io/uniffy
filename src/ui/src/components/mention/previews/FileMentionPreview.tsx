@@ -80,7 +80,10 @@ export function FileMentionPreview({
     organizationId &&
     fileId &&
     (mime?.startsWith("image/") || mime?.startsWith("video/") || mime === "application/pdf");
-  const thumbnailUrl = organizationId && fileId ? buildThumbnailUrl(organizationId, fileId) : null;
+  const thumbnailUrl =
+    organizationId && fileId
+      ? buildThumbnailUrl(organizationId, fileId, liveState.fileVersion)
+      : null;
 
   return (
     <>

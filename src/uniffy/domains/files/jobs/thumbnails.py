@@ -14,6 +14,7 @@ from uniffy.core.models.files.file import File, ThumbnailStatus
 from uniffy.core.models.files.media_info import FileMediaInfo
 from uniffy.core.storage import OBJECT_STORAGE_CTX_KEY, ObjectStorage
 from uniffy.domains.files.jobs.media import probe, run_media, thumbnail_args
+from uniffy.domains.files.jobs.processing import commit_processing
 from uniffy.domains.files.jobs.settings import MEDIA_SETTINGS
 from uniffy.domains.files.jobs.source import MEDIA_SOURCE_CTX_KEY, MediaSourceServer
 from uniffy.infrastructure.database.session import open_session
@@ -55,7 +56,7 @@ async def generate_image_thumbnail(
             return {"status": "skipped", "reason": "terminal_status", "file_id": file_id}
 
         file.thumbnail_status = ThumbnailStatus.PROCESSING
-        await session.commit()
+        await commit_processing(session, file)
 
         try:
             image_bytes = await storage.download_bytes(file.storage_key)
@@ -95,7 +96,7 @@ async def generate_image_thumbnail(
             await session.execute(stmt)
 
             file.thumbnail_status = ThumbnailStatus.COMPLETED
-            await session.commit()
+            await commit_processing(session, file)
 
             try:
                 await publish_notification(
@@ -119,7 +120,6 @@ async def generate_image_thumbnail(
             if job_try < 3:
                 raise Retry(defer=job_try * 10)
 
-            file.thumbnail_status = ThumbnailStatus.FAILED
             error_stmt = pg_insert(FileMediaInfo).values(
                 file_id=file_uuid,
                 thumbnail_error=str(e)[:2000],
@@ -129,7 +129,8 @@ async def generate_image_thumbnail(
                 set_={"thumbnail_error": error_stmt.excluded.thumbnail_error},
             )
             await session.execute(error_stmt)
-            await session.commit()
+            file.thumbnail_status = ThumbnailStatus.FAILED
+            await commit_processing(session, file)
 
             return {"status": "failed", "error": str(e)}
 
@@ -158,7 +159,7 @@ async def generate_pdf_thumbnail(
             return {"status": "skipped", "reason": "terminal_status", "file_id": file_id}
 
         file.thumbnail_status = ThumbnailStatus.PROCESSING
-        await session.commit()
+        await commit_processing(session, file)
 
         try:
             pdf_bytes = await storage.download_bytes(file.storage_key)
@@ -192,7 +193,7 @@ async def generate_pdf_thumbnail(
             await session.execute(stmt)
 
             file.thumbnail_status = ThumbnailStatus.COMPLETED
-            await session.commit()
+            await commit_processing(session, file)
 
             try:
                 await publish_notification(
@@ -216,7 +217,6 @@ async def generate_pdf_thumbnail(
             if job_try < 3:
                 raise Retry(defer=job_try * 10)
 
-            file.thumbnail_status = ThumbnailStatus.FAILED
             error_stmt = pg_insert(FileMediaInfo).values(
                 file_id=file_uuid,
                 thumbnail_error=str(e)[:2000],
@@ -226,7 +226,8 @@ async def generate_pdf_thumbnail(
                 set_={"thumbnail_error": error_stmt.excluded.thumbnail_error},
             )
             await session.execute(error_stmt)
-            await session.commit()
+            file.thumbnail_status = ThumbnailStatus.FAILED
+            await commit_processing(session, file)
 
             return {"status": "failed", "error": str(e)}
 
@@ -255,7 +256,7 @@ async def generate_video_thumbnail(
             return {"status": "skipped", "reason": "terminal_status", "file_id": file_id}
 
         file.thumbnail_status = ThumbnailStatus.PROCESSING
-        await session.commit()
+        await commit_processing(session, file)
 
         try:
             sources = cast(MediaSourceServer, ctx[MEDIA_SOURCE_CTX_KEY])
@@ -290,7 +291,7 @@ async def generate_video_thumbnail(
             await session.execute(stmt)
 
             file.thumbnail_status = ThumbnailStatus.COMPLETED
-            await session.commit()
+            await commit_processing(session, file)
 
             try:
                 await publish_notification(
@@ -314,7 +315,6 @@ async def generate_video_thumbnail(
             if job_try < 3:
                 raise Retry(defer=job_try * 10)
 
-            file.thumbnail_status = ThumbnailStatus.FAILED
             error_stmt = pg_insert(FileMediaInfo).values(
                 file_id=file_uuid,
                 thumbnail_error=str(e)[:2000],
@@ -324,7 +324,8 @@ async def generate_video_thumbnail(
                 set_={"thumbnail_error": error_stmt.excluded.thumbnail_error},
             )
             await session.execute(error_stmt)
-            await session.commit()
+            file.thumbnail_status = ThumbnailStatus.FAILED
+            await commit_processing(session, file)
 
             return {"status": "failed", "error": str(e)}
 

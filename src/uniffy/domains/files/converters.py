@@ -228,6 +228,9 @@ def folder_to_proto(
     if folder.parent_id:
         proto_folder.parent_id = str(folder.parent_id)
 
+    if folder.deleted_at:
+        proto_folder.deleted_at = datetime_to_timestamp(folder.deleted_at)
+
     return proto_folder
 
 
@@ -367,6 +370,10 @@ def _moment(timestamp: Timestamp, field: str) -> datetime:
         return timestamp_to_datetime(timestamp)
     except ValueError, OverflowError, OSError:
         raise ValidationError(field, "Out of range") from None
+
+
+def folder_ids_from_proto(values: list[str]) -> tuple[UUID, ...]:
+    return _uuid_tuple(values, "folder_ids")
 
 
 def _uuid_tuple(values: list[str], field: str) -> tuple[UUID, ...]:

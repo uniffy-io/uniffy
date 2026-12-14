@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import files_pb
-from .files_pb import AbortUploadRequest, AbortUploadResponse, AttachFileRequest, AttachFileResponse, BatchListAttachmentsRequest, BatchListAttachmentsResponse, BulkDeleteRequest, BulkDeleteResponse, CheckStorageQuotaRequest, CheckStorageQuotaResponse, CompleteUploadRequest, CompleteUploadResponse, CopyItemsRequest, CopyItemsResponse, CreateFolderRequest, CreateFolderResponse, CreateFolderTreeRequest, CreateFolderTreeResponse, CreateSavedFilterRequest, CreateSavedFilterResponse, DeleteFileRequest, DeleteFileResponse, DeleteFolderRequest, DeleteFolderResponse, DeleteSavedFilterRequest, DeleteSavedFilterResponse, DetachFileRequest, DetachFileResponse, DownloadFileRequest, DownloadFileResponse, EmptyTrashRequest, EmptyTrashResponse, EnsureRecordingsFolderRequest, EnsureRecordingsFolderResponse, GetAttachmentsFolderRequest, GetAttachmentsFolderResponse, GetFileRequest, GetFileResponse, GetFilesTreeRequest, GetFilesTreeResponse, GetOrgFileVersionPolicyRequest, GetOrgFileVersionPolicyResponse, GetOrgStorageQuotaRequest, GetOrgStorageQuotaResponse, GetSavedFilterRequest, GetSavedFilterResponse, GetStorageUsageRequest, GetStorageUsageResponse, GetUploadStatusRequest, GetUploadStatusResponse, GetUserStorageQuotaRequest, GetUserStorageQuotaResponse, InitiateUploadRequest, InitiateUploadResponse, ListAttachmentsRequest, ListAttachmentsResponse, ListFileVersionsRequest, ListFileVersionsResponse, ListFilesRequest, ListFilesResponse, ListOrgStorageUsageRequest, ListOrgStorageUsageResponse, ListSavedFiltersRequest, ListSavedFiltersResponse, ListTrashRequest, ListTrashResponse, ListUserStorageQuotaOverridesRequest, ListUserStorageQuotaOverridesResponse, MoveItemsRequest, MoveItemsResponse, RecalculateStorageUsageRequest, RecalculateStorageUsageResponse, RemoveUserStorageQuotaOverrideRequest, RemoveUserStorageQuotaOverrideResponse, RestoreFileRequest, RestoreFileResponse, RestoreFileVersionRequest, RestoreFileVersionResponse, RestoreFolderRequest, RestoreFolderResponse, SetOrgStorageQuotaRequest, SetOrgStorageQuotaResponse, SetUserStorageQuotaOverrideRequest, SetUserStorageQuotaOverrideResponse, UpdateFileRequest, UpdateFileResponse, UpdateFolderRequest, UpdateFolderResponse, UpdateOrgFileVersionPolicyRequest, UpdateOrgFileVersionPolicyResponse, UpdateSavedFilterRequest, UpdateSavedFilterResponse, UploadChunkRequest, UploadChunkResponse, UploadChunksRequest, UploadChunksResponse
+from .files_pb import AbortUploadRequest, AbortUploadResponse, AttachFileRequest, AttachFileResponse, BatchListAttachmentsRequest, BatchListAttachmentsResponse, BulkDeleteRequest, BulkDeleteResponse, CheckStorageQuotaRequest, CheckStorageQuotaResponse, CompleteUploadRequest, CompleteUploadResponse, CopyItemsRequest, CopyItemsResponse, CreateFolderRequest, CreateFolderResponse, CreateFolderTreeRequest, CreateFolderTreeResponse, CreateSavedFilterRequest, CreateSavedFilterResponse, DeleteFileRequest, DeleteFileResponse, DeleteFolderRequest, DeleteFolderResponse, DeleteSavedFilterRequest, DeleteSavedFilterResponse, DetachFileRequest, DetachFileResponse, DownloadFileRequest, DownloadFileResponse, EmptyTrashRequest, EmptyTrashResponse, EnsureRecordingsFolderRequest, EnsureRecordingsFolderResponse, GetAttachmentsFolderRequest, GetAttachmentsFolderResponse, GetFileActivityRequest, GetFileActivityResponse, GetFileRequest, GetFileResponse, GetFilesTreeRequest, GetFilesTreeResponse, GetOrgFileVersionPolicyRequest, GetOrgFileVersionPolicyResponse, GetOrgStorageQuotaRequest, GetOrgStorageQuotaResponse, GetSavedFilterRequest, GetSavedFilterResponse, GetStorageUsageRequest, GetStorageUsageResponse, GetUploadStatusRequest, GetUploadStatusResponse, GetUserStorageQuotaRequest, GetUserStorageQuotaResponse, InitiateUploadRequest, InitiateUploadResponse, ListAttachmentsRequest, ListAttachmentsResponse, ListFileVersionsRequest, ListFileVersionsResponse, ListFilesRequest, ListFilesResponse, ListOrgStorageUsageRequest, ListOrgStorageUsageResponse, ListSavedFiltersRequest, ListSavedFiltersResponse, ListTrashRequest, ListTrashResponse, ListUserStorageQuotaOverridesRequest, ListUserStorageQuotaOverridesResponse, MoveItemsRequest, MoveItemsResponse, RecalculateStorageUsageRequest, RecalculateStorageUsageResponse, RemoveUserStorageQuotaOverrideRequest, RemoveUserStorageQuotaOverrideResponse, RestoreFileRequest, RestoreFileResponse, RestoreFileVersionRequest, RestoreFileVersionResponse, RestoreFolderRequest, RestoreFolderResponse, SetOrgStorageQuotaRequest, SetOrgStorageQuotaResponse, SetUserStorageQuotaOverrideRequest, SetUserStorageQuotaOverrideResponse, UpdateFileRequest, UpdateFileResponse, UpdateFolderRequest, UpdateFolderResponse, UpdateOrgFileVersionPolicyRequest, UpdateOrgFileVersionPolicyResponse, UpdateSavedFilterRequest, UpdateSavedFilterResponse, UploadChunkRequest, UploadChunkResponse, UploadChunksRequest, UploadChunksResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Iterator, Mapping
@@ -107,6 +107,12 @@ class FilesService(Protocol):
     async def list_files(self, request: ListFilesRequest, ctx: RequestContext[ListFilesRequest, ListFilesResponse], /) -> ListFilesResponse:
         """
         List files with pagination and filters.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_file_activity(self, request: GetFileActivityRequest, ctx: RequestContext[GetFileActivityRequest, GetFileActivityResponse], /) -> GetFileActivityResponse:
+        """
+        Count accessible files updated in each of a run of days.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -482,6 +488,17 @@ class FilesServiceASGIApplication(ConnectASGIApplication[FilesService]):
                         stream_type=StreamType.UNARY,
                     ),
                     function=svc.list_files,
+                ),
+                "/files.v1.FilesService/GetFileActivity": Endpoint.unary(
+                    method=MethodInfo(
+                        name="GetFileActivity",
+                        service_name="files.v1.FilesService",
+                        input=GetFileActivityRequest,
+                        output=GetFileActivityResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                        stream_type=StreamType.UNARY,
+                    ),
+                    function=svc.get_file_activity,
                 ),
                 "/files.v1.FilesService/CreateFolder": Endpoint.unary(
                     method=MethodInfo(
@@ -1170,6 +1187,29 @@ class FilesServiceClient(ConnectClient):
                 service_name="files.v1.FilesService",
                 input=ListFilesRequest,
                 output=ListFilesResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def get_file_activity(
+        self,
+        request: GetFileActivityRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> GetFileActivityResponse:
+        """
+        Count accessible files updated in each of a run of days.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetFileActivity",
+                service_name="files.v1.FilesService",
+                input=GetFileActivityRequest,
+                output=GetFileActivityResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),
@@ -2092,6 +2132,12 @@ class FilesServiceSync(Protocol):
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def get_file_activity(self, request: GetFileActivityRequest, ctx: RequestContext[GetFileActivityRequest, GetFileActivityResponse], /) -> GetFileActivityResponse:
+        """
+        Count accessible files updated in each of a run of days.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def create_folder(self, request: CreateFolderRequest, ctx: RequestContext[CreateFolderRequest, CreateFolderResponse], /) -> CreateFolderResponse:
         """
         Create a new folder.
@@ -2462,6 +2508,17 @@ class FilesServiceWSGIApplication(ConnectWSGIApplication):
                         stream_type=StreamType.UNARY,
                     ),
                     function=service.list_files,
+                ),
+                "/files.v1.FilesService/GetFileActivity": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="GetFileActivity",
+                        service_name="files.v1.FilesService",
+                        input=GetFileActivityRequest,
+                        output=GetFileActivityResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                        stream_type=StreamType.UNARY,
+                    ),
+                    function=service.get_file_activity,
                 ),
                 "/files.v1.FilesService/CreateFolder": EndpointSync.unary(
                     method=MethodInfo(
@@ -3150,6 +3207,29 @@ class FilesServiceClientSync(ConnectClientSync):
                 service_name="files.v1.FilesService",
                 input=ListFilesRequest,
                 output=ListFilesResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_file_activity(
+        self,
+        request: GetFileActivityRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> GetFileActivityResponse:
+        """
+        Count accessible files updated in each of a run of days.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetFileActivity",
+                service_name="files.v1.FilesService",
+                input=GetFileActivityRequest,
+                output=GetFileActivityResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

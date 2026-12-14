@@ -71,6 +71,7 @@ def _pending_file(mime_type: str = "image/jpeg") -> File:
         transcode_status=TranscodeStatus.NOT_NEEDED,
         created_at=old,
         updated_at=old,
+        processing_changed_at=old,
     )
 
 

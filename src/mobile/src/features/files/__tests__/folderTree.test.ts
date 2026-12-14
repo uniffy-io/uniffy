@@ -8,6 +8,7 @@ import { useFolderTree } from "@features/files/useFiles";
 vi.mock("@features/files/filesApi", () => ({
   filesApi: { getFilesTree: vi.fn() },
 }));
+vi.mock("@features/search/searchApi", () => ({ searchApi: {} }));
 vi.mock("@core/providers/AuthContext", () => ({
   useAuth: () => ({ organizationId: "org", user: { id: "me" } }),
 }));

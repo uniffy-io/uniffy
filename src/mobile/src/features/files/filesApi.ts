@@ -73,8 +73,10 @@ export const filesApi = {
   copyItems: (request: MessageInitShape<typeof CopyItemsRequestSchema>) =>
     client.copyItems(request, { timeoutMs: SLOW_RPC_TIMEOUT_MS }),
 
-  listTrash: (request: MessageInitShape<typeof ListTrashRequestSchema>) =>
-    client.listTrash(request),
+  listTrash: (
+    request: MessageInitShape<typeof ListTrashRequestSchema>,
+    options?: { signal?: AbortSignal },
+  ) => client.listTrash(request, options),
 
   restoreFolder: (request: MessageInitShape<typeof RestoreFolderRequestSchema>) =>
     client.restoreFolder(request),

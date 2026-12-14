@@ -210,6 +210,8 @@ async def _execute_list_files(ctx: ToolContext, args: dict) -> ToolResult:
 
     if page.total_count is None:
         lines = [f"Next {len(files)} files in {scope}:"]
+    elif page.total_count_capped:
+        lines = [f"Found more than {page.total_count} files in {scope} (showing {len(files)}):"]
     else:
         lines = [f"Found {page.total_count} files in {scope} (showing {len(files)}):"]
     for f in files:

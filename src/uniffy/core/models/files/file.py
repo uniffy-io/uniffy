@@ -13,6 +13,7 @@ from uniffy.core.types import AccessMode, ContentRole, generate_id
 
 # Listings never show trashed files, so the listing indexes leave them out.
 _LIVE_ROWS = text("is_deleted = false")
+_TRASHED_ROWS = text("is_deleted = true")
 
 
 class ExtractionStatus(str, Enum):
@@ -129,6 +130,25 @@ class File(SQLModel, table=True):
             "id",
             postgresql_where=_LIVE_ROWS,
         ),
+        # A file category filter by update time. `files_mime_category` is a SQL function the
+        # migrations define; the listing filter calls the same function so the index matches.
+        Index(
+            "ix_files_files_org_mime_updated_at",
+            "organization_id",
+            text("files_mime_category(mime_type, filename)"),
+            "updated_at",
+            "id",
+            postgresql_where=_LIVE_ROWS,
+        ),
+        # A member's trash, most recently deleted first; id breaks ties for keyset pages.
+        Index(
+            "ix_files_files_trash",
+            "organization_id",
+            "owner_id",
+            "deleted_at",
+            "id",
+            postgresql_where=_TRASHED_ROWS,
+        ),
     )
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)
@@ -215,7 +235,6 @@ class File(SQLModel, table=True):
             SAEnum(PlaybackStatus, name="playbackstatus", create_type=False),
             nullable=False,
             server_default="NOT_NEEDED",
-            index=True,
         ),
     )
     playback_key: str | None = Field(default=None, max_length=1000)
@@ -240,6 +259,12 @@ class File(SQLModel, table=True):
             server_default=text("now()"),
             onupdate=lambda: datetime.now(UTC),
         ),
+    )
+    # Processing status writes move this instead of updated_at. It and the status columns stay
+    # unindexed so those writes touch no indexed column and can be heap-only updates.
+    processing_changed_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()")),
     )
 
     media_info: FileMediaInfo | None = Relationship(

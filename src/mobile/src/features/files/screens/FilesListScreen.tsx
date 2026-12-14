@@ -45,7 +45,14 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { useAuth } from "@core/providers/AuthContext";
 import { BOTTOM_NAV_HEIGHT, FILE_COLORS } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import { useFolderFiles, useFolderTree, useStorageUsage } from "@features/files/useFiles";
+import {
+  useFileSearch,
+  useFolderFiles,
+  useFolderTree,
+  useStorageUsage,
+} from "@features/files/useFiles";
+import { FILE_SEARCH_DEBOUNCE_MS } from "@features/files/fileSearch";
+import { useDebouncedValue } from "@shared/hooks/useDebouncedValue";
 import { useToggleBookmark } from "@features/bookmarks/useBookmarks";
 import type { FileRow, FolderNode } from "@features/files/fileSerializer";
 import {
@@ -297,7 +304,19 @@ export function FilesListScreen() {
     sortKey,
     sortDir,
   );
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = folderFiles;
+
+  // Subfolders narrow locally. Files match on the server once typing pauses, so a file on a
+  // page not loaded yet is found too; until then the loaded pages narrow locally.
+  const typed = searchQuery.trim();
+  const query = typed.toLowerCase();
+  const searchTerm = useDebouncedValue(typed, FILE_SEARCH_DEBOUNCE_MS);
+  const fileSearch = useFileSearch(currentFolderId, scope, searchTerm);
+  const searching =
+    typed.length > 0 && searchTerm.length > 0 && (!!fileSearch.data || fileSearch.isError);
+  const searchPending = typed.length > 0 && (typed !== searchTerm || fileSearch.isFetching);
+  const listQuery = searching ? fileSearch : folderFiles;
+
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery;
   const loadMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -305,18 +324,17 @@ export function FilesListScreen() {
   const treeLoading = folderTree.isLoading && !folderTree.data;
   const treeFailed = folderTree.isError && !folderTree.data;
   // A failed later page needs its own retry: the list end already fired.
-  const filesFailed =
-    folderFiles.isFetchNextPageError || (folderFiles.isError && !folderFiles.data);
+  const filesFailed = listQuery.isFetchNextPageError || (listQuery.isError && !listQuery.data);
   const loadFailed = treeFailed || filesFailed;
   const retryLoad = () => {
     if (treeFailed) void folderTree.refetch();
-    if (folderFiles.isFetchNextPageError) void fetchNextPage();
-    else if (filesFailed) void folderFiles.refetch();
+    if (listQuery.isFetchNextPageError) void fetchNextPage();
+    else if (filesFailed) void listQuery.refetch();
   };
+  const listRefreshing = searching
+    ? fileSearch.isRefetching && !fileSearch.isPlaceholderData
+    : folderFiles.isRefetching;
 
-  // Search narrows the subfolders and the files loaded so far; deeper pages
-  // join the results as they load.
-  const query = searchQuery.trim().toLowerCase();
   const folders = useMemo(
     () =>
       sortFolders(
@@ -326,7 +344,11 @@ export function FilesListScreen() {
       ),
     [subfolders, query, sortKey, sortDir],
   );
-  const files = useMemo(() => folderFileRows(folderFiles.data, query), [folderFiles.data, query]);
+  const files = useMemo(
+    () =>
+      searching ? folderFileRows(fileSearch.data, "") : folderFileRows(folderFiles.data, query),
+    [searching, fileSearch.data, folderFiles.data, query],
+  );
   const visibleIds = useMemo(
     () => [...folders.map((f) => f.id), ...files.map((f) => f.id)],
     [folders, files],
@@ -586,6 +608,7 @@ export function FilesListScreen() {
           organizationId={organizationId}
           mimeType={node.mimeType}
           ext={node.ext}
+          version={node.version}
           style={styles.fileIcon}
           radius={12}
           textSize={10}
@@ -626,6 +649,7 @@ export function FilesListScreen() {
             organizationId={organizationId}
             mimeType={node.mimeType}
             ext={node.ext}
+            version={node.version}
             style={StyleSheet.absoluteFill}
             radius={0}
             textSize={18}
@@ -821,10 +845,11 @@ export function FilesListScreen() {
         onEndReachedThreshold={0.4}
         refreshControl={
           <RefreshControl
-            refreshing={folderTree.isRefetching || folderFiles.isRefetching}
+            refreshing={folderTree.isRefetching || listRefreshing}
             onRefresh={() => {
               void folderTree.refetch();
-              void refreshFilesFromTop();
+              if (searching) void fileSearch.refetch();
+              else void refreshFilesFromTop();
             }}
             tintColor={T.accent}
             colors={[T.accent]}
@@ -842,7 +867,8 @@ export function FilesListScreen() {
         ListEmptyComponent={
           folders.length > 0 ||
           treeLoading ||
-          folderFiles.isLoading ||
+          listQuery.isLoading ||
+          searchPending ||
           loadFailed ? null : query ? (
             <NoResults query={searchQuery.trim()} />
           ) : hasNextPage ? null : (
@@ -853,19 +879,8 @@ export function FilesListScreen() {
           <>
             {loadFailed ? (
               <LoadFailed onRetry={retryLoad} />
-            ) : !treeLoading && (folderFiles.isLoading || isFetchingNextPage) ? (
+            ) : !treeLoading && (listQuery.isLoading || isFetchingNextPage || searchPending) ? (
               <ActivityIndicator size="small" color={T.accent} style={styles.footerSpinner} />
-            ) : query && hasNextPage ? (
-              // A search that matches nothing loaded never reaches the list end,
-              // so deeper pages load on request.
-              <TouchableOpacity
-                style={styles.searchMore}
-                onPress={loadMore}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.searchMoreText, { color: T.accent }]}>Search more files</Text>
-              </TouchableOpacity>
             ) : null}
             {!selectMode && folderStack.length === 0 && storage.data && (
               <StorageBar
@@ -1317,8 +1332,6 @@ const styles = StyleSheet.create({
   gridFolders: { paddingHorizontal: 16, marginBottom: 16 },
   gridRow: { gap: 10, paddingHorizontal: 16, marginBottom: 10 },
   footerSpinner: { marginVertical: 20 },
-  searchMore: { alignItems: "center", paddingVertical: 18 },
-  searchMoreText: { fontSize: 14, fontFamily: FONT.semibold },
   folderRow: {
     flexDirection: "row",
     alignItems: "center",

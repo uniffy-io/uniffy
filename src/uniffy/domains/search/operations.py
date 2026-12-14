@@ -600,6 +600,7 @@ class SearchOperations:
                 File.extraction_status,
                 File.mime_type,
                 File.size_bytes,
+                File.version,
             ).where(
                 and_(
                     File.id.in_(file_ids),
@@ -616,6 +617,7 @@ class SearchOperations:
                 results[urn].processing_status = row.extraction_status.value
                 results[urn].file_mime_type = row.mime_type
                 results[urn].file_size = row.size_bytes or 0
+                results[urn].file_version = row.version
         except Exception:
             logger.opt(exception=True).warning("Failed to enrich file live state")
 

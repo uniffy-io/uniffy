@@ -12,6 +12,8 @@ export interface MessageAttachment {
   filename: string;
   mimeType: string;
   sizeBytes: number;
+  /** Version of the attached file, when the server sent it. */
+  fileVersion?: number;
 }
 
 export interface ChatChannelCategory {

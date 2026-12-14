@@ -70,6 +70,8 @@ export interface MentionLiveState {
   fileProcessingStatus?: FileProcessingStatus;
   fileMimeType?: string;
   fileSize?: number;
+  /** Current version; versioned thumbnail URLs are browser-cacheable. */
+  fileVersion?: number;
 
   // NOTE
   noteIsBeingEdited?: boolean;

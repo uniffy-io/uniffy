@@ -67,6 +67,7 @@ function page(ids: string[], fields: Partial<FilesPage> = {}): FilesPage {
     files: ids.map((id) => file(id)),
     nextCursor: null,
     totalCount: null,
+    totalCountCapped: false,
     fetchedAt: 1000,
     ...fields,
   };

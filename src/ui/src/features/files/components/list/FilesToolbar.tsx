@@ -40,14 +40,16 @@ import {
 const BULK_BUTTON =
   "flex items-center gap-1.5 px-2 md:px-3 py-1.5 text-sm rounded-md transition-colors disabled:opacity-50";
 
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count !== 1 ? "s" : ""}`;
+function plural(count: number, noun: string, atLeast = false): string {
+  return `${count.toLocaleString()}${atLeast ? "+" : ""} ${noun}${count !== 1 || atLeast ? "s" : ""}`;
 }
 
 interface FilesToolbarProps {
   folderCount: number;
   /** Files the server counts for the list, loaded or not. */
   fileCount: number;
+  /** The server stopped counting at its cap, so more than `fileCount` files match. */
+  fileCountCapped?: boolean;
   /** Loaded files plus folders; select all reaches exactly these. */
   loadedItemCount: number;
   selectedCount: number;
@@ -72,6 +74,7 @@ interface FilesToolbarProps {
 export function FilesToolbar({
   folderCount,
   fileCount,
+  fileCountCapped = false,
   loadedItemCount,
   selectedCount,
   selectedFileCount,
@@ -205,7 +208,7 @@ export function FilesToolbar({
           <span className="text-sm text-muted-foreground truncate">
             {folderCount > 0 && plural(folderCount, "folder")}
             {folderCount > 0 && fileCount > 0 && ", "}
-            {fileCount > 0 && plural(fileCount, "file")}
+            {fileCount > 0 && plural(fileCount, "file", fileCountCapped)}
             {folderCount === 0 && fileCount === 0 && "Empty"}
           </span>
         )}

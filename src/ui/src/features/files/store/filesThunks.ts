@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { filesApi } from "@/features/files/api/filesApi";
 import { removeCachedBlob } from "@/features/files/components/viewer/hooks/blobCache";
 import { bulkUpsertTags, tagToPlain } from "@/features/tags";
@@ -19,8 +20,10 @@ import {
   type FileListParams,
 } from "@/features/files/store/fileLists";
 
-// Folders of an archive list side by side, a few at a time so a deep subtree does not wait on
-// one round trip per folder and does not flood the server either.
+// One listing covers this many folders, the most `ListFiles` takes in `folder_ids`.
+export const FOLDERS_PER_LISTING = 100;
+// Listings of a very large subtree run side by side, a few at a time so the archive does not
+// wait on one round trip after another and does not flood the server either.
 const FOLDER_LISTING_CONCURRENCY = 4;
 
 const getOrganizationId = (state: RootState): string => {
@@ -125,6 +128,7 @@ export interface FilesPage {
   nextCursor: string | null;
   /** Set on the first page only; cursor pages leave the first count standing. */
   totalCount: number | null;
+  totalCountCapped: boolean;
   /** Epoch ms the page arrived; the list counts as fresh from then. */
   fetchedAt: number;
 }
@@ -152,6 +156,7 @@ export const fetchFilesPage = createAsyncThunk<
       const files: File[] = [];
       let pageCursor = cursor;
       let totalCount: number | undefined;
+      let totalCountCapped = false;
       do {
         const size =
           wanted > 0
@@ -161,7 +166,10 @@ export const fetchFilesPage = createAsyncThunk<
           listFilesRequest(organizationId, params, { cursor: pageCursor, pageSize: size }),
         );
         files.push(...response.files);
-        totalCount ??= response.totalCount;
+        if (totalCount === undefined && response.totalCount !== undefined) {
+          totalCount = response.totalCount;
+          totalCountCapped = response.totalCountCapped;
+        }
         pageCursor = response.nextCursor || undefined;
         // A newer request for the list, or a session reset, makes the rest of the walk moot.
       } while (
@@ -180,6 +188,7 @@ export const fetchFilesPage = createAsyncThunk<
         files: files.map(fileToPlain),
         nextCursor: pageCursor ?? null,
         totalCount: totalCount ?? null,
+        totalCountCapped,
         fetchedAt: Date.now(),
       };
     } catch (error) {
@@ -215,46 +224,71 @@ export const listFolderFiles = createAsyncThunk<
 >("files/listFolderFiles", async (folderIds, { getState, rejectWithValue, signal }) => {
   try {
     const organizationId = getOrganizationId(getState());
+    const folders = [...new Set(folderIds)];
+    const chunks: string[][] = [];
+    for (let start = 0; start < folders.length; start += FOLDERS_PER_LISTING) {
+      chunks.push(folders.slice(start, start + FOLDERS_PER_LISTING));
+    }
 
-    const listFolder = async (folderId: string): Promise<FolderFileEntry[]> => {
-      const entries: FolderFileEntry[] = [];
-      // Each page's cursor comes from the page before it, so one folder walks sequentially.
+    const byFolder = new Map<string, FolderFileEntry[]>();
+    const listChunk = async (chunk: string[]) => {
+      // Each page's cursor comes from the page before it, so one listing walks sequentially.
       let cursor: string | undefined;
       do {
         const response = await filesApi.listFiles({
           organizationId,
-          folderId,
+          folderIds: chunk,
           cursor,
           pageSize: FILE_LIST_MAX_PAGE_SIZE,
           viewScope: FileViewScope.ALL,
           sortField: FileSortField.CREATED_AT,
           sortOrder: "asc",
+          skipTotalCount: true,
         });
         for (const file of response.files) {
+          const folderId = file.folderId ?? "";
+          const entries = byFolder.get(folderId) ?? [];
           entries.push({ id: file.id, filename: file.filename, folderId: file.folderId });
+          byFolder.set(folderId, entries);
         }
         cursor = response.nextCursor || undefined;
       } while (cursor && !signal.aborted);
-      return entries;
     };
 
-    const byFolder: FolderFileEntry[][] = folderIds.map(() => []);
     let nextIndex = 0;
     const worker = async () => {
-      while (nextIndex < folderIds.length && !signal.aborted) {
-        const index = nextIndex++;
-        byFolder[index] = await listFolder(folderIds[index]);
+      while (nextIndex < chunks.length && !signal.aborted) {
+        await listChunk(chunks[nextIndex++]);
       }
     };
     await Promise.all(
-      Array.from({ length: Math.min(FOLDER_LISTING_CONCURRENCY, folderIds.length) }, worker),
+      Array.from({ length: Math.min(FOLDER_LISTING_CONCURRENCY, chunks.length) }, worker),
     );
     // Folder order, not arrival order, so the archive lists the same way every time.
-    return byFolder.flat();
+    return folders.flatMap((folderId) => byFolder.get(folderId) ?? []);
   } catch (error) {
     return rejectWithValue(error instanceof Error ? error.message : "Failed to list folder files");
   }
 });
+
+/**
+ * Files updated in each of the given days, over every file the caller can see. Resolves null on
+ * failure instead of rejecting: the dashboard chart degrades quietly rather than toasting.
+ */
+export const fetchFileActivity = createAsyncThunk<number[] | null, Date[], { state: RootState }>(
+  "files/fetchActivity",
+  async (dayStarts, { getState }) => {
+    try {
+      const response = await filesApi.getFileActivity({
+        organizationId: getOrganizationId(getState()),
+        dayStarts: dayStarts.map(timestampFromDate),
+      });
+      return response.counts;
+    } catch {
+      return null;
+    }
+  },
+);
 
 export const fetchFile = createAsyncThunk<
   SerializedFile,

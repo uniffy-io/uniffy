@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 from uniffy.core.models.files.file import File, PlaybackStatus
 from uniffy.core.models.files.rendition import FileRendition
 from uniffy.core.types import generate_id
+from uniffy.domains.files.jobs.processing import commit_processing
 from uniffy.domains.files.jobs.settings import MEDIA_SETTINGS
 from uniffy.infrastructure.database import open_session
 
@@ -69,7 +70,7 @@ async def claim_playback(file_id: UUID, organization_id: UUID) -> PlaybackClaim 
                 if not MEDIA_SETTINGS.enabled
                 else "Conversion attempts exhausted"
             )
-            await session.commit()
+            await commit_processing(session, file)
             return None
         key = f"{organization_id}/renditions/{file.id}/{file.version}/{generate_id()}.mp4"
         file.playback_status = PlaybackStatus.PROCESSING
@@ -95,7 +96,7 @@ async def claim_playback(file_id: UUID, organization_id: UUID) -> PlaybackClaim 
             file.size_bytes,
             file.playback_attempts,
         )
-        await session.commit()
+        await commit_processing(session, file)
         return claim
 
 
@@ -114,7 +115,7 @@ async def finish_playback(
         if status != PlaybackStatus.COMPLETED:
             file.playback_key = None
             file.playback_version = None
-        await session.commit()
+        await commit_processing(session, file)
         return True
 
 

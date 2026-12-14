@@ -511,6 +511,7 @@ export function FilesList({
       <FilesToolbar
         folderCount={scopedSubfolders.length}
         fileCount={fileCount}
+        fileCountCapped={!!list?.totalCountCapped}
         loadedItemCount={files.length + scopedSubfolders.length}
         selectedCount={selectedCount}
         selectedFileCount={selectedFileIds.length}

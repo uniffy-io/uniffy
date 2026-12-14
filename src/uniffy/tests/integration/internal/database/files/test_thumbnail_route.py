@@ -13,7 +13,7 @@ from sqlalchemy import event, update
 from uniffy.core.auth.http import get_current_user_id
 from uniffy.core.models.files.file import ExtractionStatus, File, ThumbnailStatus
 from uniffy.core.models.files.media_info import FileMediaInfo
-from uniffy.core.storage import ObjectStorage
+from uniffy.core.storage import ObjectNotFoundError, ObjectStorage
 from uniffy.core.types import AccessMode, ContentRole
 from uniffy.domains.files.routes import create_file_routers
 from uniffy.domains.files.thumbnails import UNVERSIONED_CACHE_CONTROL, VERSIONED_CACHE_CONTROL
@@ -209,6 +209,17 @@ async def test_a_deleted_file_or_one_without_a_thumbnail_is_404(session, world, 
     missing = await http.get(_url(world.org_id, bare))
     assert missing.status_code == 404
     assert missing.json()["detail"] == "Thumbnail not available"
+
+
+async def test_a_thumbnail_row_whose_object_is_gone_is_404(session, world, client, storage) -> None:
+    http, _ = client
+    file = await _thumbnailed(session, world)
+    storage.download_bytes.side_effect = ObjectNotFoundError(f"thumbs/{file.id}.jpg")
+
+    response = await http.get(_url(world.org_id, file, file.version))
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Thumbnail not available"
 
 
 async def _statements(session, request) -> tuple[httpx.Response, int]:

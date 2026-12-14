@@ -13,17 +13,21 @@ from uniffy_proto.files.v1.files_pb import (
     ListTrashResponse,
     RestoreFolderRequest,
     RestoreFolderResponse,
+    TrashFolderSummary,
 )
+from uniffy_proto.files.v1.files_pb import Folder as ProtoFolder
 
 from uniffy.core.auth.permissions import resolve_effective_policy
 from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
-from uniffy.core.errors import NotFoundError, PermissionDeniedError
+from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
+from uniffy.core.models.files.folder import Folder
 from uniffy.core.types import ContentType
 from uniffy.domains.files.converters import (
     file_to_proto,
     folder_to_proto,
 )
+from uniffy.domains.files.listing import DEFAULT_PAGE_SIZE
 from uniffy.domains.files.operations import FileOperations, FolderOperations
 from uniffy.infrastructure.database import open_session
 
@@ -76,64 +80,68 @@ class TrashHandlers:
         request: ListTrashRequest,
         ctx: RequestContext,
     ) -> ListTrashResponse:
-        """List the authenticated user's soft-deleted files and folders."""
+        """One page of one level of the caller's trash."""
         try:
             organization_id = resolve_organization_id(request.organization_id)
+            folder_id = UUID(request.folder_id) if request.has_field("folder_id") else None
         except ValueError:
-            raise ConnectError(Code.INVALID_ARGUMENT, "Invalid organization_id")
+            raise ConnectError(Code.INVALID_ARGUMENT, "Invalid ID format")
 
         user_id = current_user_id()
 
         try:
             async with open_session() as session:
                 ops = FileOperations(session, self.storage, self.search_indexer)
-                files, folders = await ops.list_trashed_items(
-                    user_id=user_id,
-                    organization_id=organization_id,
+                page = await ops.list_trash_page(
+                    user_id,
+                    organization_id,
+                    folder_id=folder_id,
+                    cursor=request.cursor if request.has_field("cursor") else None,
+                    page_size=request.page_size or DEFAULT_PAGE_SIZE,
                 )
-                tags_by_urn = await _hydrate_file_tags(session, organization_id, files)
+                tags_by_urn = await _hydrate_file_tags(session, organization_id, page.files)
                 checker = PermissionChecker(session)
-                file_default_mode, file_default_baseline = await checker.get_org_defaults(
-                    organization_id,
-                    ContentType.FILE,
-                )
-                folder_default_mode, folder_default_baseline = await checker.get_org_defaults(
-                    organization_id,
-                    ContentType.FOLDER,
-                )
+                file_defaults = await checker.get_org_defaults(organization_id, ContentType.FILE)
+                folder_defaults = await checker.get_org_defaults(organization_id, ContentType.FOLDER)
+
+                def folder_proto(folder: Folder) -> ProtoFolder:
+                    mode, baseline = resolve_effective_policy(
+                        folder.access_mode, folder.baseline_role, *folder_defaults
+                    )
+                    return folder_to_proto(
+                        folder, effective_access_mode=mode, effective_baseline_role=baseline
+                    )
+
                 proto_files = []
-                for f in files:
-                    eff_mode, eff_baseline = resolve_effective_policy(
-                        f.access_mode,
-                        f.baseline_role,
-                        file_default_mode,
-                        file_default_baseline,
+                for f in page.files:
+                    mode, baseline = resolve_effective_policy(
+                        f.access_mode, f.baseline_role, *file_defaults
                     )
                     proto_files.append(
                         file_to_proto(
                             f,
                             tags=tags_by_urn.get(_file_urn(f.id), []),
-                            effective_access_mode=eff_mode,
-                            effective_baseline_role=eff_baseline,
+                            effective_access_mode=mode,
+                            effective_baseline_role=baseline,
                         )
                     )
-                proto_folders = []
-                for fld in folders:
-                    eff_mode, eff_baseline = resolve_effective_policy(
-                        fld.access_mode,
-                        fld.baseline_role,
-                        folder_default_mode,
-                        folder_default_baseline,
-                    )
-                    proto_folders.append(
-                        folder_to_proto(
-                            fld,
-                            effective_access_mode=eff_mode,
-                            effective_baseline_role=eff_baseline,
+                return ListTrashResponse(
+                    files=proto_files,
+                    folders=[folder_proto(folder) for folder in page.folders],
+                    next_cursor=page.next_cursor,
+                    path=[folder_proto(folder) for folder in page.path],
+                    folder_summaries={
+                        str(folder_id): TrashFolderSummary(
+                            item_count=summary.item_count, size_bytes=summary.size_bytes
                         )
-                    )
-                return ListTrashResponse(files=proto_files, folders=proto_folders)
+                        for folder_id, summary in page.summaries.items()
+                    },
+                )
 
+        except NotFoundError:
+            raise ConnectError(Code.NOT_FOUND, "Folder not found")
+        except ValidationError as e:
+            raise ConnectError(Code.INVALID_ARGUMENT, str(e))
         except ConnectError:
             raise
         except Exception as e:

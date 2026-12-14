@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.sql import Select
 
 from uniffy.core.models.files.file import (
@@ -37,12 +37,12 @@ def pending_file_processing_query(
     now: datetime,
     cursor: RecoveryCursor | None = None,
 ) -> Select[tuple[File]]:
-    changed_at = func.coalesce(File.updated_at, File.created_at)
+    changed_at = File.processing_changed_at
     pending_cutoff = now - _STALE_AFTER
     processing_cutoff = now - _STALE_PROCESSING_AFTER
     transcode_cutoff = now - _STALE_TRANSCODE_AFTER
     predicates = [
-        File.is_deleted.is_(False),
+        File.is_deleted == False,  # noqa: E712
         or_(
             and_(
                 changed_at <= pending_cutoff,
@@ -137,7 +137,7 @@ async def recover_pending_file_processing(ctx: dict[str, Any]) -> dict[str, Any]
                     )
 
         last = rows[-1]
-        cursor = (last.updated_at or last.created_at, last.id)
+        cursor = (last.processing_changed_at, last.id)
         if len(rows) < _BATCH_SIZE:
             break
 

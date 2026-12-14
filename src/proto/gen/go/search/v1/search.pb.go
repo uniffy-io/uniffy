@@ -911,8 +911,9 @@ type UrnMetadata struct {
 	EventChannelId  string `protobuf:"bytes,49,opt,name=event_channel_id,json=eventChannelId,proto3" json:"event_channel_id,omitempty"`    // bound chat channel for a Uniffy online meeting
 	EventStatus     string `protobuf:"bytes,52,opt,name=event_status,json=eventStatus,proto3" json:"event_status,omitempty"`               // CONFIRMED/TENTATIVE/CANCELLED lifecycle status
 	// File enrichment
-	FileMimeType string `protobuf:"bytes,38,opt,name=file_mime_type,json=fileMimeType,proto3" json:"file_mime_type,omitempty"` // MIME type
-	FileSize     int64  `protobuf:"varint,39,opt,name=file_size,json=fileSize,proto3" json:"file_size,omitempty"`              // size in bytes
+	FileMimeType string `protobuf:"bytes,38,opt,name=file_mime_type,json=fileMimeType,proto3" json:"file_mime_type,omitempty"`   // MIME type
+	FileSize     int64  `protobuf:"varint,39,opt,name=file_size,json=fileSize,proto3" json:"file_size,omitempty"`                // size in bytes
+	FileVersion  *int32 `protobuf:"varint,53,opt,name=file_version,json=fileVersion,proto3,oneof" json:"file_version,omitempty"` // current version, for cacheable thumbnail URLs
 	// Note enrichment
 	NoteNodeType string `protobuf:"bytes,40,opt,name=note_node_type,json=noteNodeType,proto3" json:"note_node_type,omitempty"` // NOTE/FOLDER/TEMPLATE/CANVAS
 	// Chat enrichment
@@ -1212,6 +1213,13 @@ func (x *UrnMetadata) GetFileSize() int64 {
 	return 0
 }
 
+func (x *UrnMetadata) GetFileVersion() int32 {
+	if x != nil && x.FileVersion != nil {
+		return *x.FileVersion
+	}
+	return 0
+}
+
 func (x *UrnMetadata) GetNoteNodeType() string {
 	if x != nil {
 		return x.NoteNodeType
@@ -1359,7 +1367,7 @@ const file_search_v1_search_proto_rawDesc = "" +
 	"target_urn\x18\x02 \x01(\tR\ttargetUrn\"j\n" +
 	"\x17GetContentGraphResponse\x121\n" +
 	"\x05edges\x18\x01 \x03(\v2\x1b.search.v1.ContentGraphEdgeR\x05edges\x12\x1c\n" +
-	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"\x82\x0e\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"\xbb\x0e\n" +
 	"\vUrnMetadata\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12/\n" +
@@ -1398,7 +1406,8 @@ const file_search_v1_search_proto_rawDesc = "" +
 	"\x10event_channel_id\x181 \x01(\tR\x0eeventChannelId\x12!\n" +
 	"\fevent_status\x184 \x01(\tR\veventStatus\x12$\n" +
 	"\x0efile_mime_type\x18& \x01(\tR\ffileMimeType\x12\x1b\n" +
-	"\tfile_size\x18' \x01(\x03R\bfileSize\x12$\n" +
+	"\tfile_size\x18' \x01(\x03R\bfileSize\x12&\n" +
+	"\ffile_version\x185 \x01(\x05H\x00R\vfileVersion\x88\x01\x01\x12$\n" +
 	"\x0enote_node_type\x18( \x01(\tR\fnoteNodeType\x12!\n" +
 	"\fchannel_type\x18) \x01(\tR\vchannelType\x12\x1f\n" +
 	"\vagent_emoji\x18* \x01(\tR\n" +
@@ -1415,7 +1424,8 @@ const file_search_v1_search_proto_rawDesc = "" +
 	"\x12can_request_access\x183 \x01(\bR\x10canRequestAccess\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\xf4\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +
+	"\r_file_version*\xf4\x04\n" +
 	"\x10SearchResultType\x12\"\n" +
 	"\x1eSEARCH_RESULT_TYPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17SEARCH_RESULT_TYPE_NOTE\x10\x01\x12\x1b\n" +
@@ -1517,6 +1527,7 @@ func file_search_v1_search_proto_init() {
 	if File_search_v1_search_proto != nil {
 		return
 	}
+	file_search_v1_search_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

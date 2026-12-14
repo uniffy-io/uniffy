@@ -1,6 +1,5 @@
 """Files listing shape: sort keys, cursors, scopes, filters and how a page is cut."""
 
-import re
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
@@ -28,18 +27,17 @@ from uniffy.domains.files.converters import (
     file_filters_from_proto,
     file_sort_field_from_proto,
     file_view_scope_from_proto,
+    folder_ids_from_proto,
 )
 from uniffy.domains.files.listing import (
     MAX_FILTER_TAGS,
     MAX_FILTER_VALUES,
     MAX_PAGE_SIZE,
-    MIME_CATEGORY_PATTERNS,
     SORT_VALUE_TYPES,
     FileFilters,
     FileListQuery,
     FileSortField,
     FileViewScope,
-    MimeCategory,
     access_mode_condition,
     filter_conditions,
     keyset_after,
@@ -147,51 +145,41 @@ def test_the_listing_fingerprint_ignores_order_case_and_duplicates_in_filters() 
         FileListQuery(filters=FileFilters(size_min_bytes=1)),
         FileListQuery(filters=FileFilters(created_before=MOMENT)),
         FileListQuery(filters=FileFilters(tag_ids=(generate_id(),))),
+        FileListQuery(folder_ids=(generate_id(),)),
     ],
 )
 def test_any_change_to_the_listing_changes_its_fingerprint(changed: FileListQuery) -> None:
     assert changed.fingerprint() != FileListQuery().fingerprint()
 
 
-# Expected buckets follow the web client's MIME_CATEGORY_PATTERNS on the same types.
-@pytest.mark.parametrize(
-    ("mime_type", "categories"),
-    [
-        ("application/pdf", {MimeCategory.DOCUMENT}),
-        ("application/msword", {MimeCategory.DOCUMENT}),
-        ("application/vnd.ms-excel", {MimeCategory.DOCUMENT}),
-        (
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            {MimeCategory.DOCUMENT},
-        ),
-        ("text/plain", {MimeCategory.DOCUMENT}),
-        ("Text/CSV", {MimeCategory.DOCUMENT}),
-        ("image/png", {MimeCategory.IMAGE}),
-        ("image/x-targa", {MimeCategory.IMAGE, MimeCategory.ARCHIVE}),
-        ("video/mp4", {MimeCategory.VIDEO}),
-        ("audio/mpeg", {MimeCategory.AUDIO}),
-        ("application/zip", {MimeCategory.ARCHIVE}),
-        ("application/x-7z-compressed", {MimeCategory.ARCHIVE}),
-        ("application/gzip", {MimeCategory.ARCHIVE}),
-        ("application/vnd.rar", {MimeCategory.ARCHIVE}),
-        ("application/json", set()),
-        ("application/vnd.oasis.opendocument.text", set()),
-    ],
-)
-def test_mime_categories_match_the_client_patterns(
-    mime_type: str, categories: set[MimeCategory]
-) -> None:
-    matched = {
-        category
-        for category, pattern in MIME_CATEGORY_PATTERNS.items()
-        if re.search(pattern, mime_type.lower())
-    }
+def test_a_folder_list_fingerprint_ignores_order_and_duplicates() -> None:
+    first, second = generate_id(), generate_id()
 
-    assert matched == categories
+    assert (
+        FileListQuery(folder_ids=(first, second, first)).fingerprint()
+        == FileListQuery(folder_ids=(second, first)).fingerprint()
+    )
 
 
-def test_every_mime_category_has_a_pattern() -> None:
-    assert set(MIME_CATEGORY_PATTERNS) == set(MimeCategory)
+def test_a_folder_list_replaces_the_single_folder() -> None:
+    with pytest.raises(ValidationError) as refused:
+        FileListQuery(folder_id=ParentSelection.ALL, folder_ids=(generate_id(),))
+
+    assert refused.value.field == "folder_ids"
+
+
+def test_a_folder_list_longer_than_the_cap_is_refused() -> None:
+    with pytest.raises(ValidationError) as refused:
+        FileListQuery(folder_ids=tuple(generate_id() for _ in range(MAX_FILTER_VALUES + 1)))
+
+    assert refused.value.field == "folder_ids"
+
+
+def test_folder_ids_from_the_wire_must_be_ids() -> None:
+    with pytest.raises(ValidationError) as refused:
+        folder_ids_from_proto(["not-an-id"])
+
+    assert refused.value.field == "folder_ids"
 
 
 def test_an_unknown_mime_category_matches_no_file() -> None:
@@ -210,7 +198,17 @@ def test_known_mime_categories_widen_each_other() -> None:
     )
 
     assert _sql(condition) == (
-        "lower(files_files.mime_type) ~ '^image/' OR lower(files_files.mime_type) ~ '^video/'"
+        "files_mime_category(files_files.mime_type, files_files.filename) IN ('image', 'video')"
+    )
+
+
+def test_one_mime_category_is_an_equality_the_category_index_orders() -> None:
+    (condition,) = filter_conditions(
+        FileFilters(mime_categories=("image", "image")), generate_id(), AccessMode.OPEN_TO_ORG
+    )
+
+    assert _sql(condition) == (
+        "files_mime_category(files_files.mime_type, files_files.filename) = 'image'"
     )
 
 

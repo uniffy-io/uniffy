@@ -56,6 +56,9 @@ service FilesService {
   // List files with pagination and filters.
   rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
 
+  // Count accessible files updated in each of a run of days.
+  rpc GetFileActivity(GetFileActivityRequest) returns (GetFileActivityResponse);
+
   // === Folders ===
 
   // Create a new folder.
@@ -492,6 +495,11 @@ message ListFilesRequest {
   FileSortField sort_field = 14;
   FileViewScope view_scope = 15;
   FilterCriteria filter = 16;
+  // Files directly inside any of these folders, at most 100. Replaces
+  // `folder_id`, so setting both is INVALID_ARGUMENT.
+  repeated string folder_ids = 17;
+  // Leave `total_count` unset on the first page, for callers that do not show it.
+  bool skip_total_count = 18;
 }
 
 message ListFilesResponse {
@@ -503,6 +511,20 @@ message ListFilesResponse {
   optional int32 total_count = 2;
   // Set when more pages exist. Pass back as `cursor` on the next request.
   optional string next_cursor = 6;
+  // The count stopped at its cap: more than `total_count` files match.
+  bool total_count_capped = 7;
+}
+
+message GetFileActivityRequest {
+  string organization_id = 1;
+  // Start of each day in the caller's time zone, ascending, at most 31. The
+  // last day ends 24 hours after its start.
+  repeated google.protobuf.Timestamp day_starts = 2;
+}
+
+message GetFileActivityResponse {
+  // Files updated in each day, aligned with `day_starts`.
+  repeated int32 counts = 1;
 }
 
 // FOLDER MESSAGES
@@ -520,6 +542,7 @@ message Folder {
   google.protobuf.Timestamp updated_at = 10;
   bool is_system = 11; // System folders (e.g., Attachments) cannot be deleted
   optional common.v1.ContentRole baseline_role = 12;
+  optional google.protobuf.Timestamp deleted_at = 13;
 }
 
 message CreateFolderResponse {
@@ -653,13 +676,33 @@ message EmptyTrashResponse {
   int32 folders_deleted = 4;
 }
 
+// One level of the caller's trash, most recently deleted first, folders and
+// files interleaved by `deleted_at`.
 message ListTrashRequest {
   string organization_id = 1;
+  // A trashed folder to open. Unset lists the items deleted on their own,
+  // whose parent folder is not in the trash.
+  optional string folder_id = 2;
+  // Max rows per page. Server clamps to <= 500; defaults to 200 when zero.
+  int32 page_size = 3;
+  // Opaque cursor from a previous response, bound to `folder_id`.
+  optional string cursor = 4;
 }
 
 message ListTrashResponse {
   repeated File files = 1;
   repeated Folder folders = 2;
+  // Set when more pages exist. Pass back as `cursor` on the next request.
+  optional string next_cursor = 3;
+  // The opened folder and its trashed ancestors, outermost first.
+  repeated Folder path = 4;
+  // Trashed direct children of each folder in `folders`, keyed by folder id.
+  map<string, TrashFolderSummary> folder_summaries = 5;
+}
+
+message TrashFolderSummary {
+  int32 item_count = 1;
+  int64 size_bytes = 2;
 }
 
 message RestoreFolderRequest {
@@ -1008,6 +1051,9 @@ message Attachment {
   string mime_type = 11;
   int64 size_bytes = 12;
   optional AttachedFileOwner owner_info = 13;
+  // Version of the linked file; clients put it on thumbnail URLs so the
+  // browser may cache them.
+  optional int32 file_version = 14;
 }
 
 message AttachedFileOwner {

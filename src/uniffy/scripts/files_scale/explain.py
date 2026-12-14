@@ -14,7 +14,7 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, event, func, select
+from sqlalchemy import String, event, func, select, update
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import ORMExecuteState
@@ -29,7 +29,13 @@ from uniffy.core.pagination import encode_keyset_cursor
 from uniffy.core.types import AccessMode, ParentSelection, SortOrder
 from uniffy.domains.files.folders.operations import FolderOperations
 from uniffy.domains.files.folders.tree_reads import FolderTreeReader
-from uniffy.domains.files.listing import FileFilters, FileListQuery, FileSortField, FileViewScope
+from uniffy.domains.files.listing import (
+    MAX_FILTER_VALUES,
+    FileFilters,
+    FileListQuery,
+    FileSortField,
+    FileViewScope,
+)
 from uniffy.domains.files.operations import FileOperations
 from uniffy.infrastructure.database.session import close_db, init_db, open_session
 from uniffy.scripts.files_scale.seed import LAB_SLUG
@@ -44,6 +50,8 @@ _ACCESS = re.compile(
 )
 _SORT = re.compile(r"Sort Method: ([\w-]+(?: [\w-]+)?)")
 _BUFFERS = re.compile(r"Buffers: (shared [^\n]+)")
+TRASHED_FOLDERS = 10
+TRASH_TOP_LEVEL = "trash top level"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +61,8 @@ class Lab:
     largest_folder_id: UUID
     widest_parent_id: UUID
     tag_ids_by_use: list[UUID]
+    # The fullest folders, as many as one ListFiles folder list takes.
+    folder_ids_by_size: list[UUID]
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,10 +157,19 @@ async def _list_case(
             page_statement = statement
             measured.append(await _measure(session, case, "page", sql, runs))
 
-    depth = min(deep_rows, (page.total_count or 0) // 2)
-    if page_statement is None or depth <= 0:
+    # A capped count only says the listing runs past the cap, so try as deep as asked and halve
+    # until a row is there.
+    total = page.total_count or 0
+    depth = deep_rows if page.total_count_capped else min(deep_rows, total // 2)
+    if page_statement is None:
         return measured
-    row = (await session.execute(page_statement.limit(1).offset(depth))).one()
+    row = None
+    while depth > 0 and row is None:
+        row = (await session.execute(page_statement.limit(1).offset(depth))).one_or_none()
+        if row is None:
+            depth //= 2
+    if row is None:
+        return measured
     cursor = encode_keyset_cursor(row[1], row[0].id, listing.fingerprint())
     with _captured(session) as captured:
         await files.list_files(lab.user_id, lab.organization_id, listing, cursor=cursor)
@@ -187,9 +206,17 @@ async def _lab(session: AsyncSession, actor_email: str) -> Lab:
         File.is_deleted.is_(False),
         File.folder_id.is_not(None),
     )
-    largest_folder_id = await session.scalar(
-        live_files.group_by(File.folder_id).order_by(func.count().desc()).limit(1)
+    folder_ids_by_size = list(
+        (
+            await session.scalars(
+                live_files
+                .group_by(File.folder_id)
+                .order_by(func.count().desc())
+                .limit(MAX_FILTER_VALUES)
+            )
+        ).all()
     )
+    largest_folder_id = folder_ids_by_size[0]
     widest_parent_id = await session.scalar(
         select(Folder.parent_id)
         .where(Folder.organization_id == organization_id, Folder.parent_id.is_not(None))
@@ -209,7 +236,14 @@ async def _lab(session: AsyncSession, actor_email: str) -> Lab:
             )
         ).all()
     )
-    return Lab(organization_id, user_id, largest_folder_id, widest_parent_id, tag_ids_by_use)
+    return Lab(
+        organization_id,
+        user_id,
+        largest_folder_id,
+        widest_parent_id,
+        tag_ids_by_use,
+        folder_ids_by_size,
+    )
 
 
 def _list_cases(lab: Lab) -> list[tuple[str, FileListQuery, bool]]:
@@ -237,6 +271,15 @@ def _list_cases(lab: Lab) -> list[tuple[str, FileListQuery, bool]]:
         for field, order in sorts
     ]
     cases.append(("root updated_at desc", FileListQuery(folder_id=None), True))
+    cases.append((
+        f"{len(lab.folder_ids_by_size)} folders created_at asc",
+        FileListQuery(
+            folder_ids=tuple(lab.folder_ids_by_size),
+            sort_field=FileSortField.CREATED_AT,
+            sort_order=SortOrder.ASCENDING,
+        ),
+        True,
+    ))
     cases += [
         (f"scope {scope.value}", FileListQuery(folder_id=every_folder, view_scope=scope), False)
         for scope in (FileViewScope.PERSONAL, FileViewScope.SHARED, FileViewScope.ORGANIZATION)
@@ -248,6 +291,14 @@ def _list_cases(lab: Lab) -> list[tuple[str, FileListQuery, bool]]:
             False,
         )
         for tags in (lab.tag_ids_by_use[:1], lab.tag_ids_by_use[:3])
+    ]
+    cases += [
+        (
+            f"category {' '.join(categories)}",
+            FileListQuery(folder_id=every_folder, filters=FileFilters(mime_categories=categories)),
+            False,
+        )
+        for categories in (("image",), ("archive",), ("document", "image"))
     ]
     criteria = FileFilters(
         mime_categories=("document", "image"),
@@ -272,6 +323,9 @@ async def _measure_all(
 
     tree = FolderTreeReader(session)
     folders = FolderOperations(session)
+    files = FileOperations(session)
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    two_weeks = [today - timedelta(days=13 - index) for index in range(14)]
     captured_cases: list[tuple[str, list[str], Callable[[], Awaitable[object]]]] = [
         (
             "tree",
@@ -288,12 +342,93 @@ async def _measure_all(
             ["folders"],
             lambda: folders.list_folders(lab.user_id, lab.organization_id, lab.widest_parent_id),
         ),
+        (
+            "file activity 14 days",
+            ["activity"],
+            lambda: files.count_updates_by_day(lab.user_id, lab.organization_id, two_weeks),
+        ),
     ]
     for case, labels, read in captured_cases:
         if only and only not in case:
             continue
         measured += await _captured_case(session, case, labels, read, runs)
+    measured += await _trash_cases(session, lab, runs=runs, only=only)
     return measured
+
+
+async def _trash_cases(
+    session: AsyncSession, lab: Lab, *, runs: int, only: str | None
+) -> list[Measured]:
+    """The caller's trash as seeded, then after deleting folders, rolled back with the session."""
+    files = FileOperations(session)
+
+    def first_page() -> Awaitable[object]:
+        return files.list_trash_page(lab.user_id, lab.organization_id)
+
+    measured: list[Measured] = []
+    if not only or only in TRASH_TOP_LEVEL:
+        measured += await _captured_case(
+            session, TRASH_TOP_LEVEL, ["folders", "files"], first_page, runs
+        )
+    case = f"trash after deleting {TRASHED_FOLDERS} folders"
+    if only and only not in case:
+        return measured
+
+    # The lab seeds loose trashed files only. After a folder delete most trashed rows sit
+    # under a trashed parent, and the top level has to skip them.
+    trashed = await _trash_fullest_folders(session, lab)
+    measured += await _captured_case(
+        session,
+        f"{case} ({trashed} files)",
+        ["folders", "files", "folder file totals", "folder subfolder counts"],
+        first_page,
+        runs,
+    )
+    page = await files.list_trash_page(lab.user_id, lab.organization_id)
+    if page.next_cursor:
+        cursor = page.next_cursor
+        measured += await _captured_case(
+            session,
+            f"{case} page 2",
+            ["files"],
+            lambda: files.list_trash_page(lab.user_id, lab.organization_id, cursor=cursor),
+            runs,
+        )
+    return measured
+
+
+async def _trash_fullest_folders(session: AsyncSession, lab: Lab) -> int:
+    """Soft deletes the caller's folders holding most of their files, as a folder delete would."""
+    fullest = (
+        select(File.folder_id)
+        .join(Folder, Folder.id == File.folder_id)
+        .where(
+            File.organization_id == lab.organization_id,
+            File.owner_id == lab.user_id,
+            File.is_deleted.is_(False),
+            Folder.owner_id == lab.user_id,
+        )
+        .group_by(File.folder_id)
+        .order_by(func.count().desc())
+        .limit(TRASHED_FOLDERS)
+    )
+    folder_ids = list((await session.scalars(fullest)).all())
+    deleted_at = datetime.now(UTC)
+    await session.execute(
+        update(Folder)
+        .where(Folder.id.in_(folder_ids))
+        .values(is_deleted=True, deleted_at=deleted_at)
+    )
+    result = await session.execute(
+        update(File)
+        .where(
+            File.folder_id.in_(folder_ids),
+            File.owner_id == lab.user_id,
+            File.is_deleted.is_(False),
+        )
+        .values(is_deleted=True, deleted_at=deleted_at)
+    )
+    return result.rowcount
 
 
 def _summary_row(item: Measured) -> str:

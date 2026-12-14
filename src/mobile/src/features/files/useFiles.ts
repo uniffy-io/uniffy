@@ -10,6 +10,8 @@ import {
   type FilesSortKey,
   type SortDir,
 } from "@features/files/folderFiles";
+import { fileSearchOptions } from "@features/files/fileSearch";
+import { trashItemsOptions } from "@features/files/trashItems";
 
 export type FileListItem = SerializedFile;
 
@@ -71,6 +73,11 @@ export function useFolderFiles(
   return { query, refreshFromTop };
 }
 
+export function useFileSearch(folderId: string | null, scope: FilesScope, term: string) {
+  const { organizationId } = useAuth();
+  return useInfiniteQuery(fileSearchOptions({ organizationId, folderId, scope, term }));
+}
+
 export interface StorageUsage {
   usedBytes: number;
   used: string;
@@ -103,30 +110,16 @@ export function useStorageUsage() {
   });
 }
 
-export interface TrashFolder {
-  id: string;
-  name: string;
-}
-
-export interface TrashContents {
-  files: SerializedFile[];
-  folders: TrashFolder[];
-}
-
 export function useFilesTrash() {
   const { organizationId } = useAuth();
-
-  return useQuery<TrashContents>({
-    queryKey: ["files-trash", organizationId],
-    queryFn: async () => {
-      const response = await filesApi.listTrash({ organizationId: organizationId! });
-      return {
-        files: response.files.map(fileToPlain),
-        folders: response.folders.map((f) => ({ id: f.id, name: f.name })),
-      };
-    },
-    enabled: !!organizationId,
-  });
+  const queryClient = useQueryClient();
+  const options = trashItemsOptions(organizationId);
+  const query = useInfiniteQuery(options);
+  const refreshFromTop = () => {
+    queryClient.setQueryData(options.queryKey, firstPageOnly);
+    return query.refetch();
+  };
+  return { query, refreshFromTop };
 }
 
 export interface FileVersionInfo {

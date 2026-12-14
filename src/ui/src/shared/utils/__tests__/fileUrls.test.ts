@@ -25,6 +25,17 @@ describe("buildThumbnailUrl", () => {
   it("builds correct thumbnail URL", () => {
     expect(buildThumbnailUrl(ORG_ID, FILE_ID)).toBe(`/api/thumbnails/${ORG_ID}/${FILE_ID}`);
   });
+
+  it("carries the file version so the browser may cache it", () => {
+    expect(buildThumbnailUrl(ORG_ID, FILE_ID, 3)).toBe(`/api/thumbnails/${ORG_ID}/${FILE_ID}?v=3`);
+  });
+
+  it("stays unversioned when the version is unknown", () => {
+    expect(buildThumbnailUrl(ORG_ID, FILE_ID, undefined)).toBe(
+      `/api/thumbnails/${ORG_ID}/${FILE_ID}`,
+    );
+    expect(buildThumbnailUrl(ORG_ID, FILE_ID, 0)).toBe(`/api/thumbnails/${ORG_ID}/${FILE_ID}`);
+  });
 });
 
 describe("buildMediaUrl", () => {
