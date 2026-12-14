@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { memo, useState, useCallback, useEffect, useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Kanban, Cpu, List, MagnifyingGlass } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
@@ -236,7 +236,7 @@ function MobileNavDrawer({
   );
 }
 
-export function AppHeader() {
+function AppHeaderInner() {
   const dispatch = useAppDispatch();
   const location = useLocation();
   const isZenMode = useAppSelector((state) => state.zenMode.isActive);
@@ -368,6 +368,10 @@ export function AppHeader() {
     </>
   );
 }
+
+// Pages re-render on their own slice changes; the header takes no props and follows only its own
+// subscriptions and the route.
+export const AppHeader = memo(AppHeaderInner);
 
 function CompactSearchButton() {
   return (

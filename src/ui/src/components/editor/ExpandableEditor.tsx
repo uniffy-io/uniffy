@@ -86,6 +86,8 @@ export function ExpandableEditor({
   const [closing, setClosing] = useState(false);
   // The cold-start seed is elected after sync; the read-only preview stays up until then.
   const [seeded, setSeeded] = useState(false);
+  // A failed seed only shows the editor and its Retry; it never counts as holding the document.
+  const [seedFailed, setSeedFailed] = useState(false);
   const [syncedSessionId, setSyncedSessionId] = useState<string | null>(null);
   // Set when the server replaced the document mid-session; "draft" when this session typed.
   const [replacedNotice, setReplacedNotice] = useState<"plain" | "draft" | null>(null);
@@ -109,6 +111,7 @@ export function ExpandableEditor({
     if (!whenSynced || !sessionId) return;
     // eslint-disable-next-line react/react-compiler -- reset editor readiness with document identity
     setSeeded(false);
+    setSeedFailed(false);
     let cancelled = false;
     void whenSynced.then(() => {
       if (!cancelled) setSyncedSessionId(sessionId);
@@ -163,6 +166,7 @@ export function ExpandableEditor({
     setSessionOpen(true);
     setEditWithoutLive(false);
     setSeeded(false);
+    setSeedFailed(false);
     setReplacedNotice(null);
     setDraftInitial(value);
     latestMarkdownRef.current = value;
@@ -220,6 +224,7 @@ export function ExpandableEditor({
   ]);
 
   const handleRealtimeSeeded = useCallback(() => setSeeded(true), []);
+  const handleRealtimeSeedFailed = useCallback(() => setSeedFailed(true), []);
 
   const handleEditorChange = useCallback(
     (markdown: string) => {
@@ -298,10 +303,11 @@ export function ExpandableEditor({
   ].filter((notice): notice is string => notice !== null);
 
   const liveMounted = editorReady && (!realtimeActive || Boolean(binding && realtimeOwned));
+  const seedSettled = seeded || seedFailed;
   // Inline, the preview stays up until the editor holds the document, so the two swap in one
   // frame instead of passing through a blank or half-built editor.
   const liveShown =
-    inlineEditing && liveMounted && (realtimeActive ? seeded : editorHandle !== null);
+    inlineEditing && liveMounted && (realtimeActive ? seedSettled : editorHandle !== null);
 
   // A header row carries these where Edit was, so the inline bar keeps one row of tools.
   const controlsInHeader = inline && showHeader;
@@ -371,6 +377,7 @@ export function ExpandableEditor({
       onChange={handleEditorChange}
       onEditorReady={handleEditorReady}
       onRealtimeSeeded={handleRealtimeSeeded}
+      onRealtimeSeedFailed={handleRealtimeSeedFailed}
       placeholder={placeholder}
       enableUpload={enableUpload}
       onFileUploaded={onFileUploaded}
@@ -395,12 +402,15 @@ export function ExpandableEditor({
         <div className="relative min-h-0 flex-1">
           {liveMounted && (
             <div
-              className={cn("h-full", realtimeActive && !seeded && "invisible absolute inset-0")}
+              className={cn(
+                "h-full",
+                realtimeActive && !seedSettled && "invisible absolute inset-0",
+              )}
             >
               {liveEditor}
             </div>
           )}
-          {realtimeActive && !(liveMounted && seeded) && waitingBody}
+          {realtimeActive && !(liveMounted && seedSettled) && waitingBody}
           {!realtimeActive && !liveMounted && (
             <div className="flex h-full items-center justify-center">
               <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-primary" />

@@ -38,7 +38,9 @@ export function ToolbarPopover({
         align={align === "start" ? "left" : "right"}
         className={cn("z-[1000] p-1", className)}
       >
-        <div role="dialog">{children(close)}</div>
+        {/* The menu renders nothing while closed, so its content is built only when open; the
+            toolbar re-renders on every note switch and some menus are large grids. */}
+        {open && <div role="dialog">{children(close)}</div>}
       </PortalMenu>
     </>
   );

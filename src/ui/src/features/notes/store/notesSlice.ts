@@ -4,6 +4,7 @@ import {
   fetchNotes,
   fetchDeletedNotes,
   fetchNote,
+  prefetchNote,
   createNote,
   updateNote,
   updateNoteIcon,
@@ -217,6 +218,13 @@ export const notesSlice = createSlice({
         state.error = action.payload ?? "Failed to fetch note";
       });
 
+    // Only fills a note listed without content; the open's own fetch may already have landed.
+    builder.addCase(prefetchNote.fulfilled, (state, action) => {
+      const note = action.payload;
+      if (!note || state.notes[note.id]?.content) return;
+      state.notes[note.id] = normalizeNote(note);
+    });
+
     builder
       .addCase(createNote.pending, (state) => {
         state.creatingNote = true;
@@ -382,6 +390,7 @@ export {
   fetchNotes,
   fetchDeletedNotes,
   fetchNote,
+  prefetchNote,
   createNote,
   updateNote,
   deleteNote,

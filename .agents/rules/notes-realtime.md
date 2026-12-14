@@ -984,7 +984,10 @@ and native inputs become read-only on access loss and label it accurately.
 ## Connection unavailable
 
 Before initial sync, web notes show the RPC content read-only. After five seconds the connection
-notice offers Retry. Descriptions may explicitly switch to plain editing only before realtime
+notice offers Retry; a shorter wait shows no body copy, since the header chip says Connecting. After
+sync the rich editor mounts hidden behind that preview and replaces it in one frame once its seed
+settles (`onRealtimeSeeded`), keeping the scroll position. A failed seed shows it with its Retry
+(`onRealtimeSeedFailed`). Never swap the preview for a half-built editor. Descriptions may explicitly switch to plain editing only before realtime
 ownership, with no checkpoint-pending local work, no drain entry and no generation reset. Disable
 the realtime attachment for that editing session and report `realtimeOwned: false` on Done so the
 host saves through ConnectRPC. Do not switch a live editor to whole-document RPC writes when its
