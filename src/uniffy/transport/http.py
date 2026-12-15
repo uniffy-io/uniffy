@@ -13,9 +13,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from uniffy.core.auth.cookies import resolve_asset_cookie_config
 from uniffy.core.auth.http import AUTHENTICATED_USER_STATE
 from uniffy.core.auth.tokens import decode_access_token, decode_asset_read_token
+from uniffy.infrastructure.observability.logger import AccessLog
 from uniffy.transport.rpc import http_version_var
 
 logger = logger.bind(component="transport.http")
+access_log = AccessLog("transport.http")
 
 HTTP_REQUESTS_TOTAL = Counter(
     "uniffy_http_requests_total",
@@ -103,8 +105,10 @@ class AccessLogMiddleware:
             normalized = _normalize_path(path)
             HTTP_REQUESTS_TOTAL.labels(method=scope["method"], path=normalized, status="500").inc()
             HTTP_REQUEST_DURATION.labels(method=scope["method"], path=normalized).observe(duration)
+            # The path is an argument, never part of the format string: it may carry braces.
             logger.error(
-                f"error {path}",
+                "error {}",
+                path,
                 user_id=_user_id(scope),
                 duration_ms=round(duration * 1000),
                 http=http_version_var.get(),
@@ -119,14 +123,16 @@ class AccessLogMiddleware:
         normalized = _normalize_path(path)
         HTTP_REQUESTS_TOTAL.labels(method=scope["method"], path=normalized, status=str(status)).inc()
         HTTP_REQUEST_DURATION.labels(method=scope["method"], path=normalized).observe(duration)
-        log = logger.warning if status in _ACCESS_DENIED else logger.info
-        log(
-            f"access denied {path}" if status in _ACCESS_DENIED else f"access {path}",
-            user_id=_user_id(scope),
-            duration_ms=round(duration * 1000),
-            http=http_version_var.get(),
-            status_code=status,
-        )
+        fields = {
+            "user_id": _user_id(scope),
+            "duration_ms": round(duration * 1000),
+            "http": http_version_var.get(),
+            "status_code": status,
+        }
+        if status in _ACCESS_DENIED:
+            logger.warning("access denied {}", path, **fields)
+        else:
+            access_log.info(f"access {path}", **fields)
 
 
 def setup_request_logging(app: FastAPI) -> None:

@@ -35,6 +35,8 @@ The primary store. Uniffy targets PostgreSQL 18 and requires async (`asyncpg`).
 | `DB_POOL_SIZE` | `30` | Base connection pool per process. |
 | `DB_MAX_OVERFLOW` | `70` | Additional connections allowed beyond the pool under load. |
 | `DB_POOL_RECYCLE` | `1800` | Seconds before a pooled connection is replaced. Prevents stale connections. |
+| `DB_POOL_PRE_PING` | `false` | Ping every pooled connection before lending it. Off by default because a closed connection is detected without a round trip. Turn it on only if your network silently drops idle connections. |
+| `DB_POOL_PING_IDLE_SECONDS` | `30` | A pooled connection idle longer than this gets one ping on its next checkout. `0` skips it. Ignored when `DB_POOL_PRE_PING` is on. |
 | `DB_POOL_TIMEOUT` | `10` | Seconds to wait for a free connection before failing the request. |
 | `DB_STATEMENT_TIMEOUT_MS` | `30000` | Milliseconds. Applied per SQL statement via `SET statement_timeout`. |
 | `DB_COMMAND_TIMEOUT` | `30` | Seconds. `asyncpg` timeout per command. |
@@ -47,6 +49,8 @@ Total max connections per backend pod is `WORKERS * (DB_POOL_SIZE + DB_MAX_OVERF
 |---|---|---|
 | `JWT_SECRET_KEY` | placeholder | HMAC key for signing access tokens. Generate with `openssl rand -hex 32`. Required. |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Access token lifetime. Refresh is handled separately by the auth flow. |
+| `AUTH_REVOCATION_CACHE_SECONDS` | `60` | How long each process trusts its last check that a signed in session is still valid. A sign out or deactivation applies at once in the process that handled it and, through Valkey pub/sub, in every other worker and replica as soon as the message arrives. This window bounds the delay when that message is lost, for example while Valkey is down. Sign in, token refresh, MFA and session management, live streams, realtime connections and calls always check fresh. Set `0` to check on every request. Values above `300` are capped. |
+| `JWT_VERIFY_CACHE_SIZE` | `10000` | Tokens each process remembers as already verified, so repeat requests skip the signature check. Expiry is still checked every time, and changing `JWT_SECRET_KEY` clears it. About 1 KB per entry. Set `0` to verify every request. |
 | `APP_MASTER_KEY` | empty | Master Key Encryption Key (KEK). Wraps every organization Data Encryption Key in `org_encryption_keys` and application secrets such as the VAPID private key. Generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Must be set before first boot. Losing this key permanently locks every encrypted column. |
 
 Store `APP_MASTER_KEY` in a secrets manager and back it up outside the deployment. Never log it. A database backup without this key cannot restore encrypted secrets.

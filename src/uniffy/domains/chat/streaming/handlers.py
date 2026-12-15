@@ -790,7 +790,8 @@ class ChatStreamHandlers:
         channel_scope = ChannelOrganizationFilter(resolve_organization_id(request.organization_id))
 
         logger.info(
-            f"starting unified chat stream for {user_id}",
+            "starting unified chat stream for {}",
+            user_id,
             component=LOGGER_COMPONENT,
         )
         disconnect = get_disconnect_event()
@@ -863,6 +864,7 @@ class ChatStreamHandlers:
 
         except GeneratorExit:
             logger.info(
-                f"unified chat stream generator closed for {user_id}",
+                "unified chat stream generator closed for {}",
+                user_id,
                 component=LOGGER_COMPONENT,
             )

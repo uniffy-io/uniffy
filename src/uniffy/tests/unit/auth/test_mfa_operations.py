@@ -539,11 +539,13 @@ class TestSessionRevocationReachesCalls:
             ) as revoke,
             patch.object(mfa_ops, "mark_sessions_revoked", AsyncMock()) as mark,
             patch.object(mfa_ops, "mark_token_version_revoked", AsyncMock()),
+            patch.object(mfa_ops, "publish_token_revoke", AsyncMock()) as announce,
         ):
             await ops.disable_mfa(user.id, "123456")
 
         revoke.assert_awaited_once_with(session, user.id)
         mark.assert_awaited_once_with(revoked)
+        announce.assert_awaited_once_with(user.id, user.token_version)
         lifecycle.evict_user.assert_awaited_once_with(
             session, user.id, reason=mfa_ops.CallEvictionReason.SESSION_REVOKED
         )
@@ -567,12 +569,14 @@ class TestSessionRevocationReachesCalls:
             ) as revoke,
             patch.object(mfa_ops, "mark_sessions_revoked", AsyncMock()),
             patch.object(mfa_ops, "mark_token_version_revoked", AsyncMock()),
+            patch.object(mfa_ops, "publish_token_revoke", AsyncMock()) as announce,
         ):
             result = await ops.confirm_enrollment(
                 user.id, "123456", replaced_session_id=caller_session
             )
 
         revoke.assert_awaited_once_with(session, user.id, keep_session_id=result.session_id)
+        announce.assert_awaited_once_with(user.id, user.token_version)
         lifecycle.stage_transfer_session.assert_awaited_once_with(
             session, caller_session, result.session_id
         )

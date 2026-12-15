@@ -55,10 +55,9 @@ from uniffy.transport.rpc import strict_request_codecs
 
 def _rpc_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("JWT_SECRET_KEY", "rpc-transport-test-secret-at-least-32-bytes")
-    monkeypatch.setattr(
-        "uniffy.domains.auth.interceptors.token_revocation",
-        AsyncMock(return_value=None),
-    )
+    not_revoked = AsyncMock(return_value=None)
+    monkeypatch.setattr("uniffy.domains.auth.interceptors.recent_token_revocation", not_revoked)
+    monkeypatch.setattr("uniffy.domains.auth.interceptors.token_revocation", not_revoked)
     search = WorkspaceSearch(MagicMock(spec=SearchEngine))
     buffer = UpdateBuffer()
     dispatcher = _create_api_dispatcher(

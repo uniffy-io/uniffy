@@ -24,7 +24,9 @@ from uniffy.transport.rpc import code_for_domain_error
 
 async def test_database_failure_cannot_become_an_allow(monkeypatch):
     monkeypatch.setattr(
-        revocation, "open_session", MagicMock(side_effect=ConnectionError("database unavailable"))
+        revocation,
+        "open_driver_connection",
+        MagicMock(side_effect=ConnectionError("database unavailable")),
     )
     with pytest.raises(revocation.RevocationUnavailableError) as outage:
         await revocation.token_revocation(generate_id(), 1, generate_id())
@@ -33,7 +35,9 @@ async def test_database_failure_cannot_become_an_allow(monkeypatch):
 
 
 async def test_cancellation_is_not_swallowed(monkeypatch):
-    monkeypatch.setattr(revocation, "open_session", MagicMock(side_effect=asyncio.CancelledError))
+    monkeypatch.setattr(
+        revocation, "open_driver_connection", MagicMock(side_effect=asyncio.CancelledError)
+    )
     with pytest.raises(asyncio.CancelledError):
         await revocation.token_revocation(generate_id(), 1, generate_id())
 
@@ -60,7 +64,9 @@ async def test_unavailable_database_denies_with_retryable_transport_errors(monke
     user_id, org_id, sid = generate_id(), generate_id(), generate_id()
     token = create_access_token(user_id, org_id, token_version=1, session_id=sid)
     monkeypatch.setattr(
-        revocation, "open_session", MagicMock(side_effect=ConnectionError("database unavailable"))
+        revocation,
+        "open_driver_connection",
+        MagicMock(side_effect=ConnectionError("database unavailable")),
     )
 
     with pytest.raises(ConnectError) as rpc:
@@ -102,7 +108,7 @@ async def test_malformed_session_claim_cannot_become_sessionless(monkeypatch, si
         principal.principal_from_access_token("token")
     check = AsyncMock(return_value=None)
     monkeypatch.setattr(http, "decode_access_token", lambda _: payload)
-    monkeypatch.setattr(http, "token_revocation", check)
+    monkeypatch.setattr(http, "recent_token_revocation", check)
     with pytest.raises(HTTPException) as asset:
         await http.get_current_user_id(Request({"type": "http", "headers": []}), "Bearer token")
     assert asset.value.status_code == 401

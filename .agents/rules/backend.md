@@ -195,6 +195,8 @@ Configured in `infrastructure/observability/`; console by default, structured JS
   logger.opt(exception=True).warning("degraded")     # other level + traceback
   ```
   A runtime patcher rescues stray `exc_info=True`, but it is a safety net - write the correct idiom.
+- **A call with arguments or keyword fields takes a string literal as its message.** Loguru then runs `str.format` on the message, so an f-string or variable holding a request path, an exception or a user value raises on a `{` (a braced URL once turned a 404 into a 500). Runtime text goes in as an argument: `logger.warning("access denied {}", path, user_id=...)`. `lint/capabilities.py` enforces this on `logger`, `log` and `_logger` receivers outside `vendor/`. `AccessLog.info` is exempt: it never formats its message.
+- **Per-request lines use `AccessLog`** (`infrastructure/observability/logger.py`). It writes the INFO line in either format without building a loguru record: about 27 µs inside a request against 110 µs through loguru. Output is identical, and it hands the line to loguru whenever a sink was added after `configure_logging` or a `logger.contextualize` block is active. Core and domains cannot import it (import contract), so per-request lines stay in transport.
 
 ## Settings and configuration
 
@@ -299,6 +301,7 @@ JWT access/refresh pattern; users authenticate globally, then select an org cont
 - `auth.v1.AuthService` is **authentication only** (Register, Login, RefreshToken, GetCurrentUser, Logout). User / org / group management live on their own services.
 - Access token carries `user_id`, `org_id`, `token_version`; refresh token has no org context.
 - `User.token_version` revokes: incrementing it invalidates all existing tokens; validated on every refresh.
+- Access-token revocation is read from PostgreSQL (`core/auth/revocation.py::token_revocation`), never from Valkey. Ordinary unary RPCs and asset GETs go through `recent_token_revocation`, which reuses a not-revoked answer in process for at most `AUTH_REVOCATION_CACHE_SECONDS` (default 60, capped at 300, 0 disables); revoked answers and outages are never reused, every `mark_*_revoked` call drops the local entries at once, and `core/streaming/revoke_coordinator.py` drops them in every other process when the matching `publish_token_revoke` / `publish_session_revoke` arrives, so a revoke path calls both after its commit. Public methods, every `auth.v1` method (they mint or change credentials) and every stream open read fresh (`domains/auth/interceptors.py::_needs_fresh_revocation`), as do realtime connect and reauth and calls. Content access is unaffected: `effective_role` still checks membership in PostgreSQL on every request.
 - The ConnectRPC interceptor decodes a protected request once and publishes an immutable
   `AuthenticatedPrincipal` through `core/auth/principal.py`; handlers consume that request-scoped identity.
 - Key files: `domains/auth/operations.py`, `domains/auth/interceptors.py`, `core/auth/principal.py`,

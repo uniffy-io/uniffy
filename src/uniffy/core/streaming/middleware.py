@@ -79,7 +79,8 @@ class StreamRevokeWatchMiddleware:
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning(
-                f"stream revoke registration failed: {exc}",
+                "stream revoke registration failed: {}",
+                exc,
                 component=LOGGER_COMPONENT,
             )
 

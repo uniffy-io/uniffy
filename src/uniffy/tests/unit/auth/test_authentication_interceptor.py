@@ -166,7 +166,7 @@ async def test_private_request_publishes_one_decoded_principal(monkeypatch) -> N
 
     with (
         patch(
-            "uniffy.domains.auth.interceptors.token_revocation",
+            "uniffy.domains.auth.interceptors.recent_token_revocation",
             AsyncMock(return_value=None),
         ),
         patch(
@@ -215,7 +215,7 @@ async def test_revoked_session_never_publishes_a_principal(monkeypatch) -> None:
 
     with (
         patch(
-            "uniffy.domains.auth.interceptors.token_revocation",
+            "uniffy.domains.auth.interceptors.recent_token_revocation",
             AsyncMock(return_value=TokenRevocation.SESSION),
         ),
         pytest.raises(ConnectError) as exc_info,

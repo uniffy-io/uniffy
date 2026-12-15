@@ -9,7 +9,7 @@ from loguru import logger
 from uniffy.core.auth.cookies import resolve_asset_cookie_config
 from uniffy.core.auth.revocation import (
     RevocationUnavailableError,
-    token_revocation,
+    recent_token_revocation,
 )
 from uniffy.core.auth.tokens import (
     decode_access_token,
@@ -33,7 +33,7 @@ async def _validate(payload: dict[str, Any]) -> UUID:
     user_id = UUID(payload["sub"])
     sid_raw = payload.get("sid")
     session_id = UUID(sid_raw) if sid_raw is not None else None
-    if await token_revocation(user_id, payload.get("tkv"), session_id) is not None:
+    if await recent_token_revocation(user_id, payload.get("tkv"), session_id) is not None:
         raise _UNAUTHORIZED
     return user_id
 

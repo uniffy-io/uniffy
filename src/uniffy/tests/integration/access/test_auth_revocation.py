@@ -50,12 +50,14 @@ from uniffy.core.realtime.reauth import (
 from uniffy.core.realtime.state import WSSession, doc_name_for
 from uniffy.core.realtime.wire import YMessageType, YSyncMessageType, create_sync_message
 from uniffy.core.realtime.ydoc_manager import YDocManager
+from uniffy.core.streaming.revoke_coordinator import StreamRevokeCoordinator
 from uniffy.core.types import AccessMode, ContentType, generate_id
 from uniffy.domains.auth.interceptors import AuthenticationInterceptor
 from uniffy.domains.auth.operations import AuthOperations
 from uniffy.domains.calls.channels import CallsLifecycle
 from uniffy.infrastructure.database.session import open_session
 from uniffy.infrastructure.valkey.ops import close_ops_client, init_ops_client
+from uniffy.infrastructure.valkey.pubsub import close_pubsub, init_pubsub
 from uniffy.tests.integration.access.realtime_documents import create_document, discard
 from uniffy.tests.integration.access.realtime_live import BufferedDocument
 from uniffy.tests.integration.access.realtime_sockets import (
@@ -398,6 +400,35 @@ async def test_token_revoke_fanout_closes_only_older_tokens_of_that_user(
                     await client.leave()
     finally:
         await discard(doc.key)
+
+
+async def test_a_revocation_another_process_announces_ends_reuse_on_arrival(
+    session: AsyncSession, access: SimpleNamespace, login: UserSession
+) -> None:
+    await init_pubsub()
+    listener = StreamRevokeCoordinator()
+    await listener.start()
+    try:
+        assert await revocation.recent_token_revocation(access.member_id, 1, login.id) is None
+        # Committed elsewhere: this process keeps its allow until it hears of the bump.
+        await session.execute(
+            update(User).where(User.id == access.member_id).values(token_version=2)
+        )
+        await session.commit()
+        assert await revocation.recent_token_revocation(access.member_id, 1, login.id) is None
+
+        deadline = time.monotonic() + FRAME_TIMEOUT
+        while (
+            verdict := await revocation.recent_token_revocation(access.member_id, 1, login.id)
+        ) is None:
+            assert time.monotonic() < deadline, "the announcement never reached the listener"
+            # Repeated until the pattern subscription is live; a lost early copy proves nothing.
+            await publish_token_revoke(access.member_id, 2)
+            await asyncio.sleep(0.05)
+        assert verdict == revocation.TokenRevocation.TOKEN
+    finally:
+        await listener.stop()
+        await close_pubsub()
 
 
 @contextlib.asynccontextmanager
