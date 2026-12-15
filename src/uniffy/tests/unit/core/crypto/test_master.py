@@ -27,6 +27,21 @@ def test_get_master_cipher_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cipher.decrypt(token) == b"hello"
 
 
+def test_get_master_cipher_accepts_standard_base64_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    # cryptography >= 51 accepts only the strict url-safe alphabet; legacy keys
+    # (e.g. `openssl rand -base64`) spell the same bytes with `+` and `/`.
+    key = (
+        Fernet.generate_key()
+        .decode("ascii")
+        .replace("-", "+")  # noqa: S105
+        .replace("_", "/")
+    )
+    monkeypatch.setenv("APP_MASTER_KEY", key)
+    cipher = get_master_cipher()
+    token = cipher.encrypt(b"hello")
+    assert cipher.decrypt(token) == b"hello"
+
+
 def test_get_master_cipher_missing_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("APP_MASTER_KEY", raising=False)
     with pytest.raises(MasterKeyMissingError):
