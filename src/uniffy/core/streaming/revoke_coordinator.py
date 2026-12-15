@@ -1,4 +1,5 @@
-"""Process-wide watcher that kicks streaming RPCs on token / session revoke.
+"""Process-wide watcher that applies token and session revokes: kicks streaming RPCs and drops
+reused revocation answers.
 
 ConnectRPC's authentication interceptor runs once at stream open. A
 long-lived server-streaming method (chat stream, notifications, agent
@@ -18,7 +19,8 @@ Design notes:
   break out when it's set, so this coordinator does not need its own
   cancellation contract.
 * **Fail-quiet.** Valkey outage means no proactive kick - the stream
-  rides out to natural disconnect, identical to today's behaviour.
+  rides out to natural disconnect, and reused revocation answers expire
+  with their window.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from uuid import UUID
 
 from loguru import logger
 
+from uniffy.core.auth.revocation import drop_recent_allows
 from uniffy.core.realtime.identity import replica_id
 from uniffy.core.realtime.publisher import RealtimeChannelKind, RealtimeChannelNamespace
 from uniffy.infrastructure.valkey.pubsub import subscribe_patterns
@@ -169,7 +172,9 @@ class StreamRevokeCoordinator:
                         await handler(channel, payload)
                     except Exception as exc:  # noqa: BLE001
                         logger.warning(
-                            f"stream revoke handler error on {channel}: {exc}",
+                            "stream revoke handler error on {}: {}",
+                            channel,
+                            exc,
                             component=LOGGER_COMPONENT,
                         )
                 return
@@ -177,8 +182,10 @@ class StreamRevokeCoordinator:
                 raise
             except Exception as exc:  # noqa: BLE001
                 logger.warning(
-                    f"stream revoke subscriber {pattern} crashed: {exc}; "
-                    f"reconnecting in {delay:.1f}s",
+                    "stream revoke subscriber {} crashed: {}; reconnecting in {:.1f}s",
+                    pattern,
+                    exc,
+                    delay,
                     component=LOGGER_COMPONENT,
                 )
                 try:
@@ -193,6 +200,7 @@ class StreamRevokeCoordinator:
         user_id = _parse_revoke_channel(channel)
         if user_id is None:
             return
+        drop_recent_allows(user_id=user_id)
         new_version = payload.get("token_version")
         if not isinstance(new_version, int):
             return
@@ -221,6 +229,7 @@ class StreamRevokeCoordinator:
             session_id = UUID(sid_raw)
         except ValueError:
             return
+        drop_recent_allows(session_ids=(session_id,))
         async with self._lock:
             ids = list(self._streams_by_user.get(user_id, ()))
             targets = [

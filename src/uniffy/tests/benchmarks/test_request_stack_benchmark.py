@@ -3,6 +3,8 @@
 Each round sends 1000 requests, so milliseconds per round read as microseconds per
 request. The RPC handler is replaced by a constant reply, which leaves the edge
 middleware, front door, dispatcher, Connect runtime and interceptors on the clock.
+The authenticated variant signs a real access token and stubs only the revocation
+read, so token verification and principal setup count but no database round trip.
 """
 
 from __future__ import annotations
@@ -15,9 +17,12 @@ from uuid import uuid4
 import pytest
 from starlette.types import ASGIApp, Message, Scope
 from uniffy_proto.notifications.v1.notifications_pb import GetVapidPublicKeyResponse
+from uniffy_proto.settings.v1.settings_pb import GetProfileResponse
 
+from uniffy.core.auth.tokens import create_access_token
 from uniffy.core.search.engine import SearchEngine
 from uniffy.core.storage import ObjectStorage
+from uniffy.domains.auth import interceptors
 from uniffy.factory import create_app
 from uniffy.transport.edge import EdgeMiddleware
 from uniffy.transport.routing import ApiFrontDoor, ConnectRPCDispatcher
@@ -25,6 +30,7 @@ from uniffy.transport.routing import ApiFrontDoor, ConnectRPCDispatcher
 BATCH = 1000
 ORIGIN = b"https://app.example.com"
 RPC_PATH = "/api/notifications.v1.NotificationsService/GetVapidPublicKey"
+AUTHENTICATED_RPC_PATH = "/api/settings.v1.SettingsService/GetProfile"
 HEADERS = [
     (b"host", b"app.example.com"),
     (b"content-type", b"application/proto"),
@@ -105,6 +111,29 @@ def app() -> EdgeMiddleware:
     return edge
 
 
+@pytest.fixture(scope="module")
+def bearer(app: EdgeMiddleware) -> Iterator[bytes]:
+    async def not_revoked(*_args: object) -> None:
+        return None
+
+    async def constant_profile(request: object, ctx: object) -> GetProfileResponse:
+        return GetProfileResponse()
+
+    service = dict(app.app.api.services)["/settings.v1.SettingsService"]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("JWT_SECRET_KEY", "request-stack-benchmark-" + "k" * 40)
+        patch.setattr(interceptors, "recent_token_revocation", not_revoked)
+        patch.setattr(service._service, "get_profile", constant_profile)
+        token = create_access_token(
+            uuid4(),
+            organization_id=uuid4(),
+            token_version=1,
+            session_id=uuid4(),
+            full_name="Benchmark User",
+        )
+        yield f"Bearer {token}".encode()
+
+
 def _run(benchmark, loop: asyncio.AbstractEventLoop, app: ASGIApp, scope: Scope, status: int):
     assert loop.run_until_complete(_call(app, scope)) == status
 
@@ -117,6 +146,12 @@ def _run(benchmark, loop: asyncio.AbstractEventLoop, app: ASGIApp, scope: Scope,
 
 def test_unary_rpc_through_the_full_stack(benchmark, loop, app) -> None:
     _run(benchmark, loop, app, _scope(RPC_PATH), 200)
+
+
+def test_authenticated_unary_rpc_through_the_full_stack(benchmark, loop, app, bearer) -> None:
+    scope = _scope(AUTHENTICATED_RPC_PATH)
+    scope["headers"] = [*scope["headers"], (b"authorization", bearer)]
+    _run(benchmark, loop, app, scope, 200)
 
 
 def test_unary_rpc_from_the_dispatcher(benchmark, loop, app) -> None:

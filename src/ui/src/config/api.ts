@@ -128,15 +128,22 @@ function getEnrollmentToken(): string | null {
   return memoryEnrollmentToken;
 }
 
+/** The credentials a refresh, or a call that replaces the session, hands this tab. */
+type IssuedSession = Pick<
+  RefreshTokenResponse,
+  | "accessToken"
+  | "refreshToken"
+  | "sessionId"
+  | "organizationId"
+  | "organizationSlug"
+  | "organizationRole"
+> & { domainAdminDomains: Iterable<number> };
+
 /**
  * The response is the whole truth about this tab's org: no org back for the one the tab `held`
  * means the grant is gone.
  */
-function updateAuthState(
-  response: RefreshTokenResponse,
-  requested: OrganizationRef,
-  held: boolean,
-): void {
+function updateAuthState(response: IssuedSession, requested: OrganizationRef, held: boolean): void {
   setMemoryAccessToken(response.accessToken);
 
   const store = getStoreRef();
@@ -341,7 +348,8 @@ async function refreshSession({
     } catch (error) {
       if (error instanceof ConnectError && error.code === Code.Unauthenticated) {
         console.warn("Token refresh failed: authentication required");
-        clearMemoryAccessToken();
+        // A session renewed meanwhile keeps the token it brought.
+        if (readStoredAuth()?.refreshToken === current.refreshToken) clearMemoryAccessToken();
         return null;
       }
       throw error;
@@ -351,6 +359,45 @@ async function refreshSession({
   });
 
   return refreshPromise;
+}
+
+/** Marks the request of `renewSession`; the interceptor removes it before sending. */
+const SESSION_RENEWAL_HEADER = "x-uniffy-session-renewal";
+
+let pendingRenewal: Promise<void> | null = null;
+
+/**
+ * Run a call that replaces this tab's session, such as MFA enrollment, and adopt what it returns.
+ * The server revokes the old session before it answers, so requests refused meanwhile wait for
+ * the new credentials instead of signing out. The tab keeps its organization as on a refresh.
+ */
+export async function renewSession<T extends IssuedSession>(
+  call: (headers: Record<string, string>) => Promise<T>,
+): Promise<T> {
+  let settle = () => {};
+  const renewal = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  pendingRenewal = renewal;
+  try {
+    const session = await call({ [SESSION_RENEWAL_HEADER]: "1" });
+    await withAuthLock(async () => {
+      const tab = getStoreRef()?.getState().auth;
+      const held: OrganizationRef | undefined = tab?.currentOrganizationId
+        ? { id: tab.currentOrganizationId, slug: tab.currentOrganizationSlug || undefined }
+        : undefined;
+      updateAuthState(session, held ?? {}, held !== undefined);
+    });
+    return session;
+  } finally {
+    settle();
+    if (pendingRenewal === renewal) pendingRenewal = null;
+  }
+}
+
+/** The token this tab holds now when it differs from `sent`: a renewal or a refresh replaced it. */
+function replacementFor(sent: string | null): string | null {
+  return memoryAccessToken && memoryAccessToken !== sent ? memoryAccessToken : null;
 }
 
 /** Each tab refreshes into its own org: the explicit one, else the tab's, else the device's last one. */
@@ -523,13 +570,16 @@ function refreshAfterMembershipDenial(deniedToken: string): void {
 const authInterceptor: Interceptor = (next) => async (req) => {
   // Refresh calls would recurse through this interceptor.
   const isRefreshRequest = req.url.includes("RefreshToken");
+  // The renewal's own request must not wait for itself below.
+  const renewsSession = req.header.has(SESSION_RENEWAL_HEADER);
+  req.header.delete(SESSION_RENEWAL_HEADER);
   let sentToken: string | null = null;
 
   if (!isRefreshRequest) {
     let { accessToken } = getAuthState();
 
     if (accessToken && isTokenExpiring(accessToken)) {
-      const newToken = await refreshAccessToken();
+      const newToken = (await refreshAccessToken()) ?? replacementFor(accessToken);
       if (newToken) {
         accessToken = newToken;
       } else {
@@ -562,7 +612,9 @@ const authInterceptor: Interceptor = (next) => async (req) => {
       // token - refresh would fail (no session yet) and bounce the user
       // off the enrollment page they are in the middle of.
       if (!memoryEnrollmentToken) {
-        const newToken = await refreshAccessToken();
+        if (!renewsSession && pendingRenewal) await pendingRenewal;
+        const newToken =
+          replacementFor(sentToken) ?? (await refreshAccessToken()) ?? replacementFor(sentToken);
         if (newToken) {
           req.header.set("Authorization", `Bearer ${newToken}`);
           return await next(req);

@@ -125,7 +125,9 @@ def _asset_route_client() -> TestClient:
 
 
 def test_cookie_authenticates_an_asset_route(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("uniffy.core.auth.http.token_revocation", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "uniffy.core.auth.http.recent_token_revocation", AsyncMock(return_value=None)
+    )
     monkeypatch.setenv("ASSET_COOKIE_SECURE", "false")
     user_id = generate_id()
     client = _asset_route_client()
@@ -137,7 +139,9 @@ def test_cookie_authenticates_an_asset_route(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_bearer_still_authenticates_an_asset_route(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("uniffy.core.auth.http.token_revocation", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        "uniffy.core.auth.http.recent_token_revocation", AsyncMock(return_value=None)
+    )
     user_id = generate_id()
     client = _asset_route_client()
 

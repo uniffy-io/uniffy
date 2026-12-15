@@ -9,6 +9,21 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TY_IGNORE = re.compile(r"(?<!\w)ty\s*:\s*ignore(?:\b|\[)")
+LOG_METHODS = frozenset({
+    "trace",
+    "debug",
+    "info",
+    "success",
+    "warning",
+    "error",
+    "critical",
+    "exception",
+    "log",
+})
+# Exact names, so `access_log` (an AccessLog that never formats its message) stays out.
+LOGGER_NAMES = frozenset({"logger", "log", "_logger"})
+LOGGER_CHAIN_METHODS = frozenset({"bind", "opt", "patch"})
+VENDORED_PACKAGE = ("uniffy", "vendor")
 
 
 @dataclass(frozen=True, order=True)
@@ -27,6 +42,45 @@ def python_files(paths: list[Path]) -> list[Path]:
         elif path.is_dir():
             files.update(candidate for candidate in path.rglob("*.py") if candidate.is_file())
     return sorted(files)
+
+
+def is_vendored(path: Path) -> bool:
+    parts = path.parts
+    return any(
+        parts[index : index + len(VENDORED_PACKAGE)] == VENDORED_PACKAGE
+        for index in range(len(parts))
+    )
+
+
+def is_logger(node: ast.expr) -> bool:
+    while (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in LOGGER_CHAIN_METHODS
+    ):
+        node = node.func.value
+    if isinstance(node, ast.Name):
+        return node.id in LOGGER_NAMES
+    return isinstance(node, ast.Attribute) and node.attr in LOGGER_NAMES
+
+
+def formatted_log_message(node: ast.Call) -> ast.expr | None:
+    """Loguru runs `str.format` on a message once the call has arguments, so a `{` raises."""
+    if not (
+        isinstance(node.func, ast.Attribute)
+        and node.func.attr in LOG_METHODS
+        and is_logger(node.func.value)
+    ):
+        return None
+    message_index = 1 if node.func.attr == "log" else 0
+    if len(node.args) <= message_index:
+        return None
+    if len(node.args) == message_index + 1 and not node.keywords:
+        return None
+    message = node.args[message_index]
+    if isinstance(message, ast.Constant) and isinstance(message.value, str):
+        return None
+    return message
 
 
 def inspect_file(path: Path) -> list[Violation]:
@@ -50,6 +104,7 @@ def inspect_file(path: Path) -> list[Violation]:
     except SyntaxError:
         return violations
 
+    check_log_messages = not is_vendored(path)
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module in {"typing", "typing_extensions"}:
             if any(alias.name == "no_type_check" for alias in node.names):
@@ -70,6 +125,17 @@ def inspect_file(path: Path) -> list[Violation]:
                     message="no_type_check is forbidden",
                 )
             )
+        elif check_log_messages and isinstance(node, ast.Call):
+            message = formatted_log_message(node)
+            if message is not None:
+                violations.append(
+                    Violation(
+                        path=path,
+                        line=message.lineno,
+                        column=message.col_offset + 1,
+                        message="log message must be a string literal when arguments are passed",
+                    )
+                )
 
     return violations
 

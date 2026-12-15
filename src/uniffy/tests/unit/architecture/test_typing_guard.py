@@ -59,3 +59,48 @@ def test_ty_ignore_comments_are_rejected(tmp_path: Path, source: str) -> None:
 def test_no_type_check_is_rejected(tmp_path: Path, source: str) -> None:
     violations = inspect_source(tmp_path, source)
     assert [violation.message for violation in violations] == ["no_type_check is forbidden"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'logger.warning(f"access denied {path}", user_id=user_id)\n',
+        "logger.info(message, **fields)\n",
+        'logger.error("lookup failed for {}".format(name), name)\n',
+        'logger.debug("moved " + str(count), component="tags")\n',
+        'logger.opt(exception=True).info(f"degraded {name}", x=1)\n',
+        'logger.bind(task="thumbnail").warning(f"skipped {file_id}", file_id)\n',
+        'logger.log("INFO", f"merged {count}", k=1)\n',
+        'self._logger.warning(f"publish failed for {key}", component="cache")\n',
+        'log.info(f"extracted {pages}", pages=pages)\n',
+    ],
+)
+def test_formatted_log_messages_with_arguments_are_rejected(tmp_path: Path, source: str) -> None:
+    violations = inspect_source(tmp_path, source)
+    assert [violation.message for violation in violations] == [
+        "log message must be a string literal when arguments are passed"
+    ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'logger.warning("access denied {}", path, user_id=user_id)\n',
+        'logger.info("moved {} assignments", count)\n',
+        'logger.info(f"started {name}")\n',
+        "logger.exception(message)\n",
+        'logger.opt(exception=True).warning("degraded {}", name, component="cache")\n',
+        'logger.log("INFO", "merged {}", count, k=1)\n',
+        "logger.log(level, message)\n",
+        'access_log.info(f"access {path}", **fields)\n',
+    ],
+)
+def test_constant_or_unformatted_log_messages_are_accepted(tmp_path: Path, source: str) -> None:
+    assert inspect_source(tmp_path, source) == []
+
+
+def test_vendored_code_is_not_checked_for_log_messages(tmp_path: Path) -> None:
+    path = tmp_path / "src" / "uniffy" / "vendor" / "arq" / "worker.py"
+    path.parent.mkdir(parents=True)
+    path.write_text('logger.info(f"job {job_id} started", job_id=job_id)\n')
+    assert CAPABILITIES.inspect_file(path) == []

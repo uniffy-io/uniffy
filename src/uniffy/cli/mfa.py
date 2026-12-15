@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import os
 import sys
 from datetime import UTC, datetime
@@ -26,9 +27,11 @@ from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_recovery_code import UserRecoveryCode
+from uniffy.core.realtime.publisher import publish_token_revoke
 from uniffy.domains.calls.channels import CallsLifecycle
 from uniffy.domains.calls.lifecycle import CallEvictionReason
-from uniffy.infrastructure.database.session import open_session
+from uniffy.infrastructure.database import close_db, init_db, open_session
+from uniffy.infrastructure.valkey.pubsub import close_pubsub, init_pubsub
 
 ENV_GATE = "ENABLE_BREAK_GLASS_CLI"
 OPERATOR_ENV = "UNIFFY_BREAK_GLASS_OPERATOR"
@@ -94,7 +97,29 @@ def run() -> None:
             print("Aborted.")
             sys.exit(1)
 
-    asyncio.run(_reset(args.user_email, args.reason, operator=operator))
+    asyncio.run(_reset_process(args.user_email, args.reason, operator=operator))
+
+
+async def _reset_process(email: str, reason: str, *, operator: str) -> None:
+    async with contextlib.AsyncExitStack() as resources:
+        await init_db(skip_migrations=True, application_name="uniffy-mfa-break-glass")
+        resources.push_async_callback(close_db)
+        await _open_revoke_publisher(resources)
+        await _reset(email, reason, operator=operator)
+
+
+async def _open_revoke_publisher(resources: contextlib.AsyncExitStack) -> None:
+    """Without Valkey the reset still runs; backends then notice it when their reuse window ends."""
+    try:
+        await init_pubsub()
+    except Exception:  # noqa: BLE001
+        await close_pubsub()
+        logger.warning(
+            "Valkey unreachable: running backends apply the reset within "
+            "AUTH_REVOCATION_CACHE_SECONDS"
+        )
+        return
+    resources.push_async_callback(close_pubsub)
 
 
 async def _reset(email: str, reason: str, *, operator: str) -> None:
@@ -137,6 +162,7 @@ async def _reset(email: str, reason: str, *, operator: str) -> None:
         await session.commit()
         await mark_token_version_revoked(user.id, new_version)
         await mark_sessions_revoked(revoked_session_ids)
+        await publish_token_revoke(user.id, new_version)
         await CallsLifecycle(open_session).evict_user(
             session,
             user.id,

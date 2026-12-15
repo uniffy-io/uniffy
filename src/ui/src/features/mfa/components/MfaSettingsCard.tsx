@@ -161,6 +161,7 @@ export function MfaSettingsCard() {
           />
           <ModalBody>
             <EnrollmentWizard
+              renewsSession
               onCancel={() => setShowWizard(false)}
               onComplete={async () => {
                 setShowWizard(false);

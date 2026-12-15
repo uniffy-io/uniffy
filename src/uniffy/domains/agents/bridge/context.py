@@ -190,7 +190,9 @@ class ChatAgentContextOperations:
                 continue
             except Exception:
                 logger.warning(
-                    f"Skipping agent {agent_id} in batch context stats for channel {channel_id}",
+                    "Skipping agent {} in batch context stats for channel {}",
+                    agent_id,
+                    channel_id,
                     component="agents.bridge.context",
                 )
                 continue
@@ -404,7 +406,8 @@ class ChatAgentContextOperations:
             )
         except Exception:
             logger.warning(
-                f"Reset divider publish failed for channel {channel_id}",
+                "Reset divider publish failed for channel {}",
+                channel_id,
                 component="agents.bridge.context",
             )
 

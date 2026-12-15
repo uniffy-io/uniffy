@@ -210,7 +210,7 @@ async def _set_add(set_key: str, member: str, ttl: int) -> None:
         pipe.expire(set_key, ttl)
         await pipe.execute()
     except Exception:
-        logger.warning(f"Cache reverse-index SADD failed for {set_key}", component="cache")
+        logger.warning("Cache reverse-index SADD failed for {}", set_key, component="cache")
 
 
 async def _set_remove(set_key: str, member: str) -> None:
@@ -220,7 +220,7 @@ async def _set_remove(set_key: str, member: str) -> None:
     try:
         await client.srem(set_key, member)
     except Exception:
-        logger.warning(f"Cache reverse-index SREM failed for {set_key}", component="cache")
+        logger.warning("Cache reverse-index SREM failed for {}", set_key, component="cache")
 
 
 async def _set_members(set_key: str) -> list[str]:
@@ -231,7 +231,8 @@ async def _set_members(set_key: str) -> list[str]:
         members = await client.smembers(set_key)
     except Exception:
         logger.warning(
-            f"Cache reverse-index SMEMBERS failed for {set_key}",
+            "Cache reverse-index SMEMBERS failed for {}",
+            set_key,
             component="cache",
         )
         return []
@@ -283,7 +284,8 @@ async def invalidate_agents_using_skill(
                 await client.delete(set_key)
             except Exception:
                 logger.warning(
-                    f"Cache reverse-index DEL failed for {set_key}",
+                    "Cache reverse-index DEL failed for {}",
+                    set_key,
                     component="cache",
                 )
 
@@ -383,6 +385,7 @@ async def publish_provider_key_invalidation(key_id: UUID) -> None:
         )
     except Exception:
         logger.warning(
-            f"Provider-key invalidate publish failed for {key_id}",
+            "Provider-key invalidate publish failed for {}",
+            key_id,
             component="cache",
         )

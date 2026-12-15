@@ -28,6 +28,7 @@ from uniffy_proto.auth.v1.mfa_pb import (
 from uniffy.core.auth.cookies import attach_asset_cookie
 from uniffy.core.auth.devices import request_user_agent
 from uniffy.core.auth.principal import (
+    current_organization_id,
     current_session_id,
     current_user_id,
     resolve_organization_id,
@@ -106,7 +107,7 @@ class MfaHandlers:
     ) -> ConfirmEnrollmentResponse:
         user_id = _user_for_enrollment(ctx, rpc="ConfirmEnrollment")
         user_agent = request_user_agent(ctx)
-        pending_org_id = enrollment_organization_id(ctx)
+        pending_org_id = enrollment_organization_id(ctx) or _caller_organization_id()
         try:
             async with open_session() as session:
                 ops = MfaOperations(session, self.call_lifecycle)
@@ -284,6 +285,14 @@ class MfaHandlers:
         except Exception as exc:
             logger.exception(f"AdminResetMfa failed: {exc}")
             raise ConnectError(Code.INTERNAL, "Internal server error")
+
+
+def _caller_organization_id() -> UUID | None:
+    """A signed-in caller keeps its organization in the session that enrollment mints."""
+    try:
+        return current_organization_id()
+    except ConnectError:
+        return None
 
 
 def _caller_session_id() -> UUID | None:

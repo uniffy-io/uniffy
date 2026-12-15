@@ -236,7 +236,8 @@ async def fetch_channel_members(
         rows = result.all()
     except Exception:
         logger.warning(
-            f"Failed to fetch members for channel {channel_id}",
+            "Failed to fetch members for channel {}",
+            channel_id,
             component="chat-cache",
         )
         return []
@@ -255,8 +256,10 @@ async def fetch_channel_members(
         if channel_id not in _warned_oversize:
             _warned_oversize.add(channel_id)
             logger.warning(
-                f"Channel {channel_id} has {len(members)} members; "
-                f"skipping member-id cache (cap {MEMBER_LIST_CACHE_CAP})",
+                "Channel {} has {} members; skipping member-id cache (cap {})",
+                channel_id,
+                len(members),
+                MEMBER_LIST_CACHE_CAP,
                 component="chat-cache",
             )
         return members

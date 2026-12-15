@@ -2,10 +2,13 @@
 
 import os
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from typing import Any
 from uuid import UUID
 
 import jwt
+
+from uniffy.core.auth.verified_tokens import VerifiedTokenCache
 
 # Default token expiration times
 # Short-lived access tokens for security - user verification happens on refresh
@@ -225,6 +228,19 @@ def decode_event_response_token(token: str) -> dict[str, Any]:
 
 
 JWT_DECODE_LEEWAY = timedelta(minutes=2)
+DEFAULT_JWT_VERIFY_CACHE_SIZE = 10_000
+
+# Presented on every RPC and asset GET; rarer kinds always take the full decode.
+_VERIFY_CACHED_TYPES = frozenset({"access", "asset_read"})
+
+
+@cache
+def _verified_tokens() -> VerifiedTokenCache | None:
+    try:
+        size = int(os.getenv("JWT_VERIFY_CACHE_SIZE", str(DEFAULT_JWT_VERIFY_CACHE_SIZE)))
+    except ValueError:
+        size = DEFAULT_JWT_VERIFY_CACHE_SIZE
+    return VerifiedTokenCache(size) if size > 0 else None
 
 
 def decode_token_unsafe(token: str) -> dict[str, Any]:
@@ -241,11 +257,18 @@ def decode_token_unsafe(token: str) -> dict[str, Any]:
 
 def _decode_with_required_type(token: str, expected_type: str) -> dict[str, Any]:
     secret_key = get_secret_key()
+    verified = _verified_tokens() if expected_type in _VERIFY_CACHED_TYPES else None
+    if verified is not None:
+        payload = verified.get(expected_type, token, secret_key, JWT_DECODE_LEEWAY.total_seconds())
+        if payload is not None:
+            return payload
     payload = jwt.decode(token, secret_key, algorithms=["HS256"], leeway=JWT_DECODE_LEEWAY)
     if payload.get("type") != expected_type:
         raise jwt.InvalidTokenError(
             f"Expected token type {expected_type!r}, got {payload.get('type')!r}"
         )
+    if verified is not None:
+        verified.put(expected_type, token, secret_key, payload)
     return payload
 
 

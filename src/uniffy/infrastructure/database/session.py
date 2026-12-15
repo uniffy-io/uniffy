@@ -2,17 +2,21 @@
 
 import asyncio
 import os
-from collections.abc import AsyncGenerator
+import time
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
+import asyncpg
 from alembic import command
 from alembic.config import Config
 from loguru import logger
-from sqlalchemy import Connection
+from sqlalchemy import Connection, event
 from sqlalchemy import exc as sa_exc
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
 from sqlalchemy.sql import text
+from sqlalchemy.util import await_, greenlet_spawn
 
 from uniffy.core.json_codec import dumps_str, loads
 from uniffy.infrastructure.database.metrics import DB_POOL_TIMEOUT_TOTAL
@@ -60,6 +64,46 @@ async def startup_advisory_lock(lock_id: int, name: str) -> AsyncGenerator[None]
 
 _engine: AsyncEngine | None = None
 _async_session_maker: async_sessionmaker[AsyncSession] | None = None
+
+_CHECKED_IN_AT = "uniffy_checked_in_at"
+_IDLE_PING_TIMEOUT_SECONDS = 5.0
+
+
+class PoolLiveness:
+    """Checkout guard that replaces a ping on every checkout.
+
+    A server restart closes every socket, which asyncpg sees locally, so only connections idle
+    longer than `idle_ping_seconds` (NAT timeouts, failover) pay a round trip.
+    """
+
+    def __init__(
+        self, idle_ping_seconds: float, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.idle_ping_seconds = idle_ping_seconds
+        self.clock = clock
+
+    def on_checkin(self, dbapi_connection: Any, connection_record: Any) -> None:
+        if dbapi_connection is not None:
+            connection_record.info[_CHECKED_IN_AT] = self.clock()
+
+    def on_checkout(
+        self, dbapi_connection: Any, connection_record: Any, connection_proxy: Any
+    ) -> None:
+        driver: asyncpg.Connection = dbapi_connection.driver_connection
+        if driver.is_closed():
+            raise sa_exc.InvalidatePoolError("pooled connection was closed")
+        checked_in_at = connection_record.info.get(_CHECKED_IN_AT)
+        if (
+            not self.idle_ping_seconds
+            or checked_in_at is None
+            or self.clock() - checked_in_at <= self.idle_ping_seconds
+        ):
+            return
+        try:
+            # Simple query protocol: one round trip, safe behind a transaction-mode pooler.
+            await_(driver.execute(";", timeout=_IDLE_PING_TIMEOUT_SECONDS))
+        except Exception as exc:
+            raise sa_exc.InvalidatePoolError("idle pooled connection failed a ping") from exc
 
 
 def get_database_url() -> str:
@@ -128,6 +172,8 @@ async def init_db(*, skip_migrations: bool = False, application_name: str = "uni
     max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "20"))
     pool_recycle_seconds = int(os.getenv("DB_POOL_RECYCLE", "1800"))
     pool_timeout_seconds = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+    pre_ping = os.getenv("DB_POOL_PRE_PING", "false").lower() == "true"  # noqa: PLR2004
+    idle_ping_seconds = float(os.getenv("DB_POOL_PING_IDLE_SECONDS", "30"))
 
     statement_timeout_ms = int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "30000"))
     command_timeout_seconds = int(os.getenv("DB_COMMAND_TIMEOUT", "30"))
@@ -138,7 +184,7 @@ async def init_db(*, skip_migrations: bool = False, application_name: str = "uni
         json_serializer=dumps_str,
         json_deserializer=loads,
         poolclass=AsyncAdaptedQueuePool,
-        pool_pre_ping=True,
+        pool_pre_ping=pre_ping,
         pool_size=pool_size,
         max_overflow=max_overflow,
         pool_recycle=pool_recycle_seconds,
@@ -162,6 +208,11 @@ async def init_db(*, skip_migrations: bool = False, application_name: str = "uni
             },
         },
     )
+
+    if not pre_ping:
+        liveness = PoolLiveness(idle_ping_seconds)
+        event.listen(_engine.sync_engine.pool, "checkin", liveness.on_checkin)
+        event.listen(_engine.sync_engine.pool, "checkout", liveness.on_checkout)
 
     from uniffy.infrastructure.database.metrics import register_db_pool
 
@@ -194,6 +245,44 @@ async def open_session() -> AsyncGenerator[AsyncSession]:
         # Surface pool exhaustion on /metrics so alerts fire on first occurrence.
         DB_POOL_TIMEOUT_TOTAL.inc()
         raise
+
+
+@asynccontextmanager
+async def open_driver_connection() -> AsyncGenerator[asyncpg.Connection]:
+    """Lend a pooled asyncpg connection for single statements on hot paths, outside any transaction.
+
+    The ORM session and `AsyncConnection` layers cost several times the round trip for a
+    one-row read. Callers must not open a transaction or change session state.
+    """
+    if _engine is None:
+        raise RuntimeError("Database not initialized. Call init_db() first.")
+
+    try:
+        pooled = await _engine.raw_connection()
+    except sa_exc.TimeoutError:
+        DB_POOL_TIMEOUT_TOTAL.inc()
+        raise
+
+    connection: asyncpg.Connection = pooled.driver_connection
+    try:
+        yield connection
+    except BaseException as exc:
+        # A statement error the server reported leaves an open connection reusable; anything
+        # else (socket loss, timeout, cancellation mid-statement) may leave it mid-protocol.
+        if (
+            isinstance(exc, asyncpg.PostgresError)
+            and not connection.is_closed()
+            and not connection.is_in_transaction()
+        ):
+            await greenlet_spawn(pooled.close)
+        else:
+            pooled.invalidate(exc)
+        raise
+    # The pool's reset does not see driver-level transactions, so never lend one onward.
+    if connection.is_in_transaction():
+        pooled.invalidate()
+    else:
+        await greenlet_spawn(pooled.close)
 
 
 async def close_db() -> None:

@@ -137,7 +137,8 @@ class ChatResourceOperations:
             await self.session.commit()
         except Exception:
             logger.warning(
-                f"Failed to decrement resources for channel {channel_id}",
+                "Failed to decrement resources for channel {}",
+                channel_id,
                 component=LOGGER_COMPONENT,
             )
             return

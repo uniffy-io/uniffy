@@ -32,8 +32,10 @@ from uniffy.core.errors import (
     UNIFFYError,
     ValidationError,
 )
+from uniffy.infrastructure.observability.logger import AccessLog
 
 logger = logger.bind(component="transport.rpc")
+access_log = AccessLog("transport.rpc")
 
 RPC_REQUESTS_TOTAL = Counter(
     "uniffy_rpc_requests_total",
@@ -236,7 +238,9 @@ def _sanitized_connect_error(
         code = code_for_domain_error(e)
         if code is not None:
             logger.warning(
-                f"error {service_name}/{method_name}",
+                "error {}/{}",
+                service_name,
+                method_name,
                 user_id=user_id,
                 error_code=code.name,
                 error_message=str(e),
@@ -278,7 +282,7 @@ class LoggingInterceptor:
             RPC_REQUESTS_TOTAL.labels(service=service_name, method=method_name, code="OK").inc()
             RPC_REQUEST_DURATION.labels(service=service_name, method=method_name).observe(duration)
 
-            logger.info(
+            access_log.info(
                 f"access {service_name}/{method_name}",
                 user_id=user_id,
                 duration_ms=round(duration * 1000),
@@ -299,7 +303,9 @@ class LoggingInterceptor:
             # not drown the ERROR stream.
             if e.code in (Code.UNAUTHENTICATED, Code.PERMISSION_DENIED):
                 logger.warning(
-                    f"access denied {service_name}/{method_name}",
+                    "access denied {}/{}",
+                    service_name,
+                    method_name,
                     user_id=user_id,
                     duration_ms=round(duration * 1000),
                     http=http_version_var.get(),
@@ -307,7 +313,9 @@ class LoggingInterceptor:
                 )
             else:
                 logger.error(
-                    f"error {service_name}/{method_name}",
+                    "error {}/{}",
+                    service_name,
+                    method_name,
                     user_id=user_id,
                     duration_ms=round(duration * 1000),
                     error_code=e.code.name,
@@ -331,7 +339,9 @@ class LoggingInterceptor:
                 )
                 # Expected client outcomes, same treatment as mapped ConnectErrors.
                 logger.warning(
-                    f"error {service_name}/{method_name}",
+                    "error {}/{}",
+                    service_name,
+                    method_name,
                     user_id=user_id,
                     duration_ms=round(duration * 1000),
                     error_code=code.name,
@@ -355,7 +365,9 @@ class LoggingInterceptor:
             RPC_REQUEST_DURATION.labels(service=service_name, method=method_name).observe(duration)
 
             logger.error(
-                f"error {service_name}/{method_name}",
+                "error {}/{}",
+                service_name,
+                method_name,
                 user_id=user_id,
                 duration_ms=round(duration * 1000),
                 error_type=type(e).__name__,
@@ -394,7 +406,7 @@ class LoggingInterceptor:
             duration = time.time() - start_time
             RPC_REQUESTS_TOTAL.labels(service=service_name, method=method_name, code=code).inc()
             RPC_REQUEST_DURATION.labels(service=service_name, method=method_name).observe(duration)
-            logger.info(
+            access_log.info(
                 f"stream end {service_name}/{method_name}",
                 user_id=user_id,
                 duration_ms=round(duration * 1000),

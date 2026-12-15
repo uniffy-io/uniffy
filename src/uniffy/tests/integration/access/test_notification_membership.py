@@ -132,7 +132,7 @@ async def test_suspended_org_token_cannot_read_notification_handler(session, acc
         user_id=access.outsider_id, organization_id=access.org_id, reason="Access test"
     )
     principal = principal_from_access_token(bearer)
-    await AuthenticationInterceptor._enforce_principal_revocation(principal)
+    await AuthenticationInterceptor._enforce_principal_revocation(principal, fresh=True)
     token = set_current_principal(principal)
     try:
         with pytest.raises(MembershipRequiredError):

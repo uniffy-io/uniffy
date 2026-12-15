@@ -27,6 +27,7 @@ from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_recovery_code import UserRecoveryCode
+from uniffy.core.realtime.publisher import publish_token_revoke
 from uniffy.domains.auth.contracts import hash_refresh_token
 from uniffy.domains.auth.errors import (
     AuthenticationError,
@@ -234,6 +235,7 @@ class MfaOperations:
         await self._session.commit()
         await mark_token_version_revoked(user.id, user.token_version)
         await mark_sessions_revoked(revoked_session_ids)
+        await publish_token_revoke(user.id, user.token_version)
         await self._call_lifecycle.evict_user(
             self._session,
             user.id,
@@ -403,6 +405,7 @@ class MfaOperations:
         await self._session.commit()
         await mark_token_version_revoked(user.id, user.token_version)
         await mark_sessions_revoked(revoked_session_ids)
+        await publish_token_revoke(user.id, user.token_version)
         await self._call_lifecycle.evict_user(
             self._session,
             user_id,
@@ -759,13 +762,6 @@ class MfaOperations:
         await self._session.commit()
         await mark_token_version_revoked(target.id, target.token_version)
         await mark_sessions_revoked(revoked_session_ids)
-        # Publish the token_version bump so the realtime router closes
-        # every open WS for the target with code 4410. Streaming RPCs
-        # (chat, notifications, agent runtime) still ride out to their
-        # natural disconnect - a follow-up could subscribe them to the
-        # same channel; for now the WS path is the user-visible one.
-        from uniffy.core.realtime.publisher import publish_token_revoke
-
         await publish_token_revoke(target.id, target.token_version)
         await self._call_lifecycle.evict_user(
             self._session,

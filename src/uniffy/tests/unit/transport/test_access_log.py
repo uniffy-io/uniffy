@@ -35,7 +35,7 @@ def records() -> Iterator[list[dict[str, Any]]]:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("JWT_SECRET_KEY", "x" * 64)
-    monkeypatch.setattr(auth_http, "token_revocation", AsyncMock(return_value=None))
+    monkeypatch.setattr(auth_http, "recent_token_revocation", AsyncMock(return_value=None))
     app = FastAPI()
     setup_request_logging(app)
 
@@ -96,7 +96,7 @@ def test_denied_request_still_names_the_token_subject(
 ) -> None:
     user_id = uuid4()
     token = create_access_token(user_id, token_version=1)
-    monkeypatch.setattr(auth_http, "token_revocation", AsyncMock(return_value="revoked"))
+    monkeypatch.setattr(auth_http, "recent_token_revocation", AsyncMock(return_value="revoked"))
 
     response = client.get("/thumbnails/f", headers={"authorization": f"Bearer {token}"})
 
@@ -128,4 +128,16 @@ def test_unhandled_error_logs_an_error(client: TestClient, records: list[dict[st
 
     assert [(r["level"].name, r["message"], r["extra"]["error_type"]) for r in records] == [
         ("ERROR", "error /boom", "RuntimeError")
+    ]
+
+
+def test_paths_with_braces_are_logged_verbatim(
+    client: TestClient, records: list[dict[str, Any]]
+) -> None:
+    assert client.get("/missing/%7Bid%7D").status_code == 404
+    assert client.get("/thumbnails/%7Bid%7D").status_code == 401
+
+    assert [(r["level"].name, r["message"]) for r in records] == [
+        ("INFO", "access /missing/{id}"),
+        ("WARNING", "access denied /thumbnails/{id}"),
     ]

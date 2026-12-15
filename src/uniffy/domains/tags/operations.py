@@ -745,7 +745,10 @@ class TagOperations(TagReader):
 
         if moved_count:
             logger.info(
-                f"merged {moved_count} assignments from {source_tag_id} into {target_tag_id}",
+                "merged {} assignments from {} into {}",
+                moved_count,
+                source_tag_id,
+                target_tag_id,
                 component=LOGGER_COMPONENT,
             )
         return target

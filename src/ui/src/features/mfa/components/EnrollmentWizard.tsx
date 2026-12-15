@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { friendlyErrorMessage } from "@/config";
+import { renewSession } from "@/config/api";
 import { Input } from "@/components/ui/input";
 import { mfaClient } from "@/features/mfa/api/mfaApi";
 import { RecoveryCodesView } from "@/features/mfa/components/RecoveryCodesView";
@@ -29,10 +30,15 @@ interface EnrollmentWizardProps {
   onComplete: (result: EnrollmentResult) => void;
   /** Omitted on the enrollment-required shell so the user cannot escape the requirement. */
   onCancel?: () => void;
+  /**
+   * Set when a signed-in tab enrolls. Verifying revokes every session, this tab's included, so
+   * the tab adopts the new one at once rather than after the recovery codes.
+   */
+  renewsSession?: boolean;
 }
 
 /** TOTP enrollment: scan -> verify -> save recovery codes. */
-export function EnrollmentWizard({ onComplete, onCancel }: EnrollmentWizardProps) {
+export function EnrollmentWizard({ onComplete, onCancel, renewsSession }: EnrollmentWizardProps) {
   const [step, setStep] = useState<Step>("scan");
   const [material, setMaterial] = useState<EnrollmentMaterial | null>(null);
   const [code, setCode] = useState("");
@@ -82,7 +88,10 @@ export function EnrollmentWizard({ onComplete, onCancel }: EnrollmentWizardProps
     setLoading(true);
     setError(null);
     try {
-      const response = await mfaClient.confirmEnrollment({ code: code.trim() });
+      const request = { code: code.trim() };
+      const response = renewsSession
+        ? await renewSession((headers) => mfaClient.confirmEnrollment(request, { headers }))
+        : await mfaClient.confirmEnrollment(request);
       setRecoveryCodes(response.recoveryCodes);
       setIssuedTokens({
         accessToken: response.accessToken,
