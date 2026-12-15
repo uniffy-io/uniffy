@@ -31,6 +31,10 @@ logger = logger.bind(component="agents.providers.google.provider")
 
 DEFAULT_ASPECT_RATIO = "1:1"
 
+# The catalog includes preview models and ``-latest`` aliases served only by the
+# v1beta API; newer SDKs default to v1, so keep the version the provider shipped with.
+GOOGLE_API_VERSION = "v1beta"
+
 # The API rejects a lowercase tier silently: the request succeeds and comes
 # back at the default size, so the mapping must preserve the uppercase K.
 _IMAGE_SIZES = {
@@ -51,7 +55,10 @@ class GoogleProvider(LLMProvider):
     """Google Gemini provider using the google-genai Python SDK."""
 
     def __init__(self, credential: str) -> None:
-        self._client = genai.Client(api_key=credential)
+        self._client = genai.Client(
+            api_key=credential,
+            http_options=types.HttpOptions(api_version=GOOGLE_API_VERSION),
+        )
 
     @property
     def name(self) -> str:

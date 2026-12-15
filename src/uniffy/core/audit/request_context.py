@@ -7,10 +7,10 @@ treats that as a system-initiated event.
 
 import ipaddress
 import os
-from contextvars import ContextVar
+from contextvars import ContextVar, Token
 from typing import Final
 
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import Scope
 
 audit_ip_var: ContextVar[str | None] = ContextVar("audit_ip", default=None)
 audit_user_agent_var: ContextVar[str | None] = ContextVar("audit_user_agent", default=None)
@@ -103,21 +103,18 @@ def _extract_user_agent(scope: Scope) -> str | None:
     return None
 
 
-class RequestContextMiddleware:
-    """ASGI middleware that captures client IP / UA into ContextVars."""
+RequestContextTokens = tuple[Token[str | None], Token[str | None]]
 
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":  # noqa: PLR2004
-            await self.app(scope, receive, send)
-            return
+def bind_request_context(scope: Scope) -> RequestContextTokens:
+    """Publish the caller's IP and UA for the audit writer until ``reset_request_context``."""
+    return (
+        audit_ip_var.set(_extract_ip(scope)),
+        audit_user_agent_var.set(_extract_user_agent(scope)),
+    )
 
-        ip_token = audit_ip_var.set(_extract_ip(scope))
-        ua_token = audit_user_agent_var.set(_extract_user_agent(scope))
-        try:
-            await self.app(scope, receive, send)
-        finally:
-            audit_ip_var.reset(ip_token)
-            audit_user_agent_var.reset(ua_token)
+
+def reset_request_context(tokens: RequestContextTokens) -> None:
+    ip_token, ua_token = tokens
+    audit_ip_var.reset(ip_token)
+    audit_user_agent_var.reset(ua_token)

@@ -1,7 +1,6 @@
 from functools import partial
 
 import anthropic
-import httpx
 import httpx2
 import openai
 import pytest
@@ -12,7 +11,7 @@ from uniffy.core.json_codec import dumps_bytes, loads
 from uniffy.domains.agents.providers.anthropic.provider import AnthropicProvider
 from uniffy.domains.agents.providers.base import EventType, LLMProvider
 from uniffy.domains.agents.providers.catalog import get_parameter_schema, resolve_request_params
-from uniffy.domains.agents.providers.google.provider import GoogleProvider
+from uniffy.domains.agents.providers.google.provider import GOOGLE_API_VERSION, GoogleProvider
 from uniffy.domains.agents.providers.openai.provider import OpenAIProvider
 from uniffy.domains.agents.providers.openrouter.provider import OpenRouterProvider
 from uniffy.domains.agents.providers.xai.provider import XAIProvider
@@ -176,19 +175,25 @@ async def test_google_sdk_serializes_and_parses_provider_calls(
         "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 2, "totalTokenCount": 12},
     }
 
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         requests.append(request)
         if stream:
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 content=b"data: " + dumps_bytes(payload) + b"\n\n",
                 headers={"content-type": "text/event-stream"},
             )
-        return httpx.Response(200, json=payload)
+        return httpx2.Response(200, json=payload)
 
     client_type = genai.Client
-    options = types.HttpOptions(async_client_args={"transport": httpx.MockTransport(respond)})
-    monkeypatch.setattr(genai, "Client", partial(client_type, http_options=options))
+
+    def fake_client(*args, **kwargs):
+        options = kwargs["http_options"]
+        assert options.api_version == GOOGLE_API_VERSION
+        options.async_client_args = {"transport": httpx2.MockTransport(respond)}
+        return client_type(*args, **kwargs)
+
+    monkeypatch.setattr(genai, "Client", fake_client)
     provider = GoogleProvider("test-key")
     try:
         result = await provider.chat_completion(
@@ -202,6 +207,7 @@ async def test_google_sdk_serializes_and_parses_provider_calls(
         assert result.input_tokens == 10
         assert result.output_tokens == 2
         assert requests[0].headers["x-goog-api-key"] == "test-key"
+        assert f"/{GOOGLE_API_VERSION}/models/" in str(requests[0].url)
     finally:
         await provider._client.aio.aclose()
         provider._client.close()

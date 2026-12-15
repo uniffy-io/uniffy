@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 
+from uniffy.core.auth.passwords.crypto import BCRYPT_MAX_BYTES
 from uniffy.core.errors import ValidationError
 
 MIN_LENGTH = 12
 MIN_LENGTH_WITH_COMPLEXITY = 8
-MAX_LENGTH = 72
 
 _HAS_UPPER = re.compile(r"[A-Z]")
 _HAS_LOWER = re.compile(r"[a-z]")
@@ -25,10 +25,13 @@ def validate_password(password: str) -> None:
             "password",
             f"password must be at least {MIN_LENGTH_WITH_COMPLEXITY} characters",
         )
-    if length > MAX_LENGTH:
+    # The cap is in bytes because bcrypt ignores everything past them; a
+    # character cap would let a non-ASCII password lose its tail silently.
+    if len(password.encode("utf-8")) > BCRYPT_MAX_BYTES:
         raise ValidationError(
             "password",
-            f"password must be at most {MAX_LENGTH} characters",
+            f"password must be at most {BCRYPT_MAX_BYTES} bytes "
+            "(non-ASCII characters take 2 to 4 bytes each)",
         )
     if length >= MIN_LENGTH:
         return

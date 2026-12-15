@@ -179,8 +179,7 @@ def serialize(record):
 
 
 def sink(message):
-    serialized = serialize(message.record)
-    print(serialized, file=sys.stderr)
+    sys.stderr.write(serialize(message.record) + "\n")
 
 
 def configure_logging(config: LoggingConfig) -> None:
@@ -212,6 +211,7 @@ def configure_logging(config: LoggingConfig) -> None:
         "alembic",
         "alembic.runtime.migration",
         "httpx",
+        "httpx2",
         "primp",
         "sqlalchemy",
         "sqlalchemy.engine",
@@ -233,7 +233,16 @@ def configure_logging(config: LoggingConfig) -> None:
     logging.getLogger("granian.access").propagate = False
 
     # HTTP transport DEBUG/INFO is too verbose for production.
-    http_loggers = ["httpx", "httpcore", "httpcore.connection", "httpcore.http11"]
+    http_loggers = [
+        "httpx",
+        "httpcore",
+        "httpcore.connection",
+        "httpcore.http11",
+        "httpx2",
+        "httpcore2",
+        "httpcore2.connection",
+        "httpcore2.http11",
+    ]
     for http_logger_name in http_loggers:
         http_logger = logging.getLogger(http_logger_name)
         http_logger.setLevel(logging.WARNING)
@@ -248,6 +257,9 @@ def configure_logging(config: LoggingConfig) -> None:
             sink,
             level=config.console_log_level.value,
             backtrace=True,
+            # `sink` reads the record, never the rendered text, so skip loguru's
+            # default time and location formatting on every call.
+            format="{message}",
         )
         logger.info("json logger configured", component="observability")
     else:

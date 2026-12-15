@@ -23,7 +23,12 @@ def get_master_cipher() -> Fernet:
             "APP_MASTER_KEY env var is not set; cannot initialise master cipher"
         )
     try:
-        return Fernet(raw.encode("ascii"))
+        # cryptography >= 51 builds Fernet in Rust and requires the strict
+        # url-safe alphabet. `openssl rand -base64` and keys minted before 51
+        # spell the same bytes with `+` and `/`, so fold both into `-` and `_`
+        # before loading; any genuinely malformed value still fails below.
+        key = raw.encode("ascii").replace(b"+", b"-").replace(b"/", b"_")
+        return Fernet(key)
     except (ValueError, TypeError) as exc:
         raise MasterKeyMissingError(f"APP_MASTER_KEY is not a valid Fernet key: {exc}") from exc
 

@@ -28,7 +28,8 @@ from uniffy.domains.billing.routes import (
     create_billing_router,
     receive_stripe_event,
 )
-from uniffy.factory import ConnectRPCDispatcher, _create_api_dispatcher
+from uniffy.factory import _create_api_dispatcher
+from uniffy.transport.routing import ConnectRPCDispatcher
 from uniffy.tests.billing_settings import TEST_WEBHOOK_SECRET
 
 _MODULE = "uniffy.domains.billing.routes"

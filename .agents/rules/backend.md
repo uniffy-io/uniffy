@@ -35,7 +35,7 @@ Adding a new domain:
 1. Define proto in `src/proto/schema/{service}/v1/{service}.proto`, run `./manage.py proto`
 2. Model in `core/models/{feature}/` if needed, plus Alembic migration
 3. Domain module in `domains/{feature}/`
-4. Mount in `factory.py`: `app.mount("/feature.v1.FeatureService", FeatureServiceASGIApplication(service))`
+4. Register in `factory.py::_create_api_dispatcher`: `add_rpc("/feature.v1.FeatureService", FeatureServiceASGIApplication, FeatureServiceImpl(...))`; a service with server-streaming methods uses `add_streaming_rpc` with its descriptor so only those methods get the stream plumbing
 5. New searchable content type: complete the Search Integration Checklist in `architecture.md`
 
 ## Dependency boundaries
@@ -260,6 +260,7 @@ Do not duplicate shipped content in the frontend. Expose it over an RPC (`ListAg
 | Optimistic counters on hot rows. | Gate with `WHERE current < new_value` so concurrent writers race deterministically. |
 | Per-call deadline on every Valkey call. | The 150ms `ops_call` guard is the contract; on miss, fall through to PG. No retry loops around cache calls. |
 | Fix root causes, not symptoms. | Slow query -> missing index or query reshape first; caching covers spikes, not O(N) hot paths. |
+| Request-path middleware is raw ASGI, never `BaseHTTPMiddleware` or `@app.middleware("http")`. | Its anyio task group and memory streams measured ~0.6 ms per asset request. Cross-cutting per-request work goes into `transport/edge.py` (one pass for every route) or a Connect interceptor; `/api` reaches the dispatcher through `transport/routing.py::ApiFrontDoor`, not a FastAPI mount. `tests/benchmarks/test_request_stack_benchmark.py` measures the stack. |
 
 Cache adoption + invalidation hooks are part of any change that adds a hot read/write/fan-out path - not follow-up work.
 
