@@ -18,6 +18,10 @@ from uniffy.core.auth.tokens import (
 
 logger = logger.bind(component="core.auth.http")
 
+# Request state key holding the user this dependency authenticated; the access log
+# reads it instead of decoding the credential a second time.
+AUTHENTICATED_USER_STATE = "authenticated_user_id"
+
 _UNAUTHORIZED = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Missing or invalid credentials",
@@ -49,7 +53,7 @@ async def get_current_user_id(
 
     try:
         payload = decode(token)
-        return await _validate(payload)
+        user_id = await _validate(payload)
     except RevocationUnavailableError as exc:
         raise HTTPException(
             status_code=503, detail="Authentication temporarily unavailable"
@@ -59,3 +63,5 @@ async def get_current_user_id(
     except Exception as exc:
         logger.debug("Rejected asset credential", error_type=type(exc).__name__)
         raise _UNAUTHORIZED
+    setattr(request.state, AUTHENTICATED_USER_STATE, user_id)
+    return user_id

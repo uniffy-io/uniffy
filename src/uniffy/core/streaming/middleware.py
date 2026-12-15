@@ -1,25 +1,19 @@
-"""ASGI middleware that wires streaming RPCs into the revoke coordinator.
-
-Mounted alongside :class:`StreamDisconnectMiddleware` on every long-lived
-server-streaming service. Reads the access-token claims from the request
-headers at stream open, registers the stream with the coordinator using
-the existing disconnect ``asyncio.Event`` set by ``StreamDisconnectMiddleware``,
-and unregisters on stream end.
-
-The coordinator is the one that PSUBSCRIBEs and sets the event on a
-revoke match. This middleware is just plumbing.
-"""
+"""ASGI middleware that registers open streams with the revoke coordinator."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from loguru import logger
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from uniffy.core.auth.tokens import decode_access_token
-from uniffy.core.streaming.disconnect import get_disconnect_event
+from uniffy.core.streaming.disconnect import StreamDisconnectMiddleware, get_disconnect_event
 from uniffy.core.streaming.revoke_coordinator import coordinator
+
+if TYPE_CHECKING:
+    from protobuf import DescService
 
 LOGGER_COMPONENT = "streaming.revoke.middleware"
 
@@ -100,3 +94,26 @@ class StreamRevokeWatchMiddleware:
                         "stream revoke unregister failed",
                         component=LOGGER_COMPONENT,
                     )
+
+
+class StreamingMethodsMiddleware:
+    """Give a service's streaming methods the disconnect and revoke plumbing; unary calls skip it.
+
+    The plumbing starts a watcher task and decodes the bearer token again, which a
+    unary call on the same service would pay for nothing.
+    """
+
+    def __init__(self, app: ASGIApp, desc: DescService) -> None:
+        self.app = app
+        self.streaming_app = StreamDisconnectMiddleware(StreamRevokeWatchMiddleware(app))
+        self.streaming_paths = frozenset(
+            f"/{desc.type_name}/{method.name}"
+            for method in desc.methods
+            if method.method_kind != "unary"  # noqa: PLR2004 - descriptor method kind
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("path") in self.streaming_paths:
+            await self.streaming_app(scope, receive, send)
+            return
+        await self.app(scope, receive, send)

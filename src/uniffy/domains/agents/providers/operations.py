@@ -300,8 +300,8 @@ class ProviderOperations:
 
         The catalog owns model->provider routing, so we map the model to its
         provider and pick the org's oldest enabled key for that provider - no
-        live model-list lookup. The LRU reuses the decrypted credential and
-        warm httpx pool across calls.
+        live model-list lookup. The LRU reuses the decrypted credential and the
+        warm provider HTTP pool across calls.
         """
         provider_name = provider_for_model(model_id)
         if provider_name is None:

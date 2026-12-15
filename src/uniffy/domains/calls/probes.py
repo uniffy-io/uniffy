@@ -81,7 +81,7 @@ async def probe_turn(endpoint: TurnEndpoint, username: str | None, password: str
                     remote_addr=server,
                 )
             request = stun.Message(stun.Method.ALLOCATE, stun.Class.REQUEST)
-            request.attributes["REQUESTED-TRANSPORT"] = 17 << 24
+            request.attributes["REQUESTED-TRANSPORT"] = 17
             request.attributes["LIFETIME"] = 30
             try:
                 response, _ = await protocol.request_with_retry(request)

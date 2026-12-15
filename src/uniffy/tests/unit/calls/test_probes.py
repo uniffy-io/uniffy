@@ -55,13 +55,7 @@ class Relay(asyncio.DatagramProtocol):
             return
         request = stun.parse_message(data)
         self.requests.append(request)
-        authenticated = False
-        if "MESSAGE-INTEGRITY" in request.attributes:
-            try:
-                stun.parse_message(data, integrity_key=self.integrity_key)
-                authenticated = True
-            except ValueError:
-                pass
+        authenticated = request.check_message_integrity(self.integrity_key)
         response = stun.Message(
             request.message_method,
             stun.Class.RESPONSE if authenticated else stun.Class.ERROR,
@@ -77,6 +71,8 @@ class Relay(asyncio.DatagramProtocol):
             response.attributes.update({"XOR-RELAYED-ADDRESS": ("127.0.0.1", 45678), "LIFETIME": 30})
         else:
             response.attributes["LIFETIME"] = 0
+        if authenticated:
+            response.add_message_integrity(self.integrity_key)
         self.transport.sendto(bytes(response), addr)
 
 

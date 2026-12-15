@@ -143,7 +143,7 @@ class TestBeginEnrollmentRefuseWhenEnabled:
         ops = MfaOperations(session, AsyncMock())
 
         async def _fake_decrypt(_session, ciphertext):
-            return "REUSED-SECRET-B32"
+            return "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
         with (
             patch.object(mfa_ops, "decrypt_totp_secret", AsyncMock(side_effect=_fake_decrypt)),
@@ -151,7 +151,7 @@ class TestBeginEnrollmentRefuseWhenEnabled:
         ):
             challenge = await ops.begin_enrollment(user_id)
 
-        assert challenge.secret_b32 == "REUSED-SECRET-B32"
+        assert challenge.secret_b32 == "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         assert challenge.qr_svg_base64
         # Pending secret is reused, never overwritten -- this is what
         # makes BeginEnrollment idempotent against StrictMode / retries.
@@ -196,7 +196,7 @@ class TestBeginEnrollmentIdempotent:
             return "freshly-inserted"
 
         async def _fake_decrypt(_session, ciphertext):
-            return "FRESH-SECRET-B32"
+            return "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
         with (
             patch.object(mfa_ops, "encrypt_totp_secret", AsyncMock(side_effect=_fake_encrypt)),
@@ -205,7 +205,7 @@ class TestBeginEnrollmentIdempotent:
         ):
             challenge = await ops.begin_enrollment(user_id)
 
-        assert challenge.secret_b32 == "FRESH-SECRET-B32"
+        assert challenge.secret_b32 == "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         session.commit.assert_awaited_once()
 
 

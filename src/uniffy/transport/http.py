@@ -1,23 +1,21 @@
-"""FastAPI middleware for request logging matching ConnectRPC format."""
+"""Access logging for the FastAPI routes, matching the ConnectRPC interceptor format."""
 
 import re
 import time
-from collections.abc import Callable
 
+from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from loguru import logger
 from prometheus_client import Counter, Histogram
-
-logger = logger.bind(component="transport.http")
-
-try:
-    from fastapi import FastAPI, Request
-    from fastapi.routing import APIRoute
-except ImportError:
-    logger.warning("FastAPI is not installed, skipping request logging")
+from starlette.requests import cookie_parser
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from uniffy.core.auth.cookies import resolve_asset_cookie_config
+from uniffy.core.auth.http import AUTHENTICATED_USER_STATE
 from uniffy.core.auth.tokens import decode_access_token, decode_asset_read_token
 from uniffy.transport.rpc import http_version_var
+
+logger = logger.bind(component="transport.http")
 
 HTTP_REQUESTS_TOTAL = Counter(
     "uniffy_http_requests_total",
@@ -36,96 +34,104 @@ _UUID_PATTERN = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
 
+_ACCESS_DENIED = (401, 403)
+
 
 def _normalize_path(path: str) -> str:
     return _UUID_PATTERN.sub(":id", path)
 
 
-def _extract_user_id_from_request(request: Request) -> str:
-    # Mirrors the asset-route dep: Bearer access token, else the asset_read cookie. Decode only -
-    # the route's own dependency does the revocation/permission gate; this is best-effort logging.
-    auth_header = request.headers.get("authorization", "")
-    if auth_header.startswith("Bearer "):
-        token, decode = auth_header[7:], decode_access_token
+def _user_id(scope: Scope) -> str:
+    authenticated = scope.get("state", {}).get(AUTHENTICATED_USER_STATE)
+    if authenticated is not None:
+        return str(authenticated)
+    # Denied or public requests: decode only, the route's dependency owns the gate.
+    authorization = ""
+    cookie = ""
+    for name, value in scope["headers"]:
+        if name == b"authorization":
+            authorization = value.decode("latin-1")
+        elif name == b"cookie":
+            cookie = value.decode("latin-1")
+    if authorization.startswith("Bearer "):
+        token, decode = authorization[7:], decode_access_token
     else:
-        token = request.cookies.get(resolve_asset_cookie_config().name) or ""
+        token = cookie_parser(cookie).get(resolve_asset_cookie_config().name, "") if cookie else ""
         decode = decode_asset_read_token
-
     if not token:
         return "unauthenticated"
-
     try:
-        payload = decode(token)
-        return payload.get("sub", "unauthenticated")
+        return decode(token).get("sub", "unauthenticated")
     except Exception:
         return "unauthenticated"
 
 
-class LoggingMiddleware:
-    """FastAPI request logger mirroring the ConnectRPC interceptor format."""
+class AccessLogMiddleware:
+    """Raw ASGI: BaseHTTPMiddleware moves every request through an anyio task group and
+    memory streams, which costs more than a whole thumbnail read.
 
-    async def __call__(self, request: Request, call_next: Callable):
-        start_time = time.time()
+    Duration is time to the response start, so a long media stream reads as its
+    first byte, not its transfer.
+    """
 
-        method = request.method
-        path = request.url.path
-        user_id = _extract_user_id_from_request(request)
-        http_version = http_version_var.get()
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
 
-        route_name = path
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":  # noqa: PLR2004
+            await self.app(scope, receive, send)
+            return
 
-        normalized_path = _normalize_path(path)
+        scope.setdefault("state", {})
+        start = time.perf_counter()
+        started = False
+
+        async def send_with_log(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start" and not started:  # noqa: PLR2004
+                started = True
+                self._record(scope, message["status"], time.perf_counter() - start)
+            await send(message)
 
         try:
-            response = await call_next(request)
-            duration = time.time() - start_time
-
-            HTTP_REQUESTS_TOTAL.labels(
-                method=method, path=normalized_path, status=str(response.status_code)
-            ).inc()
-            HTTP_REQUEST_DURATION.labels(method=method, path=normalized_path).observe(duration)
-
-            # 401/403 come back as a normal Response (FastAPI handles HTTPException), so
-            # surface access denials as a distinct WARNING rather than a routine access log.
-            if response.status_code in (401, 403):
-                logger.warning(
-                    f"access denied {route_name}",
-                    user_id=user_id,
-                    duration_ms=round(duration * 1000),
-                    http=http_version,
-                    status_code=response.status_code,
-                )
-            else:
-                logger.info(
-                    f"access {route_name}",
-                    user_id=user_id,
-                    duration_ms=round(duration * 1000),
-                    http=http_version,
-                    status_code=response.status_code,
-                )
-
-            return response
-
+            await self.app(scope, receive, send_with_log)
         except Exception as e:
-            duration = time.time() - start_time
-
-            HTTP_REQUESTS_TOTAL.labels(method=method, path=normalized_path, status="500").inc()
-            HTTP_REQUEST_DURATION.labels(method=method, path=normalized_path).observe(duration)
-
+            if started:
+                raise
+            duration = time.perf_counter() - start
+            path = scope["path"]
+            normalized = _normalize_path(path)
+            HTTP_REQUESTS_TOTAL.labels(method=scope["method"], path=normalized, status="500").inc()
+            HTTP_REQUEST_DURATION.labels(method=scope["method"], path=normalized).observe(duration)
             logger.error(
-                f"error {route_name}",
-                user_id=user_id,
+                f"error {path}",
+                user_id=_user_id(scope),
                 duration_ms=round(duration * 1000),
-                http=http_version,
+                http=http_version_var.get(),
                 error_type=type(e).__name__,
                 error_message=str(e),
             )
             raise
 
+    @staticmethod
+    def _record(scope: Scope, status: int, duration: float) -> None:
+        path = scope["path"]
+        normalized = _normalize_path(path)
+        HTTP_REQUESTS_TOTAL.labels(method=scope["method"], path=normalized, status=str(status)).inc()
+        HTTP_REQUEST_DURATION.labels(method=scope["method"], path=normalized).observe(duration)
+        log = logger.warning if status in _ACCESS_DENIED else logger.info
+        log(
+            f"access denied {path}" if status in _ACCESS_DENIED else f"access {path}",
+            user_id=_user_id(scope),
+            duration_ms=round(duration * 1000),
+            http=http_version_var.get(),
+            status_code=status,
+        )
 
-def setup_request_logging(app: FastAPI):
-    """Attach the access-log middleware and a stable operation-id generator."""
-    app.middleware("http")(LoggingMiddleware())
+
+def setup_request_logging(app: FastAPI) -> None:
+    """Attach the access log and a stable operation-id generator."""
+    app.add_middleware(AccessLogMiddleware)
 
     def custom_generate_unique_id(route: APIRoute):
         return f"{route.tags[0] if route.tags else 'default'}.{route.name}"

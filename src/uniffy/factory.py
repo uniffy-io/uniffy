@@ -1,4 +1,4 @@
-"""FastAPI application factory wiring ConnectRPC services and HTTP routes."""
+"""Application factory wiring ConnectRPC services and HTTP routes."""
 
 import os
 from collections.abc import Callable
@@ -6,14 +6,14 @@ from contextlib import asynccontextmanager
 
 from connectrpc.server import DEFAULT_READ_MAX_BYTES
 from dotenv import load_dotenv
+from protobuf import DescService
 
 load_dotenv()
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from loguru import logger
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp
 from uniffy_proto.agents.v1.agents_connect import AgentsServiceASGIApplication
 from uniffy_proto.agents.v1.budgets_connect import BudgetsServiceASGIApplication
 from uniffy_proto.agents.v1.cron_connect import CronServiceASGIApplication
@@ -22,6 +22,7 @@ from uniffy_proto.agents.v1.providers_connect import ProvidersServiceASGIApplica
 from uniffy_proto.agents.v1.rate_limits_connect import RateLimitsServiceASGIApplication
 from uniffy_proto.agents.v1.rules_connect import RulesServiceASGIApplication
 from uniffy_proto.agents.v1.runtime_connect import (
+    RuntimeService,
     RuntimeServiceASGIApplication,
     RuntimeSettingsServiceASGIApplication,
 )
@@ -37,7 +38,10 @@ from uniffy_proto.cal.v1.calendar_connect import CalendarServiceASGIApplication
 from uniffy_proto.cal.v1.connections_connect import CalendarConnectionsServiceASGIApplication
 from uniffy_proto.calls.v1.calls_connect import CallServiceASGIApplication
 from uniffy_proto.chat.v1.chat_connect import ChatServiceASGIApplication
-from uniffy_proto.chat.v1.chat_stream_connect import ChatStreamServiceASGIApplication
+from uniffy_proto.chat.v1.chat_stream_connect import (
+    ChatStreamService,
+    ChatStreamServiceASGIApplication,
+)
 from uniffy_proto.comments.v1.comments_connect import CommentsServiceASGIApplication
 from uniffy_proto.files.v1.files_connect import FilesServiceASGIApplication
 from uniffy_proto.groups.v1.groups_connect import GroupsServiceASGIApplication
@@ -46,7 +50,10 @@ from uniffy_proto.integrations.v1.integrations_connect import (
 )
 from uniffy_proto.mail.v1.mail_connect import OrgMailServiceASGIApplication
 from uniffy_proto.notes.v1.notes_connect import NotesServiceASGIApplication
-from uniffy_proto.notifications.v1.notifications_connect import NotificationsServiceASGIApplication
+from uniffy_proto.notifications.v1.notifications_connect import (
+    NotificationsService,
+    NotificationsServiceASGIApplication,
+)
 from uniffy_proto.organizations.v1.organizations_connect import OrganizationsServiceASGIApplication
 from uniffy_proto.people.v1.people_connect import PeopleServiceASGIApplication
 from uniffy_proto.permissions.v1.permissions_connect import MembersServiceASGIApplication
@@ -82,7 +89,6 @@ from uniffy_proto.support.v1.support_consent_connect import (
 from uniffy_proto.tags.v1.tags_connect import TagsServiceASGIApplication
 from uniffy_proto.users.v1.users_connect import UsersServiceASGIApplication
 
-from uniffy.core.audit import RequestContextMiddleware as AuditRequestContextMiddleware
 from uniffy.core.crypto import (
     DeploymentCipher,
     close_dek_invalidation_subscriber,
@@ -98,8 +104,7 @@ from uniffy.core.realtime.ydoc_manager import YDocManager
 from uniffy.core.search import SearchIndexer, WorkspaceSearch
 from uniffy.core.search.engine import SearchEngine
 from uniffy.core.storage import ObjectStorage
-from uniffy.core.streaming.disconnect import StreamDisconnectMiddleware
-from uniffy.core.streaming.middleware import StreamRevokeWatchMiddleware
+from uniffy.core.streaming.middleware import StreamingMethodsMiddleware
 from uniffy.core.streaming.revoke_coordinator import coordinator as stream_revoke_coordinator
 from uniffy.core.webhooks import register_webhook_provider, webhooks_router
 from uniffy.domains.agents.agents.routes import create_agent_avatars_router
@@ -207,104 +212,15 @@ from uniffy.infrastructure.valkey.pubsub import (
 )
 from uniffy.infrastructure.valkey.queue import close_queue, init_queue
 from uniffy.infrastructure.valkey.streams import close_streams_client, init_streams_client
+from uniffy.transport.edge import EdgeMiddleware
 from uniffy.transport.http import setup_request_logging
-from uniffy.transport.rpc import LoggingInterceptor, http_version_var, strict_request_codecs
+from uniffy.transport.routing import ApiFrontDoor, ConnectRPCDispatcher
+from uniffy.transport.rpc import LoggingInterceptor, strict_request_codecs
 
 # JSON adds base64 overhead to 5 MiB avatars, 10 MiB imports, and 50 MiB chunks.
 AVATAR_RPC_READ_MAX_BYTES = 8 * 1024**2
 CALENDAR_RPC_READ_MAX_BYTES = 16 * 1024**2
 FILES_RPC_READ_MAX_BYTES = 72 * 1024**2
-
-
-class HttpVersionMiddleware:
-    """Raw ASGI: BaseHTTPMiddleware's anyio channel wrapping breaks long-lived server streaming."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":  # noqa: PLR2004
-            http_version_var.set(scope.get("http_version", "unknown"))
-        await self.app(scope, receive, send)
-
-
-class SecurityHeadersMiddleware:
-    """Raw ASGI so it composes with long-lived streaming responses."""
-
-    _STATIC_HEADERS: tuple[tuple[bytes, bytes], ...] = (
-        (b"strict-transport-security", b"max-age=63072000; includeSubDomains; preload"),
-        (b"x-content-type-options", b"nosniff"),
-        (b"x-frame-options", b"SAMEORIGIN"),
-        (b"content-security-policy", b"frame-ancestors 'self'"),
-        (b"cross-origin-opener-policy", b"same-origin"),
-        (b"cross-origin-resource-policy", b"same-origin"),
-        (b"referrer-policy", b"no-referrer"),
-        (b"server", b"uniffy"),
-    )
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":  # noqa: PLR2004
-            await self.app(scope, receive, send)
-            return
-
-        async def send_wrapper(message: dict) -> None:
-            if message["type"] == "http.response.start":  # noqa: PLR2004
-                headers = list(message.get("headers", []))
-                existing = {name.lower() for name, _ in headers}
-                for name, value in self._STATIC_HEADERS:
-                    if name not in existing:
-                        headers.append((name, value))
-                message["headers"] = headers
-            await send(message)
-
-        await self.app(scope, receive, send_wrapper)
-
-
-class ConnectRPCDispatcher:
-    """ASGI dispatcher routing requests to ConnectRPC services by path prefix."""
-
-    def __init__(self) -> None:
-        self.services: list[tuple[str, ASGIApp]] = []
-        self.fallback: ASGIApp | None = None
-
-    def add_service(self, prefix: str, app: ASGIApp) -> None:
-        if any(registered_prefix == prefix for registered_prefix, _ in self.services):
-            raise ValueError(f"Duplicate service prefix: {prefix}")
-        self.services.append((prefix, app))
-
-    def set_fallback(self, app: ASGIApp) -> None:
-        self.fallback = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] not in ("http", "websocket"):
-            return
-
-        path = scope.get("path", "")
-        root_path = scope.get("root_path", "")
-
-        # FastAPI's mount() sets root_path without stripping the prefix from path.
-        if root_path and path.startswith(root_path):
-            path = path[len(root_path) :] or "/"
-
-        for prefix, service_app in self.services:
-            if path == prefix or path.startswith(f"{prefix}/"):
-                service_scope = dict(scope)
-                service_scope["path"] = path
-                await service_app(service_scope, receive, send)
-                return
-
-        if self.fallback is not None:
-            fallback_scope = dict(scope)
-            fallback_scope["path"] = path
-            await self.fallback(fallback_scope, receive, send)
-            return
-
-        if scope["type"] == "http":  # noqa: PLR2004
-            await send({"type": "http.response.start", "status": 404, "headers": []})
-            await send({"type": "http.response.body", "body": b"Not Found"})
 
 
 def _setup_logging() -> None:
@@ -516,7 +432,7 @@ async def lifespan(app: FastAPI):
 def create_app(
     storage: ObjectStorage | None = None,
     search_engine: SearchEngine | None = None,
-) -> FastAPI:
+) -> ASGIApp:
     # A half-configured hosted deployment would leave new organizations without caps.
     load_billing_config()
     storage = storage or S3Storage()
@@ -548,20 +464,7 @@ def create_app(
     app.state.realtime = realtime
 
     cors_origins = _get_cors_origins()
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        expose_headers=["*"],
-    )
-    app.add_middleware(HttpVersionMiddleware)
-    app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(AuditRequestContextMiddleware)
-
     api_dispatcher = _create_api_dispatcher(storage, search, search_indexer, buffer, realtime)
-    app.mount("/api", api_dispatcher)
 
     # Signature-verified inbound webhooks; reached directly on the internal
     # network, never proxied by the edge.
@@ -588,7 +491,7 @@ def create_app(
         )
 
     logger.info(f"CORS allowed origins: {cors_origins}")
-    return app
+    return EdgeMiddleware(ApiFrontDoor(api_dispatcher, app), cors_origins=cors_origins)
 
 
 def _create_api_dispatcher(
@@ -627,6 +530,7 @@ def _create_api_dispatcher(
     def add_streaming_rpc(
         prefix: str,
         application_factory: Callable[..., ASGIApp],
+        desc: DescService,
         implementation: object,
     ) -> None:
         application = application_factory(
@@ -634,10 +538,7 @@ def _create_api_dispatcher(
             interceptors=interceptors,
             codecs=codecs,
         )
-        dispatcher.add_service(
-            prefix,
-            StreamDisconnectMiddleware(StreamRevokeWatchMiddleware(application)),
-        )
+        dispatcher.add_service(prefix, StreamingMethodsMiddleware(application, desc))
 
     call_lifecycle = CallsLifecycle(open_session)
 
@@ -672,6 +573,7 @@ def _create_api_dispatcher(
     add_streaming_rpc(
         "/chat.v1.ChatStreamService",
         ChatStreamServiceASGIApplication,
+        ChatStreamService.desc(),
         ChatStreamHandlers(),
     )
     add_rpc(
@@ -776,6 +678,7 @@ def _create_api_dispatcher(
     add_streaming_rpc(
         "/notifications.v1.NotificationsService",
         NotificationsServiceASGIApplication,
+        NotificationsService.desc(),
         NotificationsHandlers(),
     )
     add_rpc(
@@ -824,6 +727,7 @@ def _create_api_dispatcher(
     add_streaming_rpc(
         "/agents.v1.RuntimeService",
         RuntimeServiceASGIApplication,
+        RuntimeService.desc(),
         RuntimeServiceImpl(storage, search_indexer, buffer),
     )
     add_rpc(
@@ -832,7 +736,9 @@ def _create_api_dispatcher(
         RuntimeSettingsServiceImpl(),
     )
 
-    http_app = FastAPI()
+    # Only the dispatcher's prefixes reach this app, so its docs routes would be
+    # unreachable entries every request scans past.
+    http_app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     setup_request_logging(http_app)
     thumbnails_router, files_router, media_router = create_file_routers(storage)
     calendar_router = create_calendar_router(search_indexer, buffer)
