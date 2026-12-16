@@ -602,6 +602,8 @@ class TestCronTransferOwnership:
             agent_id=generate_id(),
             owner_id=owner,
             execution_user_id=owner,
+            is_enabled=True,
+            updated_at=None,
             is_deleted=False,
         )
 
@@ -632,6 +634,7 @@ class TestCronTransferOwnership:
             )
         # Execution identity must not move on a denied transfer.
         assert task.execution_user_id == old_owner
+        assert task.is_enabled is True
 
     async def test_owner_transfer_moves_execution_identity(self) -> None:
         # The generic content transfer runs the registered ownership hook
@@ -671,6 +674,8 @@ class TestCronTransferOwnership:
             )
         members.transfer_ownership.assert_awaited_once()
         assert task.execution_user_id == new_owner
+        # The new owner did not write the prompt, so nothing runs as them until they say so.
+        assert task.is_enabled is False
 
     def test_cron_hook_is_registered(self) -> None:
         import uniffy.domains.agents.cron.operations  # noqa: F401  (registers the hook)
@@ -774,6 +779,58 @@ class TestCronExecutionIdentity:
 
         assert task.execution_user_id == owner
         assert task.owner_id == owner
+
+    async def test_switching_on_another_users_task_is_denied_even_with_an_edit_role(self) -> None:
+        """A handed-over task waits for its new execution user; an editor cannot start it."""
+        owner = generate_id()
+        task = self._task(owner)
+        task.is_enabled = False
+
+        with pytest.raises(PermissionDeniedError):
+            await self._update(generate_id(), task, is_enabled=True)
+
+        assert task.is_enabled is False
+        assert task.execution_user_id == owner
+
+    async def test_the_execution_user_switches_their_own_task_on(self) -> None:
+        owner = generate_id()
+        task = self._task(owner)
+        task.is_enabled = False
+
+        await self._update(owner, task, is_enabled=True)
+
+        assert task.is_enabled is True
+        assert task.execution_user_id == owner
+
+    async def test_rewriting_the_prompt_while_switching_on_takes_the_task_over(self) -> None:
+        owner = generate_id()
+        editor = generate_id()
+        task = self._task(owner)
+        task.is_enabled = False
+
+        await self._update(editor, task, prompt="Summarise my own inbox", is_enabled=True)
+
+        assert task.is_enabled is True
+        assert task.execution_user_id == editor
+        assert task.owner_id == editor
+
+    async def test_an_editor_still_switches_another_users_task_off(self) -> None:
+        owner = generate_id()
+        task = self._task(owner)
+
+        await self._update(generate_id(), task, is_enabled=False)
+
+        assert task.is_enabled is False
+        assert task.execution_user_id == owner
+
+    async def test_resending_the_enabled_state_of_a_running_task_is_not_a_switch_on(self) -> None:
+        owner = generate_id()
+        task = self._task(owner)
+
+        await self._update(generate_id(), task, name="Morning digest", is_enabled=True)
+
+        assert task.name == "Morning digest"
+        assert task.is_enabled is True
 
     async def _trigger(self, actor, task, session):
         ops = self._ops(session, task)

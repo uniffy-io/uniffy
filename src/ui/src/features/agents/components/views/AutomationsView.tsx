@@ -159,6 +159,9 @@ function TaskDetailPanel({
   const currentUserId = useAppSelector((state) => state.auth.user?.id);
   const { openFor: openAccessPolicyDialog } = useAccessPolicyDialog();
   const canShareTask = roleCanManage(task.userRole) || task.ownerId === currentUserId;
+  // The server refuses a run, on demand or by switching the schedule on, to anyone else.
+  const runsAsMe = task.executionUserId === currentUserId;
+  const startRefused = "Only the person this automation runs as can start it";
 
   const handleToggle = async () => {
     setTogglingEnabled(true);
@@ -209,8 +212,8 @@ function TaskDetailPanel({
               variant="secondary"
               size="sm"
               onClick={handleTrigger}
-              disabled={triggering}
-              title="Run now"
+              disabled={triggering || !runsAsMe}
+              title={runsAsMe ? "Run now" : startRefused}
             >
               {triggering ? (
                 <CircleNotch size={14} className="animate-spin" />
@@ -219,11 +222,13 @@ function TaskDetailPanel({
               )}
               {triggering ? "Running..." : "Run Now"}
             </Button>
-            <ToggleSwitch
-              enabled={task.isEnabled}
-              onChange={handleToggle}
-              disabled={togglingEnabled}
-            />
+            <span title={task.isEnabled || runsAsMe ? undefined : startRefused}>
+              <ToggleSwitch
+                enabled={task.isEnabled}
+                onChange={handleToggle}
+                disabled={togglingEnabled || (!task.isEnabled && !runsAsMe)}
+              />
+            </span>
             {canShareTask && (
               <Button
                 variant="ghost"
