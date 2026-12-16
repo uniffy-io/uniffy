@@ -442,12 +442,14 @@ var SystemOrganizationsService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	SystemUsersService_ListUsers_FullMethodName       = "/superadmin.v1.SystemUsersService/ListUsers"
-	SystemUsersService_GetUser_FullMethodName         = "/superadmin.v1.SystemUsersService/GetUser"
-	SystemUsersService_CreateUser_FullMethodName      = "/superadmin.v1.SystemUsersService/CreateUser"
-	SystemUsersService_UpdateUser_FullMethodName      = "/superadmin.v1.SystemUsersService/UpdateUser"
-	SystemUsersService_ForceLogoutUser_FullMethodName = "/superadmin.v1.SystemUsersService/ForceLogoutUser"
-	SystemUsersService_SetSystemAdmin_FullMethodName  = "/superadmin.v1.SystemUsersService/SetSystemAdmin"
+	SystemUsersService_ListUsers_FullMethodName            = "/superadmin.v1.SystemUsersService/ListUsers"
+	SystemUsersService_GetUser_FullMethodName              = "/superadmin.v1.SystemUsersService/GetUser"
+	SystemUsersService_CreateUser_FullMethodName           = "/superadmin.v1.SystemUsersService/CreateUser"
+	SystemUsersService_UpdateUser_FullMethodName           = "/superadmin.v1.SystemUsersService/UpdateUser"
+	SystemUsersService_ForceLogoutUser_FullMethodName      = "/superadmin.v1.SystemUsersService/ForceLogoutUser"
+	SystemUsersService_SetSystemAdmin_FullMethodName       = "/superadmin.v1.SystemUsersService/SetSystemAdmin"
+	SystemUsersService_ScheduleUserDeletion_FullMethodName = "/superadmin.v1.SystemUsersService/ScheduleUserDeletion"
+	SystemUsersService_CancelUserDeletion_FullMethodName   = "/superadmin.v1.SystemUsersService/CancelUserDeletion"
 )
 
 // SystemUsersServiceClient is the client API for SystemUsersService service.
@@ -473,6 +475,14 @@ type SystemUsersServiceClient interface {
 	// a platform operator; revoking demotes back to a regular user.
 	// Cannot revoke from yourself.
 	SetSystemAdmin(ctx context.Context, in *SetSystemAdminRequest, opts ...grpc.CallOption) (*SetSystemAdminResponse, error)
+	// Schedule one account for erasure on the person's behalf, for requests that
+	// arrive outside the app. Locks the account and kills its tokens at once.
+	// “skip_grace“ erases at the next worker run instead of after the grace
+	// period. Refuses the caller's own account and the last active operator.
+	ScheduleUserDeletion(ctx context.Context, in *ScheduleUserDeletionRequest, opts ...grpc.CallOption) (*ScheduleUserDeletionResponse, error)
+	// Cancel a scheduled erasure and reactivate the account. Has no effect once
+	// the account is erased.
+	CancelUserDeletion(ctx context.Context, in *CancelUserDeletionRequest, opts ...grpc.CallOption) (*CancelUserDeletionResponse, error)
 }
 
 type systemUsersServiceClient struct {
@@ -543,6 +553,26 @@ func (c *systemUsersServiceClient) SetSystemAdmin(ctx context.Context, in *SetSy
 	return out, nil
 }
 
+func (c *systemUsersServiceClient) ScheduleUserDeletion(ctx context.Context, in *ScheduleUserDeletionRequest, opts ...grpc.CallOption) (*ScheduleUserDeletionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ScheduleUserDeletionResponse)
+	err := c.cc.Invoke(ctx, SystemUsersService_ScheduleUserDeletion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *systemUsersServiceClient) CancelUserDeletion(ctx context.Context, in *CancelUserDeletionRequest, opts ...grpc.CallOption) (*CancelUserDeletionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CancelUserDeletionResponse)
+	err := c.cc.Invoke(ctx, SystemUsersService_CancelUserDeletion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SystemUsersServiceServer is the server API for SystemUsersService service.
 // All implementations must embed UnimplementedSystemUsersServiceServer
 // for forward compatibility.
@@ -566,6 +596,14 @@ type SystemUsersServiceServer interface {
 	// a platform operator; revoking demotes back to a regular user.
 	// Cannot revoke from yourself.
 	SetSystemAdmin(context.Context, *SetSystemAdminRequest) (*SetSystemAdminResponse, error)
+	// Schedule one account for erasure on the person's behalf, for requests that
+	// arrive outside the app. Locks the account and kills its tokens at once.
+	// “skip_grace“ erases at the next worker run instead of after the grace
+	// period. Refuses the caller's own account and the last active operator.
+	ScheduleUserDeletion(context.Context, *ScheduleUserDeletionRequest) (*ScheduleUserDeletionResponse, error)
+	// Cancel a scheduled erasure and reactivate the account. Has no effect once
+	// the account is erased.
+	CancelUserDeletion(context.Context, *CancelUserDeletionRequest) (*CancelUserDeletionResponse, error)
 	mustEmbedUnimplementedSystemUsersServiceServer()
 }
 
@@ -593,6 +631,12 @@ func (UnimplementedSystemUsersServiceServer) ForceLogoutUser(context.Context, *F
 }
 func (UnimplementedSystemUsersServiceServer) SetSystemAdmin(context.Context, *SetSystemAdminRequest) (*SetSystemAdminResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetSystemAdmin not implemented")
+}
+func (UnimplementedSystemUsersServiceServer) ScheduleUserDeletion(context.Context, *ScheduleUserDeletionRequest) (*ScheduleUserDeletionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ScheduleUserDeletion not implemented")
+}
+func (UnimplementedSystemUsersServiceServer) CancelUserDeletion(context.Context, *CancelUserDeletionRequest) (*CancelUserDeletionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelUserDeletion not implemented")
 }
 func (UnimplementedSystemUsersServiceServer) mustEmbedUnimplementedSystemUsersServiceServer() {}
 func (UnimplementedSystemUsersServiceServer) testEmbeddedByValue()                            {}
@@ -723,6 +767,42 @@ func _SystemUsersService_SetSystemAdmin_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SystemUsersService_ScheduleUserDeletion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ScheduleUserDeletionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SystemUsersServiceServer).ScheduleUserDeletion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SystemUsersService_ScheduleUserDeletion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SystemUsersServiceServer).ScheduleUserDeletion(ctx, req.(*ScheduleUserDeletionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SystemUsersService_CancelUserDeletion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelUserDeletionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SystemUsersServiceServer).CancelUserDeletion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SystemUsersService_CancelUserDeletion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SystemUsersServiceServer).CancelUserDeletion(ctx, req.(*CancelUserDeletionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SystemUsersService_ServiceDesc is the grpc.ServiceDesc for SystemUsersService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -753,6 +833,14 @@ var SystemUsersService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetSystemAdmin",
 			Handler:    _SystemUsersService_SetSystemAdmin_Handler,
+		},
+		{
+			MethodName: "ScheduleUserDeletion",
+			Handler:    _SystemUsersService_ScheduleUserDeletion_Handler,
+		},
+		{
+			MethodName: "CancelUserDeletion",
+			Handler:    _SystemUsersService_CancelUserDeletion_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

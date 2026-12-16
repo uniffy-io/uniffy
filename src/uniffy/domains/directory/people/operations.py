@@ -134,7 +134,7 @@ class PeopleOperations:
         return profile
 
     async def get_person(self, organization_id: UUID, user_id: UUID) -> DirectoryRow:
-        """Raises NotFoundError unless the target is an ACTIVE org member."""
+        """Raises NotFoundError unless the target is an ACTIVE org member with an active account."""
         result = await self._session.execute(
             select(OrganizationMember, User, PeopleProfile)
             .join(User, User.id == OrganizationMember.user_id)
@@ -149,6 +149,7 @@ class PeopleOperations:
                 OrganizationMember.organization_id == organization_id,
                 OrganizationMember.user_id == user_id,
                 OrganizationMember.is_active.is_(True),
+                User.is_active.is_(True),
             )
         )
         row = result.first()
@@ -187,7 +188,10 @@ class PeopleOperations:
         )
 
         if not include_inactive:
-            base_query = base_query.where(OrganizationMember.is_active.is_(True))
+            # A deactivated account, or one awaiting erasure, is not a colleague to look up.
+            base_query = base_query.where(
+                OrganizationMember.is_active.is_(True), User.is_active.is_(True)
+            )
 
         if search:
             # User-typed substring filter over a bounded member list; the

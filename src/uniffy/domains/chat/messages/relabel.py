@@ -1,0 +1,86 @@
+"""Rewrite the name a mention froze into other people's messages."""
+
+from collections.abc import AsyncIterator
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from uniffy.core.content.references import replace_mention_label
+from uniffy.core.models.chat.channel import ChatChannel
+from uniffy.core.models.chat.message import ChatMessage
+from uniffy.core.models.chat.message_revision import ChatMessageRevision
+
+_BATCH_SIZE = 200
+
+
+async def relabel_mentions(
+    session: AsyncSession, organization_id: UUID, urn: str, label: str
+) -> AsyncIterator[list[UUID]]:
+    """Yields the messages changed by each committed batch; their search documents quote the
+    old label until the caller indexes them again.
+    """
+    last_id: UUID | None = None
+    while True:
+        query = (
+            select(ChatMessage.id, ChatMessage.content)
+            .join(ChatChannel, ChatChannel.id == ChatMessage.channel_id)
+            .where(
+                ChatChannel.organization_id == organization_id,
+                # Every writer of a message keeps this column in step with its text.
+                ChatMessage.mentioned_urns.contains([urn]),
+            )
+            .order_by(ChatMessage.id)
+            .limit(_BATCH_SIZE)
+        )
+        if last_id is not None:
+            query = query.where(ChatMessage.id > last_id)
+        rows = (await session.execute(query)).all()
+        if not rows:
+            return
+        changed: list[UUID] = []
+        for message_id, content in rows:
+            renamed = replace_mention_label(content, urn, label)
+            if renamed != content:
+                await session.execute(
+                    update(ChatMessage).where(ChatMessage.id == message_id).values(content=renamed)
+                )
+                changed.append(message_id)
+        await session.commit()
+        last_id = rows[-1][0]
+        if changed:
+            yield changed
+
+
+async def relabel_revision_mentions(
+    session: AsyncSession, organization_id: UUID, urn: str, label: str
+) -> None:
+    """An edit history keeps the text as it was, the old label included."""
+    last_id: UUID | None = None
+    while True:
+        query = (
+            select(ChatMessageRevision.id, ChatMessageRevision.content)
+            .join(ChatMessage, ChatMessage.id == ChatMessageRevision.message_id)
+            .join(ChatChannel, ChatChannel.id == ChatMessage.channel_id)
+            .where(
+                ChatChannel.organization_id == organization_id,
+                ChatMessageRevision.content.contains(urn, autoescape=True),
+            )
+            .order_by(ChatMessageRevision.id)
+            .limit(_BATCH_SIZE)
+        )
+        if last_id is not None:
+            query = query.where(ChatMessageRevision.id > last_id)
+        rows = (await session.execute(query)).all()
+        if not rows:
+            return
+        for revision_id, content in rows:
+            renamed = replace_mention_label(content, urn, label)
+            if renamed != content:
+                await session.execute(
+                    update(ChatMessageRevision)
+                    .where(ChatMessageRevision.id == revision_id)
+                    .values(content=renamed)
+                )
+        await session.commit()
+        last_id = rows[-1][0]

@@ -369,6 +369,16 @@ from uniffy.domains.tags.jobs.contracts import (
     TAG_SCHEDULED_JOB_REFS,
 )
 from uniffy.domains.tags.jobs.jobs import reindex_tag_doc, reindex_tag_urns
+from uniffy.domains.users.jobs.contracts import (
+    ERASE_DUE_ACCOUNTS,
+    PROCESS_ACCOUNT_DELETIONS_SCHEDULE,
+    USERS_JOB_REFS,
+    USERS_SCHEDULED_JOB_REFS,
+)
+from uniffy.domains.users.jobs.jobs import (
+    PROCESS_ACCOUNT_DELETIONS_JOB_TIMEOUT_SECONDS,
+    process_account_deletions,
+)
 from uniffy.workers.registration import (
     JobHandler,
     JobRegistration,
@@ -429,6 +439,12 @@ CORE_JOB_REGISTRATIONS = (
         timeout=REAP_MULTIPART_UPLOADS_JOB_TIMEOUT_SECONDS,
     ),
     _bind(REINDEX_ORG_CONTENT_FOR_DEFAULTS, reindex_org_content_for_defaults),
+    _bind(
+        ERASE_DUE_ACCOUNTS,
+        process_account_deletions,
+        timeout=PROCESS_ACCOUNT_DELETIONS_JOB_TIMEOUT_SECONDS,
+        keep_result=0,
+    ),
     # No kept result, so the reconcile schedule can restart a sweep as soon as a run ends.
     _bind(
         REAPPLY_CAPS,
@@ -704,6 +720,12 @@ CORE_SCHEDULED_REGISTRATIONS = (
         timeout=NOTIFY_PENDING_ORG_PURGES_JOB_TIMEOUT_SECONDS,
     ),
     _bind_schedule(
+        PROCESS_ACCOUNT_DELETIONS_SCHEDULE,
+        process_account_deletions,
+        minute=20,
+        timeout=PROCESS_ACCOUNT_DELETIONS_JOB_TIMEOUT_SECONDS,
+    ),
+    _bind_schedule(
         EXPIRE_SUPPORT_SESSIONS_SCHEDULE,
         expire_support_sessions,
         timeout=EXPIRE_SUPPORT_SESSIONS_JOB_TIMEOUT_SECONDS,
@@ -781,6 +803,7 @@ _JOB_REFS = (
     *COLLABORATOR_JOB_REFS,
     *PERMISSION_JOB_REFS,
     *PLATFORM_JOB_REFS,
+    *USERS_JOB_REFS,
     *SUPPORT_SESSION_JOB_REFS,
     *PROJECT_JOB_REFS,
     *REALTIME_JOB_REFS,
@@ -807,6 +830,7 @@ _SCHEDULED_JOB_REFS = (
     *COLLABORATOR_SCHEDULED_JOB_REFS,
     *PERMISSION_SCHEDULED_JOB_REFS,
     *PLATFORM_SCHEDULED_JOB_REFS,
+    *USERS_SCHEDULED_JOB_REFS,
     *SUPPORT_SESSION_SCHEDULED_JOB_REFS,
     *PROJECT_SCHEDULED_JOB_REFS,
     *REALTIME_SCHEDULED_JOB_REFS,

@@ -303,11 +303,29 @@ async def sync_now(
     return woken
 
 
+@dataclass(frozen=True)
+class StagedDisconnect:
+    connection_id: UUID
+    organization_id: UUID
+    generation: int
+    # The provider credentials the cleanup job needs, sealed before the row forgets them.
+    sealed: str | None
+
+
 async def disconnect(
     session: AsyncSession, user_id: UUID, organization_id: UUID, connection_id: UUID
 ) -> None:
     """Both sides keep their events; a later reconnect of the same account re-attaches them."""
     connection = await _owned(session, user_id, organization_id, connection_id, lock=True)
+    staged = await stage_disconnect(session, connection, actor_user_id=user_id)
+    await session.commit()
+    await finish_disconnect(staged)
+
+
+async def stage_disconnect(
+    session: AsyncSession, connection: CalendarConnection, *, actor_user_id: UUID
+) -> StagedDisconnect:
+    """Ungated: the caller holds the row lock and commits before the cleanup is queued."""
     rows = list(
         (
             await session.execute(
@@ -339,16 +357,25 @@ async def disconnect(
     connection.next_discovery_at = None
     await write_audit_event(
         session,
-        organization_id=organization_id,
-        actor_user_id=user_id,
+        organization_id=connection.organization_id,
+        actor_user_id=actor_user_id,
         action=Action.CALENDAR_CONNECTION_DISCONNECTED,
         resource_type=AuditResourceType.CALENDAR,
         resource_id=connection.id,
         details={"provider": connection.provider.value},
     )
-    generation = connection.generation
-    await session.commit()
-    await enqueue_cleanup(connection_id, organization_id, generation, sealed)
+    return StagedDisconnect(
+        connection_id=connection.id,
+        organization_id=connection.organization_id,
+        generation=connection.generation,
+        sealed=sealed,
+    )
+
+
+async def finish_disconnect(staged: StagedDisconnect) -> None:
+    await enqueue_cleanup(
+        staged.connection_id, staged.organization_id, staged.generation, staged.sealed
+    )
 
 
 async def owned_connections(

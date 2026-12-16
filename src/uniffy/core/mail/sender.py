@@ -33,6 +33,7 @@ from uniffy.core.mail.resolver import MailConfigResolver
 from uniffy.core.mail.suppression import SuppressionRepository, _normalize
 from uniffy.core.mail.templates import get_template
 from uniffy.core.models.audit.event import AuditResourceType
+from uniffy.core.users.deletion import account_erasure_started
 from uniffy.infrastructure.database.session import open_session
 
 logger = logger.bind(component="mail")
@@ -199,6 +200,9 @@ class MailSender:
             details["provider_message_id"] = provider_message_id
         if error is not None:
             details["error"] = error
+        if user_id is not None and await account_erasure_started(session, user_id):
+            # The last mails to an erased account go out to an address the log no longer keeps.
+            del details["recipient"]
         await write_audit_event(
             session,
             organization_id=organization_id,

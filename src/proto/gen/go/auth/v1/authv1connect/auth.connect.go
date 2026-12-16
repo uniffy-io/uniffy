@@ -81,6 +81,9 @@ const (
 	// AuthServiceResetPasswordProcedure is the fully-qualified name of the AuthService's ResetPassword
 	// RPC.
 	AuthServiceResetPasswordProcedure = "/auth.v1.AuthService/ResetPassword"
+	// AuthServiceRestoreAccountProcedure is the fully-qualified name of the AuthService's
+	// RestoreAccount RPC.
+	AuthServiceRestoreAccountProcedure = "/auth.v1.AuthService/RestoreAccount"
 )
 
 // AuthServiceClient is a client for the auth.v1.AuthService service.
@@ -122,6 +125,9 @@ type AuthServiceClient interface {
 	VerifyPasswordResetToken(context.Context, *connect.Request[v1.VerifyPasswordResetTokenRequest]) (*connect.Response[v1.VerifyPasswordResetTokenResponse], error)
 	// Consume a password reset token to set a new password.
 	ResetPassword(context.Context, *connect.Request[v1.ResetPasswordRequest]) (*connect.Response[v1.ResetPasswordResponse], error)
+	// Cancel a scheduled account deletion with the restore token a Login returned.
+	// The account becomes active again; the caller then signs in as usual.
+	RestoreAccount(context.Context, *connect.Request[v1.RestoreAccountRequest]) (*connect.Response[v1.RestoreAccountResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the auth.v1.AuthService service. By default, it uses
@@ -237,6 +243,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("ResetPassword")),
 			connect.WithClientOptions(opts...),
 		),
+		restoreAccount: connect.NewClient[v1.RestoreAccountRequest, v1.RestoreAccountResponse](
+			httpClient,
+			baseURL+AuthServiceRestoreAccountProcedure,
+			connect.WithSchema(authServiceMethods.ByName("RestoreAccount")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -259,6 +271,7 @@ type authServiceClient struct {
 	sendPasswordReset        *connect.Client[v1.SendPasswordResetRequest, v1.SendPasswordResetResponse]
 	verifyPasswordResetToken *connect.Client[v1.VerifyPasswordResetTokenRequest, v1.VerifyPasswordResetTokenResponse]
 	resetPassword            *connect.Client[v1.ResetPasswordRequest, v1.ResetPasswordResponse]
+	restoreAccount           *connect.Client[v1.RestoreAccountRequest, v1.RestoreAccountResponse]
 }
 
 // Register calls auth.v1.AuthService.Register.
@@ -346,6 +359,11 @@ func (c *authServiceClient) ResetPassword(ctx context.Context, req *connect.Requ
 	return c.resetPassword.CallUnary(ctx, req)
 }
 
+// RestoreAccount calls auth.v1.AuthService.RestoreAccount.
+func (c *authServiceClient) RestoreAccount(ctx context.Context, req *connect.Request[v1.RestoreAccountRequest]) (*connect.Response[v1.RestoreAccountResponse], error) {
+	return c.restoreAccount.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the auth.v1.AuthService service.
 type AuthServiceHandler interface {
 	// Register a new user account
@@ -385,6 +403,9 @@ type AuthServiceHandler interface {
 	VerifyPasswordResetToken(context.Context, *connect.Request[v1.VerifyPasswordResetTokenRequest]) (*connect.Response[v1.VerifyPasswordResetTokenResponse], error)
 	// Consume a password reset token to set a new password.
 	ResetPassword(context.Context, *connect.Request[v1.ResetPasswordRequest]) (*connect.Response[v1.ResetPasswordResponse], error)
+	// Cancel a scheduled account deletion with the restore token a Login returned.
+	// The account becomes active again; the caller then signs in as usual.
+	RestoreAccount(context.Context, *connect.Request[v1.RestoreAccountRequest]) (*connect.Response[v1.RestoreAccountResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -496,6 +517,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("ResetPassword")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceRestoreAccountHandler := connect.NewUnaryHandler(
+		AuthServiceRestoreAccountProcedure,
+		svc.RestoreAccount,
+		connect.WithSchema(authServiceMethods.ByName("RestoreAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/auth.v1.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceRegisterProcedure:
@@ -532,6 +559,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceVerifyPasswordResetTokenHandler.ServeHTTP(w, r)
 		case AuthServiceResetPasswordProcedure:
 			authServiceResetPasswordHandler.ServeHTTP(w, r)
+		case AuthServiceRestoreAccountProcedure:
+			authServiceRestoreAccountHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -607,4 +636,8 @@ func (UnimplementedAuthServiceHandler) VerifyPasswordResetToken(context.Context,
 
 func (UnimplementedAuthServiceHandler) ResetPassword(context.Context, *connect.Request[v1.ResetPasswordRequest]) (*connect.Response[v1.ResetPasswordResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("auth.v1.AuthService.ResetPassword is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) RestoreAccount(context.Context, *connect.Request[v1.RestoreAccountRequest]) (*connect.Response[v1.RestoreAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("auth.v1.AuthService.RestoreAccount is not implemented"))
 }

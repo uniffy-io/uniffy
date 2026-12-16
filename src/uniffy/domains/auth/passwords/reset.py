@@ -47,6 +47,7 @@ from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.core.models.login.password_reset_token import PasswordResetToken
 from uniffy.core.models.login.user import User
 from uniffy.core.rate_limit import check_rate_limit
+from uniffy.core.users.deletion import pending_account_deletion, restorable_by_owner
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
 from uniffy.domains.mail.jobs.contracts import SEND_EMAIL
 from uniffy.domains.organizations.security import SecurityOperations
@@ -153,7 +154,7 @@ class PasswordResetOperations:
         user = (
             await self._session.execute(select(User).where(User.email == normalized))
         ).scalar_one_or_none()
-        if user is None or not user.is_active:
+        if user is None or not await self._may_reset(user):
             await write_audit_event(
                 self._session,
                 organization_id=None,
@@ -328,9 +329,15 @@ class PasswordResetOperations:
             raise PasswordResetTokenUsedError("Reset link has already been used")
         if token_record.expires_at < datetime.now(UTC):
             raise PasswordResetTokenExpiredError("Reset link has expired")
-        if not user.is_active:
+        if not await self._may_reset(user):
             raise PasswordResetTokenNotFoundError("Reset link is invalid")
         return token_record, user
+
+    async def _may_reset(self, user: User) -> bool:
+        """Without this path a forgotten password would end the chance to restore the account."""
+        if user.is_active:
+            return True
+        return restorable_by_owner(await pending_account_deletion(self._session, user.id))
 
     async def _resolve_primary_org(
         self,

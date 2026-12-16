@@ -17,6 +17,7 @@ from uniffy.domains.files.jobs.media import probe, run_media, thumbnail_args
 from uniffy.domains.files.jobs.processing import commit_processing
 from uniffy.domains.files.jobs.settings import MEDIA_SETTINGS
 from uniffy.domains.files.jobs.source import MEDIA_SOURCE_CTX_KEY, MediaSourceServer
+from uniffy.domains.files.thumbnails import get_thumbnail_key
 from uniffy.infrastructure.database.session import open_session
 from uniffy.vendor.arq import Retry
 
@@ -25,11 +26,6 @@ logger = logger.bind(component="files.jobs.thumbnails")
 THUMB_MAX_SIZE = (400, 400)
 THUMB_QUALITY = 85
 THUMB_FORMAT = "JPEG"
-
-
-def get_thumbnail_key(organization_id: UUID, file_id: UUID) -> str:
-    """Return the S3 key `{org_id}/thumbnails/{file_id}.jpg`."""
-    return f"{organization_id}/thumbnails/{file_id}.jpg"
 
 
 async def generate_image_thumbnail(

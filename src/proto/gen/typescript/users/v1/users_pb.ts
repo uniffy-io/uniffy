@@ -2,8 +2,8 @@
 // @generated from file users/v1/users.proto (package users.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file users/v1/users.proto.
  */
 export const file_users_v1_users: GenFile = /*@__PURE__*/
-  fileDesc("ChR1c2Vycy92MS91c2Vycy5wcm90bxIIdXNlcnMudjEitAMKC1VzZXJQcm9maWxlEgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEhYKCWZ1bGxfbmFtZRgDIAEoCUgAiAEBEhUKCHVzZXJuYW1lGAQgASgJSAGIAQESFwoKYXZhdGFyX3VybBgFIAEoCUgCiAEBEhkKDGFjY2VudF9jb2xvchgGIAEoCUgDiAEBEhgKC2ZvbnRfZmFtaWx5GAcgASgJSASIAQESEQoJaXNfYWN0aXZlGAggASgIEhcKD2lzX3N5c3RlbV9hZG1pbhgJIAEoCBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpoYXNfYXZhdGFyGAwgASgIEhUKCHByb25vdW5zGA0gASgJSAWIAQFCDAoKX2Z1bGxfbmFtZUILCglfdXNlcm5hbWVCDQoLX2F2YXRhcl91cmxCDwoNX2FjY2VudF9jb2xvckIOCgxfZm9udF9mYW1pbHlCCwoJX3Byb25vdW5zIhUKE0dldE15UHJvZmlsZVJlcXVlc3QiOwoUR2V0TXlQcm9maWxlUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnVzZXJzLnYxLlVzZXJQcm9maWxlIj4KF1VwZGF0ZU15UHJvZmlsZVJlc3BvbnNlEiMKBHVzZXIYASABKAsyFS51c2Vycy52MS5Vc2VyUHJvZmlsZSI7ChRVcGxvYWRBdmF0YXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUudXNlcnMudjEuVXNlclByb2ZpbGUiOwoURGVsZXRlQXZhdGFyUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnVzZXJzLnYxLlVzZXJQcm9maWxlIpIBChZVcGRhdGVNeVByb2ZpbGVSZXF1ZXN0EhkKDGFjY2VudF9jb2xvchgBIAEoCUgAiAEBEhgKC2ZvbnRfZmFtaWx5GAIgASgJSAGIAQESFQoIcHJvbm91bnMYAyABKAlIAogBAUIPCg1fYWNjZW50X2NvbG9yQg4KDF9mb250X2ZhbWlseUILCglfcHJvbm91bnMiOwoTVXBsb2FkQXZhdGFyUmVxdWVzdBISCgppbWFnZV9kYXRhGAEgASgMEhAKCGZpbGVuYW1lGAIgASgJIhUKE0RlbGV0ZUF2YXRhclJlcXVlc3Qy0wIKDFVzZXJzU2VydmljZRJNCgxHZXRNeVByb2ZpbGUSHS51c2Vycy52MS5HZXRNeVByb2ZpbGVSZXF1ZXN0Gh4udXNlcnMudjEuR2V0TXlQcm9maWxlUmVzcG9uc2USVgoPVXBkYXRlTXlQcm9maWxlEiAudXNlcnMudjEuVXBkYXRlTXlQcm9maWxlUmVxdWVzdBohLnVzZXJzLnYxLlVwZGF0ZU15UHJvZmlsZVJlc3BvbnNlEk0KDFVwbG9hZEF2YXRhchIdLnVzZXJzLnYxLlVwbG9hZEF2YXRhclJlcXVlc3QaHi51c2Vycy52MS5VcGxvYWRBdmF0YXJSZXNwb25zZRJNCgxEZWxldGVBdmF0YXISHS51c2Vycy52MS5EZWxldGVBdmF0YXJSZXF1ZXN0Gh4udXNlcnMudjEuRGVsZXRlQXZhdGFyUmVzcG9uc2VCN1o1Z2l0aHViLmNvbS91bmlmZnktaW8vdW5pZmZ5LXByb3RvLWdvL3VzZXJzL3YxO3VzZXJzdjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChR1c2Vycy92MS91c2Vycy5wcm90bxIIdXNlcnMudjEitAMKC1VzZXJQcm9maWxlEgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEhYKCWZ1bGxfbmFtZRgDIAEoCUgAiAEBEhUKCHVzZXJuYW1lGAQgASgJSAGIAQESFwoKYXZhdGFyX3VybBgFIAEoCUgCiAEBEhkKDGFjY2VudF9jb2xvchgGIAEoCUgDiAEBEhgKC2ZvbnRfZmFtaWx5GAcgASgJSASIAQESEQoJaXNfYWN0aXZlGAggASgIEhcKD2lzX3N5c3RlbV9hZG1pbhgJIAEoCBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpoYXNfYXZhdGFyGAwgASgIEhUKCHByb25vdW5zGA0gASgJSAWIAQFCDAoKX2Z1bGxfbmFtZUILCglfdXNlcm5hbWVCDQoLX2F2YXRhcl91cmxCDwoNX2FjY2VudF9jb2xvckIOCgxfZm9udF9mYW1pbHlCCwoJX3Byb25vdW5zIhUKE0dldE15UHJvZmlsZVJlcXVlc3QiOwoUR2V0TXlQcm9maWxlUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnVzZXJzLnYxLlVzZXJQcm9maWxlIj4KF1VwZGF0ZU15UHJvZmlsZVJlc3BvbnNlEiMKBHVzZXIYASABKAsyFS51c2Vycy52MS5Vc2VyUHJvZmlsZSI7ChRVcGxvYWRBdmF0YXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUudXNlcnMudjEuVXNlclByb2ZpbGUiOwoURGVsZXRlQXZhdGFyUmVzcG9uc2USIwoEdXNlchgBIAEoCzIVLnVzZXJzLnYxLlVzZXJQcm9maWxlIpIBChZVcGRhdGVNeVByb2ZpbGVSZXF1ZXN0EhkKDGFjY2VudF9jb2xvchgBIAEoCUgAiAEBEhgKC2ZvbnRfZmFtaWx5GAIgASgJSAGIAQESFQoIcHJvbm91bnMYAyABKAlIAogBAUIPCg1fYWNjZW50X2NvbG9yQg4KDF9mb250X2ZhbWlseUILCglfcHJvbm91bnMiOwoTVXBsb2FkQXZhdGFyUmVxdWVzdBISCgppbWFnZV9kYXRhGAEgASgMEhAKCGZpbGVuYW1lGAIgASgJIhUKE0RlbGV0ZUF2YXRhclJlcXVlc3QiwgEKG0FjY291bnREZWxldGlvbk9yZ2FuaXphdGlvbhIXCg9vcmdhbml6YXRpb25faWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRzbHVnGAMgASgJEgwKBHJvbGUYBCABKAkSPQoHb3V0Y29tZRgFIAEoDjIsLnVzZXJzLnYxLkFjY291bnREZWxldGlvbk9yZ2FuaXphdGlvbk91dGNvbWUSIQoZb3RoZXJfYWN0aXZlX21lbWJlcl9jb3VudBgGIAEoBSIiCiBHZXRBY2NvdW50RGVsZXRpb25QcmV2aWV3UmVxdWVzdCL5AQohR2V0QWNjb3VudERlbGV0aW9uUHJldmlld1Jlc3BvbnNlEjwKDW9yZ2FuaXphdGlvbnMYASADKAsyJS51c2Vycy52MS5BY2NvdW50RGVsZXRpb25Pcmdhbml6YXRpb24SEgoKZ3JhY2VfZGF5cxgCIAEoBRIxCg1zY2hlZHVsZWRfZm9yGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIeChZzZWNvbmRfZmFjdG9yX3JlcXVpcmVkGAQgASgIEhQKDHBhc3N3b3JkX3NldBgFIAEoCBIZChFsYXN0X3N5c3RlbV9hZG1pbhgGIAEoCCK/AQoWRGVsZXRlTXlBY2NvdW50UmVxdWVzdBIQCghwYXNzd29yZBgBIAEoCRIfChJzZWNvbmRfZmFjdG9yX2NvZGUYAiABKAlIAIgBARIhChRzZWNvbmRfZmFjdG9yX21ldGhvZBgDIAEoCUgBiAEBEh8KF2RlbGV0ZV9hdXRob3JlZF9jb250ZW50GAQgASgIQhUKE19zZWNvbmRfZmFjdG9yX2NvZGVCFwoVX3NlY29uZF9mYWN0b3JfbWV0aG9kIkwKF0RlbGV0ZU15QWNjb3VudFJlc3BvbnNlEjEKDXNjaGVkdWxlZF9mb3IYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wKvsBCiJBY2NvdW50RGVsZXRpb25Pcmdhbml6YXRpb25PdXRjb21lEjUKMUFDQ09VTlRfREVMRVRJT05fT1JHQU5JWkFUSU9OX09VVENPTUVfVU5TUEVDSUZJRUQQABIuCipBQ0NPVU5UX0RFTEVUSU9OX09SR0FOSVpBVElPTl9PVVRDT01FX0xFRlQQARIxCi1BQ0NPVU5UX0RFTEVUSU9OX09SR0FOSVpBVElPTl9PVVRDT01FX0RFTEVURUQQAhI7CjdBQ0NPVU5UX0RFTEVUSU9OX09SR0FOSVpBVElPTl9PVVRDT01FX1RSQU5TRkVSX1JFUVVJUkVEEAMyoQQKDFVzZXJzU2VydmljZRJNCgxHZXRNeVByb2ZpbGUSHS51c2Vycy52MS5HZXRNeVByb2ZpbGVSZXF1ZXN0Gh4udXNlcnMudjEuR2V0TXlQcm9maWxlUmVzcG9uc2USVgoPVXBkYXRlTXlQcm9maWxlEiAudXNlcnMudjEuVXBkYXRlTXlQcm9maWxlUmVxdWVzdBohLnVzZXJzLnYxLlVwZGF0ZU15UHJvZmlsZVJlc3BvbnNlEk0KDFVwbG9hZEF2YXRhchIdLnVzZXJzLnYxLlVwbG9hZEF2YXRhclJlcXVlc3QaHi51c2Vycy52MS5VcGxvYWRBdmF0YXJSZXNwb25zZRJNCgxEZWxldGVBdmF0YXISHS51c2Vycy52MS5EZWxldGVBdmF0YXJSZXF1ZXN0Gh4udXNlcnMudjEuRGVsZXRlQXZhdGFyUmVzcG9uc2USdAoZR2V0QWNjb3VudERlbGV0aW9uUHJldmlldxIqLnVzZXJzLnYxLkdldEFjY291bnREZWxldGlvblByZXZpZXdSZXF1ZXN0GisudXNlcnMudjEuR2V0QWNjb3VudERlbGV0aW9uUHJldmlld1Jlc3BvbnNlElYKD0RlbGV0ZU15QWNjb3VudBIgLnVzZXJzLnYxLkRlbGV0ZU15QWNjb3VudFJlcXVlc3QaIS51c2Vycy52MS5EZWxldGVNeUFjY291bnRSZXNwb25zZUI3WjVnaXRodWIuY29tL3VuaWZmeS1pby91bmlmZnktcHJvdG8tZ28vdXNlcnMvdjE7dXNlcnN2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message users.v1.UserProfile
@@ -242,6 +242,204 @@ export const DeleteAvatarRequestSchema: GenMessage<DeleteAvatarRequest> = /*@__P
   messageDesc(file_users_v1_users, 8);
 
 /**
+ * @generated from message users.v1.AccountDeletionOrganization
+ */
+export type AccountDeletionOrganization = Message<"users.v1.AccountDeletionOrganization"> & {
+  /**
+   * @generated from field: string organization_id = 1;
+   */
+  organizationId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string slug = 3;
+   */
+  slug: string;
+
+  /**
+   * MEMBER / ADMIN / OWNER
+   *
+   * @generated from field: string role = 4;
+   */
+  role: string;
+
+  /**
+   * @generated from field: users.v1.AccountDeletionOrganizationOutcome outcome = 5;
+   */
+  outcome: AccountDeletionOrganizationOutcome;
+
+  /**
+   * @generated from field: int32 other_active_member_count = 6;
+   */
+  otherActiveMemberCount: number;
+};
+
+/**
+ * Describes the message users.v1.AccountDeletionOrganization.
+ * Use `create(AccountDeletionOrganizationSchema)` to create a new message.
+ */
+export const AccountDeletionOrganizationSchema: GenMessage<AccountDeletionOrganization> = /*@__PURE__*/
+  messageDesc(file_users_v1_users, 9);
+
+/**
+ * @generated from message users.v1.GetAccountDeletionPreviewRequest
+ */
+export type GetAccountDeletionPreviewRequest = Message<"users.v1.GetAccountDeletionPreviewRequest"> & {
+};
+
+/**
+ * Describes the message users.v1.GetAccountDeletionPreviewRequest.
+ * Use `create(GetAccountDeletionPreviewRequestSchema)` to create a new message.
+ */
+export const GetAccountDeletionPreviewRequestSchema: GenMessage<GetAccountDeletionPreviewRequest> = /*@__PURE__*/
+  messageDesc(file_users_v1_users, 10);
+
+/**
+ * @generated from message users.v1.GetAccountDeletionPreviewResponse
+ */
+export type GetAccountDeletionPreviewResponse = Message<"users.v1.GetAccountDeletionPreviewResponse"> & {
+  /**
+   * @generated from field: repeated users.v1.AccountDeletionOrganization organizations = 1;
+   */
+  organizations: AccountDeletionOrganization[];
+
+  /**
+   * @generated from field: int32 grace_days = 2;
+   */
+  graceDays: number;
+
+  /**
+   * When the account would be erased if the request were made now.
+   *
+   * @generated from field: google.protobuf.Timestamp scheduled_for = 3;
+   */
+  scheduledFor?: Timestamp | undefined;
+
+  /**
+   * @generated from field: bool second_factor_required = 4;
+   */
+  secondFactorRequired: boolean;
+
+  /**
+   * False for an account that signs in without a password; it must set one first.
+   *
+   * @generated from field: bool password_set = 5;
+   */
+  passwordSet: boolean;
+
+  /**
+   * The caller is the only active platform operator, which blocks the request.
+   *
+   * @generated from field: bool last_system_admin = 6;
+   */
+  lastSystemAdmin: boolean;
+};
+
+/**
+ * Describes the message users.v1.GetAccountDeletionPreviewResponse.
+ * Use `create(GetAccountDeletionPreviewResponseSchema)` to create a new message.
+ */
+export const GetAccountDeletionPreviewResponseSchema: GenMessage<GetAccountDeletionPreviewResponse> = /*@__PURE__*/
+  messageDesc(file_users_v1_users, 11);
+
+/**
+ * @generated from message users.v1.DeleteMyAccountRequest
+ */
+export type DeleteMyAccountRequest = Message<"users.v1.DeleteMyAccountRequest"> & {
+  /**
+   * @generated from field: string password = 1;
+   */
+  password: string;
+
+  /**
+   * Required when the account has two-factor authentication enabled.
+   *
+   * @generated from field: optional string second_factor_code = 2;
+   */
+  secondFactorCode?: string | undefined;
+
+  /**
+   * "totp" (default) or "recovery_code".
+   *
+   * @generated from field: optional string second_factor_method = 3;
+   */
+  secondFactorMethod?: string | undefined;
+
+  /**
+   * Also destroy the caller's own messages and comments in shared spaces of
+   * organizations that continue. Shared documents and projects are unaffected.
+   *
+   * @generated from field: bool delete_authored_content = 4;
+   */
+  deleteAuthoredContent: boolean;
+};
+
+/**
+ * Describes the message users.v1.DeleteMyAccountRequest.
+ * Use `create(DeleteMyAccountRequestSchema)` to create a new message.
+ */
+export const DeleteMyAccountRequestSchema: GenMessage<DeleteMyAccountRequest> = /*@__PURE__*/
+  messageDesc(file_users_v1_users, 12);
+
+/**
+ * @generated from message users.v1.DeleteMyAccountResponse
+ */
+export type DeleteMyAccountResponse = Message<"users.v1.DeleteMyAccountResponse"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp scheduled_for = 1;
+   */
+  scheduledFor?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message users.v1.DeleteMyAccountResponse.
+ * Use `create(DeleteMyAccountResponseSchema)` to create a new message.
+ */
+export const DeleteMyAccountResponseSchema: GenMessage<DeleteMyAccountResponse> = /*@__PURE__*/
+  messageDesc(file_users_v1_users, 13);
+
+/**
+ * @generated from enum users.v1.AccountDeletionOrganizationOutcome
+ */
+export enum AccountDeletionOrganizationOutcome {
+  /**
+   * @generated from enum value: ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The membership ends. Shared content stays with the organization.
+   *
+   * @generated from enum value: ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT = 1;
+   */
+  LEFT = 1,
+
+  /**
+   * The caller is the only active member, so the organization is erased with the account.
+   *
+   * @generated from enum value: ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED = 2;
+   */
+  DELETED = 2,
+
+  /**
+   * The caller owns it and other members are active: a new owner must be chosen first.
+   *
+   * @generated from enum value: ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED = 3;
+   */
+  TRANSFER_REQUIRED = 3,
+}
+
+/**
+ * Describes the enum users.v1.AccountDeletionOrganizationOutcome.
+ */
+export const AccountDeletionOrganizationOutcomeSchema: GenEnum<AccountDeletionOrganizationOutcome> = /*@__PURE__*/
+  enumDesc(file_users_v1_users, 0);
+
+/**
  * @generated from service users.v1.UsersService
  */
 export const UsersService: GenService<{
@@ -276,6 +474,31 @@ export const UsersService: GenService<{
     methodKind: "unary";
     input: typeof DeleteAvatarRequestSchema;
     output: typeof DeleteAvatarResponseSchema;
+  },
+  /**
+   * What deleting the caller's account would do right now: the outcome for each
+   * organization they belong to, the erasure date, and what the request needs.
+   *
+   * @generated from rpc users.v1.UsersService.GetAccountDeletionPreview
+   */
+  getAccountDeletionPreview: {
+    methodKind: "unary";
+    input: typeof GetAccountDeletionPreviewRequestSchema;
+    output: typeof GetAccountDeletionPreviewResponseSchema;
+  },
+  /**
+   * Schedule the caller's account for erasure. The account is locked and every
+   * session ends at once; signing in before the scheduled date offers to restore
+   * it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+   * principal. A wrong password or second factor answers PERMISSION_DENIED with
+   * reason "reauth_failed" and leaves the session intact.
+   *
+   * @generated from rpc users.v1.UsersService.DeleteMyAccount
+   */
+  deleteMyAccount: {
+    methodKind: "unary";
+    input: typeof DeleteMyAccountRequestSchema;
+    output: typeof DeleteMyAccountResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_users_v1_users, 0);

@@ -501,3 +501,19 @@ async def shared(
         yield document
     finally:
         await discard(document.doc.key)
+
+
+class _NoDeploymentRows:
+    def __init__(self, session: object) -> None:
+        del session
+
+    async def get_namespace(self, namespace: str) -> dict[str, object]:
+        return {}
+
+
+@pytest.fixture
+def default_deletion_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An operator's grace period saved in this database must not decide these tests."""
+    monkeypatch.setattr(
+        "uniffy.core.config.account_deletion.DeploymentSettingsOperations", _NoDeploymentRows
+    )

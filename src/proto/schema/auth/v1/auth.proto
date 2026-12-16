@@ -67,6 +67,10 @@ service AuthService {
 
   // Consume a password reset token to set a new password.
   rpc ResetPassword(ResetPasswordRequest) returns (ResetPasswordResponse);
+
+  // Cancel a scheduled account deletion with the restore token a Login returned.
+  // The account becomes active again; the caller then signs in as usual.
+  rpc RestoreAccount(RestoreAccountRequest) returns (RestoreAccountResponse);
 }
 
 // Request Messages
@@ -138,7 +142,7 @@ message RegisterResponse {
   string asset_cookie = 10;
 }
 
-// Login outcome. One of three variants:
+// Login outcome. One of four variants:
 //
 // * ``auth_result`` -- password ok, MFA not required, real session
 //   tokens returned (today's behaviour).
@@ -148,13 +152,37 @@ message RegisterResponse {
 //   requires MFA but the user has not enrolled yet AND the grace
 //   window has expired. Client must complete enrollment with the
 //   short-lived ``enrollment_token`` and try login again.
+// * ``pending_deletion`` -- password ok, but the account is scheduled for
+//   deletion. No session is issued; the client offers to restore the
+//   account with ``AuthService.RestoreAccount``.
 message LoginResponse {
   oneof result {
     AuthResult auth_result = 1;
     MfaChallenge mfa_challenge = 2;
     EnrollmentRequired enrollment_required = 3;
+    PendingAccountDeletion pending_deletion = 4;
   }
 }
+
+// Mid-login state when the password was correct but the account is locked
+// awaiting erasure. ``restore_token`` is a 5-min JWT (``type=account_restore``)
+// that only ``AuthService.RestoreAccount`` accepts.
+message PendingAccountDeletion {
+  string restore_token = 1;
+  google.protobuf.Timestamp scheduled_for = 2;
+  // The account has two factor authentication on, so the restore asks for a code as the
+  // deletion did.
+  bool second_factor_required = 3;
+}
+
+message RestoreAccountRequest {
+  string restore_token = 1;
+  optional string second_factor_code = 2;
+  // "totp" (the default) or "recovery_code".
+  optional string second_factor_method = 3;
+}
+
+message RestoreAccountResponse {}
 
 // Successful authentication tokens. Used as the success variant of
 // ``LoginResponse`` and (for clarity) the shape every other auth-path

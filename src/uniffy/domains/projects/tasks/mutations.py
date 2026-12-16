@@ -1,5 +1,6 @@
 """Task update and deletion workflows."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -20,7 +21,7 @@ from uniffy.core.models.projects.field_definition import (
 from uniffy.core.models.projects.task import Task
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.realtime.lifecycle import stage_hard_delete
-from uniffy.core.realtime.live import TextMerge, stage_text_merge
+from uniffy.core.realtime.live import AfterCommit, TextMerge, stage_text_merge
 from uniffy.core.realtime.publisher import publish_content_replace, publish_perm_change
 from uniffy.core.realtime.storage import lock_document
 from uniffy.core.search.indexer import build_content_urn
@@ -43,9 +44,17 @@ from uniffy.domains.projects.time.cleanup import (
 )
 from uniffy.domains.projects.watchers.operations import WatcherOperations
 from uniffy.domains.search.rename import propagate_rename
-from uniffy.domains.tags.operations import TagOperations
+from uniffy.domains.tags.operations import StagedTagRemoval, TagOperations
 
 logger = logger.bind(component="projects.tasks.mutations")
+
+
+@dataclass(frozen=True)
+class StagedTaskDelete:
+    task_id: UUID
+    organization_id: UUID
+    retire: AfterCommit
+    tags: StagedTagRemoval | None
 
 
 class TaskMutationOperations:
@@ -381,11 +390,29 @@ class TaskMutationOperations:
         task_id: UUID,
         permanent: bool = False,
     ) -> bool:
-        key = (ContentType.TASK, task_id)
-        await lock_document(self.session, key, organization_id)
+        await lock_document(self.session, (ContentType.TASK, task_id), organization_id)
         task = await self.content.get_for_delete(user_id, organization_id, task_id)
+        staged = await self.stage_delete(task, actor_id=user_id, permanent=permanent)
+
+        await write_audit_event(
+            self.session,
+            organization_id=organization_id,
+            actor_user_id=user_id,
+            action=(Action.TASK_PERMANENTLY_DELETED if permanent else Action.TASK_DELETED),
+            resource_type=AuditResourceType.TASK,
+            resource_id=task_id,
+            details={"title": task.title, "project_id": str(task.project_id)},
+        )
+
+        await self.session.commit()
+        await self.finish_delete_after_commit(staged)
+        return True
+
+    async def stage_delete(self, task: Task, *, actor_id: UUID, permanent: bool) -> StagedTaskDelete:
+        """Checks no access: the caller authorizes, holds the task's document lock and audits."""
+        task_id, organization_id = task.id, task.organization_id
         # Tasks have no restore path, so trash removes the live document as well.
-        retire = await stage_hard_delete(self.buffer, self.session, key)
+        retire = await stage_hard_delete(self.buffer, self.session, (ContentType.TASK, task_id))
 
         staged_tags = None
         if permanent:
@@ -393,7 +420,7 @@ class TaskMutationOperations:
             await stage_delete_time_records(self.session, organization_id, [task_id])
             tag_ops = TagOperations(self.session, self.content.search_indexer)
             staged_tags = await tag_ops.stage_unassign_all_for_urn(
-                actor_id=user_id,
+                actor_id=actor_id,
                 organization_id=organization_id,
                 content_urn=build_content_urn(self.content.content_type, task_id),
             )
@@ -412,23 +439,23 @@ class TaskMutationOperations:
         else:
             task.is_deleted = True
             task.deleted_at = datetime.now(UTC)
-
-        await write_audit_event(
-            self.session,
-            organization_id=organization_id,
-            actor_user_id=user_id,
-            action=(Action.TASK_PERMANENTLY_DELETED if permanent else Action.TASK_DELETED),
-            resource_type=AuditResourceType.TASK,
-            resource_id=task_id,
-            details={"title": task.title, "project_id": str(task.project_id)},
+        return StagedTaskDelete(
+            task_id=task_id, organization_id=organization_id, retire=retire, tags=staged_tags
         )
 
-        await self.session.commit()
-        await retire()
-        if staged_tags is not None:
-            await tag_ops.finish_unassign_all_after_commit(staged_tags)
-        await publish_perm_change(ContentType.TASK, task_id, None, None)
+    async def finish_delete_after_commit(self, staged: StagedTaskDelete) -> None:
+        await staged.retire()
+        if staged.tags is not None:
+            # The row is gone for good, so a failure here must not leave it searchable.
+            try:
+                await TagOperations(
+                    self.session, self.content.search_indexer
+                ).finish_unassign_all_after_commit(staged.tags)
+            except Exception:
+                logger.opt(exception=True).warning(
+                    "Task deleted with stale tag projections", task_id=str(staged.task_id)
+                )
+        await publish_perm_change(ContentType.TASK, staged.task_id, None, None)
         await self.content.search_indexer.remove(
-            build_content_urn(self.content.content_type, task_id), organization_id
+            build_content_urn(self.content.content_type, staged.task_id), staged.organization_id
         )
-        return True

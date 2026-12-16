@@ -35,6 +35,7 @@ from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_session import UserSession
 from uniffy.core.rate_limit import check_rate_limit
+from uniffy.core.users.deletion import pending_account_deletion, restorable_by_owner
 from uniffy.domains.auth.contracts import hash_refresh_token
 from uniffy.domains.auth.errors import AuthenticationError, RegistrationError, TokenError
 from uniffy.domains.auth.metrics import AUTH_ATTEMPTS_TOTAL
@@ -46,7 +47,10 @@ from uniffy.domains.auth.mfa.enforcement import (
     MfaRequirement,
     evaluate_mfa_requirement,
 )
+from uniffy.domains.auth.reauth import second_factor_required
+from uniffy.domains.auth.restore import create_account_restore_token
 from uniffy.domains.auth.types import (
+    AccountDeletionPending,
     AuthOutcome,
     AuthResult,
     MfaChallengeRequired,
@@ -127,8 +131,34 @@ class AuthOperations:
             if user is None or not password_matches:
                 raise AuthenticationError(INVALID_CREDENTIALS)
 
+            # Only the holder of the password learns that the account is deactivated or
+            # awaiting deletion: the check above has already passed.
             if not user.is_active:
-                raise AuthenticationError("User account is deactivated")
+                pending = await pending_account_deletion(self._session, user.id)
+                if pending is None or not restorable_by_owner(pending):
+                    raise AuthenticationError("User account is deactivated")
+                await write_audit_event(
+                    self._session,
+                    organization_id=None,
+                    actor_user_id=user.id,
+                    action=Action.AUTH_LOGIN_FAILURE,
+                    resource_type=AuditResourceType.USER,
+                    resource_id=user.id,
+                    details={"failure_reason": "account_deletion_pending"},
+                )
+                await self._session.commit()
+                AUTH_ATTEMPTS_TOTAL.labels(
+                    operation="authenticate", outcome="pending_deletion"
+                ).inc()
+                return AccountDeletionPending(
+                    restore_token=create_account_restore_token(
+                        user.id, token_version=user.token_version
+                    ),
+                    scheduled_for=pending.scheduled_for,
+                    second_factor_required=await second_factor_required(
+                        self._session, user, self._call_lifecycle
+                    ),
+                )
 
             organization_slug_resolved: str | None = None
             organization_role = None

@@ -11,6 +11,14 @@ class ObjectNotFoundError(LookupError):
     """The key names no object, so callers can answer not found instead of failing."""
 
 
+class ObjectDeletionError(RuntimeError):
+    """The store accepted a bulk delete and refused some of its keys, which still exist."""
+
+    def __init__(self, failed: int) -> None:
+        self.failed = failed
+        super().__init__(f"{failed} stored objects could not be deleted")
+
+
 class ObjectStorage(Protocol):
     @property
     def bucket_name(self) -> str: ...
@@ -87,6 +95,10 @@ class ObjectStorage(Protocol):
     async def delete_object(self, key: str) -> None: ...
 
     async def delete_objects(self, keys: list[str]) -> None: ...
+
+    async def delete_prefix(self, prefix: str) -> int:
+        """Delete every object whose key starts with ``prefix`` and return how many went."""
+        ...
 
     async def object_exists(self, key: str) -> bool: ...
 

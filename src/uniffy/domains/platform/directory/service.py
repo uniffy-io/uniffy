@@ -2,6 +2,8 @@
 
 from connectrpc.request import RequestContext
 from uniffy_proto.superadmin.v1.system_directory_pb import (
+    CancelUserDeletionRequest,
+    CancelUserDeletionResponse,
     CreateOrganizationRequest,
     CreateOrganizationResponse,
     CreateUserRequest,
@@ -20,6 +22,8 @@ from uniffy_proto.superadmin.v1.system_directory_pb import (
     ListUsersResponse,
     RestoreOrganizationRequest,
     RestoreOrganizationResponse,
+    ScheduleUserDeletionRequest,
+    ScheduleUserDeletionResponse,
     SetSystemAdminRequest,
     SetSystemAdminResponse,
     SuspendOrganizationRequest,
@@ -122,3 +126,13 @@ class SystemUsersServiceImpl:
         self, request: SetSystemAdminRequest, ctx: RequestContext
     ) -> SetSystemAdminResponse:
         return await self._handlers.set_system_admin(request, ctx)
+
+    async def schedule_user_deletion(
+        self, request: ScheduleUserDeletionRequest, ctx: RequestContext
+    ) -> ScheduleUserDeletionResponse:
+        return await self._handlers.schedule_user_deletion(request, ctx)
+
+    async def cancel_user_deletion(
+        self, request: CancelUserDeletionRequest, ctx: RequestContext
+    ) -> CancelUserDeletionResponse:
+        return await self._handlers.cancel_user_deletion(request, ctx)

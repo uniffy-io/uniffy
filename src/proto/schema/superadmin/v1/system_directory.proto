@@ -75,6 +75,16 @@ service SystemUsersService {
   // a platform operator; revoking demotes back to a regular user.
   // Cannot revoke from yourself.
   rpc SetSystemAdmin(SetSystemAdminRequest) returns (SetSystemAdminResponse) {}
+
+  // Schedule one account for erasure on the person's behalf, for requests that
+  // arrive outside the app. Locks the account and kills its tokens at once.
+  // ``skip_grace`` erases at the next worker run instead of after the grace
+  // period. Refuses the caller's own account and the last active operator.
+  rpc ScheduleUserDeletion(ScheduleUserDeletionRequest) returns (ScheduleUserDeletionResponse) {}
+
+  // Cancel a scheduled erasure and reactivate the account. Has no effect once
+  // the account is erased.
+  rpc CancelUserDeletion(CancelUserDeletionRequest) returns (CancelUserDeletionResponse) {}
 }
 
 // One row in the cross-tenant organizations table.
@@ -157,6 +167,10 @@ message PlatformUserSummary {
   // AND actor_user_id=user.id). Null until the user has logged in.
   optional google.protobuf.Timestamp last_login_at = 10;
   google.protobuf.Timestamp created_at = 11;
+  // Set while the account is locked awaiting erasure.
+  optional google.protobuf.Timestamp deletion_scheduled_for = 12;
+  // Set once the account is erased; the row is an anonymous placeholder.
+  optional google.protobuf.Timestamp erased_at = 13;
 }
 
 message PlatformUserDetail {
@@ -351,6 +365,37 @@ message ForceLogoutUserRequest {
 }
 
 message ForceLogoutUserResponse {}
+
+message ScheduleUserDeletionRequest {
+  string user_id = 1;
+  string reason = 2;
+  bool skip_grace = 3;
+  // Also destroy the person's own messages and comments in shared spaces.
+  bool delete_authored_content = 4;
+  // The operator's own password, required with ``skip_grace``: nothing undoes
+  // that erasure, so a session alone does not authorize it. A wrong password
+  // or code answers PERMISSION_DENIED with reason ``reauth_failed``.
+  optional string password = 5;
+  // Required with ``skip_grace`` when the operator has two-factor
+  // authentication on; a missing one answers FAILED_PRECONDITION with reason
+  // ``second_factor_required``.
+  optional string second_factor_code = 6;
+  // ``totp`` (default) or ``recovery_code``.
+  optional string second_factor_method = 7;
+}
+
+message ScheduleUserDeletionResponse {
+  PlatformUserDetail user = 1;
+}
+
+message CancelUserDeletionRequest {
+  string user_id = 1;
+  string reason = 2;
+}
+
+message CancelUserDeletionResponse {
+  PlatformUserDetail user = 1;
+}
 
 message SetSystemAdminRequest {
   string user_id = 1;

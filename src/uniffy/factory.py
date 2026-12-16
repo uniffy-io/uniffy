@@ -585,7 +585,7 @@ def _create_api_dispatcher(
     add_rpc(
         "/users.v1.UsersService",
         UsersServiceASGIApplication,
-        UsersServiceImpl(storage, search_indexer),
+        UsersServiceImpl(storage, search_indexer, call_lifecycle),
         read_max_bytes=AVATAR_RPC_READ_MAX_BYTES,
     )
     add_rpc(

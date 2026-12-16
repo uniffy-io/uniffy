@@ -45,6 +45,12 @@ const (
 	// UsersServiceDeleteAvatarProcedure is the fully-qualified name of the UsersService's DeleteAvatar
 	// RPC.
 	UsersServiceDeleteAvatarProcedure = "/users.v1.UsersService/DeleteAvatar"
+	// UsersServiceGetAccountDeletionPreviewProcedure is the fully-qualified name of the UsersService's
+	// GetAccountDeletionPreview RPC.
+	UsersServiceGetAccountDeletionPreviewProcedure = "/users.v1.UsersService/GetAccountDeletionPreview"
+	// UsersServiceDeleteMyAccountProcedure is the fully-qualified name of the UsersService's
+	// DeleteMyAccount RPC.
+	UsersServiceDeleteMyAccountProcedure = "/users.v1.UsersService/DeleteMyAccount"
 )
 
 // UsersServiceClient is a client for the users.v1.UsersService service.
@@ -53,6 +59,15 @@ type UsersServiceClient interface {
 	UpdateMyProfile(context.Context, *connect.Request[v1.UpdateMyProfileRequest]) (*connect.Response[v1.UpdateMyProfileResponse], error)
 	UploadAvatar(context.Context, *connect.Request[v1.UploadAvatarRequest]) (*connect.Response[v1.UploadAvatarResponse], error)
 	DeleteAvatar(context.Context, *connect.Request[v1.DeleteAvatarRequest]) (*connect.Response[v1.DeleteAvatarResponse], error)
+	// What deleting the caller's account would do right now: the outcome for each
+	// organization they belong to, the erasure date, and what the request needs.
+	GetAccountDeletionPreview(context.Context, *connect.Request[v1.GetAccountDeletionPreviewRequest]) (*connect.Response[v1.GetAccountDeletionPreviewResponse], error)
+	// Schedule the caller's account for erasure. The account is locked and every
+	// session ends at once; signing in before the scheduled date offers to restore
+	// it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+	// principal. A wrong password or second factor answers PERMISSION_DENIED with
+	// reason "reauth_failed" and leaves the session intact.
+	DeleteMyAccount(context.Context, *connect.Request[v1.DeleteMyAccountRequest]) (*connect.Response[v1.DeleteMyAccountResponse], error)
 }
 
 // NewUsersServiceClient constructs a client for the users.v1.UsersService service. By default, it
@@ -90,15 +105,29 @@ func NewUsersServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(usersServiceMethods.ByName("DeleteAvatar")),
 			connect.WithClientOptions(opts...),
 		),
+		getAccountDeletionPreview: connect.NewClient[v1.GetAccountDeletionPreviewRequest, v1.GetAccountDeletionPreviewResponse](
+			httpClient,
+			baseURL+UsersServiceGetAccountDeletionPreviewProcedure,
+			connect.WithSchema(usersServiceMethods.ByName("GetAccountDeletionPreview")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteMyAccount: connect.NewClient[v1.DeleteMyAccountRequest, v1.DeleteMyAccountResponse](
+			httpClient,
+			baseURL+UsersServiceDeleteMyAccountProcedure,
+			connect.WithSchema(usersServiceMethods.ByName("DeleteMyAccount")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // usersServiceClient implements UsersServiceClient.
 type usersServiceClient struct {
-	getMyProfile    *connect.Client[v1.GetMyProfileRequest, v1.GetMyProfileResponse]
-	updateMyProfile *connect.Client[v1.UpdateMyProfileRequest, v1.UpdateMyProfileResponse]
-	uploadAvatar    *connect.Client[v1.UploadAvatarRequest, v1.UploadAvatarResponse]
-	deleteAvatar    *connect.Client[v1.DeleteAvatarRequest, v1.DeleteAvatarResponse]
+	getMyProfile              *connect.Client[v1.GetMyProfileRequest, v1.GetMyProfileResponse]
+	updateMyProfile           *connect.Client[v1.UpdateMyProfileRequest, v1.UpdateMyProfileResponse]
+	uploadAvatar              *connect.Client[v1.UploadAvatarRequest, v1.UploadAvatarResponse]
+	deleteAvatar              *connect.Client[v1.DeleteAvatarRequest, v1.DeleteAvatarResponse]
+	getAccountDeletionPreview *connect.Client[v1.GetAccountDeletionPreviewRequest, v1.GetAccountDeletionPreviewResponse]
+	deleteMyAccount           *connect.Client[v1.DeleteMyAccountRequest, v1.DeleteMyAccountResponse]
 }
 
 // GetMyProfile calls users.v1.UsersService.GetMyProfile.
@@ -121,12 +150,31 @@ func (c *usersServiceClient) DeleteAvatar(ctx context.Context, req *connect.Requ
 	return c.deleteAvatar.CallUnary(ctx, req)
 }
 
+// GetAccountDeletionPreview calls users.v1.UsersService.GetAccountDeletionPreview.
+func (c *usersServiceClient) GetAccountDeletionPreview(ctx context.Context, req *connect.Request[v1.GetAccountDeletionPreviewRequest]) (*connect.Response[v1.GetAccountDeletionPreviewResponse], error) {
+	return c.getAccountDeletionPreview.CallUnary(ctx, req)
+}
+
+// DeleteMyAccount calls users.v1.UsersService.DeleteMyAccount.
+func (c *usersServiceClient) DeleteMyAccount(ctx context.Context, req *connect.Request[v1.DeleteMyAccountRequest]) (*connect.Response[v1.DeleteMyAccountResponse], error) {
+	return c.deleteMyAccount.CallUnary(ctx, req)
+}
+
 // UsersServiceHandler is an implementation of the users.v1.UsersService service.
 type UsersServiceHandler interface {
 	GetMyProfile(context.Context, *connect.Request[v1.GetMyProfileRequest]) (*connect.Response[v1.GetMyProfileResponse], error)
 	UpdateMyProfile(context.Context, *connect.Request[v1.UpdateMyProfileRequest]) (*connect.Response[v1.UpdateMyProfileResponse], error)
 	UploadAvatar(context.Context, *connect.Request[v1.UploadAvatarRequest]) (*connect.Response[v1.UploadAvatarResponse], error)
 	DeleteAvatar(context.Context, *connect.Request[v1.DeleteAvatarRequest]) (*connect.Response[v1.DeleteAvatarResponse], error)
+	// What deleting the caller's account would do right now: the outcome for each
+	// organization they belong to, the erasure date, and what the request needs.
+	GetAccountDeletionPreview(context.Context, *connect.Request[v1.GetAccountDeletionPreviewRequest]) (*connect.Response[v1.GetAccountDeletionPreviewResponse], error)
+	// Schedule the caller's account for erasure. The account is locked and every
+	// session ends at once; signing in before the scheduled date offers to restore
+	// it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+	// principal. A wrong password or second factor answers PERMISSION_DENIED with
+	// reason "reauth_failed" and leaves the session intact.
+	DeleteMyAccount(context.Context, *connect.Request[v1.DeleteMyAccountRequest]) (*connect.Response[v1.DeleteMyAccountResponse], error)
 }
 
 // NewUsersServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -160,6 +208,18 @@ func NewUsersServiceHandler(svc UsersServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(usersServiceMethods.ByName("DeleteAvatar")),
 		connect.WithHandlerOptions(opts...),
 	)
+	usersServiceGetAccountDeletionPreviewHandler := connect.NewUnaryHandler(
+		UsersServiceGetAccountDeletionPreviewProcedure,
+		svc.GetAccountDeletionPreview,
+		connect.WithSchema(usersServiceMethods.ByName("GetAccountDeletionPreview")),
+		connect.WithHandlerOptions(opts...),
+	)
+	usersServiceDeleteMyAccountHandler := connect.NewUnaryHandler(
+		UsersServiceDeleteMyAccountProcedure,
+		svc.DeleteMyAccount,
+		connect.WithSchema(usersServiceMethods.ByName("DeleteMyAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/users.v1.UsersService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UsersServiceGetMyProfileProcedure:
@@ -170,6 +230,10 @@ func NewUsersServiceHandler(svc UsersServiceHandler, opts ...connect.HandlerOpti
 			usersServiceUploadAvatarHandler.ServeHTTP(w, r)
 		case UsersServiceDeleteAvatarProcedure:
 			usersServiceDeleteAvatarHandler.ServeHTTP(w, r)
+		case UsersServiceGetAccountDeletionPreviewProcedure:
+			usersServiceGetAccountDeletionPreviewHandler.ServeHTTP(w, r)
+		case UsersServiceDeleteMyAccountProcedure:
+			usersServiceDeleteMyAccountHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -193,4 +257,12 @@ func (UnimplementedUsersServiceHandler) UploadAvatar(context.Context, *connect.R
 
 func (UnimplementedUsersServiceHandler) DeleteAvatar(context.Context, *connect.Request[v1.DeleteAvatarRequest]) (*connect.Response[v1.DeleteAvatarResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UsersService.DeleteAvatar is not implemented"))
+}
+
+func (UnimplementedUsersServiceHandler) GetAccountDeletionPreview(context.Context, *connect.Request[v1.GetAccountDeletionPreviewRequest]) (*connect.Response[v1.GetAccountDeletionPreviewResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UsersService.GetAccountDeletionPreview is not implemented"))
+}
+
+func (UnimplementedUsersServiceHandler) DeleteMyAccount(context.Context, *connect.Request[v1.DeleteMyAccountRequest]) (*connect.Response[v1.DeleteMyAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("users.v1.UsersService.DeleteMyAccount is not implemented"))
 }

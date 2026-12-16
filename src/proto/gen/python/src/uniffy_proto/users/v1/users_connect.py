@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import users_pb
-from .users_pb import DeleteAvatarRequest, DeleteAvatarResponse, GetMyProfileRequest, GetMyProfileResponse, UpdateMyProfileRequest, UpdateMyProfileResponse, UploadAvatarRequest, UploadAvatarResponse
+from .users_pb import DeleteAvatarRequest, DeleteAvatarResponse, DeleteMyAccountRequest, DeleteMyAccountResponse, GetAccountDeletionPreviewRequest, GetAccountDeletionPreviewResponse, GetMyProfileRequest, GetMyProfileResponse, UpdateMyProfileRequest, UpdateMyProfileResponse, UploadAvatarRequest, UploadAvatarResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -41,6 +41,23 @@ class UsersService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def delete_avatar(self, request: DeleteAvatarRequest, ctx: RequestContext[DeleteAvatarRequest, DeleteAvatarResponse], /) -> DeleteAvatarResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_account_deletion_preview(self, request: GetAccountDeletionPreviewRequest, ctx: RequestContext[GetAccountDeletionPreviewRequest, GetAccountDeletionPreviewResponse], /) -> GetAccountDeletionPreviewResponse:
+        """
+        What deleting the caller's account would do right now: the outcome for each
+        organization they belong to, the erasure date, and what the request needs.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def delete_my_account(self, request: DeleteMyAccountRequest, ctx: RequestContext[DeleteMyAccountRequest, DeleteMyAccountResponse], /) -> DeleteMyAccountResponse:
+        """
+        Schedule the caller's account for erasure. The account is locked and every
+        session ends at once; signing in before the scheduled date offers to restore
+        it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+        principal. A wrong password or second factor answers PERMISSION_DENIED with
+        reason "reauth_failed" and leaves the session intact.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -157,6 +174,57 @@ class UsersServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def get_account_deletion_preview(
+        self,
+        request: GetAccountDeletionPreviewRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> GetAccountDeletionPreviewResponse:
+        """
+        What deleting the caller's account would do right now: the outcome for each
+        organization they belong to, the erasure date, and what the request needs.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetAccountDeletionPreview",
+                service_name="users.v1.UsersService",
+                input=GetAccountDeletionPreviewRequest,
+                output=GetAccountDeletionPreviewResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def delete_my_account(
+        self,
+        request: DeleteMyAccountRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> DeleteMyAccountResponse:
+        """
+        Schedule the caller's account for erasure. The account is locked and every
+        session ends at once; signing in before the scheduled date offers to restore
+        it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+        principal. A wrong password or second factor answers PERMISSION_DENIED with
+        reason "reauth_failed" and leaves the session intact.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteMyAccount",
+                service_name="users.v1.UsersService",
+                input=DeleteMyAccountRequest,
+                output=DeleteMyAccountResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class UsersServiceSync(Protocol):
     def get_my_profile(self, request: GetMyProfileRequest, ctx: RequestContext[GetMyProfileRequest, GetMyProfileResponse], /) -> GetMyProfileResponse:
@@ -169,6 +237,23 @@ class UsersServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def delete_avatar(self, request: DeleteAvatarRequest, ctx: RequestContext[DeleteAvatarRequest, DeleteAvatarResponse], /) -> DeleteAvatarResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_account_deletion_preview(self, request: GetAccountDeletionPreviewRequest, ctx: RequestContext[GetAccountDeletionPreviewRequest, GetAccountDeletionPreviewResponse], /) -> GetAccountDeletionPreviewResponse:
+        """
+        What deleting the caller's account would do right now: the outcome for each
+        organization they belong to, the erasure date, and what the request needs.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def delete_my_account(self, request: DeleteMyAccountRequest, ctx: RequestContext[DeleteMyAccountRequest, DeleteMyAccountResponse], /) -> DeleteMyAccountResponse:
+        """
+        Schedule the caller's account for erasure. The account is locked and every
+        session ends at once; signing in before the scheduled date offers to restore
+        it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+        principal. A wrong password or second factor answers PERMISSION_DENIED with
+        reason "reauth_failed" and leaves the session intact.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     @classmethod
@@ -273,6 +358,57 @@ class UsersServiceClientSync(ConnectClientSync):
                 service_name="users.v1.UsersService",
                 input=DeleteAvatarRequest,
                 output=DeleteAvatarResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_account_deletion_preview(
+        self,
+        request: GetAccountDeletionPreviewRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> GetAccountDeletionPreviewResponse:
+        """
+        What deleting the caller's account would do right now: the outcome for each
+        organization they belong to, the erasure date, and what the request needs.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetAccountDeletionPreview",
+                service_name="users.v1.UsersService",
+                input=GetAccountDeletionPreviewRequest,
+                output=GetAccountDeletionPreviewResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def delete_my_account(
+        self,
+        request: DeleteMyAccountRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> DeleteMyAccountResponse:
+        """
+        Schedule the caller's account for erasure. The account is locked and every
+        session ends at once; signing in before the scheduled date offers to restore
+        it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+        principal. A wrong password or second factor answers PERMISSION_DENIED with
+        reason "reauth_failed" and leaves the session intact.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteMyAccount",
+                service_name="users.v1.UsersService",
+                input=DeleteMyAccountRequest,
+                output=DeleteMyAccountResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

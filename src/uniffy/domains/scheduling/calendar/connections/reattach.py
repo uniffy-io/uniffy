@@ -27,7 +27,7 @@ async def reattach_calendar(
     calendar = None
     if row.calendar_id is not None:
         calendar = await session.scalar(select(Calendar).where(Calendar.id == row.calendar_id))
-    if calendar is not None and await _still_private(session, calendar, owner_id):
+    if calendar is not None and await still_private(session, calendar, owner_id):
         # The same calendar as before, so its events and their links match again.
         calendar.calendar_type = CalendarType.CONNECTED
         return
@@ -41,7 +41,8 @@ async def reattach_calendar(
     row.calendar_id = fresh.id
 
 
-async def _still_private(session: AsyncSession, calendar: Calendar, owner_id: UUID) -> bool:
+async def still_private(session: AsyncSession, calendar: Calendar, owner_id: UUID) -> bool:
+    """Whether a provider calendar's mirror is still its owner's alone."""
     if (
         calendar.is_deleted
         or calendar.owner_id != owner_id

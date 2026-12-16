@@ -18,16 +18,19 @@ from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.notes.note import Note
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.realtime.checkpoint import Enqueue, enqueue_core
-from uniffy.core.realtime.lifecycle import stage_hard_delete, stage_restore, stage_trash
+from uniffy.core.realtime.lifecycle import stage_restore, stage_trash
 from uniffy.core.realtime.live import AfterCommit
 from uniffy.core.realtime.publisher import publish_perm_change
 from uniffy.core.realtime.storage import lock_document, lock_documents
 from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import ContentType, NodeType
-from uniffy.domains.files.attachments.purge import purge_attachments_for_content
 from uniffy.domains.notes import queries
+from uniffy.domains.notes.hierarchy.purge import (
+    StagedNotePurge,
+    finish_note_purge_after_commit,
+    stage_note_purge,
+)
 from uniffy.domains.permissions.access import ResourceAudienceResolver
-from uniffy.domains.tags.context import ContentTagMutations
 
 if TYPE_CHECKING:
     from uniffy.domains.notes.operations import NoteOperations
@@ -93,32 +96,10 @@ class NoteHierarchy:
         await lock_documents(self.operations.session, keys)
         # Read before the rows go, so the fanout reaches everyone who could open them.
         audiences = await self._audiences(organization_id, removed_ids)
-        tags = None
-        staged_tag_removals = []
+        purge: StagedNotePurge | None = None
         settle: list[AfterCommit] = []
         if permanent:
-            for key in keys:
-                settle.append(await stage_hard_delete(self.buffer, self.operations.session, key))
-            tags = ContentTagMutations(
-                self.operations.session,
-                self.operations.search_indexer,
-            )
-            for removed_id in removed_ids:
-                staged_tag_removals.append(
-                    await tags.stage_unassign_all_for_urn(
-                        actor_id=user_id,
-                        organization_id=organization_id,
-                        content_urn=build_content_urn(ContentType.NOTE, removed_id),
-                    )
-                )
-            await purge_attachments_for_content(
-                self.operations.session,
-                self.operations.storage,
-                self.operations.search_indexer,
-                organization_id=organization_id,
-                content_type=ContentType.NOTE,
-                content_ids=removed_ids,
-            )
+            purge = await self._stage_purge(user_id, organization_id, removed_ids)
             await queries.permanent_delete_recursive(self.operations.session, note)
         else:
             # Trash keeps every accepted edit in the checkpoint so restore can render it.
@@ -144,26 +125,22 @@ class NoteHierarchy:
         await self.operations.session.commit()
         for after_commit in settle:
             await after_commit()
-        await self._publish_access(organization_id, audiences, ContentAccessAction.REVOKED)
-        if tags is not None:
-            for staged in staged_tag_removals:
+        if purge is not None:
+            await finish_note_purge_after_commit(
+                self.operations.session, self.operations.search_indexer, purge
+            )
+        else:
+            for removed_id in removed_ids:
                 try:
-                    await tags.finish_unassign_all_after_commit(staged)
+                    await self.operations.search_indexer.remove(
+                        build_content_urn(ContentType.NOTE, removed_id)
+                    )
                 except Exception:
                     logger.opt(exception=True).warning(
-                        "Note deleted with stale tag projections",
-                        note_id=str(note_id),
+                        "Note deleted with a stale search projection",
+                        note_id=str(removed_id),
                     )
-        for removed_id in removed_ids:
-            try:
-                await self.operations.search_indexer.remove(
-                    build_content_urn(ContentType.NOTE, removed_id)
-                )
-            except Exception:
-                logger.opt(exception=True).warning(
-                    "Note deleted with a stale search projection",
-                    note_id=str(removed_id),
-                )
+        await self._publish_access(organization_id, audiences, ContentAccessAction.REVOKED)
         await self.operations._refresh_parent_folder(parent_folder_id, organization_id)
         return True
 
@@ -292,34 +269,7 @@ class NoteHierarchy:
             .scalars()
             .all()
         )
-        settle: list[AfterCommit] = []
-        for note_id in trash_ids:
-            settle.append(
-                await stage_hard_delete(
-                    self.buffer, self.operations.session, (ContentType.NOTE, note_id)
-                )
-            )
-        await purge_attachments_for_content(
-            self.operations.session,
-            self.operations.storage,
-            self.operations.search_indexer,
-            organization_id=organization_id,
-            content_type=ContentType.NOTE,
-            content_ids=trash_ids,
-        )
-        tags = ContentTagMutations(
-            self.operations.session,
-            self.operations.search_indexer,
-        )
-        staged_tag_removals = []
-        for note_id in trash_ids:
-            staged_tag_removals.append(
-                await tags.stage_unassign_all_for_urn(
-                    actor_id=user_id,
-                    organization_id=organization_id,
-                    content_urn=build_content_urn(ContentType.NOTE, note_id),
-                )
-            )
+        purge = await self._stage_purge(user_id, organization_id, trash_ids)
         count = await queries.empty_trash(
             self.operations.session,
             organization_id,
@@ -337,27 +287,23 @@ class NoteHierarchy:
                 details={"source": "empty_trash"},
             )
         await self.operations.session.commit()
-        for after_commit in settle:
-            await after_commit()
-        for staged in staged_tag_removals:
-            try:
-                await tags.finish_unassign_all_after_commit(staged)
-            except Exception:
-                logger.opt(exception=True).warning(
-                    "Trash emptied with stale tag projections",
-                    note_id=str(staged.content_urn),
-                )
-        for note_id in trash_ids:
-            try:
-                await self.operations.search_indexer.remove(
-                    build_content_urn(ContentType.NOTE, note_id)
-                )
-            except Exception:
-                logger.opt(exception=True).warning(
-                    "Trash emptied with a stale search projection",
-                    note_id=str(note_id),
-                )
+        await finish_note_purge_after_commit(
+            self.operations.session, self.operations.search_indexer, purge
+        )
         return count
+
+    async def _stage_purge(
+        self, user_id: UUID, organization_id: UUID, note_ids: list[UUID]
+    ) -> StagedNotePurge:
+        return await stage_note_purge(
+            self.operations.session,
+            self.buffer,
+            self.operations.storage,
+            self.operations.search_indexer,
+            organization_id=organization_id,
+            actor_id=user_id,
+            note_ids=note_ids,
+        )
 
     async def collect_descendant_ids(
         self, note: Note, *, include_deleted: bool = False

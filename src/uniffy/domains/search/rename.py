@@ -1,6 +1,7 @@
 """Propagate current labels to stored mentions and live realtime documents."""
 
 from datetime import UTC, datetime
+from enum import Enum, auto
 from uuid import UUID
 
 from loguru import logger
@@ -26,6 +27,12 @@ from uniffy.domains.search.metrics import MENTION_RENAME_SKIPPED_TOTAL, RenameSk
 
 logger = logger.bind(component="domains.search.rename")
 
+
+class _Renamed(Enum):
+    LIVE = auto()
+    TRASHED = auto()
+
+
 _MODELS = {
     ContentType.NOTE: (Note, "content", "note_ids"),
     ContentType.CALENDAR_EVENT: (CalendarEvent, "description", "event_ids"),
@@ -34,7 +41,12 @@ _MODELS = {
 
 
 async def _candidates(
-    session: AsyncSession, organization_id: UUID, target_urn: str, buffered: set[DocKey]
+    session: AsyncSession,
+    organization_id: UUID,
+    target_urn: str,
+    buffered: set[DocKey],
+    *,
+    include_trashed: bool,
 ) -> list[DocKey]:
     candidates: list[DocKey] = []
     for kind, (model, _, _) in _MODELS.items():
@@ -46,19 +58,17 @@ async def _candidates(
             RealtimeYjsSnapshot.revision > RealtimeYjsSnapshot.rendered_revision,
         )
         pending = [content_id for content_type, content_id in buffered if content_type == kind]
-        ids = (
-            await session.execute(
-                select(model.id).where(
-                    model.organization_id == organization_id,
-                    model.is_deleted.is_(False),
-                    or_(
-                        model.outgoing_references.contains([target_urn]),
-                        model.id.in_(unprojected),
-                        model.id.in_(pending),
-                    ),
-                )
-            )
-        ).scalars()
+        query = select(model.id).where(
+            model.organization_id == organization_id,
+            or_(
+                model.outgoing_references.contains([target_urn]),
+                model.id.in_(unprojected),
+                model.id.in_(pending),
+            ),
+        )
+        if not include_trashed:
+            query = query.where(model.is_deleted.is_(False))
+        ids = (await session.execute(query)).scalars()
         candidates.extend((kind, content_id) for content_id in ids)
     return candidates
 
@@ -71,22 +81,20 @@ async def _stage_document(
     new_label: str,
     buffer: UpdateBuffer,
     enqueue: Enqueue,
-) -> tuple[bool, AfterCommit | None]:
-    """Whether the document changed, and the cleanup its live checkpoint needs after commit."""
+    *,
+    include_trashed: bool,
+) -> tuple[_Renamed | None, AfterCommit | None]:
+    """How the document changed, and the cleanup its live checkpoint needs after commit."""
     model, field, _ = _MODELS[key[0]]
     row = (
         await session.execute(
             select(model)
-            .where(
-                model.id == key[1],
-                model.organization_id == organization_id,
-                model.is_deleted.is_(False),
-            )
+            .where(model.id == key[1], model.organization_id == organization_id)
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
-    if row is None:
-        return False, None
+    if row is None or (row.is_deleted and not include_trashed):
+        return None, None
     settle = await stage_mention_rename(
         buffer, session, key, organization_id, target_urn, new_label, enqueue=enqueue
     )
@@ -103,11 +111,11 @@ async def _stage_document(
         if column_changed:
             setattr(row, field, renamed)
     if not column_changed and settle is None:
-        return False, None
+        return None, None
     row.updated_at = datetime.now(UTC)
     if isinstance(row, (Note, Task)):
         row.version += 1
-    return True, settle
+    return (_Renamed.TRASHED if row.is_deleted else _Renamed.LIVE), settle
 
 
 async def _stage_batch(
@@ -118,9 +126,11 @@ async def _stage_batch(
     new_label: str,
     buffer: UpdateBuffer,
     enqueue: Enqueue,
-) -> tuple[list[DocKey], list[AfterCommit], list[DocKey]]:
+    *,
+    include_trashed: bool,
+) -> tuple[dict[DocKey, _Renamed], list[AfterCommit], list[DocKey]]:
     await lock_documents(session, batch)
-    changed: list[DocKey] = []
+    changed: dict[DocKey, _Renamed] = {}
     settles: list[AfterCommit] = []
     skipped: list[DocKey] = []
     for key in batch:
@@ -129,15 +139,22 @@ async def _stage_batch(
             # tail later would bring the old label back anyway.
             async with session.begin_nested():
                 renamed, settle = await _stage_document(
-                    session, key, organization_id, target_urn, new_label, buffer, enqueue
+                    session,
+                    key,
+                    organization_id,
+                    target_urn,
+                    new_label,
+                    buffer,
+                    enqueue,
+                    include_trashed=include_trashed,
                 )
         except LiveStateUnavailable:
             skipped.append(key)
             continue
         if settle is not None:
             settles.append(settle)
-        if renamed:
-            changed.append(key)
+        if renamed is not None:
+            changed[key] = renamed
     return changed, settles, skipped
 
 
@@ -174,14 +191,21 @@ async def propagate_rename(
     *,
     buffer: UpdateBuffer,
     enqueue: Enqueue = enqueue_core,
+    include_trashed: bool = False,
 ) -> int:
     """Rename ``target_urn`` labels in domain columns and live documents, one batch per commit.
 
     Live documents take the label together with their buffered tail. A document whose live state
     cannot be verified keeps its old label and is counted; every other document is renamed.
+    A trashed document keeps its stale label until it is restored, unless ``include_trashed``
+    says the old label must not come back with it.
     """
     buffered = await _buffered(buffer, organization_id)
-    batches = rename_batches(await _candidates(session, organization_id, target_urn, buffered))
+    batches = rename_batches(
+        await _candidates(
+            session, organization_id, target_urn, buffered, include_trashed=include_trashed
+        )
+    )
     # Each batch locks and commits in a transaction of its own.
     await session.commit()
     renamed = 0
@@ -190,7 +214,14 @@ async def propagate_rename(
         # caller's loaded rows unexpired.
         async with session.begin_nested():
             changed, settles, skipped = await _stage_batch(
-                session, batch, organization_id, target_urn, new_label, buffer, enqueue
+                session,
+                batch,
+                organization_id,
+                target_urn,
+                new_label,
+                buffer,
+                enqueue,
+                include_trashed=include_trashed,
             )
         await session.commit()
         if skipped:
@@ -202,9 +233,11 @@ async def propagate_rename(
             )
         for settle in settles:
             await settle()
-        for kind, content_id in changed:
+        # Nobody has a trashed document open, and search dropped it when it was trashed.
+        live = [key for key, state in changed.items() if state is _Renamed.LIVE]
+        for kind, content_id in live:
             await publish_content_replace(kind, content_id)
-        if changed:
-            await _reindex(organization_id, changed, enqueue)
+        if live:
+            await _reindex(organization_id, live, enqueue)
         renamed += len(changed)
     return renamed

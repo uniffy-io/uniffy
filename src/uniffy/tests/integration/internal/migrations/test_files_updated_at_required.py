@@ -8,12 +8,12 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -68,15 +68,14 @@ async def test_missing_update_times_are_backfilled_and_then_required(
     engine = create_async_engine(get_database_url())
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            user = User(username="filer", email="filer@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="filer", email="filer@example.test")
             await session.flush()
             org_id = await _insert_organization(session, name="Files", slug="files")
             missing = await _insert_file(
-                session, organization_id=org_id, owner_id=user.id, updated_at=None
+                session, organization_id=org_id, owner_id=user_id, updated_at=None
             )
             edited = await _insert_file(
-                session, organization_id=org_id, owner_id=user.id, updated_at=EDITED
+                session, organization_id=org_id, owner_id=user_id, updated_at=EDITED
             )
             await session.commit()
     finally:

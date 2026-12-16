@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from loguru import logger
@@ -13,6 +14,7 @@ from uniffy.core.jobs import JobEnqueueOutcome, enqueue_job_reconnecting
 from uniffy.core.json_codec import dumps_str, loads
 from uniffy.core.models.calendar.connection import (
     CalendarConnection,
+    CalendarProvider,
     ConnectedCalendar,
     ConnectionStatus,
 )
@@ -39,6 +41,7 @@ async def seal_cleanup(
     return await OrgCipher(session).encrypt(
         connection.organization_id,
         dumps_str({
+            "provider": connection.provider.value,
             "client_fingerprint": connection.client_fingerprint,
             "access_token_encrypted": connection.access_token_encrypted,
             "refresh_token_encrypted": connection.refresh_token_encrypted,
@@ -79,6 +82,11 @@ async def enqueue_cleanup(
         logger.warning("Calendar provider cleanup queue unavailable", error_type=type(exc).__name__)
 
 
+def _sealed_provider(payload: dict[str, Any]) -> CalendarProvider | None:
+    name = payload.get("provider")
+    return CalendarProvider(name) if name in CalendarProvider.__members__ else None
+
+
 async def run_cleanup(
     session: AsyncSession, connection_id: UUID, organization_id: UUID, generation: int, sealed: str
 ) -> CleanupStatus:
@@ -86,16 +94,22 @@ async def run_cleanup(
         select(CalendarConnection).where(
             CalendarConnection.id == connection_id,
             CalendarConnection.organization_id == organization_id,
-            CalendarConnection.generation == generation,
-            CalendarConnection.status == ConnectionStatus.DISCONNECTED,
         )
     )
-    if connection is None:
+    fenced = connection is not None and (
+        connection.generation != generation or connection.status != ConnectionStatus.DISCONNECTED
+    )
+    if fenced:
         await session.rollback()
         return CleanupStatus.SKIPPED
-    credentials = await resolve_provider_credentials(session, organization_id, connection.provider)
     cipher = OrgCipher(session)
     payload = loads(await cipher.decrypt(organization_id, sealed))
+    # An erased account's row is gone by now; the sealed payload still names whose grant to revoke.
+    provider = connection.provider if connection is not None else _sealed_provider(payload)
+    if provider is None:
+        await session.rollback()
+        return CleanupStatus.SKIPPED
+    credentials = await resolve_provider_credentials(session, organization_id, provider)
     if credentials is None or credentials.fingerprint != payload["client_fingerprint"]:
         await session.rollback()
         return CleanupStatus.SKIPPED

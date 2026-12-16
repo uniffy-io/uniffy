@@ -78,6 +78,12 @@ const (
 	// SystemUsersServiceSetSystemAdminProcedure is the fully-qualified name of the SystemUsersService's
 	// SetSystemAdmin RPC.
 	SystemUsersServiceSetSystemAdminProcedure = "/superadmin.v1.SystemUsersService/SetSystemAdmin"
+	// SystemUsersServiceScheduleUserDeletionProcedure is the fully-qualified name of the
+	// SystemUsersService's ScheduleUserDeletion RPC.
+	SystemUsersServiceScheduleUserDeletionProcedure = "/superadmin.v1.SystemUsersService/ScheduleUserDeletion"
+	// SystemUsersServiceCancelUserDeletionProcedure is the fully-qualified name of the
+	// SystemUsersService's CancelUserDeletion RPC.
+	SystemUsersServiceCancelUserDeletionProcedure = "/superadmin.v1.SystemUsersService/CancelUserDeletion"
 )
 
 // SystemOrganizationsServiceClient is a client for the superadmin.v1.SystemOrganizationsService
@@ -397,6 +403,14 @@ type SystemUsersServiceClient interface {
 	// a platform operator; revoking demotes back to a regular user.
 	// Cannot revoke from yourself.
 	SetSystemAdmin(context.Context, *connect.Request[v1.SetSystemAdminRequest]) (*connect.Response[v1.SetSystemAdminResponse], error)
+	// Schedule one account for erasure on the person's behalf, for requests that
+	// arrive outside the app. Locks the account and kills its tokens at once.
+	// ``skip_grace`` erases at the next worker run instead of after the grace
+	// period. Refuses the caller's own account and the last active operator.
+	ScheduleUserDeletion(context.Context, *connect.Request[v1.ScheduleUserDeletionRequest]) (*connect.Response[v1.ScheduleUserDeletionResponse], error)
+	// Cancel a scheduled erasure and reactivate the account. Has no effect once
+	// the account is erased.
+	CancelUserDeletion(context.Context, *connect.Request[v1.CancelUserDeletionRequest]) (*connect.Response[v1.CancelUserDeletionResponse], error)
 }
 
 // NewSystemUsersServiceClient constructs a client for the superadmin.v1.SystemUsersService service.
@@ -446,17 +460,31 @@ func NewSystemUsersServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(systemUsersServiceMethods.ByName("SetSystemAdmin")),
 			connect.WithClientOptions(opts...),
 		),
+		scheduleUserDeletion: connect.NewClient[v1.ScheduleUserDeletionRequest, v1.ScheduleUserDeletionResponse](
+			httpClient,
+			baseURL+SystemUsersServiceScheduleUserDeletionProcedure,
+			connect.WithSchema(systemUsersServiceMethods.ByName("ScheduleUserDeletion")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelUserDeletion: connect.NewClient[v1.CancelUserDeletionRequest, v1.CancelUserDeletionResponse](
+			httpClient,
+			baseURL+SystemUsersServiceCancelUserDeletionProcedure,
+			connect.WithSchema(systemUsersServiceMethods.ByName("CancelUserDeletion")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // systemUsersServiceClient implements SystemUsersServiceClient.
 type systemUsersServiceClient struct {
-	listUsers       *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
-	getUser         *connect.Client[v1.GetUserRequest, v1.GetUserResponse]
-	createUser      *connect.Client[v1.CreateUserRequest, v1.CreateUserResponse]
-	updateUser      *connect.Client[v1.UpdateUserRequest, v1.UpdateUserResponse]
-	forceLogoutUser *connect.Client[v1.ForceLogoutUserRequest, v1.ForceLogoutUserResponse]
-	setSystemAdmin  *connect.Client[v1.SetSystemAdminRequest, v1.SetSystemAdminResponse]
+	listUsers            *connect.Client[v1.ListUsersRequest, v1.ListUsersResponse]
+	getUser              *connect.Client[v1.GetUserRequest, v1.GetUserResponse]
+	createUser           *connect.Client[v1.CreateUserRequest, v1.CreateUserResponse]
+	updateUser           *connect.Client[v1.UpdateUserRequest, v1.UpdateUserResponse]
+	forceLogoutUser      *connect.Client[v1.ForceLogoutUserRequest, v1.ForceLogoutUserResponse]
+	setSystemAdmin       *connect.Client[v1.SetSystemAdminRequest, v1.SetSystemAdminResponse]
+	scheduleUserDeletion *connect.Client[v1.ScheduleUserDeletionRequest, v1.ScheduleUserDeletionResponse]
+	cancelUserDeletion   *connect.Client[v1.CancelUserDeletionRequest, v1.CancelUserDeletionResponse]
 }
 
 // ListUsers calls superadmin.v1.SystemUsersService.ListUsers.
@@ -489,6 +517,16 @@ func (c *systemUsersServiceClient) SetSystemAdmin(ctx context.Context, req *conn
 	return c.setSystemAdmin.CallUnary(ctx, req)
 }
 
+// ScheduleUserDeletion calls superadmin.v1.SystemUsersService.ScheduleUserDeletion.
+func (c *systemUsersServiceClient) ScheduleUserDeletion(ctx context.Context, req *connect.Request[v1.ScheduleUserDeletionRequest]) (*connect.Response[v1.ScheduleUserDeletionResponse], error) {
+	return c.scheduleUserDeletion.CallUnary(ctx, req)
+}
+
+// CancelUserDeletion calls superadmin.v1.SystemUsersService.CancelUserDeletion.
+func (c *systemUsersServiceClient) CancelUserDeletion(ctx context.Context, req *connect.Request[v1.CancelUserDeletionRequest]) (*connect.Response[v1.CancelUserDeletionResponse], error) {
+	return c.cancelUserDeletion.CallUnary(ctx, req)
+}
+
 // SystemUsersServiceHandler is an implementation of the superadmin.v1.SystemUsersService service.
 type SystemUsersServiceHandler interface {
 	// Paginated list of every user account in the deployment.
@@ -510,6 +548,14 @@ type SystemUsersServiceHandler interface {
 	// a platform operator; revoking demotes back to a regular user.
 	// Cannot revoke from yourself.
 	SetSystemAdmin(context.Context, *connect.Request[v1.SetSystemAdminRequest]) (*connect.Response[v1.SetSystemAdminResponse], error)
+	// Schedule one account for erasure on the person's behalf, for requests that
+	// arrive outside the app. Locks the account and kills its tokens at once.
+	// ``skip_grace`` erases at the next worker run instead of after the grace
+	// period. Refuses the caller's own account and the last active operator.
+	ScheduleUserDeletion(context.Context, *connect.Request[v1.ScheduleUserDeletionRequest]) (*connect.Response[v1.ScheduleUserDeletionResponse], error)
+	// Cancel a scheduled erasure and reactivate the account. Has no effect once
+	// the account is erased.
+	CancelUserDeletion(context.Context, *connect.Request[v1.CancelUserDeletionRequest]) (*connect.Response[v1.CancelUserDeletionResponse], error)
 }
 
 // NewSystemUsersServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -555,6 +601,18 @@ func NewSystemUsersServiceHandler(svc SystemUsersServiceHandler, opts ...connect
 		connect.WithSchema(systemUsersServiceMethods.ByName("SetSystemAdmin")),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemUsersServiceScheduleUserDeletionHandler := connect.NewUnaryHandler(
+		SystemUsersServiceScheduleUserDeletionProcedure,
+		svc.ScheduleUserDeletion,
+		connect.WithSchema(systemUsersServiceMethods.ByName("ScheduleUserDeletion")),
+		connect.WithHandlerOptions(opts...),
+	)
+	systemUsersServiceCancelUserDeletionHandler := connect.NewUnaryHandler(
+		SystemUsersServiceCancelUserDeletionProcedure,
+		svc.CancelUserDeletion,
+		connect.WithSchema(systemUsersServiceMethods.ByName("CancelUserDeletion")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/superadmin.v1.SystemUsersService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemUsersServiceListUsersProcedure:
@@ -569,6 +627,10 @@ func NewSystemUsersServiceHandler(svc SystemUsersServiceHandler, opts ...connect
 			systemUsersServiceForceLogoutUserHandler.ServeHTTP(w, r)
 		case SystemUsersServiceSetSystemAdminProcedure:
 			systemUsersServiceSetSystemAdminHandler.ServeHTTP(w, r)
+		case SystemUsersServiceScheduleUserDeletionProcedure:
+			systemUsersServiceScheduleUserDeletionHandler.ServeHTTP(w, r)
+		case SystemUsersServiceCancelUserDeletionProcedure:
+			systemUsersServiceCancelUserDeletionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -600,4 +662,12 @@ func (UnimplementedSystemUsersServiceHandler) ForceLogoutUser(context.Context, *
 
 func (UnimplementedSystemUsersServiceHandler) SetSystemAdmin(context.Context, *connect.Request[v1.SetSystemAdminRequest]) (*connect.Response[v1.SetSystemAdminResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemUsersService.SetSystemAdmin is not implemented"))
+}
+
+func (UnimplementedSystemUsersServiceHandler) ScheduleUserDeletion(context.Context, *connect.Request[v1.ScheduleUserDeletionRequest]) (*connect.Response[v1.ScheduleUserDeletionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemUsersService.ScheduleUserDeletion is not implemented"))
+}
+
+func (UnimplementedSystemUsersServiceHandler) CancelUserDeletion(context.Context, *connect.Request[v1.CancelUserDeletionRequest]) (*connect.Response[v1.CancelUserDeletionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemUsersService.CancelUserDeletion is not implemented"))
 }

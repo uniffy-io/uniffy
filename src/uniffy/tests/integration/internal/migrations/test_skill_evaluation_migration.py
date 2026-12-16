@@ -5,12 +5,12 @@ from asyncpg import CheckViolationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -27,7 +27,9 @@ async def test_evaluation_schema_preserves_skills_and_requires_scoped_targets(sc
             organization_id = await _insert_organization(
                 session, name="Evaluations", slug="evaluations"
             )
-            session.add(User(id=owner_id, username="builder", email="builder@example.test"))
+            await _insert_user(
+                session, username="builder", email="builder@example.test", user_id=owner_id
+            )
             await session.flush()
             skill_id, version_id = generate_id(), generate_id()
             await session.execute(

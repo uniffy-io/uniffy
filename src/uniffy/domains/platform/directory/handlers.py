@@ -11,6 +11,8 @@ from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
 from loguru import logger
 from uniffy_proto.superadmin.v1.system_directory_pb import (
+    CancelUserDeletionRequest,
+    CancelUserDeletionResponse,
     CreateOrganizationRequest,
     CreateOrganizationResponse,
     CreateUserRequest,
@@ -29,6 +31,8 @@ from uniffy_proto.superadmin.v1.system_directory_pb import (
     ListUsersResponse,
     RestoreOrganizationRequest,
     RestoreOrganizationResponse,
+    ScheduleUserDeletionRequest,
+    ScheduleUserDeletionResponse,
     SetSystemAdminRequest,
     SetSystemAdminResponse,
     SuspendOrganizationRequest,
@@ -46,6 +50,7 @@ from uniffy.core.errors import (
     FailedPreconditionError,
     NotFoundError,
     PermissionDeniedError,
+    RateLimitExceededError,
     ValidationError,
 )
 from uniffy.core.search import SearchIndexer
@@ -82,6 +87,8 @@ def _map_domain_error(exc: Exception) -> ConnectError:
         return ConnectError(Code.INVALID_ARGUMENT, str(exc))
     if isinstance(exc, FailedPreconditionError):
         return ConnectError(Code.FAILED_PRECONDITION, str(exc))
+    if isinstance(exc, RateLimitExceededError):
+        return ConnectError(Code.RESOURCE_EXHAUSTED, str(exc))
     if isinstance(exc, ValueError):
         return ConnectError(Code.INVALID_ARGUMENT, str(exc))
     logger.exception("Unhandled error in platform directory handler")
@@ -404,3 +411,54 @@ class SystemUsersHandlers:
         except Exception as exc:
             raise _map_domain_error(exc) from exc
         return SetSystemAdminResponse(user=user_detail_to_proto(detail))
+
+    async def schedule_user_deletion(
+        self, request: ScheduleUserDeletionRequest, ctx: RequestContext
+    ) -> ScheduleUserDeletionResponse:
+        user_id = current_user_id()
+        target_id = _parse_uuid(request.user_id, "user_id")
+        try:
+            async with open_session() as session:
+                operations = PlatformDirectoryOperations(session, self.call_lifecycle)
+                detail = await operations.schedule_user_deletion(
+                    user_id=user_id,
+                    target_user_id=target_id,
+                    reason=request.reason,
+                    skip_grace=request.skip_grace,
+                    delete_authored_content=request.delete_authored_content,
+                    password=request.password if request.has_field("password") else None,
+                    second_factor_code=(
+                        request.second_factor_code
+                        if request.has_field("second_factor_code")
+                        else None
+                    ),
+                    second_factor_method=(
+                        request.second_factor_method
+                        if request.has_field("second_factor_method")
+                        else None
+                    ),
+                )
+        except ConnectError:
+            raise
+        except Exception as exc:
+            raise _map_domain_error(exc) from exc
+        return ScheduleUserDeletionResponse(user=user_detail_to_proto(detail))
+
+    async def cancel_user_deletion(
+        self, request: CancelUserDeletionRequest, ctx: RequestContext
+    ) -> CancelUserDeletionResponse:
+        user_id = current_user_id()
+        target_id = _parse_uuid(request.user_id, "user_id")
+        try:
+            async with open_session() as session:
+                operations = PlatformDirectoryOperations(session, self.call_lifecycle)
+                detail = await operations.cancel_user_deletion(
+                    user_id=user_id,
+                    target_user_id=target_id,
+                    reason=request.reason,
+                )
+        except ConnectError:
+            raise
+        except Exception as exc:
+            raise _map_domain_error(exc) from exc
+        return CancelUserDeletionResponse(user=user_detail_to_proto(detail))

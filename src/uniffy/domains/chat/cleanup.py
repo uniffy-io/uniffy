@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.models.chat.channel import ChannelType, ChatChannel, ChatChannelStats
@@ -103,3 +103,30 @@ async def cleanup_chat_membership_for_organization(
         )
 
     return ChatMembershipCleanup(channel_ids, private_channel_ids, deleted_self_dm_ids)
+
+
+async def stage_thread_membership_cleanup(
+    session: AsyncSession,
+    *,
+    organization_id: UUID,
+    user_id: UUID,
+) -> None:
+    """Leaving a channel keeps the thread rows, so they are found without a membership."""
+    for model in (ChatThreadParticipant, ChatThreadFollow):
+        in_organization = exists(
+            select(ChatThread.root_message_id)
+            .join(ChatChannel, ChatChannel.id == ChatThread.channel_id)
+            .where(
+                ChatThread.root_message_id == model.root_message_id,
+                ChatChannel.organization_id == organization_id,
+            )
+        )
+        await session.execute(
+            delete(model).where(
+                or_(
+                    model.user_id == user_id,
+                    (model.subject_type == SubjectType.USER) & (model.subject_id == user_id),
+                ),
+                in_organization,
+            )
+        )

@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
@@ -15,7 +15,7 @@ from uniffy.core.content.references import (
 )
 from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 from uniffy.core.models.audit.event import AuditResourceType
-from uniffy.core.models.chat.channel import ChatChannelStats
+from uniffy.core.models.chat.channel import ChatChannel
 from uniffy.core.models.chat.message import ChatMessage
 from uniffy.core.models.chat.message_revision import ChatMessageRevision
 from uniffy.core.types import ContentType
@@ -28,9 +28,9 @@ from uniffy.domains.chat.cache import (
 from uniffy.domains.chat.messages.broadcasts import (
     lock_message_pair,
     peer_attachment_content,
-    released_resource_content,
 )
 from uniffy.domains.chat.messages.converters import get_thread_reply_metadata
+from uniffy.domains.chat.messages.deletion import StagedMessageDeletion, stage_message_deletion
 from uniffy.domains.chat.messages.limits import MAX_MESSAGE_LENGTH
 from uniffy.domains.chat.messages.types import ChatMessageAction
 from uniffy.domains.chat.policies.operations import (
@@ -45,7 +45,6 @@ from uniffy.domains.chat.streaming.events import (
     build_message_payload,
 )
 from uniffy.domains.chat.streaming.publisher import publish_channel_event_to_members
-from uniffy.domains.chat.threads.replies import counts_as_thread_reply, drop_thread_reply
 from uniffy.domains.files.attachments.operations import AttachmentOperations
 
 logger = logger.bind(component="chat.messages.mutations")
@@ -182,11 +181,7 @@ class MessageMutations:
             content_id=message_id,
         )
 
-        was_pinned = msg.is_pinned
-        now = datetime.now(UTC)
-        msg.is_deleted = True
-        msg.deleted_at = now
-        msg.updated_at = now
+        staged = await stage_message_deletion(self.session, msg, peer)
 
         # Audit admin moderation only; self-deletes carry too much volume to log.
         if msg.sender_id != user_id:
@@ -203,50 +198,25 @@ class MessageMutations:
                     "sender_type": msg.sender_type.value,
                 },
             )
-
-        if msg.root_id is None:
-            await self.session.execute(
-                update(ChatChannelStats)
-                .where(ChatChannelStats.channel_id == channel_id)
-                .values(
-                    message_count=ChatChannelStats.message_count - 1,
-                    root_message_count=ChatChannelStats.root_message_count - 1,
-                )
-            )
-        else:
-            await self.session.execute(
-                update(ChatChannelStats)
-                .where(ChatChannelStats.channel_id == channel_id)
-                .values(message_count=ChatChannelStats.message_count - 1)
-            )
-            if counts_as_thread_reply(msg):
-                await drop_thread_reply(self.session, msg.root_id)
-
-        released = released_resource_content(msg, peer)
-        resource_types = []
-        if released is not None:
-            source_id = peer.id if peer is not None and msg.root_id is None else msg.id
-            resource_types = await ChatResourceOperations(
-                self.session
-            ).stage_replace_message_resources(
-                source_id,
-                channel_id,
-                msg.sender_id,
-                released,
-                "",
-            )
         await self.session.commit()
+        await self.finish_message_deletion_after_commit(staged, channel)
 
-        if was_pinned:
-            await invalidate_cached_pinned_messages(channel_id)
+    async def finish_message_deletion_after_commit(
+        self,
+        staged: StagedMessageDeletion,
+        channel: ChatChannel,
+    ) -> None:
+        msg, peer = staged.message, staged.peer
+        if staged.was_pinned:
+            await invalidate_cached_pinned_messages(msg.channel_id)
 
-        member_ids = await self._get_channel_member_ids(channel_id)
+        member_ids = await self._get_channel_member_ids(msg.channel_id)
         try:
             await publish_channel_event_to_members(
                 member_ids,
                 MESSAGE_DELETED,
-                build_message_deleted_payload(msg.id, now),
-                channel_id=channel_id,
+                build_message_deleted_payload(msg.id, staged.deleted_at),
+                channel_id=msg.channel_id,
             )
         except Exception:
             logger.warning(f"Valkey publish failed for message delete {msg.id}")
@@ -260,8 +230,8 @@ class MessageMutations:
         if peer is not None and not peer.is_deleted:
             await self._index_message(peer, channel, member_ids)
 
-        if resource_types:
-            await invalidate_cached_channel_resources(channel_id, resource_types)
+        if staged.resource_types:
+            await invalidate_cached_channel_resources(msg.channel_id, list(staged.resource_types))
 
     async def pin_message(
         self,

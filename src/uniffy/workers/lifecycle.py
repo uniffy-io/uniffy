@@ -57,6 +57,7 @@ from uniffy.infrastructure.valkey.pubsub import close_pubsub, init_pubsub
 from uniffy.infrastructure.valkey.queue import close_queue, init_queue
 from uniffy.vendor.arq.constants import job_start_delay_ctx_key
 from uniffy.vendor.arq.typing import JobRejectionReason
+from uniffy.workers.erasers import register_account_erasers
 from uniffy.workers.metrics import (
     WORKER_JOB_DURATION,
     WORKER_JOB_REJECTED_TOTAL,
@@ -138,6 +139,7 @@ async def _on_startup_shared(
     """Boot the resources every worker fleet needs."""
     register_calendar_content()
     register_calendar_crypto()
+    register_account_erasers()
     register_file_content()
     register_note_content()
     register_project_content()

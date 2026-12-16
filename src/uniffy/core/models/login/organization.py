@@ -38,6 +38,12 @@ class Organization(SQLModel, table=True):
         default=None,
         sa_column=Column(DateTime(timezone=True), nullable=True),
     )
+    # Set when the permanent removal begins. From then on parts of the organization are gone,
+    # so it can only be finished, never restored.
+    purge_started_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
     created_by_user_id: UUID | None = Field(
         default=None,
         foreign_key="login_users.id",

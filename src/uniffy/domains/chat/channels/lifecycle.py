@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import and_, delete, func, select, update
+from sqlalchemy import delete, func, select, update
 
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
@@ -19,10 +19,7 @@ from uniffy.core.models.chat.channel_member import (
     ChannelRole,
     ChatChannelMember,
 )
-from uniffy.core.models.chat.message import ChatMessage
-from uniffy.core.models.files.attachment import Attachment
 from uniffy.core.types import (
-    ContentType,
     SubjectType,
 )
 from uniffy.domains.chat.access import lock_channel_visibility
@@ -30,7 +27,10 @@ from uniffy.domains.chat.cache import (
     invalidate_cached_dm_peers,
     invalidate_cached_member_ids,
 )
-from uniffy.domains.chat.search import remove_channel_message_documents
+from uniffy.domains.chat.channels.destruction import (
+    purge_channel_attachments,
+    remove_channel_search_documents,
+)
 from uniffy.domains.chat.streaming.events import CHANNEL_UPDATED
 from uniffy.domains.chat.streaming.publisher import publish_channel_event_to_members
 from uniffy.domains.chat.subjects import ChatSubject
@@ -141,37 +141,12 @@ class ChannelLifecycle:
         await self.session.commit()
 
         # Channel delete has no restore path, so message attachments (rows,
-        # file copies, bytes) go with it; only messages that actually carry
-        # attachments are loaded.
-        attachment_parent_ids = list(
-            (
-                await self.session.execute(
-                    select(ChatMessage.id)
-                    .join(
-                        Attachment,
-                        and_(
-                            Attachment.content_id == ChatMessage.id,
-                            Attachment.content_type == ContentType.CHAT_MESSAGE,
-                        ),
-                    )
-                    .where(ChatMessage.channel_id == channel.id)
-                    .distinct()
-                )
-            )
-            .scalars()
-            .all()
+        # file copies, bytes) go with it.
+        await purge_channel_attachments(
+            self.session,
+            AttachmentOperations(self.session, self.storage, self.search_indexer),
+            channel,
         )
-        if attachment_parent_ids:
-            await AttachmentOperations(
-                self.session,
-                self.storage,
-                self.search_indexer,
-            ).purge_attachments_for_content(
-                organization_id,
-                ContentType.CHAT_MESSAGE,
-                attachment_parent_ids,
-            )
-            await self.session.commit()
 
         await invalidate_cached_member_ids(channel.id)
         await invalidate_cached_dm_peers(channel.id)
@@ -181,12 +156,7 @@ class ChannelLifecycle:
         await self._broadcast_channel_removed(channel)
 
         try:
-            # Agent DMs are indexed under AGENT_CHAT (see _index_for_search);
-            # removing the wrong URN type leaves the doc searchable forever.
-            urn_type = ContentType.AGENT_CHAT if channel.is_agent_dm else ContentType.CHAT
-            urn = f"urn:uniffy:content:{urn_type.value}:{channel.id}"
-            await self.search_indexer.remove(urn)
-            await remove_channel_message_documents(self.search_indexer, channel.id)
+            await remove_channel_search_documents(self.search_indexer, channel)
         except Exception:
             logger.warning(f"Search remove failed for channel {channel.id}")
 

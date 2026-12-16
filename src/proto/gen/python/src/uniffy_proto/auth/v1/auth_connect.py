@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import auth_pb
-from .auth_pb import AcceptInvitationRequest, AcceptInvitationResponse, GetAuthConfigRequest, GetAuthConfigResponse, GetCacheKeySeedRequest, GetCacheKeySeedResponse, GetCurrentUserRequest, GetCurrentUserResponse, GetInvitationRequest, GetInvitationResponse, ListSessionsRequest, ListSessionsResponse, LoginRequest, LoginResponse, LogoutRequest, LogoutResponse, RefreshTokenRequest, RefreshTokenResponse, RegisterRequest, RegisterResponse, ResetPasswordRequest, ResetPasswordResponse, RevokeOtherSessionsRequest, RevokeOtherSessionsResponse, RevokeSessionRequest, RevokeSessionResponse, RotateCacheKeySeedRequest, RotateCacheKeySeedResponse, SendPasswordResetRequest, SendPasswordResetResponse, SetupDeploymentRequest, SetupDeploymentResponse, VerifyPasswordResetTokenRequest, VerifyPasswordResetTokenResponse
+from .auth_pb import AcceptInvitationRequest, AcceptInvitationResponse, GetAuthConfigRequest, GetAuthConfigResponse, GetCacheKeySeedRequest, GetCacheKeySeedResponse, GetCurrentUserRequest, GetCurrentUserResponse, GetInvitationRequest, GetInvitationResponse, ListSessionsRequest, ListSessionsResponse, LoginRequest, LoginResponse, LogoutRequest, LogoutResponse, RefreshTokenRequest, RefreshTokenResponse, RegisterRequest, RegisterResponse, ResetPasswordRequest, ResetPasswordResponse, RestoreAccountRequest, RestoreAccountResponse, RevokeOtherSessionsRequest, RevokeOtherSessionsResponse, RevokeSessionRequest, RevokeSessionResponse, RotateCacheKeySeedRequest, RotateCacheKeySeedResponse, SendPasswordResetRequest, SendPasswordResetResponse, SetupDeploymentRequest, SetupDeploymentResponse, VerifyPasswordResetTokenRequest, VerifyPasswordResetTokenResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -139,6 +139,13 @@ class AuthService(Protocol):
     async def reset_password(self, request: ResetPasswordRequest, ctx: RequestContext[ResetPasswordRequest, ResetPasswordResponse], /) -> ResetPasswordResponse:
         """
         Consume a password reset token to set a new password.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def restore_account(self, request: RestoreAccountRequest, ctx: RequestContext[RestoreAccountRequest, RestoreAccountResponse], /) -> RestoreAccountResponse:
+        """
+        Cancel a scheduled account deletion with the restore token a Login returned.
+        The account becomes active again; the caller then signs in as usual.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -576,6 +583,30 @@ class AuthServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def restore_account(
+        self,
+        request: RestoreAccountRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> RestoreAccountResponse:
+        """
+        Cancel a scheduled account deletion with the restore token a Login returned.
+        The account becomes active again; the caller then signs in as usual.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="RestoreAccount",
+                service_name="auth.v1.AuthService",
+                input=RestoreAccountRequest,
+                output=RestoreAccountResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class AuthServiceSync(Protocol):
     """
@@ -686,6 +717,13 @@ class AuthServiceSync(Protocol):
     def reset_password(self, request: ResetPasswordRequest, ctx: RequestContext[ResetPasswordRequest, ResetPasswordResponse], /) -> ResetPasswordResponse:
         """
         Consume a password reset token to set a new password.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def restore_account(self, request: RestoreAccountRequest, ctx: RequestContext[RestoreAccountRequest, RestoreAccountResponse], /) -> RestoreAccountResponse:
+        """
+        Cancel a scheduled account deletion with the restore token a Login returned.
+        The account becomes active again; the caller then signs in as usual.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -1111,6 +1149,30 @@ class AuthServiceClientSync(ConnectClientSync):
                 service_name="auth.v1.AuthService",
                 input=ResetPasswordRequest,
                 output=ResetPasswordResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def restore_account(
+        self,
+        request: RestoreAccountRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> RestoreAccountResponse:
+        """
+        Cancel a scheduled account deletion with the restore token a Login returned.
+        The account becomes active again; the caller then signs in as usual.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="RestoreAccount",
+                service_name="auth.v1.AuthService",
+                input=RestoreAccountRequest,
+                output=RestoreAccountResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

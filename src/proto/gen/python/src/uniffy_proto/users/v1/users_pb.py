@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Literal, NoReturn, TYPE_CHECKING, TypeAlias
 
-from protobuf import Message
+from protobuf import Enum, Message
 from protobuf._codegen import file_desc
 from protobuf.wkt.google.protobuf import timestamp_pb
 
@@ -349,9 +349,268 @@ class DeleteAvatarRequest(Message[_DeleteAvatarRequestFields]):
         ) -> None:
             pass
 
+_AccountDeletionOrganizationFields: TypeAlias = Literal["organization_id", "name", "slug", "role", "outcome", "other_active_member_count"]
+
+class AccountDeletionOrganization(Message[_AccountDeletionOrganizationFields]):
+    """
+    ```proto
+    message users.v1.AccountDeletionOrganization
+    ```
+
+    Attributes:
+        organization_id:
+            ```proto
+            string organization_id = 1;
+            ```
+        name:
+            ```proto
+            string name = 2;
+            ```
+        slug:
+            ```proto
+            string slug = 3;
+            ```
+        role:
+            MEMBER / ADMIN / OWNER
+
+            ```proto
+            string role = 4;
+            ```
+        outcome:
+            ```proto
+            users.v1.AccountDeletionOrganizationOutcome outcome = 5;
+            ```
+        other_active_member_count:
+            ```proto
+            int32 other_active_member_count = 6;
+            ```
+    """
+
+    __slots__ = ("organization_id", "name", "slug", "role", "outcome", "other_active_member_count")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            organization_id: str = "",
+            name: str = "",
+            slug: str = "",
+            role: str = "",
+            outcome: AccountDeletionOrganizationOutcome | None = None,
+            other_active_member_count: int = 0,
+        ) -> None:
+            pass
+
+        organization_id: str
+        name: str
+        slug: str
+        role: str
+        outcome: AccountDeletionOrganizationOutcome
+        other_active_member_count: int
+
+_GetAccountDeletionPreviewRequestFields: TypeAlias = NoReturn
+
+class GetAccountDeletionPreviewRequest(Message[_GetAccountDeletionPreviewRequestFields]):
+    """
+    ```proto
+    message users.v1.GetAccountDeletionPreviewRequest
+    ```
+    """
+
+    __slots__ = ()
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+        ) -> None:
+            pass
+
+_GetAccountDeletionPreviewResponseFields: TypeAlias = Literal["organizations", "grace_days", "scheduled_for", "second_factor_required", "password_set", "last_system_admin"]
+
+class GetAccountDeletionPreviewResponse(Message[_GetAccountDeletionPreviewResponseFields]):
+    """
+    ```proto
+    message users.v1.GetAccountDeletionPreviewResponse
+    ```
+
+    Attributes:
+        organizations:
+            ```proto
+            repeated users.v1.AccountDeletionOrganization organizations = 1;
+            ```
+        grace_days:
+            ```proto
+            int32 grace_days = 2;
+            ```
+        scheduled_for:
+            When the account would be erased if the request were made now.
+
+            ```proto
+            optional google.protobuf.Timestamp scheduled_for = 3;
+            ```
+        second_factor_required:
+            ```proto
+            bool second_factor_required = 4;
+            ```
+        password_set:
+            False for an account that signs in without a password; it must set one first.
+
+            ```proto
+            bool password_set = 5;
+            ```
+        last_system_admin:
+            The caller is the only active platform operator, which blocks the request.
+
+            ```proto
+            bool last_system_admin = 6;
+            ```
+    """
+
+    __slots__ = ("organizations", "grace_days", "scheduled_for", "second_factor_required", "password_set", "last_system_admin")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            organizations: list[AccountDeletionOrganization] | None = None,
+            grace_days: int = 0,
+            scheduled_for: Timestamp | None = None,
+            second_factor_required: bool = False,
+            password_set: bool = False,
+            last_system_admin: bool = False,
+        ) -> None:
+            pass
+
+        organizations: list[AccountDeletionOrganization]
+        grace_days: int
+        scheduled_for: Timestamp | None
+        second_factor_required: bool
+        password_set: bool
+        last_system_admin: bool
+
+_DeleteMyAccountRequestFields: TypeAlias = Literal["password", "second_factor_code", "second_factor_method", "delete_authored_content"]
+
+class DeleteMyAccountRequest(Message[_DeleteMyAccountRequestFields]):
+    """
+    ```proto
+    message users.v1.DeleteMyAccountRequest
+    ```
+
+    Attributes:
+        password:
+            ```proto
+            string password = 1;
+            ```
+        second_factor_code:
+            Required when the account has two-factor authentication enabled.
+
+            ```proto
+            optional string second_factor_code = 2;
+            ```
+        second_factor_method:
+            "totp" (default) or "recovery_code".
+
+            ```proto
+            optional string second_factor_method = 3;
+            ```
+        delete_authored_content:
+            Also destroy the caller's own messages and comments in shared spaces of
+            organizations that continue. Shared documents and projects are unaffected.
+
+            ```proto
+            bool delete_authored_content = 4;
+            ```
+    """
+
+    __slots__ = ("password", "second_factor_code", "second_factor_method", "delete_authored_content")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            password: str = "",
+            second_factor_code: str | None = None,
+            second_factor_method: str | None = None,
+            delete_authored_content: bool = False,
+        ) -> None:
+            pass
+
+        password: str
+        second_factor_code: str
+        second_factor_method: str
+        delete_authored_content: bool
+
+_DeleteMyAccountResponseFields: TypeAlias = Literal["scheduled_for"]
+
+class DeleteMyAccountResponse(Message[_DeleteMyAccountResponseFields]):
+    """
+    ```proto
+    message users.v1.DeleteMyAccountResponse
+    ```
+
+    Attributes:
+        scheduled_for:
+            ```proto
+            optional google.protobuf.Timestamp scheduled_for = 1;
+            ```
+    """
+
+    __slots__ = ("scheduled_for",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            scheduled_for: Timestamp | None = None,
+        ) -> None:
+            pass
+
+        scheduled_for: Timestamp | None
+
+class AccountDeletionOrganizationOutcome(Enum):
+    """
+    ```proto
+    enum users.v1.AccountDeletionOrganizationOutcome
+    ```
+
+    Attributes:
+        UNSPECIFIED:
+            ```proto
+            ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED = 0
+            ```
+        LEFT:
+            The membership ends. Shared content stays with the organization.
+
+            ```proto
+            ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT = 1
+            ```
+        DELETED:
+            The caller is the only active member, so the organization is erased with the account.
+
+            ```proto
+            ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED = 2
+            ```
+        TRANSFER_REQUIRED:
+            The caller owns it and other members are active: a new owner must be chosen first.
+
+            ```proto
+            ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED = 3
+            ```
+    """
+
+    UNSPECIFIED = 0
+    LEFT = 1
+    DELETED = 2
+    TRANSFER_REQUIRED = 3
+
 
 _DESC = file_desc(
-    b'\n\x14users/v1/users.proto\x12\x08users.v1\x1a\x1fgoogle/protobuf/timestamp.proto"\xbb\x04\n\x0bUserProfile\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12 \n\tfull_name\x18\x03 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12\x1f\n\x08username\x18\x04 \x01(\tH\x01R\x08username\x88\x01\x01\x12"\n\navatar_url\x18\x05 \x01(\tH\x02R\tavatarUrl\x88\x01\x01\x12&\n\x0caccent_color\x18\x06 \x01(\tH\x03R\x0baccentColor\x88\x01\x01\x12$\n\x0bfont_family\x18\x07 \x01(\tH\x04R\nfontFamily\x88\x01\x01\x12\x1b\n\tis_active\x18\x08 \x01(\x08R\x08isActive\x12&\n\x0fis_system_admin\x18\t \x01(\x08R\risSystemAdmin\x129\n\ncreated_at\x18\n \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n\nupdated_at\x18\x0b \x01(\x0b2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n\nhas_avatar\x18\x0c \x01(\x08R\thasAvatar\x12\x1f\n\x08pronouns\x18\r \x01(\tH\x05R\x08pronouns\x88\x01\x01B\x0c\n\n_full_nameB\x0b\n\t_usernameB\r\n\x0b_avatar_urlB\x0f\n\r_accent_colorB\x0e\n\x0c_font_familyB\x0b\n\t_pronouns"\x15\n\x13GetMyProfileRequest"A\n\x14GetMyProfileResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"D\n\x17UpdateMyProfileResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"A\n\x14UploadAvatarResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"A\n\x14DeleteAvatarResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"\xb5\x01\n\x16UpdateMyProfileRequest\x12&\n\x0caccent_color\x18\x01 \x01(\tH\x00R\x0baccentColor\x88\x01\x01\x12$\n\x0bfont_family\x18\x02 \x01(\tH\x01R\nfontFamily\x88\x01\x01\x12\x1f\n\x08pronouns\x18\x03 \x01(\tH\x02R\x08pronouns\x88\x01\x01B\x0f\n\r_accent_colorB\x0e\n\x0c_font_familyB\x0b\n\t_pronouns"P\n\x13UploadAvatarRequest\x12\x1d\n\nimage_data\x18\x01 \x01(\x0cR\timageData\x12\x1a\n\x08filename\x18\x02 \x01(\tR\x08filename"\x15\n\x13DeleteAvatarRequest2\xd3\x02\n\x0cUsersService\x12M\n\x0cGetMyProfile\x12\x1d.users.v1.GetMyProfileRequest\x1a\x1e.users.v1.GetMyProfileResponse\x12V\n\x0fUpdateMyProfile\x12 .users.v1.UpdateMyProfileRequest\x1a!.users.v1.UpdateMyProfileResponse\x12M\n\x0cUploadAvatar\x12\x1d.users.v1.UploadAvatarRequest\x1a\x1e.users.v1.UploadAvatarResponse\x12M\n\x0cDeleteAvatar\x12\x1d.users.v1.DeleteAvatarRequest\x1a\x1e.users.v1.DeleteAvatarResponseB7Z5github.com/uniffy-io/uniffy-proto-go/users/v1;usersv1b\x06proto3',
+    b'\n\x14users/v1/users.proto\x12\x08users.v1\x1a\x1fgoogle/protobuf/timestamp.proto"\xbb\x04\n\x0bUserProfile\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12 \n\tfull_name\x18\x03 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12\x1f\n\x08username\x18\x04 \x01(\tH\x01R\x08username\x88\x01\x01\x12"\n\navatar_url\x18\x05 \x01(\tH\x02R\tavatarUrl\x88\x01\x01\x12&\n\x0caccent_color\x18\x06 \x01(\tH\x03R\x0baccentColor\x88\x01\x01\x12$\n\x0bfont_family\x18\x07 \x01(\tH\x04R\nfontFamily\x88\x01\x01\x12\x1b\n\tis_active\x18\x08 \x01(\x08R\x08isActive\x12&\n\x0fis_system_admin\x18\t \x01(\x08R\risSystemAdmin\x129\n\ncreated_at\x18\n \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n\nupdated_at\x18\x0b \x01(\x0b2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n\nhas_avatar\x18\x0c \x01(\x08R\thasAvatar\x12\x1f\n\x08pronouns\x18\r \x01(\tH\x05R\x08pronouns\x88\x01\x01B\x0c\n\n_full_nameB\x0b\n\t_usernameB\r\n\x0b_avatar_urlB\x0f\n\r_accent_colorB\x0e\n\x0c_font_familyB\x0b\n\t_pronouns"\x15\n\x13GetMyProfileRequest"A\n\x14GetMyProfileResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"D\n\x17UpdateMyProfileResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"A\n\x14UploadAvatarResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"A\n\x14DeleteAvatarResponse\x12)\n\x04user\x18\x01 \x01(\x0b2\x15.users.v1.UserProfileR\x04user"\xb5\x01\n\x16UpdateMyProfileRequest\x12&\n\x0caccent_color\x18\x01 \x01(\tH\x00R\x0baccentColor\x88\x01\x01\x12$\n\x0bfont_family\x18\x02 \x01(\tH\x01R\nfontFamily\x88\x01\x01\x12\x1f\n\x08pronouns\x18\x03 \x01(\tH\x02R\x08pronouns\x88\x01\x01B\x0f\n\r_accent_colorB\x0e\n\x0c_font_familyB\x0b\n\t_pronouns"P\n\x13UploadAvatarRequest\x12\x1d\n\nimage_data\x18\x01 \x01(\x0cR\timageData\x12\x1a\n\x08filename\x18\x02 \x01(\tR\x08filename"\x15\n\x13DeleteAvatarRequest"\x85\x02\n\x1bAccountDeletionOrganization\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n\x04slug\x18\x03 \x01(\tR\x04slug\x12\x12\n\x04role\x18\x04 \x01(\tR\x04role\x12F\n\x07outcome\x18\x05 \x01(\x0e2,.users.v1.AccountDeletionOrganizationOutcomeR\x07outcome\x129\n\x19other_active_member_count\x18\x06 \x01(\x05R\x16otherActiveMemberCount""\n GetAccountDeletionPreviewRequest"\xd5\x02\n!GetAccountDeletionPreviewResponse\x12K\n\rorganizations\x18\x01 \x03(\x0b2%.users.v1.AccountDeletionOrganizationR\rorganizations\x12\x1d\n\ngrace_days\x18\x02 \x01(\x05R\tgraceDays\x12?\n\rscheduled_for\x18\x03 \x01(\x0b2\x1a.google.protobuf.TimestampR\x0cscheduledFor\x124\n\x16second_factor_required\x18\x04 \x01(\x08R\x14secondFactorRequired\x12!\n\x0cpassword_set\x18\x05 \x01(\x08R\x0bpasswordSet\x12*\n\x11last_system_admin\x18\x06 \x01(\x08R\x0flastSystemAdmin"\x86\x02\n\x16DeleteMyAccountRequest\x12\x1a\n\x08password\x18\x01 \x01(\tR\x08password\x121\n\x12second_factor_code\x18\x02 \x01(\tH\x00R\x10secondFactorCode\x88\x01\x01\x125\n\x14second_factor_method\x18\x03 \x01(\tH\x01R\x12secondFactorMethod\x88\x01\x01\x126\n\x17delete_authored_content\x18\x04 \x01(\x08R\x15deleteAuthoredContentB\x15\n\x13_second_factor_codeB\x17\n\x15_second_factor_method"Z\n\x17DeleteMyAccountResponse\x12?\n\rscheduled_for\x18\x01 \x01(\x0b2\x1a.google.protobuf.TimestampR\x0cscheduledFor*\xfb\x01\n"AccountDeletionOrganizationOutcome\x125\n1ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED\x10\x00\x12.\n*ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT\x10\x01\x121\n-ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED\x10\x02\x12;\n7ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED\x10\x032\xa1\x04\n\x0cUsersService\x12M\n\x0cGetMyProfile\x12\x1d.users.v1.GetMyProfileRequest\x1a\x1e.users.v1.GetMyProfileResponse\x12V\n\x0fUpdateMyProfile\x12 .users.v1.UpdateMyProfileRequest\x1a!.users.v1.UpdateMyProfileResponse\x12M\n\x0cUploadAvatar\x12\x1d.users.v1.UploadAvatarRequest\x1a\x1e.users.v1.UploadAvatarResponse\x12M\n\x0cDeleteAvatar\x12\x1d.users.v1.DeleteAvatarRequest\x1a\x1e.users.v1.DeleteAvatarResponse\x12t\n\x19GetAccountDeletionPreview\x12*.users.v1.GetAccountDeletionPreviewRequest\x1a+.users.v1.GetAccountDeletionPreviewResponse\x12V\n\x0fDeleteMyAccount\x12 .users.v1.DeleteMyAccountRequest\x1a!.users.v1.DeleteMyAccountResponseB7Z5github.com/uniffy-io/uniffy-proto-go/users/v1;usersv1b\x06proto3',
     [
         timestamp_pb.desc(),
     ],
@@ -365,6 +624,12 @@ _DESC = file_desc(
         "UpdateMyProfileRequest": UpdateMyProfileRequest,
         "UploadAvatarRequest": UploadAvatarRequest,
         "DeleteAvatarRequest": DeleteAvatarRequest,
+        "AccountDeletionOrganization": AccountDeletionOrganization,
+        "GetAccountDeletionPreviewRequest": GetAccountDeletionPreviewRequest,
+        "GetAccountDeletionPreviewResponse": GetAccountDeletionPreviewResponse,
+        "DeleteMyAccountRequest": DeleteMyAccountRequest,
+        "DeleteMyAccountResponse": DeleteMyAccountResponse,
+        "AccountDeletionOrganizationOutcome": AccountDeletionOrganizationOutcome,
     },
 )
 

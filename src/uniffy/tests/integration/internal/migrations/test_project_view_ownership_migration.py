@@ -7,11 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 import uniffy.core.models  # noqa: F401
 from uniffy.core.json_codec import dumps_str
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -47,8 +47,7 @@ async def _seed_legacy_projects() -> tuple[str, str, str]:
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
             org_id = await _insert_organization(session, name="Views", slug="views")
-            user = User(username="planner", email="planner@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="planner", email="planner@example.test")
             await session.flush()
             with_views, without_views = generate_id(), generate_id()
             for project_id, slug, default_view in (
@@ -65,7 +64,7 @@ async def _seed_legacy_projects() -> tuple[str, str, str]:
                     {
                         "id": project_id,
                         "org": org_id,
-                        "owner": user.id,
+                        "owner": user_id,
                         "slug": slug,
                         "default": default_view,
                     },
@@ -88,7 +87,7 @@ async def _seed_legacy_projects() -> tuple[str, str, str]:
                     },
                 )
             await session.commit()
-            return str(with_views), str(without_views), str(user.id)
+            return str(with_views), str(without_views), str(user_id)
     finally:
         await engine.dispose()
 

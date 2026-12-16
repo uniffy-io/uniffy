@@ -16,7 +16,7 @@ from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.folder import Folder
 from uniffy.core.models.files.media_info import FileMediaInfo
 from uniffy.core.models.login.user import User
-from uniffy.core.search.indexer import SearchIndexer
+from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.storage import ObjectStorage
 from uniffy.core.types import (
     AccessMode,
@@ -43,9 +43,11 @@ from uniffy.domains.files.jobs.processing import (
     initial_transcode_status,
     pending_jobs_for_file,
 )
+from uniffy.domains.files.purge import stage_file_purge
 from uniffy.domains.files.quota.operations import QuotaOperations
 from uniffy.domains.files.quota.usage import stage_usage_change
 from uniffy.domains.files.search import FileSearchOperations
+from uniffy.domains.files.thumbnails import get_thumbnail_key
 from uniffy.domains.permissions.access import (
     ResourceAccessPurpose,
     ResourceAccessResolver,
@@ -284,36 +286,26 @@ class AttachmentOperations:
     async def _delete_attachment(self, attachment: Attachment) -> None:
         file_result = await self._session.execute(select(File).where(File.id == attachment.file_id))
         file = file_result.scalar_one_or_none()
-        freed: tuple[UUID, UUID, int] | None = None
+        file_id = attachment.file_id
 
-        if file:
-            await self.storage.delete_object(file.storage_key)
-
-            versions_result = await self._session.execute(
-                select(FileVersion).where(FileVersion.file_id == file.id)
-            )
-            for version in versions_result.scalars().all():
-                if version.storage_key != file.storage_key:
-                    await self.storage.delete_object(version.storage_key)
-                await self._session.delete(version)
-
-            file.current_version_id = None
-            await self._session.flush()
-
-            freed = (file.organization_id, file.owner_id, file.size_bytes)
-            await self._session.delete(file)
-
-            urn = f"urn:uniffy:content:{ContentType.FILE.value}:{attachment.file_id}"
-            await self.search_indexer.remove(urn)
-
+        # The link references the file, so it goes first.
         await self._session.delete(attachment)
         await self._session.flush()
-        if freed is not None:
-            # A linked upload was counted when it completed and a copy when it was made.
-            organization_id, owner_id, size = freed
-            await stage_usage_change(
-                self._session, organization_id, owner_id, bytes_delta=-size, file_count_delta=-1
-            )
+        if file is None:
+            return
+
+        purge = await stage_file_purge(self._session, file)
+        for key in purge.storage_keys:
+            await self.storage.delete_object(key)
+        await self.search_indexer.remove(build_content_urn(ContentType.FILE, file_id))
+        # A linked upload was counted when it completed and a copy when it was made.
+        await stage_usage_change(
+            self._session,
+            purge.organization_id,
+            purge.owner_id,
+            bytes_delta=-purge.size_bytes,
+            file_count_delta=-1,
+        )
 
     async def detach_all_for_content(
         self,
@@ -613,7 +605,7 @@ class AttachmentOperations:
             extraction_status = ExtractionStatus.SKIPPED
 
         if thumbnail_status == ThumbnailStatus.PENDING and source_info and source_info.thumbnail_key:
-            new_thumb_key = f"{organization_id}/thumbnails/{new_file_id}.jpg"
+            new_thumb_key = get_thumbnail_key(organization_id, new_file_id)
 
             try:
                 await self.storage.copy_object(

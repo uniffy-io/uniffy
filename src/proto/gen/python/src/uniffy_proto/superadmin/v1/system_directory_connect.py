@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import system_directory_pb
-from .system_directory_pb import CreateOrganizationRequest, CreateOrganizationResponse, CreateUserRequest, CreateUserResponse, DeleteOrganizationRequest, DeleteOrganizationResponse, ForceLogoutUserRequest, ForceLogoutUserResponse, GetOrganizationRequest, GetOrganizationResponse, GetUserRequest, GetUserResponse, ListOrganizationsRequest, ListOrganizationsResponse, ListUsersRequest, ListUsersResponse, RestoreOrganizationRequest, RestoreOrganizationResponse, SetSystemAdminRequest, SetSystemAdminResponse, SuspendOrganizationRequest, SuspendOrganizationResponse, UnsuspendOrganizationRequest, UnsuspendOrganizationResponse, UpdateOrganizationRequest, UpdateOrganizationResponse, UpdateUserRequest, UpdateUserResponse
+from .system_directory_pb import CancelUserDeletionRequest, CancelUserDeletionResponse, CreateOrganizationRequest, CreateOrganizationResponse, CreateUserRequest, CreateUserResponse, DeleteOrganizationRequest, DeleteOrganizationResponse, ForceLogoutUserRequest, ForceLogoutUserResponse, GetOrganizationRequest, GetOrganizationResponse, GetUserRequest, GetUserResponse, ListOrganizationsRequest, ListOrganizationsResponse, ListUsersRequest, ListUsersResponse, RestoreOrganizationRequest, RestoreOrganizationResponse, ScheduleUserDeletionRequest, ScheduleUserDeletionResponse, SetSystemAdminRequest, SetSystemAdminResponse, SuspendOrganizationRequest, SuspendOrganizationResponse, UnsuspendOrganizationRequest, UnsuspendOrganizationResponse, UpdateOrganizationRequest, UpdateOrganizationResponse, UpdateUserRequest, UpdateUserResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -683,6 +683,22 @@ class SystemUsersService(Protocol):
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    async def schedule_user_deletion(self, request: ScheduleUserDeletionRequest, ctx: RequestContext[ScheduleUserDeletionRequest, ScheduleUserDeletionResponse], /) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def cancel_user_deletion(self, request: CancelUserDeletionRequest, ctx: RequestContext[CancelUserDeletionRequest, CancelUserDeletionResponse], /) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     @classmethod
     def desc(cls) -> DescService:
         """Returns the descriptor for this service."""
@@ -862,6 +878,56 @@ class SystemUsersServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def schedule_user_deletion(
+        self,
+        request: ScheduleUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ScheduleUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=ScheduleUserDeletionRequest,
+                output=ScheduleUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def cancel_user_deletion(
+        self,
+        request: CancelUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CancelUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=CancelUserDeletionRequest,
+                output=CancelUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class SystemUsersServiceSync(Protocol):
     def list_users(self, request: ListUsersRequest, ctx: RequestContext[ListUsersRequest, ListUsersResponse], /) -> ListUsersResponse:
@@ -904,6 +970,22 @@ class SystemUsersServiceSync(Protocol):
         Toggle ``is_system_admin`` on one user. Granting promotes them to
         a platform operator; revoking demotes back to a regular user.
         Cannot revoke from yourself.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def schedule_user_deletion(self, request: ScheduleUserDeletionRequest, ctx: RequestContext[ScheduleUserDeletionRequest, ScheduleUserDeletionResponse], /) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def cancel_user_deletion(self, request: CancelUserDeletionRequest, ctx: RequestContext[CancelUserDeletionRequest, CancelUserDeletionResponse], /) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -1074,6 +1156,56 @@ class SystemUsersServiceClientSync(ConnectClientSync):
                 service_name="superadmin.v1.SystemUsersService",
                 input=SetSystemAdminRequest,
                 output=SetSystemAdminResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def schedule_user_deletion(
+        self,
+        request: ScheduleUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ScheduleUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=ScheduleUserDeletionRequest,
+                output=ScheduleUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def cancel_user_deletion(
+        self,
+        request: CancelUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CancelUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=CancelUserDeletionRequest,
+                output=CancelUserDeletionResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

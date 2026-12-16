@@ -12,6 +12,7 @@ from uniffy.core.content.references import extract_all_outgoing_references
 from uniffy.core.models.permissions.content_member import ContentMember
 from uniffy.core.models.projects.activity import TaskActivity
 from uniffy.core.models.projects.field_definition import FieldDefinition
+from uniffy.core.models.projects.sprint import Sprint
 from uniffy.core.models.projects.task import Task
 from uniffy.core.models.projects.view_config import ProjectViewVisibility, ViewConfig
 from uniffy.core.models.shared import ContentRole, ContentType
@@ -293,7 +294,7 @@ async def delete_project_cascade(
     session: AsyncSession,
     project_id: UUID,
 ) -> None:
-    """Drops tasks, field definitions, view configs (and activities via FK)."""
+    """Drops tasks, sprints, field definitions, view configs (and activities via FK)."""
     await session.execute(
         delete(TaskActivity).where(
             TaskActivity.task_id.in_(select(Task.id).where(Task.project_id == project_id))
@@ -301,6 +302,8 @@ async def delete_project_cascade(
     )
 
     await session.execute(delete(Task).where(Task.project_id == project_id))
+
+    await session.execute(delete(Sprint).where(Sprint.project_id == project_id))
 
     await session.execute(delete(FieldDefinition).where(FieldDefinition.project_id == project_id))
 

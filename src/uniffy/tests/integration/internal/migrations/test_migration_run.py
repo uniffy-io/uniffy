@@ -108,6 +108,21 @@ async def _insert_organization_member(
     return membership_id
 
 
+async def _insert_user(
+    session: AsyncSession, *, username: str, email: str, user_id: UUID | None = None
+) -> UUID:
+    """Write the user row an older revision has; the head model carries later columns."""
+    user_id = user_id or generate_id()
+    await session.execute(
+        text(
+            "INSERT INTO login_users (id, email, username, cache_key_seed, created_at) "
+            "VALUES (:id, :email, :username, decode(repeat('00', 32), 'hex'), now())"
+        ),
+        {"id": user_id, "email": email, "username": username},
+    )
+    return user_id
+
+
 async def _insert_organization(session: AsyncSession, *, name: str, slug: str) -> UUID:
     """Write the organization row an older revision has; the head model carries later columns."""
     organization_id = generate_id()

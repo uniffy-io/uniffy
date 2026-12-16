@@ -6,7 +6,6 @@ from loguru import logger
 from sqlalchemy import select
 
 from uniffy.core.models.files.file import File
-from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.folder import Folder
 from uniffy.core.models.files.multipart_upload import MultipartUpload
 from uniffy.core.search.indexer import SearchIndexer, build_content_urn
@@ -14,6 +13,7 @@ from uniffy.core.storage import ObjectStorage
 from uniffy.core.types import (
     ContentType,
 )
+from uniffy.domains.files.purge import remove_stored_objects, stage_file_purges
 from uniffy.domains.files.quota.operations import QuotaOperations
 from uniffy.domains.tags.operations import TagOperations
 
@@ -62,40 +62,19 @@ class FileTrashOperations:
         )
         files = list(files_result.scalars().all())
 
-        # First, clear current_version_id to break foreign key constraint
-        for file in files:
-            file.current_version_id = None
-        await self.session.flush()
-
-        # Now delete file versions
-        for file in files:
-            # Get all versions for this file
-            versions_result = await self.session.execute(
-                select(FileVersion).where(FileVersion.file_id == file.id)
-            )
-            versions = list(versions_result.scalars().all())
-
-            # Delete version objects from S3 and DB
-            for version in versions:
-                await self.storage.delete_object(version.storage_key)
-                await self.session.delete(version)
-
-        # Flush version deletions before deleting files
-        await self.session.flush()
-
         # Delete files from S3 and DB, track sizes for usage decrement
         total_deleted_bytes = 0
         tag_ops = TagOperations(self.session, self.search_indexer)
-        for file in files:
-            total_deleted_bytes += file.size_bytes
-            await self.storage.delete_object(file.storage_key)
+        purges = await stage_file_purges(self.session, files)
+        await remove_stored_objects(self.storage, purges)
+        for purge in purges:
+            total_deleted_bytes += purge.size_bytes
             await tag_ops.unassign_all_for_urn(
                 actor_id=user_id,
                 organization_id=organization_id,
-                content_urn=build_content_urn(self.content_type, file.id),
+                content_urn=build_content_urn(self.content_type, purge.file_id),
             )
-            await self.search_indexer.remove(build_content_urn(self.content_type, file.id))
-            await self.session.delete(file)
+            await self.search_indexer.remove(build_content_urn(self.content_type, purge.file_id))
 
         # Get all deleted folders
         folder_access = await self.access_query.build_accessible_filter(
