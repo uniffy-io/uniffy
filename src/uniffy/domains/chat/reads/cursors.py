@@ -2,12 +2,18 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
+from sqlalchemy import ColumnClause, TableValuedAlias, bindparam, column, func, select
 from sqlalchemy.dialects.postgresql import Insert, insert
+from sqlalchemy.types import ARRAY, DateTime, Uuid
 from valkey.asyncio import Redis
 
-from uniffy.core.models.chat.read_cursor import ChatReadCursor
+from uniffy.core.models.chat.channel import ChatChannel
+from uniffy.core.models.chat.read_cursor import ChatReadCursor, ChatThreadReadCursor
+from uniffy.core.models.chat.thread import ChatThread
+from uniffy.core.models.login.user import User
 from uniffy.infrastructure.valkey.ops import ops_call
 
 EPOCH = datetime(1, 1, 1, tzinfo=UTC)
@@ -113,4 +119,67 @@ def upsert_cursors(rows: list[dict[str, UUID | datetime | bool | None]]) -> Inse
             "needs_cache_refresh": stmt.excluded.needs_cache_refresh,
         },
         where=ChatReadCursor.revision < stmt.excluded.revision,
+    )
+
+
+def _batch(rows: list[dict[str, Any]], columns: list[ColumnClause]) -> TableValuedAlias:
+    # One array per column keeps the statement text identical for every batch size.
+    arrays = (
+        bindparam(f"{col.name}s", [row[col.name] for row in rows], type_=ARRAY(col.type))
+        for col in columns
+    )
+    return func.unnest(*arrays).table_valued(*columns).render_derived(name="batch")
+
+
+def upsert_live_cursors(rows: list[dict[str, UUID | datetime | bool | None]]) -> Insert:
+    """`upsert_cursors` for a flush batch: a cursor whose channel or user was deleted is skipped,
+    so it cannot fail its foreign key and take every other cursor in the batch down with it.
+    """
+    batch = _batch(
+        rows,
+        [
+            column("channel_id", Uuid()),
+            column("user_id", Uuid()),
+            column("revision", Uuid()),
+            column("last_read_message_id", Uuid()),
+            column("last_read_at", DateTime(timezone=True)),
+        ],
+    )
+    live = (
+        select(*batch.c)
+        .join(ChatChannel, ChatChannel.id == batch.c.channel_id)
+        .join(User, User.id == batch.c.user_id)
+    )
+    stmt = insert(ChatReadCursor).from_select(list(batch.c.keys()), live)
+    return stmt.on_conflict_do_update(
+        index_elements=["channel_id", "user_id"],
+        set_={
+            "last_read_message_id": stmt.excluded.last_read_message_id,
+            "last_read_at": stmt.excluded.last_read_at,
+            "revision": stmt.excluded.revision,
+            "needs_cache_refresh": stmt.excluded.needs_cache_refresh,
+        },
+        where=ChatReadCursor.revision < stmt.excluded.revision,
+    )
+
+
+def upsert_live_thread_cursors(rows: list[dict[str, UUID | datetime]]) -> Insert:
+    """Thread cursor flush batch upsert that skips cursors whose thread or user was deleted."""
+    batch = _batch(
+        rows,
+        [
+            column("root_message_id", Uuid()),
+            column("user_id", Uuid()),
+            column("last_read_at", DateTime(timezone=True)),
+        ],
+    )
+    live = (
+        select(*batch.c)
+        .join(ChatThread, ChatThread.root_message_id == batch.c.root_message_id)
+        .join(User, User.id == batch.c.user_id)
+    )
+    stmt = insert(ChatThreadReadCursor).from_select(list(batch.c.keys()), live)
+    return stmt.on_conflict_do_update(
+        index_elements=["root_message_id", "user_id"],
+        set_={"last_read_at": stmt.excluded.last_read_at},
     )

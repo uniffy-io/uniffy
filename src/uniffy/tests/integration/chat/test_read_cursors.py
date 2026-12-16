@@ -20,6 +20,7 @@ from uniffy.domains.chat.reads.cursors import (
     cache_cursor,
     clean_cursors,
     upsert_cursors,
+    upsert_live_thread_cursors,
     warm_cursor,
 )
 from uniffy.domains.chat.reads.operations import ChatReadStateOperations
@@ -43,15 +44,57 @@ async def cursor_db():
             )
             await connection.execute(
                 text(
+                    "CREATE TEMP TABLE chat_thread_read_cursors "
+                    "(LIKE public.chat_thread_read_cursors INCLUDING ALL)"
+                )
+            )
+            await connection.execute(
+                text(
                     "CREATE TEMP TABLE chat_messages (id uuid, channel_id uuid, "
                     "created_at timestamptz, is_deleted boolean, root_id uuid, sender_id uuid, "
                     "sender_type text, mentioned_urns text[])"
                 )
             )
+            # The flush joins cursors to their parents; temp stand-ins keep the suite off real rows.
+            await connection.execute(text("CREATE TEMP TABLE login_users (id uuid PRIMARY KEY)"))
+            await connection.execute(text("CREATE TEMP TABLE chat_channels (id uuid PRIMARY KEY)"))
+            await connection.execute(
+                text("CREATE TEMP TABLE chat_threads (root_message_id uuid PRIMARY KEY)")
+            )
             await connection.commit()
             yield connection
     finally:
         await engine.dispose()
+
+
+_PARENT_INSERTS = {
+    "users": text("INSERT INTO login_users (id) VALUES (:id)"),
+    "channels": text("INSERT INTO chat_channels (id) VALUES (:id)"),
+    "threads": text("INSERT INTO chat_threads (root_message_id) VALUES (:id)"),
+}
+
+
+async def live(connection, **ids) -> None:
+    for kind, values in ids.items():
+        for value in values:
+            await connection.execute(_PARENT_INSERTS[kind], {"id": value})
+    await connection.commit()
+
+
+async def enforce_parent_keys(connection) -> None:
+    """Give the temp cursor tables the production foreign keys, which LIKE does not copy."""
+    for statement in (
+        "ALTER TABLE chat_read_cursors ADD FOREIGN KEY (channel_id) "
+        "REFERENCES chat_channels (id) ON DELETE CASCADE",
+        "ALTER TABLE chat_read_cursors ADD FOREIGN KEY (user_id) "
+        "REFERENCES login_users (id) ON DELETE CASCADE",
+        "ALTER TABLE chat_thread_read_cursors ADD FOREIGN KEY (root_message_id) "
+        "REFERENCES chat_threads (root_message_id) ON DELETE CASCADE",
+        "ALTER TABLE chat_thread_read_cursors ADD FOREIGN KEY (user_id) "
+        "REFERENCES login_users (id) ON DELETE CASCADE",
+    ):
+        await connection.execute(text(statement))
+    await connection.commit()
 
 
 @pytest_asyncio.fixture(loop_scope="session")
@@ -146,6 +189,7 @@ async def test_rewind_during_captured_flush_remains_dirty_and_survives_cache_mis
 ):
     client, dirty, key = cursor_cache
     user, channel, message = [generate_id() for _ in range(3)]
+    await live(cursor_db, users=[user], channels=[channel])
     cache_key = key(user, channel)
     captured, resume = asyncio.Event(), asyncio.Event()
     earlier = ChannelCursor(generate_id(), message, AT)
@@ -257,12 +301,61 @@ async def test_failed_flush_retains_pending_cursor(cursor_cache):
     assert await client.sismember(dirty, f"{user}:{channel}")
 
 
+async def test_flush_skips_cursors_of_deleted_parents_and_persists_the_rest(
+    cursor_db, cursor_cache
+):
+    client, dirty, key = cursor_cache
+    user, gone_user, channel, gone_channel, message = [generate_id() for _ in range(5)]
+    await live(cursor_db, users=[user], channels=[channel])
+    await enforce_parent_keys(cursor_db)
+    for member, room in ((user, channel), (user, gone_channel), (gone_user, channel)):
+        key(member, room)
+        await cache_cursor(client, member, room, ChannelCursor(generate_id(), message, AT))
+
+    @asynccontextmanager
+    async def session_factory():
+        async with AsyncSession(bind=cursor_db) as session:
+            yield session
+
+    await flush._flush_channel_cursors(client, session_factory)
+
+    async with AsyncSession(bind=cursor_db) as session:
+        persisted = (
+            await session.execute(text("SELECT user_id, channel_id FROM chat_read_cursors"))
+        ).all()
+    assert [tuple(row) for row in persisted] == [(user, channel)]
+    assert not await client.smembers(dirty)
+
+
+async def test_thread_cursor_batch_skips_deleted_parents(cursor_db):
+    user, gone_user, thread, gone_thread = [generate_id() for _ in range(4)]
+    await live(cursor_db, users=[user], threads=[thread])
+    await enforce_parent_keys(cursor_db)
+    rows = [
+        {"root_message_id": root, "user_id": member, "last_read_at": AT}
+        for member, root in ((user, thread), (user, gone_thread), (gone_user, thread))
+    ]
+    async with AsyncSession(bind=cursor_db) as session:
+        await session.execute(upsert_live_thread_cursors(rows))
+        await session.commit()
+        persisted = (
+            await session.execute(
+                text(
+                    "SELECT user_id, root_message_id, last_read_at, unread_mentions "
+                    "FROM chat_thread_read_cursors"
+                )
+            )
+        ).all()
+    assert [tuple(row) for row in persisted] == [(user, thread, AT, 0)]
+
+
 @pytest.mark.parametrize("later_write", [False, True])
 async def test_database_fallback_reconciles_surviving_cache(
     cursor_db, cursor_cache, monkeypatch, later_write
 ):
     client, _, key = cursor_cache
     user, channel, message = [generate_id() for _ in range(3)]
+    await live(cursor_db, users=[user], channels=[channel])
     cache_key = key(user, channel)
     earlier = ChannelCursor(generate_id(), message, AT)
     await cache_cursor(client, user, channel, earlier)
