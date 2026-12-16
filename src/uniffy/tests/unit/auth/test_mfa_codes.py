@@ -8,6 +8,7 @@ random generator.
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from uniffy.domains.auth.mfa.codes import (
@@ -57,41 +58,56 @@ class TestRecoveryCodeFormat:
 class TestRecoveryCodeHashing:
     """Argon2id roundtrip, normalisation, mismatch behaviour."""
 
-    def test_verify_roundtrip(self) -> None:
+    async def test_verify_roundtrip(self) -> None:
         code = generate_recovery_code()
-        h = hash_recovery_code(code)
-        assert verify_recovery_code(code, h) is True
+        h = await hash_recovery_code(code)
+        assert await verify_recovery_code(code, h) is True
 
-    def test_verify_mismatch(self) -> None:
-        h = hash_recovery_code("aaaa-bbbb-cccc")
-        assert verify_recovery_code("zzzz-yyyy-xxxx", h) is False
+    async def test_verify_mismatch(self) -> None:
+        h = await hash_recovery_code("aaaa-bbbb-cccc")
+        assert await verify_recovery_code("zzzz-yyyy-xxxx", h) is False
 
-    def test_normalisation_strips_case(self) -> None:
+    async def test_normalisation_strips_case(self) -> None:
         code = generate_recovery_code()
-        h = hash_recovery_code(code)
-        assert verify_recovery_code(code.upper(), h) is True
+        h = await hash_recovery_code(code)
+        assert await verify_recovery_code(code.upper(), h) is True
 
-    def test_normalisation_strips_dashes(self) -> None:
+    async def test_normalisation_strips_dashes(self) -> None:
         code = generate_recovery_code()
-        h = hash_recovery_code(code)
-        assert verify_recovery_code(code.replace("-", ""), h) is True
+        h = await hash_recovery_code(code)
+        assert await verify_recovery_code(code.replace("-", ""), h) is True
 
-    def test_normalisation_strips_spaces(self) -> None:
+    async def test_normalisation_strips_spaces(self) -> None:
         code = generate_recovery_code()
-        h = hash_recovery_code(code)
-        assert verify_recovery_code(f"  {code}  ", h) is True
-        assert verify_recovery_code(code.replace("-", " - "), h) is True
+        h = await hash_recovery_code(code)
+        assert await verify_recovery_code(f"  {code}  ", h) is True
+        assert await verify_recovery_code(code.replace("-", " - "), h) is True
 
-    def test_hash_is_unique_per_call(self) -> None:
+    async def test_hash_is_unique_per_call(self) -> None:
         # Argon2 emits a fresh salt every call, so two hashes of the
         # same plaintext must not be byte-identical (but must both
         # verify).
         code = generate_recovery_code()
-        h1 = hash_recovery_code(code)
-        h2 = hash_recovery_code(code)
+        h1 = await hash_recovery_code(code)
+        h2 = await hash_recovery_code(code)
         assert h1 != h2
-        assert verify_recovery_code(code, h1) is True
-        assert verify_recovery_code(code, h2) is True
+        assert await verify_recovery_code(code, h1) is True
+        assert await verify_recovery_code(code, h2) is True
 
-    def test_verify_handles_garbage_hash(self) -> None:
-        assert verify_recovery_code("anything", "not-an-argon2-hash") is False
+    async def test_verify_handles_garbage_hash(self) -> None:
+        assert await verify_recovery_code("anything", "not-an-argon2-hash") is False
+
+    async def test_verify_leaves_the_event_loop_free(self) -> None:
+        ticks = 0
+
+        async def tick() -> None:
+            nonlocal ticks
+            while True:
+                ticks += 1
+                await asyncio.sleep(0)
+
+        h = await hash_recovery_code("aaaa-bbbb-cccc")
+        ticker = asyncio.create_task(tick())
+        assert await verify_recovery_code("aaaa-bbbb-cccc", h) is True
+        ticker.cancel()
+        assert ticks > 1

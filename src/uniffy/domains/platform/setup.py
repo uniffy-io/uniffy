@@ -89,7 +89,7 @@ async def setup_deployment(
                 email=email,
                 username=derive_username(email),
                 full_name=display_name,
-                hashed_password=hash_password(password),
+                hashed_password=await hash_password(password),
                 is_active=True,
                 is_system_admin=True,
                 email_verified=True,

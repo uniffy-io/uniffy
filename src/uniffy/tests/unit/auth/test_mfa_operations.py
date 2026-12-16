@@ -463,6 +463,7 @@ class TestRecoveryCodeConditionalUpdate:
 
         session = MagicMock()
         session.execute = AsyncMock(side_effect=[select_result, update_result])
+        session.commit = AsyncMock()
         ops = MfaOperations(session, AsyncMock())
 
         with patch.object(mfa_ops, "verify_recovery_code", return_value=True):
@@ -486,6 +487,7 @@ class TestRecoveryCodeConditionalUpdate:
 
         session = MagicMock()
         session.execute = AsyncMock(side_effect=[select_result, update_result])
+        session.commit = AsyncMock()
         ops = MfaOperations(session, AsyncMock())
 
         with patch.object(mfa_ops, "verify_recovery_code", return_value=True):
@@ -505,12 +507,41 @@ class TestRecoveryCodeConditionalUpdate:
 
         session = MagicMock()
         session.execute = AsyncMock(side_effect=[select_result])
+        session.commit = AsyncMock()
         ops = MfaOperations(session, AsyncMock())
 
         with patch.object(mfa_ops, "verify_recovery_code", return_value=False):
             consumed = await ops._consume_recovery_code(user_id, "code")
 
         assert consumed is False
+
+    async def test_no_pooled_connection_is_held_while_codes_are_hashed(self) -> None:
+        from uniffy.core.models.login.user_recovery_code import UserRecoveryCode
+
+        user_id = generate_id()
+        rows = [
+            UserRecoveryCode(id=generate_id(), user_id=user_id, code_hash=f"h{index}")
+            for index in range(3)
+        ]
+        scalars = MagicMock()
+        scalars.__iter__ = lambda self: iter(rows)
+        select_result = MagicMock()
+        select_result.scalars = lambda: scalars
+
+        session = MagicMock()
+        session.execute = AsyncMock(side_effect=[select_result])
+        session.commit = AsyncMock()
+        ops = MfaOperations(session, AsyncMock())
+        commits_seen_by_hashing: list[int] = []
+
+        async def verify(code: str, code_hash: str) -> bool:
+            commits_seen_by_hashing.append(session.commit.await_count)
+            return False
+
+        with patch.object(mfa_ops, "verify_recovery_code", side_effect=verify):
+            assert await ops._consume_recovery_code(user_id, "code") is False
+
+        assert commits_seen_by_hashing == [1, 1, 1]
 
 
 class TestSessionRevocationReachesCalls:

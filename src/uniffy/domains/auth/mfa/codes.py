@@ -1,21 +1,12 @@
-"""MFA recovery codes -- generation, hashing, verify, persistence.
+"""MFA recovery codes: generation, Argon2id hashing and persistence.
 
-Each code is twelve characters from the lower-cased base32 alphabet
-(RFC 4648 -- ``a-z2-7``, no visually-ambiguous ``0``/``1``/``8``/``9``)
-grouped into three dash-separated quads. That is 12 chars * 5 bits =
-60 bits of entropy per code, well above the 6-digit TOTP value we
-back up.
-
-Hashes use Argon2id directly via ``argon2-cffi`` -- the codebase
-already runs bcrypt for password hashes, so we keep that and add
-Argon2 for the recovery-code path. Argon2id parameters land at
-``time_cost=2``, ``memory_cost=64 MiB``, ``parallelism=2`` per the
-plan; that costs a handful of milliseconds per verify, which is fine
-for an action that fires once per recovery event (never per login).
+A code is twelve base32 characters (60 bits). One Argon2id call costs about 140 ms of CPU and
+64 MiB, so hashing and verifying run in a worker thread instead of on the event loop.
 """
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from uuid import UUID
 
@@ -52,15 +43,18 @@ def generate_recovery_codes(n: int = RECOVERY_CODE_COUNT) -> list[str]:
     return [generate_recovery_code() for _ in range(n)]
 
 
-def hash_recovery_code(code: str) -> str:
-    """Argon2id-hash a plaintext recovery code."""
-    return _HASHER.hash(_normalise(code))
+async def hash_recovery_code(code: str) -> str:
+    return await asyncio.to_thread(_HASHER.hash, _normalise(code))
 
 
-def verify_recovery_code(code: str, code_hash: str) -> bool:
+async def verify_recovery_code(code: str, code_hash: str) -> bool:
     """Constant-time check of a submitted code against one stored hash."""
+    return await asyncio.to_thread(_verify, _normalise(code), code_hash)
+
+
+def _verify(code: str, code_hash: str) -> bool:
     try:
-        return _HASHER.verify(code_hash, _normalise(code))
+        return _HASHER.verify(code_hash, code)
     except VerifyMismatchError, InvalidHashError:
         return False
 
@@ -76,15 +70,10 @@ async def replace_recovery_codes(
     user_id: UUID,
     codes: list[str],
 ) -> None:
-    """Drop the user's existing rows and persist a fresh batch.
+    """Drop the user's existing rows and persist a fresh batch; the caller commits.
 
-    Used by enrollment confirmation and regenerate. The caller commits.
+    Hashes first, so the rows the delete locks are not held through about a second of hashing.
     """
+    hashes = [await hash_recovery_code(code) for code in codes]
     await session.execute(delete(UserRecoveryCode).where(UserRecoveryCode.user_id == user_id))
-    for code in codes:
-        session.add(
-            UserRecoveryCode(
-                user_id=user_id,
-                code_hash=hash_recovery_code(code),
-            )
-        )
+    session.add_all(UserRecoveryCode(user_id=user_id, code_hash=code_hash) for code_hash in hashes)

@@ -7,11 +7,10 @@ from uuid import UUID
 
 from loguru import logger
 from sqlalchemy import Select, select, tuple_, update
-from sqlalchemy.dialects.postgresql import insert
 from valkey.asyncio import Redis
 
 from uniffy.core.database import SESSION_FACTORY_CTX_KEY, SessionFactory
-from uniffy.core.models.chat.read_cursor import ChatReadCursor, ChatThreadReadCursor
+from uniffy.core.models.chat.read_cursor import ChatReadCursor
 from uniffy.domains.chat.reads.cursors import (
     CURSOR_KEY,
     DIRTY_CURSORS,
@@ -19,7 +18,8 @@ from uniffy.domains.chat.reads.cursors import (
     ChannelCursor,
     cache_cursor,
     clean_cursors,
-    upsert_cursors,
+    upsert_live_cursors,
+    upsert_live_thread_cursors,
 )
 from uniffy.infrastructure.valkey.ops import get_ops_client, ops_call
 
@@ -136,7 +136,7 @@ async def _flush_channel_cursors(client: Redis, session_factory: SessionFactory)
         if rows:
             try:
                 async with session_factory() as session:
-                    await session.execute(upsert_cursors(rows))
+                    await session.execute(upsert_live_cursors(rows))
                     await session.commit()
             except Exception:
                 logger.opt(exception=True).warning("Failed to persist channel cursors")
@@ -195,7 +195,6 @@ async def _flush_thread_cursors(client: Any, session_factory: SessionFactory) ->
                 "root_message_id": root_message_id,
                 "user_id": user_id,
                 "last_read_at": read_at,
-                "unread_mentions": 0,
             })
         except ValueError, IndexError:
             continue
@@ -208,12 +207,7 @@ async def _flush_thread_cursors(client: Any, session_factory: SessionFactory) ->
     flushed = 0
     async with session_factory() as session:
         try:
-            stmt = insert(ChatThreadReadCursor).values(rows_to_upsert)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=["root_message_id", "user_id"],
-                set_={"last_read_at": stmt.excluded.last_read_at},
-            )
-            await session.execute(stmt)
+            await session.execute(upsert_live_thread_cursors(rows_to_upsert))
             await session.commit()
             flushed = len(rows_to_upsert)
         except Exception:

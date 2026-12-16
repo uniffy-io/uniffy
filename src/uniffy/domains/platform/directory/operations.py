@@ -804,7 +804,7 @@ class PlatformDirectoryOperations:
             email=email,
             username=username,
             full_name=full_name_value,
-            hashed_password=hash_password(password),
+            hashed_password=await hash_password(password),
             email_verified=email_verified,
             is_system_admin=is_system_admin,
         )
@@ -966,7 +966,7 @@ class PlatformDirectoryOperations:
 
         if password is not None and password:
             validate_password(password)
-            target.hashed_password = hash_password(password)
+            target.hashed_password = await hash_password(password)
             changed_keys.append("password")
             revoke_tokens = True
 

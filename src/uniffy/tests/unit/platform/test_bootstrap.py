@@ -44,7 +44,7 @@ def environment(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     monkeypatch.setenv("DEFAULT_ORG_SLUG", "default")
     monkeypatch.setattr(
         "uniffy.core.auth.passwords.crypto.hash_password",
-        MagicMock(return_value="hashed"),
+        AsyncMock(return_value="hashed"),
     )
     return monkeypatch
 

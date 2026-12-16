@@ -343,7 +343,7 @@ class TestCreateUserTransaction:
             ),
             patch(
                 "uniffy.domains.platform.directory.operations.hash_password",
-                MagicMock(return_value="hashed"),
+                AsyncMock(return_value="hashed"),
             ),
             patch(
                 "uniffy.domains.platform.directory.operations.validate_password",

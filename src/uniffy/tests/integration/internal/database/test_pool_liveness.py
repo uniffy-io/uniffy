@@ -1,13 +1,16 @@
-"""A pooled connection the server closed is replaced on checkout, not handed to a request."""
+"""Pool liveness replaces a connection the server closed and keeps a healthy idle one."""
 
 import asyncio
+from types import SimpleNamespace
 
 import asyncpg
 import pytest
 from sqlalchemy import text
+from sqlalchemy.util import greenlet_spawn
 
 from uniffy.infrastructure.database import open_driver_connection, open_session
 from uniffy.infrastructure.database import session as database_session
+from uniffy.infrastructure.database.session import PoolLiveness
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -40,3 +43,14 @@ async def test_a_connection_terminated_by_the_server_never_reaches_a_caller(data
             async with open_session() as session:
                 seen.add((await session.execute(text("SELECT pg_backend_pid()"))).scalar_one())
     assert victim_pid not in seen
+
+
+async def test_a_healthy_connection_idle_past_the_threshold_passes_its_ping(database):
+    clock = SimpleNamespace(now=100.0)
+    liveness = PoolLiveness(30, lambda: clock.now)
+    async with open_driver_connection() as connection:
+        pooled, record = SimpleNamespace(driver_connection=connection), SimpleNamespace(info={})
+        liveness.on_checkin(pooled, record)
+        clock.now += 31
+        await greenlet_spawn(liveness.on_checkout, pooled, record, None)
+        assert not connection.is_closed()

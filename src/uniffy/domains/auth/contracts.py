@@ -46,7 +46,7 @@ async def stage_invited_user(
     user = User(
         email=email,
         username=username,
-        hashed_password=hash_password(password),
+        hashed_password=await hash_password(password),
         full_name=full_name,
     )
     session.add(user)

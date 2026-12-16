@@ -100,8 +100,9 @@ class PoolLiveness:
         ):
             return
         try:
-            # Simple query protocol: one round trip, safe behind a transaction-mode pooler.
-            await_(driver.execute(";", timeout=_IDLE_PING_TIMEOUT_SECONDS))
+            # Simple query protocol: one round trip, safe behind a transaction-mode pooler. Not an
+            # empty query: it returns no command status, which asyncpg fails to decode.
+            await_(driver.execute("SELECT 1", timeout=_IDLE_PING_TIMEOUT_SECONDS))
         except Exception as exc:
             raise sa_exc.InvalidatePoolError("idle pooled connection failed a ping") from exc
 
