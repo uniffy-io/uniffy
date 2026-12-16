@@ -1,5 +1,6 @@
-import { createAsyncThunk } from "@reduxjs/toolkit";
+import { createAsyncThunk, type ThunkAction, type UnknownAction } from "@reduxjs/toolkit";
 import { createClient } from "@connectrpc/connect";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { AuthService, type AuthResult } from "@uniffy/proto/auth/v1/auth_pb";
 import type { AppDispatch, RootState } from "@/app/store";
 import {
@@ -10,6 +11,7 @@ import {
   unaryTransport,
 } from "@/config/api";
 import { setAccentColor, setFontFamily } from "@/config/theme/themeSlice";
+import { authApi } from "@/features/auth/api/authApi";
 import { organizationsApi } from "@/features/auth/api/organizationsApi";
 import { setCredentials } from "@/features/auth/store/authSlice";
 import {
@@ -22,6 +24,7 @@ import {
   summarizeOrganization,
   type OrganizationSummary,
 } from "@/features/auth/store/organizationsSlice";
+import { clearAccountDeletionNotice } from "@/features/auth/utils/accountDeletionNotice";
 
 /** The token set that login, MFA, enrollment, registration and invitations all return. */
 export interface SignInResult {
@@ -176,6 +179,8 @@ export const completeSignIn = thunk<SignInCompletion, SignInResult>(
         });
       }
 
+      clearAccountDeletionNotice();
+
       initStorageEncryptionFromApi(user.id).catch((error) => {
         console.warn("Storage encryption init failed:", error);
       });
@@ -186,3 +191,70 @@ export const completeSignIn = thunk<SignInCompletion, SignInResult>(
     }
   },
 );
+
+/** Where a password sign-in stands once the server has answered. */
+export type PasswordSignInOutcome =
+  | { kind: "signed-in" }
+  | { kind: "mfa"; challengeToken: string }
+  | { kind: "enrollment"; enrollmentToken: string }
+  /** The password was right, but the account is locked awaiting erasure; no session exists. */
+  | {
+      kind: "pending-deletion";
+      restoreToken: string;
+      scheduledFor: string | null;
+      /** The account has two factor authentication on, so restoring it asks for a code. */
+      secondFactorRequired: boolean;
+    };
+
+export interface RestoreSecondFactor {
+  code: string;
+  method: "totp" | "recovery_code";
+}
+
+/** Each rejects with what the server answered and no toast of its own, so the form places the message. */
+type SignInAction<T> = ThunkAction<Promise<T>, RootState, undefined, UnknownAction>;
+
+export function signInWithPassword(credentials: {
+  email: string;
+  password: string;
+}): SignInAction<PasswordSignInOutcome> {
+  return async (dispatch) => {
+    const { result } = await authApi.login(credentials);
+    switch (result.case) {
+      case "authResult":
+        await dispatch(completeSignIn(signInResultFrom(result.value))).unwrap();
+        return { kind: "signed-in" };
+      case "mfaChallenge":
+        return { kind: "mfa", challengeToken: result.value.challengeToken };
+      case "enrollmentRequired":
+        return { kind: "enrollment", enrollmentToken: result.value.enrollmentToken };
+      case "pendingDeletion": {
+        const { restoreToken, scheduledFor, secondFactorRequired } = result.value;
+        return {
+          kind: "pending-deletion",
+          restoreToken,
+          scheduledFor: scheduledFor ? timestampDate(scheduledFor).toISOString() : null,
+          secondFactorRequired,
+        };
+      }
+      default:
+        throw new Error("Unexpected login response. Please try again.");
+    }
+  };
+}
+
+/** Reactivates the account only; the caller signs in again, so MFA and enrollment still apply. */
+export function restoreAccount(
+  restoreToken: string,
+  secondFactor?: RestoreSecondFactor,
+): SignInAction<void> {
+  return async () => {
+    await authApi.restoreAccount({
+      restoreToken,
+      ...(secondFactor
+        ? { secondFactorCode: secondFactor.code, secondFactorMethod: secondFactor.method }
+        : {}),
+    });
+    clearAccountDeletionNotice();
+  };
+}

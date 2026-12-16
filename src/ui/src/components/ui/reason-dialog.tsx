@@ -19,6 +19,8 @@ export interface ReasonDialogProps {
   cancelLabel?: string;
   variant?: "danger" | "warning" | "default";
   loading?: boolean;
+  /** Holds the confirm button back while a field the caller owns is still incomplete. */
+  confirmDisabled?: boolean;
   /** Extra choices above the reason field; the caller owns their state. */
   children?: React.ReactNode;
 }
@@ -38,6 +40,7 @@ export function ReasonDialog({
   cancelLabel = "Cancel",
   variant = "danger",
   loading = false,
+  confirmDisabled = false,
   children,
 }: ReasonDialogProps) {
   const reasonRef = useRef<HTMLInputElement>(null);
@@ -58,7 +61,7 @@ export function ReasonDialog({
 
   const reasonValid = reasonRequired ? reason.trim().length > 0 : true;
   const slugValid = !confirmSlug || slugInput === confirmSlug.slug;
-  const canConfirm = !loading && reasonValid && slugValid;
+  const canConfirm = !loading && !confirmDisabled && reasonValid && slugValid;
 
   const handleSubmit = () => {
     if (!canConfirm) return;

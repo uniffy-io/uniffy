@@ -53,6 +53,8 @@ export const ACTION_GROUPS: readonly ActionGroup[] = [
       { value: "user.deactivated", label: "Deactivated" },
       { value: "user.email_changed", label: "Email changed" },
       { value: "user.avatar_changed", label: "Avatar changed" },
+      { value: "user.deletion_requested", label: "Deletion scheduled" },
+      { value: "user.deletion_cancelled", label: "Deletion cancelled" },
       { value: "user.deleted", label: "Deleted" },
       { value: "user.force_logout", label: "Force logout" },
       { value: "user.system_admin_granted", label: "System admin granted" },
@@ -333,6 +335,10 @@ export const ACTION_GROUPS: readonly ActionGroup[] = [
     actions: [
       { value: "system.public_registration_changed", label: "Public registration changed" },
       { value: "system.org_creation_changed", label: "Organization creation changed" },
+      {
+        value: "system.account_deletion_grace_changed",
+        label: "Account deletion grace period changed",
+      },
       { value: "system.billing_subscription_changed", label: "Billing subscription changed" },
       {
         value: "system.billing_pending_change_discarded",

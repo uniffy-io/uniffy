@@ -4,6 +4,7 @@ import { getInitials } from "@/components/subject/utils";
 import { AvatarUpload } from "@/components/ui/avatar-upload";
 import { Card } from "@/components/ui/card";
 import { avatarUrlAtVariant } from "@/shared/utils/fileUrls";
+import { DeleteAccountCard } from "@/features/settings/components/account-deletion/DeleteAccountCard";
 import { ProfileFieldsSection } from "@/features/settings/components/ProfileFieldsSection";
 
 export function AccountSection() {
@@ -110,6 +111,11 @@ export function AccountSection() {
             )}
           </div>
         </Card>
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold text-foreground">Danger zone</h2>
+        <DeleteAccountCard email={user.email} />
       </section>
     </div>
   );

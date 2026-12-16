@@ -1,6 +1,7 @@
 import { createClient } from "@connectrpc/connect";
 import { unaryTransport } from "@/config/api";
-import { UsersService } from "@uniffy/proto/users/v1/users_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { DeleteMyAccountRequestSchema, UsersService } from "@uniffy/proto/users/v1/users_pb";
 import type { UserProfile } from "@uniffy/proto/users/v1/users_pb";
 
 const usersClient = createClient(UsersService, unaryTransport);
@@ -27,5 +28,14 @@ export const usersApi = {
 
   deleteAvatar: async () => {
     return usersClient.deleteAvatar({});
+  },
+
+  getAccountDeletionPreview: async () => {
+    return usersClient.getAccountDeletionPreview({});
+  },
+
+  /** A wrong password or code is refused with PERMISSION_DENIED and leaves the session valid. */
+  deleteMyAccount: async (request: MessageInitShape<typeof DeleteMyAccountRequestSchema>) => {
+    return usersClient.deleteMyAccount(request);
   },
 };
