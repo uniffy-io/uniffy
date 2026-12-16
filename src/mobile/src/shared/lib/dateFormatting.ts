@@ -41,6 +41,11 @@ export function formatMonthDay(date: Date): string {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** "January 22, 2027", for a date the reader has to act on. */
+export function formatDateLong(date: Date): string {
+  return date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+}
+
 function relativeFromMs(ms: number): string {
   const diff = Date.now() - ms;
   const min = Math.floor(diff / 60000);

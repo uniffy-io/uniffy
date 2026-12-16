@@ -13,7 +13,7 @@ what the calls feature needs from the native side. Follow **Each session** every
 | App Group | `group.com.uniffy.app` |
 | App URL scheme | `uniffy` |
 | Metro port | `8081` |
-| Default server | `https://staging.uniffy.io` (the login screen's preset) |
+| Default server | `https://cloud.uniffy.io` (the login screen's preset); type `staging.uniffy.io` to test against staging |
 
 ## One-time (per Mac)
 
@@ -56,7 +56,7 @@ what the calls feature needs from the native side. Follow **Each session** every
 
    Open the app; it connects to Metro over the LAN.
 
-3. **Log in** against staging (the default server URL) and exercise the mobile calls flows.
+3. **Log in** against staging (set the server URL to `staging.uniffy.io` on the login screen) and exercise the mobile calls flows.
 
 ## Screen sharing on iOS
 
