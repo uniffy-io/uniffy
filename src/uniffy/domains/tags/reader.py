@@ -7,6 +7,10 @@ from uuid import UUID
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core.auth.permissions.visible_sets import (
+    build_assignment_visibility_predicate,
+    build_tag_visibility_predicate,
+)
 from uniffy.core.cache.operations import cache_get_many, cache_get_or_set_locked, cache_set
 from uniffy.core.content.references import parse_urn
 from uniffy.core.errors import NotFoundError, ValidationError
@@ -18,10 +22,6 @@ from uniffy.domains.permissions.access import (
     ResourceKey,
 )
 from uniffy.domains.tags.normalize import slugify_tag
-from uniffy.domains.tags.visibility import (
-    build_assignment_visibility_predicate,
-    build_tag_visibility_predicate,
-)
 
 SOURCE_MANUAL = "manual"
 SOURCE_INLINE = "inline"
@@ -130,18 +130,11 @@ class TagReader:
         organization_id: UUID,
         tag_id: UUID,
     ) -> bool:
-        """Single-tag visibility check using the SQL predicate.
-
-        One round-trip: ``SELECT 1 FROM tags WHERE id = ? AND <predicate>``.
-        Org admin short-circuits server-side via the predicate builder.
-        """
         predicate = await build_tag_visibility_predicate(
             self.session,
             user_id=actor_id,
             organization_id=organization_id,
         )
-        if predicate is None:
-            return True
         stmt = select(Tag.id).where(
             Tag.id == tag_id,
             Tag.organization_id == organization_id,
@@ -165,23 +158,21 @@ class TagReader:
         Returns ``(tags, counts_by_id, next_page_token)``. The counts
         dict is hydrated for the returned page only.
 
-        When ``actor_id`` is supplied the page is filtered server-side
-        via :func:`build_tag_visibility_predicate` so the SQL planner
-        short-circuits per row. Org / domain admins skip the predicate
-        entirely. Pagination is deterministic -- no over-fetch shrink.
+        When ``actor_id`` is supplied the visibility predicate is checked
+        only on the rows the page reads, so pagination stays exact.
         """
         page_size = max(1, min(page_size, MAX_PAGE_SIZE))
         offset = decode_offset(page_token)
 
-        visibility_predicate = None
-        if actor_id is not None:
-            visibility_predicate = await build_tag_visibility_predicate(
-                self.session,
-                user_id=actor_id,
-                organization_id=organization_id,
-            )
-
         stmt = select(Tag).where(Tag.organization_id == organization_id)
+        if actor_id is not None:
+            stmt = stmt.where(
+                await build_tag_visibility_predicate(
+                    self.session,
+                    user_id=actor_id,
+                    organization_id=organization_id,
+                )
+            )
 
         if query:
             needle = f"{query.strip().lower()}%"
@@ -199,9 +190,6 @@ class TagReader:
                     )
                 )
             )
-
-        if visibility_predicate is not None:
-            stmt = stmt.where(visibility_predicate)
 
         if sort == TagSort.ALPHA_ASC:
             stmt = stmt.order_by(Tag.name.asc(), Tag.id.asc())
@@ -244,14 +232,6 @@ class TagReader:
             return []
         limit = max(1, min(limit, MAX_SUGGEST_LIMIT))
 
-        visibility_predicate = None
-        if actor_id is not None:
-            visibility_predicate = await build_tag_visibility_predicate(
-                self.session,
-                user_id=actor_id,
-                organization_id=organization_id,
-            )
-
         stmt = (
             select(Tag)
             .where(
@@ -261,11 +241,15 @@ class TagReader:
             .order_by(Tag.last_used_at.desc().nullslast(), Tag.name.asc())
             .limit(limit)
         )
-        if visibility_predicate is not None:
-            stmt = stmt.where(visibility_predicate)
-        rows = list((await self.session.execute(stmt)).scalars().all())
-
-        return rows
+        if actor_id is not None:
+            stmt = stmt.where(
+                await build_tag_visibility_predicate(
+                    self.session,
+                    user_id=actor_id,
+                    organization_id=organization_id,
+                )
+            )
+        return list((await self.session.execute(stmt)).scalars().all())
 
     async def get_for_urns(
         self,
@@ -352,13 +336,13 @@ class TagReader:
                 )
             )
         if actor_id is not None:
-            assignment_predicate = await build_assignment_visibility_predicate(
-                self.session,
-                user_id=actor_id,
-                organization_id=organization_id,
+            stmt = stmt.where(
+                await build_assignment_visibility_predicate(
+                    self.session,
+                    user_id=actor_id,
+                    organization_id=organization_id,
+                )
             )
-            if assignment_predicate is not None:
-                stmt = stmt.where(assignment_predicate)
 
         stmt = stmt.order_by(
             TagAssignment.assigned_at.desc(),

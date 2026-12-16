@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy import delete, func, select
 
-from uniffy.core.auth.permissions.visible_sets import compute_visible_content_ids_by_type
+from uniffy.core.auth.permissions.visible_sets import build_assignment_visibility_predicate
 from uniffy.core.errors import PermissionDeniedError
 from uniffy.core.events import realtime as realtime_events
 from uniffy.core.models.calendar.attendee import EventAttendee
@@ -22,6 +22,7 @@ from uniffy.core.models.permissions.content_member import ContentMember
 from uniffy.core.models.permissions.org_permission_defaults import (
     OrganizationPermissionDefaults,
 )
+from uniffy.core.models.tags.tag import Tag, TagAssignment
 from uniffy.core.search import SearchIndexer
 from uniffy.core.types import (
     AccessMode,
@@ -190,6 +191,34 @@ async def _audience(session, access, event_id) -> set:
     )
 
 
+async def _tag_reaches(session, access, user_id, events) -> set:
+    """Ids of ``events`` whose tag assignment ``user_id`` can see."""
+    slug = f"tagged-{generate_id().hex[-12:]}"
+    tag = Tag(organization_id=access.org_id, name=slug, slug=slug, created_by=access.member_id)
+    session.add(tag)
+    await session.flush()
+    session.add_all([
+        TagAssignment(
+            tag_id=tag.id,
+            content_urn=event.urn,
+            content_type=ContentType.CALENDAR_EVENT.value,
+            assigned_by=access.member_id,
+        )
+        for event in events
+    ])
+    await session.commit()
+    predicate = await build_assignment_visibility_predicate(
+        session, user_id=user_id, organization_id=access.org_id
+    )
+    urns = (
+        await session.execute(
+            select(TagAssignment.content_urn).where(TagAssignment.tag_id == tag.id, predicate)
+        )
+    ).scalars()
+    by_urn = {event.urn: event.id for event in events}
+    return {by_urn[urn] for urn in urns}
+
+
 async def _block_on_event(session, access, event_id, user_id) -> None:
     session.add(
         ContentMember(
@@ -226,12 +255,7 @@ class TestGroupViewerOnATeamCalendar:
         decision = await _decision(session, access, access.peer_id, event.id)
         assert decision.can_view and decision.role is ContentRole.VIEWER
         assert await _audience(session, access, event.id) == {access.member_id, access.peer_id}
-        assert event.id in await compute_visible_content_ids_by_type(
-            session,
-            user_id=access.peer_id,
-            organization_id=access.org_id,
-            content_type=ContentType.CALENDAR_EVENT,
-        )
+        assert await _tag_reaches(session, access, access.peer_id, [event]) == {event.id}
 
         # The org admin holds no grant and gets no bypass; the deactivated and
         # foreign members reach nothing either.
@@ -240,12 +264,7 @@ class TestGroupViewerOnATeamCalendar:
             assert event.id not in await _in_range(session, access, stranger)
             assert event.id not in await _in_page(session, access, stranger)
             assert not (await _decision(session, access, stranger, event.id)).can_view
-        assert event.id not in await compute_visible_content_ids_by_type(
-            session,
-            user_id=access.admin_id,
-            organization_id=access.org_id,
-            content_type=ContentType.CALENDAR_EVENT,
-        )
+        assert await _tag_reaches(session, access, access.admin_id, [event]) == set()
 
     async def test_a_viewer_cannot_edit(self, buffer, session, access) -> None:
         calendar = await _calendar(session, access)
@@ -371,13 +390,7 @@ class TestBlockedPrecedence:
         in_page = await _in_page(session, access, access.peer_id)
         assert master.id not in in_range and edited.id not in in_range
         assert master.id not in in_page and edited.id not in in_page
-        visible_for_tags = await compute_visible_content_ids_by_type(
-            session,
-            user_id=access.peer_id,
-            organization_id=access.org_id,
-            content_type=ContentType.CALENDAR_EVENT,
-        )
-        assert master.id not in visible_for_tags and edited.id not in visible_for_tags
+        assert await _tag_reaches(session, access, access.peer_id, [master, edited]) == set()
 
     async def test_a_calendar_block_leaves_the_invitation(self, session, access) -> None:
         calendar = await _calendar(session, access)
