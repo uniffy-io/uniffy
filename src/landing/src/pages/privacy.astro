@@ -3,7 +3,7 @@ import LegalLayout from "@/layouts/LegalLayout.astro";
 
 const COMPANY = "Uniffy Labs";
 const CONTACT = "support@uniffy.io";
-const EFFECTIVE = "24 August 2026";
+const EFFECTIVE = "14 December 2026";
 ---
 
 <LegalLayout
@@ -23,9 +23,9 @@ const EFFECTIVE = "24 August 2026";
   <h2 id="scope" data-toc-label="1. Scope"><span class="legal-prose__num">01</span>Scope of this policy</h2>
   <p>
     This Privacy Policy applies to the <strong>Uniffy</strong> mobile app and to the hosted service we operate
-    at <code>cloud.uniffy.io</code>, together with this website. It does not apply to self-hosted deployments
+    at <code>cloud.uniffy.io</code>, together with this website. It does not apply to self hosted deployments
     that another operator runs on their own infrastructure. In that case the operator decides how data is
-    handled. See <a href="#self-hosted">self-hosted deployments</a> below.
+    handled. See <a href="#self-hosted">self hosted deployments</a> below.
   </p>
 
   <h2 id="controller" data-toc-label="2. Who is responsible"><span class="legal-prose__num">02</span>Who is responsible for your data</h2>
@@ -70,7 +70,7 @@ const EFFECTIVE = "24 August 2026";
   <h2 id="ai" data-toc-label="6. AI features"><span class="legal-prose__num">06</span>AI features and your prompts</h2>
   <p>
     When you use an AI assistant, the content you send is processed to generate a response by the model
-    provider you choose or by a self-hosted model. We do not use your content or prompts
+    provider you choose or by a self hosted model. We do not use your content or prompts
     to train AI models. If you route a request to a third-party model provider, that provider processes the
     request under its own terms, so choose providers you trust for sensitive content.
   </p>
@@ -112,11 +112,29 @@ const EFFECTIVE = "24 August 2026";
 
   <h2 id="retention" data-toc-label="10. Retention"><span class="legal-prose__num">10</span>How long we keep it</h2>
   <p>
-    We keep your account data and content for as long as your account is active. When you delete content or
-    your account, we delete it or anonymize it within a reasonable period, except where we must keep certain
-    records to meet legal obligations, resolve disputes, or enforce our agreements. Backups are cycled out on a
-    rolling schedule. The cloud waitlist is deleted after the launch announcement is sent; write to us any time
-    before that and we will remove you immediately.
+    We keep your account data and content for as long as your account is active.
+  </p>
+  <p>
+    You can delete your account yourself from your account settings, in the app or on the web. The account
+    locks at once and is erased after a grace period, 14 days on <code>cloud.uniffy.io</code>. Signing in
+    during that time restores it.
+    After it, your profile, your sign in details, and everything that was private to you are erased for good.
+    <a href="/delete-account">Delete your account</a> describes each step.
+  </p>
+  <p>
+    Work you shared inside an organization stays with that organization, which is its controller. Your name
+    is removed from it and it shows as written by a deleted user. You can choose to have your own messages
+    and comments erased as well.
+  </p>
+  <p>
+    A few records outlive the account. Security audit entries are kept with your name, mail address, IP
+    address, and device details removed. Billing records of a paid organization are kept for as long as tax
+    law requires, up to ten years. An address that bounced or reported our mail stays on a block list so we
+    do not write to it again. Backups are replaced on a rolling schedule and are gone within 30 days.
+  </p>
+  <p>
+    The cloud waitlist is deleted after the launch announcement is sent. Write to us any time before that and
+    we will remove you immediately.
   </p>
 
   <h2 id="security" data-toc-label="11. Security"><span class="legal-prose__num">11</span>How we protect your data</h2>
@@ -131,8 +149,10 @@ const EFFECTIVE = "24 August 2026";
   <h2 id="your-rights" data-toc-label="12. Your rights"><span class="legal-prose__num">12</span>Your rights</h2>
   <p>
     Depending on where you live, you may have the right to access, correct, delete, export, or restrict the
-    processing of your personal data, to object to certain processing, and to withdraw consent. To exercise a
-    right, write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. If your data sits in an organization's
+    processing of your personal data, to object to certain processing, and to withdraw consent. You can
+    delete your account yourself at any time, as described under <a href="#retention">retention</a>. To
+    exercise any other right, or if you cannot sign in, write to
+    {" "}<a href={`mailto:${CONTACT}`}>{CONTACT}</a>. We answer within one month. If your data sits in an organization's
     workspace, we may direct your request to that organization as the controller. If you are in the European
     Economic Area or the United Kingdom, you also have the right to complain to your local data protection
     authority.
@@ -151,12 +171,12 @@ const EFFECTIVE = "24 August 2026";
     use advertising cookies or third-party tracking cookies on it.
   </p>
 
-  <h2 id="self-hosted" data-toc-label="15. Self-hosted"><span class="legal-prose__num">15</span>Self-hosted deployments</h2>
+  <h2 id="self-hosted" data-toc-label="15. Self hosted"><span class="legal-prose__num">15</span>Self hosted deployments</h2>
   <p>
-    Uniffy can be run as self-hosted software. If you use a Uniffy workspace that your own organization or a
+    Uniffy can be run as self hosted software. If you use a Uniffy workspace that your own organization or a
     third party runs on their infrastructure, that operator controls the data and is responsible for its own
     privacy practices. This policy does not apply to those deployments. The software is designed to run fully
-    isolated from the internet. It has no phone home and no telemetry endpoint. A self-hosted deployment
+    isolated from the internet. It has no phone home and no telemetry endpoint. A self hosted deployment
     never contacts us.
   </p>
 

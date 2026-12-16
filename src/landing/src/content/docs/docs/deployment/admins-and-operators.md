@@ -24,6 +24,8 @@ Its entire API lives under one path prefix, which makes [Harden the Edge](/docs/
 
 On the hosted cloud, we hold this role. On your deployment, you do.
 
+That includes requests to be forgotten. Anyone can delete their own account from settings, but a person who cannot sign in will write to you instead. Schedule the deletion from the user list in the platform pages. It runs the same erasure, with the same grace period unless you skip it, and you can cancel it until the erasure starts. Skipping the grace period asks for your own password, and your verification code if you use two factor authentication, because nothing undoes that erasure.
+
 ## The wall between them
 
 The platform operator has no access to tenant content, including notes, files, and chat. The only path in is a **support session**. The operator requests access to one organization and the org owner approves it. The session is time bound, every action under it is audit logged, and the owner can watch it live and revoke it.
