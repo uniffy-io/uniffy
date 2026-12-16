@@ -14,7 +14,9 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.expression import ClauseElement, Executable
 
 LOGGER_COMPONENT = "stress.tags_visibility"
 
@@ -321,23 +323,34 @@ def _print_summary(rows: list[dict[str, float]]) -> None:
         )
 
 
-async def _explain_inner_query(org_id: UUID, actor_id: UUID, visible_ids: list[UUID]) -> str:
+class _Explain(Executable, ClauseElement):
+    inherit_cache = False
+
+    def __init__(self, statement) -> None:
+        self.statement = statement
+
+
+@compiles(_Explain, "postgresql")
+def _compile_explain(element: _Explain, compiler, **kw) -> str:
+    return "EXPLAIN (ANALYZE, BUFFERS) " + compiler.process(element.statement, **kw)
+
+
+async def _explain_list_page(org_id: UUID, actor_id: UUID) -> str:
+    from uniffy.core.auth.permissions.visible_sets import build_tag_visibility_predicate
+    from uniffy.core.models.tags.tag import Tag
     from uniffy.infrastructure.database.session import open_session
 
-    if not visible_ids:
-        return "no visible tag ids -- skipping EXPLAIN"
-    sample = visible_ids[: min(len(visible_ids), 100)]
-    in_clause = ",".join(f"'{tid}'::uuid" for tid in sample)
-    sql = (
-        "EXPLAIN (ANALYZE, BUFFERS) "
-        "SELECT * FROM tags "
-        f"WHERE organization_id = '{org_id}'::uuid "
-        f"AND id IN ({in_clause}) "
-        "ORDER BY last_used_at DESC NULLS LAST, id DESC "
-        "LIMIT 101"
-    )
     async with open_session() as session:
-        rows = (await session.execute(text(sql))).all()
+        predicate = await build_tag_visibility_predicate(
+            session, user_id=actor_id, organization_id=org_id
+        )
+        statement = (
+            select(Tag.id)
+            .where(Tag.organization_id == org_id, predicate)
+            .order_by(Tag.last_used_at.desc().nullslast(), Tag.id.desc())
+            .limit(101)
+        )
+        rows = (await session.execute(_Explain(statement))).all()
     return "\n".join(row[0] for row in rows)
 
 
@@ -450,16 +463,8 @@ async def run_visibility_stress(config: StressConfig) -> None:
         _print_summary(results)
         print()
 
-        from uniffy.core.auth.permissions.visible_sets import (
-            compute_visible_tag_ids,
-        )
-
-        async with open_session() as session:
-            visible = await compute_visible_tag_ids(
-                session, user_id=actor_member.id, organization_id=org_id
-            )
-        plan = await _explain_inner_query(org_id, actor_member.id, list(visible or []))
-        print("EXPLAIN (ANALYZE, BUFFERS) outer page query for member alice:")
+        plan = await _explain_list_page(org_id, actor_member.id)
+        print("EXPLAIN (ANALYZE, BUFFERS) tag list page for member alice:")
         print(plan)
     finally:
         await close_ops_client()

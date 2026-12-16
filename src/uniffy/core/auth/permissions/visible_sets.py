@@ -1,14 +1,16 @@
-"""PostgreSQL visibility sets for tags and taggable content."""
+"""PostgreSQL visibility predicates for tags and their assignments."""
 
 from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import select, union_all
+from sqlalchemy import ColumnElement, Select, and_, cast, false, func, or_, select
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.auth.permissions.queries import ContentAccessQuery
 from uniffy.core.content.registry import find_visibility_filter
+from uniffy.core.models.tags.tag import Tag, TagAssignment
 from uniffy.core.types import ContentType
 
 _TAGGABLE_ACCESS_MODE_TYPES: tuple[ContentType, ...] = (
@@ -111,114 +113,111 @@ async def compute_visible_tag_ids(
     organization_id: UUID,
     candidate_tag_ids: Collection[UUID] | None = None,
 ) -> set[UUID]:
-    """Tag ids the actor can see.
-
-    Visible = created the tag, or has an assignment pointing at content the
-    actor can view under the standard access policy. Chat assignments are
-    visible for the actor's channels (plus PUBLIC), or every channel when the
-    actor moderates chat (org admin / chat domain admin).
-    """
-    from uniffy.core.models.tags.tag import Tag, TagAssignment
-
+    """Tag ids the actor can see, limited to ``candidate_tag_ids`` when given."""
     candidate_ids = set(candidate_tag_ids or ())
     if candidate_tag_ids is not None and not candidate_ids:
         return set()
-
-    access_query = ContentAccessQuery(session)
-    active_member = await access_query.is_active_member(user_id, organization_id)
-    if not active_member and not await access_query.has_support_access(user_id, organization_id):
+    predicate = await _tag_visibility(session, user_id, organization_id)
+    if predicate is None:
         return set()
-
-    checker = PermissionChecker(session)
-    chat_moderator = active_member and (
-        await checker.is_org_admin(user_id, organization_id)
-        or await checker.is_domain_admin(user_id, organization_id, ContentType.CHAT)
-    )
-
-    creator_predicates = [
-        Tag.organization_id == organization_id,
-        Tag.created_by == user_id,
-    ]
-    assignment_predicates = []
+    stmt = select(Tag.id).where(Tag.organization_id == organization_id, predicate)
     if candidate_tag_ids is not None:
-        creator_predicates.append(Tag.id.in_(candidate_ids))
-        assignment_predicates.append(TagAssignment.tag_id.in_(candidate_ids))
-    branches = [select(Tag.id.label("tag_id")).where(*creator_predicates)]
-
-    for ct in _TAGGABLE_ACCESS_MODE_TYPES:
-        model, id_col, _owner_col, _am_col, _baseline_col, org_col = _content_columns(ct)
-        access_filter = await _type_access_filter(access_query, user_id, organization_id, ct)
-        branches.append(
-            select(TagAssignment.tag_id.label("tag_id"))
-            .join(model, id_col == _content_id_from_urn_expr())
-            .where(
-                TagAssignment.content_type == ct.value,
-                *assignment_predicates,
-                org_col == organization_id,
-                access_filter,
-            )
-            .distinct()
-        )
-
-    branches.append(
-        await _task_branch(
-            access_query,
-            user_id,
-            organization_id,
-            candidate_ids if candidate_tag_ids is not None else None,
-        )
-    )
-    if active_member:
-        branches.append(
-            _chat_branch(
-                user_id,
-                organization_id,
-                chat_moderator,
-                candidate_ids if candidate_tag_ids is not None else None,
-            )
-        )
-
-    union_q = union_all(*branches).subquery()
-    rows = (await session.execute(select(union_q.c.tag_id).distinct())).scalars().all()
-    return {row for row in rows if row is not None}
+        stmt = stmt.where(Tag.id.in_(candidate_ids))
+    return set((await session.execute(stmt)).scalars().all())
 
 
-async def compute_visible_content_ids_by_type(
+async def build_tag_visibility_predicate(
     session: AsyncSession,
     *,
     user_id: UUID,
     organization_id: UUID,
-    content_type: ContentType,
-) -> set[UUID] | None:
-    """Ids of ``content_type`` rows the actor can view; ``None`` for "no filter needed"."""
-    checker = PermissionChecker(session)
+) -> ColumnElement[bool]:
+    """Correlated on ``Tag``: the actor created it or can view something it is assigned to."""
+    predicate = await _tag_visibility(session, user_id, organization_id)
+    return false() if predicate is None else predicate
 
-    if content_type == ContentType.CHAT:
-        access_query = ContentAccessQuery(session)
-        if not await access_query.is_active_member(user_id, organization_id):
-            return set()
-        # Chat moderation is retained: org admins and chat domain admins see
-        # every channel. Everyone else gets PUBLIC channels plus memberships.
-        if await checker.is_org_admin(user_id, organization_id) or await checker.is_domain_admin(
-            user_id, organization_id, ContentType.CHAT
-        ):
-            return None
-        return await _accessible_channel_ids(session, user_id, organization_id)
 
-    if content_type == ContentType.TASK:
-        return await _accessible_task_ids(session, user_id, organization_id)
-    if content_type not in _TAGGABLE_ACCESS_MODE_TYPES:
-        return set()
-
-    access_query = ContentAccessQuery(session)
-    _model, id_col, _owner_col, _am_col, _baseline_col, org_col = _content_columns(content_type)
-    access_filter = await _type_access_filter(access_query, user_id, organization_id, content_type)
-    rows = (
-        (await session.execute(select(id_col).where(org_col == organization_id, access_filter)))
-        .scalars()
-        .all()
+async def build_assignment_visibility_predicate(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    organization_id: UUID,
+) -> ColumnElement[bool]:
+    """Correlated on ``TagAssignment``: the actor can view the assigned content."""
+    branches = await _visible_content(session, user_id, organization_id)
+    if branches is None:
+        return false()
+    return or_(
+        *(
+            # OFFSET 0 keeps Postgres from turning EXISTS into one hashed scan of every
+            # visible row, so each assignment costs a single lookup of its content row.
+            and_(TagAssignment.content_type == content_type, visible.offset(0).exists())
+            for content_type, visible in branches
+        )
     )
-    return {row for row in rows if row is not None}
+
+
+async def _tag_visibility(
+    session: AsyncSession,
+    user_id: UUID,
+    organization_id: UUID,
+) -> ColumnElement[bool] | None:
+    branches = await _visible_content(session, user_id, organization_id)
+    if branches is None:
+        return None
+    assigned = (
+        select(TagAssignment.tag_id)
+        .where(
+            TagAssignment.tag_id == Tag.id,
+            TagAssignment.content_type == content_type,
+            visible.exists(),
+        )
+        .correlate(Tag)
+        # OFFSET 0 keeps Postgres from turning EXISTS into one hashed scan of every
+        # assignment, so each tag stops at its first visible assignment.
+        .offset(0)
+        .exists()
+        for content_type, visible in branches
+    )
+    return or_(Tag.created_by == user_id, *assigned)
+
+
+async def _visible_content(
+    session: AsyncSession,
+    user_id: UUID,
+    organization_id: UUID,
+) -> list[tuple[str, Select]] | None:
+    """Per content type, the row a ``TagAssignment`` points at when the actor can view it.
+
+    ``None`` when the actor is neither an active member nor inside a support session.
+    """
+    access_query = ContentAccessQuery(session)
+    active_member = await access_query.is_active_member(user_id, organization_id)
+    if not active_member and not await access_query.has_support_access(user_id, organization_id):
+        return None
+
+    branches: list[tuple[str, Select]] = []
+    for content_type in _TAGGABLE_ACCESS_MODE_TYPES:
+        model, id_col, _owner_col, _am_col, _baseline_col, org_col = _content_columns(content_type)
+        access_filter = await _type_access_filter(
+            access_query, user_id, organization_id, content_type
+        )
+        branches.append((
+            content_type.value,
+            select(1)
+            .select_from(model)
+            .where(id_col == _assigned_content_id(), org_col == organization_id, access_filter),
+        ))
+    branches.append((
+        ContentType.TASK.value,
+        await _visible_task(access_query, user_id, organization_id),
+    ))
+    if active_member:
+        branches.append((
+            ContentType.CHAT.value,
+            await _visible_channel(session, user_id, organization_id),
+        ))
+    return branches
 
 
 async def _type_access_filter(
@@ -243,33 +242,19 @@ async def _type_access_filter(
     )
 
 
-def _content_id_from_urn_expr():
-    """Cast the trailing UUID segment of ``content_urn`` to ``uuid``.
-
-    Duplicated from ``domains/tags/visibility/predicate`` to avoid an import
-    cycle (that module imports this one).
-    """
-    from sqlalchemy import cast, func
-    from sqlalchemy.dialects.postgresql import UUID as PGUUID
-
-    from uniffy.core.models.tags.tag import TagAssignment
-
-    return cast(
-        func.split_part(TagAssignment.content_urn, ":", 5),
-        PGUUID(as_uuid=True),
-    )
+def _assigned_content_id() -> ColumnElement:
+    """The trailing UUID of ``urn:uniffy:content:TYPE:{uuid}`` as a PostgreSQL ``uuid``."""
+    return cast(func.split_part(TagAssignment.content_urn, ":", 5), PGUUID(as_uuid=True))
 
 
-async def _task_branch(
+async def _visible_task(
     access_query: ContentAccessQuery,
     user_id: UUID,
     organization_id: UUID,
-    candidate_tag_ids: set[UUID] | None = None,
-):
-    """Tag ids visible via TASK assignments (delegate to parent project access)."""
+) -> Select:
+    """Tasks follow the access policy of their project."""
     from uniffy.core.models.projects.project import Project
     from uniffy.core.models.projects.task import Task
-    from uniffy.core.models.tags.tag import TagAssignment
 
     project_filter = await access_query.build_accessible_filter(
         user_id=user_id,
@@ -280,142 +265,50 @@ async def _task_branch(
         access_mode_column=Project.access_mode,
         baseline_role_column=Project.baseline_role,
     )
-    predicates = [
-        TagAssignment.content_type == ContentType.TASK.value,
-        Task.organization_id == organization_id,
-        Project.organization_id == organization_id,
-        project_filter,
-    ]
-    if candidate_tag_ids is not None:
-        predicates.append(TagAssignment.tag_id.in_(candidate_tag_ids))
     return (
-        select(TagAssignment.tag_id.label("tag_id"))
-        .join(Task, Task.id == _content_id_from_urn_expr())
+        select(1)
+        .select_from(Task)
         .join(Project, Project.id == Task.project_id)
-        .where(*predicates)
-        .distinct()
+        .where(
+            Task.id == _assigned_content_id(),
+            Task.organization_id == organization_id,
+            Project.organization_id == organization_id,
+            project_filter,
+        )
     )
 
 
-def _chat_branch(
+async def _visible_channel(
+    session: AsyncSession,
     user_id: UUID,
     organization_id: UUID,
-    chat_moderator: bool,
-    candidate_tag_ids: set[UUID] | None = None,
-):
-    """Tag ids visible via CHAT assignments: PUBLIC channels plus the user's
-    memberships, or every channel when the actor moderates chat."""
-    from sqlalchemy import or_
-
+) -> Select:
+    """PUBLIC channels plus the actor's memberships; chat moderators reach every channel."""
     from uniffy.core.models.chat.channel import ChannelType, ChatChannel
     from uniffy.core.models.chat.channel_member import ChatChannelMember
-    from uniffy.core.models.tags.tag import TagAssignment
 
-    predicates = [TagAssignment.content_type == ContentType.CHAT.value]
-    if candidate_tag_ids is not None:
-        predicates.append(TagAssignment.tag_id.in_(candidate_tag_ids))
-    member_subq = select(ChatChannelMember.channel_id).where(
+    checker = PermissionChecker(session)
+    moderator = await checker.is_org_admin(
+        user_id, organization_id
+    ) or await checker.is_domain_admin(user_id, organization_id, ContentType.CHAT)
+    member_channels = select(ChatChannelMember.channel_id).where(
         ChatChannelMember.user_id == user_id,
     )
-    if chat_moderator:
-        return (
-            select(TagAssignment.tag_id.label("tag_id"))
-            .join(ChatChannel, ChatChannel.id == _content_id_from_urn_expr())
-            .where(
-                *predicates,
-                ChatChannel.organization_id == organization_id,
-                ChatChannel.is_deleted == False,  # noqa: E712
-                # Moderation never reaches someone else's self conversation.
-                or_(
-                    ChatChannel.is_self_dm == False,  # noqa: E712
-                    ChatChannel.id.in_(member_subq),
-                ),
-            )
-            .distinct()
+    if moderator:
+        # Moderation never reaches someone else's self conversation.
+        reach = or_(ChatChannel.is_self_dm == False, ChatChannel.id.in_(member_channels))  # noqa: E712
+    else:
+        reach = or_(
+            ChatChannel.channel_type == ChannelType.PUBLIC,
+            ChatChannel.id.in_(member_channels),
         )
-
     return (
-        select(TagAssignment.tag_id.label("tag_id"))
-        .join(ChatChannel, ChatChannel.id == _content_id_from_urn_expr())
+        select(1)
+        .select_from(ChatChannel)
         .where(
-            *predicates,
+            ChatChannel.id == _assigned_content_id(),
             ChatChannel.organization_id == organization_id,
             ChatChannel.is_deleted == False,  # noqa: E712
-            or_(
-                ChatChannel.channel_type == ChannelType.PUBLIC,
-                ChatChannel.id.in_(member_subq),
-            ),
+            reach,
         )
-        .distinct()
     )
-
-
-async def _accessible_task_ids(
-    session: AsyncSession,
-    user_id: UUID,
-    organization_id: UUID,
-) -> set[UUID]:
-    """Task ids visible via the parent project's access policy."""
-    from uniffy.core.models.projects.task import Task
-
-    project_ids = await compute_visible_content_ids_by_type(
-        session,
-        user_id=user_id,
-        organization_id=organization_id,
-        content_type=ContentType.PROJECT,
-    )
-    if project_ids is None:
-        rows = (
-            (await session.execute(select(Task.id).where(Task.organization_id == organization_id)))
-            .scalars()
-            .all()
-        )
-        return {row for row in rows if row is not None}
-    if not project_ids:
-        return set()
-    rows = (
-        (
-            await session.execute(
-                select(Task.id).where(
-                    Task.organization_id == organization_id,
-                    Task.project_id.in_(project_ids),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return {row for row in rows if row is not None}
-
-
-async def _accessible_channel_ids(
-    session: AsyncSession,
-    user_id: UUID,
-    organization_id: UUID,
-) -> set[UUID]:
-    """Channel ids visible via PUBLIC type or membership."""
-    from sqlalchemy import or_
-
-    from uniffy.core.models.chat.channel import ChannelType, ChatChannel
-    from uniffy.core.models.chat.channel_member import ChatChannelMember
-
-    member_subq = select(ChatChannelMember.channel_id).where(
-        ChatChannelMember.user_id == user_id,
-    )
-    rows = (
-        (
-            await session.execute(
-                select(ChatChannel.id).where(
-                    ChatChannel.organization_id == organization_id,
-                    ChatChannel.is_deleted == False,  # noqa: E712
-                    or_(
-                        ChatChannel.channel_type == ChannelType.PUBLIC,
-                        ChatChannel.id.in_(member_subq),
-                    ),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return {row for row in rows if row is not None}

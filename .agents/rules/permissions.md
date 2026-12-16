@@ -112,7 +112,7 @@ Valkey remains appropriate for queues, realtime, rate limits, search candidate h
 ## Search and tags
 
 - **Search candidate policy** (`core/search/policy.py::build_candidate_filter`): filters on `owner_id` / `shared_user_ids` / `shared_group_ids` / `OPEN_TO_ORG` minus `blocked_*`. It is a candidate-reduction hint only; every returned candidate passes the PostgreSQL resource resolver before preview metadata is exposed. It has **no admin bypass and must keep none.** Sharing fields are denormalised into the index by `BaseContentOperations._index_for_search` and refreshed by `update_document_sharing` on every member mutation. `WorkspaceSearch` owns this application policy; infrastructure adapters only render its typed filter tree for their engine.
-- **`visible_sets.py`** (tag visibility + content-type id sets, drives the tag search post-filter and tag-filter UI): admins are filtered like members, with one exception - a `chat_moderator` (org admin or chat domain admin) sees all `CHAT` assignments, mirroring chat moderation.
+- **`visible_sets.py`** (tag and tag-assignment visibility as per-row correlated predicates, drives tag lists, suggest, lookups, search hits and the tag explorer): admins are filtered like members, with one exception - a `chat_moderator` (org admin or chat domain admin) sees `CHAT` assignments on every live channel except another member's self conversation, mirroring chat moderation.
 
 ## Domain admin (`DomainAdmin`)
 
@@ -166,4 +166,4 @@ Nothing in `domains/projects/time/` may add a branch to `effective_role` or `bui
 
 Guard tests, unit: `tests/unit/core/test_effective_role.py`, `tests/unit/core/test_access_query.py`, `tests/unit/core/test_visible_sets.py`, `tests/unit/permissions/test_member_ops.py`, `tests/unit/directory/people/test_people_access.py`.
 
-Guard tests, integration (`tests/integration/access/`, real Postgres): the filters are asserted on the ROWS they return, never on the text of the generated SQL - a query string can read correct and still leak. `test_notes_access_filter.py` proves an org admin's `list_notes` excludes another member's `OWNER_ONLY` note; `test_deactivated_membership.py` proves a deactivated member reaches nothing.
+Guard tests, integration (`tests/integration/access/`, real Postgres): the filters are asserted on the ROWS they return, never on the text of the generated SQL - a query string can read correct and still leak. `test_notes_access_filter.py` proves an org admin's `list_notes` excludes another member's `OWNER_ONLY` note; `test_deactivated_membership.py` proves a deactivated member reaches nothing. `test_tag_visibility.py` proves every tag read path, explorer included, shows a tag or assignment exactly where its content is visible.
