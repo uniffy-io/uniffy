@@ -52,7 +52,7 @@ async def test_a_connection_idle_past_the_threshold_is_pinged_once():
     clock.now += 31
     await checkout(liveness, connection, record)
     connection.driver_connection.execute.assert_awaited_once()
-    assert connection.driver_connection.execute.await_args.args == (";",)
+    assert connection.driver_connection.execute.await_args.args == ("SELECT 1",)
 
 
 @pytest.mark.parametrize("failure", [TimeoutError(), ConnectionResetError(), OSError()])
