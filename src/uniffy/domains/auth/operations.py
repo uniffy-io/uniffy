@@ -70,6 +70,8 @@ REGISTER_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 # localStorage a moment after the other tab rotated.
 REFRESH_GRACE_SECONDS = 30
 
+INVALID_CREDENTIALS = "Invalid email or password"
+
 
 async def _publish_session_revoke_safe(user_id: UUID, session_id: UUID) -> None:
     """Best-effort fanout to the realtime router; never blocks the caller.
@@ -109,22 +111,24 @@ class AuthOperations:
         """Authenticate via email + password and return tokens or an MFA challenge."""
         user: User | None = None
         organization_id: UUID | None = None
+        audit_reason: str | None = None
         email = normalize_email(email)
         try:
             await self._enforce_login_rate_limit(email)
 
             user = await self._get_user_by_email(email)
-            if not user:
-                raise AuthenticationError("Invalid email or password")
+            stored_hash = user.hashed_password if user else None
+            await self._session.commit()  # no pooled connection held while the hash waits
+
+            # Uniform on purpose: every failure costs one full check and returns the same error.
+            password_matches = await verify_password(password, stored_hash or None)
+            if user is not None and not stored_hash:
+                audit_reason = "Password login not available"
+            if user is None or not password_matches:
+                raise AuthenticationError(INVALID_CREDENTIALS)
 
             if not user.is_active:
                 raise AuthenticationError("User account is deactivated")
-
-            if not user.hashed_password:
-                raise AuthenticationError("Password login not available. Please use SSO.")
-
-            if not verify_password(password, user.hashed_password):
-                raise AuthenticationError("Invalid email or password")
 
             organization_slug_resolved: str | None = None
             organization_role = None
@@ -269,7 +273,7 @@ class AuthOperations:
                 resource_id=user.id if user else None,
                 details={
                     "email_attempted": email,
-                    "failure_reason": str(exc),
+                    "failure_reason": audit_reason or str(exc),
                 },
             )
             await self._session.commit()
@@ -329,7 +333,7 @@ class AuthOperations:
                 )
                 raise RegistrationError(str(exc)) from exc
 
-            hashed_password = hash_password(password)
+            hashed_password = await hash_password(password)
 
             user = User(
                 email=email,

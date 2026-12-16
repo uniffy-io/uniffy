@@ -277,7 +277,7 @@ class PasswordResetOperations:
 
         token_record, user = await self._load_active_token(raw_token)
 
-        user.hashed_password = hash_password(new_password)
+        user.hashed_password = await hash_password(new_password)
         user.token_version = (user.token_version or 0) + 1
         token_record.used_at = datetime.now(UTC)
         revoked_session_ids = await stage_revoke_user_sessions(self._session, user.id)

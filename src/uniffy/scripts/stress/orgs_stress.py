@@ -201,7 +201,7 @@ async def stress_seed(
     *, orgs: int, users_per_org: int, password: str, prefix: str, seed: int
 ) -> None:
     rng = random.Random(seed)
-    password_hash = hash_password(password)
+    password_hash = await hash_password(password)
 
     await init_db(skip_migrations=True)
     search = WorkspaceSearch(MeiliSearchEngine())

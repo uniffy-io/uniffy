@@ -77,7 +77,7 @@ class Collaborators:
     vapid: AsyncMock
     rate_limit: AsyncMock
     client_ip: MagicMock
-    hash_password: MagicMock
+    hash_password: AsyncMock
     organization: SimpleNamespace
     staged: SimpleNamespace
     auth_result: AuthResult
@@ -120,7 +120,7 @@ def collaborators() -> Iterator[Collaborators]:
         vapid=AsyncMock(),
         rate_limit=AsyncMock(),
         client_ip=MagicMock(return_value=None),
-        hash_password=MagicMock(return_value="hashed"),
+        hash_password=AsyncMock(return_value="hashed"),
         organization=organization,
         staged=staged,
         auth_result=auth_result,

@@ -847,9 +847,13 @@ class MfaOperations:
             )
             .limit(RECOVERY_CODE_COUNT * 2)
         )
+        candidates = list(result.scalars())
+        # Nothing is staged before this point in verify_mfa. Up to 20 Argon2 checks follow, and a
+        # pooled connection must not wait on them.
+        await self._session.commit()
         now = datetime.now(UTC)
-        for row in result.scalars():
-            if not verify_recovery_code(code, row.code_hash):
+        for row in candidates:
+            if not await verify_recovery_code(code, row.code_hash):
                 continue
             updated = await self._session.execute(
                 update(UserRecoveryCode)

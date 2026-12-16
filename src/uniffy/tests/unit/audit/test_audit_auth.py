@@ -99,7 +99,10 @@ async def test_login_failure_unknown_email_emits_failure_without_user() -> None:
     session = _session_for_login(user=None)
     ops = AuthOperations(session, AsyncMock())
 
-    with pytest.raises(AuthenticationError):
+    with (
+        patch("uniffy.domains.auth.operations.verify_password", return_value=False),
+        pytest.raises(AuthenticationError),
+    ):
         await ops.authenticate(_UNKNOWN_EMAIL, "pw")
 
     rows = _audit_rows(session)
@@ -128,6 +131,68 @@ async def test_login_failure_bad_password_carries_user_attribution() -> None:
     assert failure.action == Action.AUTH_LOGIN_FAILURE
     assert failure.actor_user_id == user.id
     assert failure.details["email_attempted"] == user.email
+
+
+@pytest.mark.parametrize("account", ["unknown", "no_password", "wrong_password"])
+async def test_every_login_failure_spends_one_check_and_reads_the_same(account: str) -> None:
+    user = None if account == "unknown" else _make_user()
+    if account == "no_password":
+        user.hashed_password = None
+    session = _session_for_login(user)
+    ops = AuthOperations(session, AsyncMock())
+
+    with (
+        patch("uniffy.domains.auth.operations.verify_password", return_value=False) as verify,
+        pytest.raises(AuthenticationError) as raised,
+    ):
+        await ops.authenticate(_UNKNOWN_EMAIL if user is None else user.email, "pw")
+
+    verify.assert_awaited_once()
+    stored = verify.await_args.args[1]
+    assert stored == (user.hashed_password if account == "wrong_password" else None)
+    assert str(raised.value) == _INVALID_CREDENTIALS
+    failure = _audit_rows(session)[0]
+    assert failure.details["failure_reason"] == (
+        "Password login not available" if account == "no_password" else _INVALID_CREDENTIALS
+    )
+
+
+@pytest.mark.parametrize("password_matches", [False, True])
+async def test_deactivation_is_disclosed_only_to_the_password_holder(
+    password_matches: bool,
+) -> None:
+    user = _make_user()
+    user.is_active = False
+    session = _session_for_login(user)
+    ops = AuthOperations(session, AsyncMock())
+
+    with (
+        patch("uniffy.domains.auth.operations.verify_password", return_value=password_matches),
+        pytest.raises(AuthenticationError) as raised,
+    ):
+        await ops.authenticate(user.email, "pw")
+
+    expected = "User account is deactivated" if password_matches else _INVALID_CREDENTIALS
+    assert str(raised.value) == expected
+
+
+async def test_login_holds_no_pooled_connection_while_the_password_is_checked() -> None:
+    user = _make_user()
+    session = _session_for_login(user)
+    ops = AuthOperations(session, AsyncMock())
+    commits_seen_by_check: list[int] = []
+
+    async def verify(plain: str, stored: str | None) -> bool:
+        commits_seen_by_check.append(session.commit.await_count)
+        return False
+
+    with (
+        patch("uniffy.domains.auth.operations.verify_password", side_effect=verify),
+        pytest.raises(AuthenticationError),
+    ):
+        await ops.authenticate(user.email, "pw")
+
+    assert commits_seen_by_check == [1]
 
 
 async def test_refresh_token_emits_token_refreshed_with_dedupe() -> None:
