@@ -1,5 +1,7 @@
 """Read operations for notes."""
 
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -80,6 +82,14 @@ class NoteReader(BaseContentOperations[Note]):
             sort_by=sort_by,
             sort_order=sort_order,
         )
+
+    async def count_updates_by_day(
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        day_starts: Sequence[datetime],
+    ) -> list[int]:
+        return await NoteBrowser(self).count_updates_by_day(user_id, organization_id, day_starts)
 
     async def get_notes_sharing_info(
         self,

@@ -45,7 +45,7 @@ function formatTodayDate(): string {
 function useContextualSummary() {
   const events = useAppSelector((state) => state.calendar?.events ?? {});
   const unreadCount = useAppSelector((state) => state.notifications?.unreadCount ?? 0);
-  const { overdue, dueToday } = useMyTasks();
+  const { counts } = useMyTasks();
 
   return useMemo(() => {
     const todayKey = effectiveDayKey(new Date());
@@ -54,7 +54,7 @@ function useContextualSummary() {
       (event: CalendarEvent) => effectiveDayKey(new Date(event.startTime)) === todayKey,
     ).length;
 
-    const tasksDueToday = dueToday.length;
+    const tasksDueToday = counts.dueToday;
 
     const parts: string[] = [];
     if (eventsToday > 0) parts.push(`${eventsToday} event${eventsToday !== 1 ? "s" : ""} today`);
@@ -62,8 +62,8 @@ function useContextualSummary() {
     if (unreadCount > 0)
       parts.push(`${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}`);
 
-    return { summary: parts.join(", "), overdueCount: overdue.length };
-  }, [events, overdue, dueToday, unreadCount]);
+    return { summary: parts.join(", "), overdueCount: counts.overdue };
+  }, [events, counts, unreadCount]);
 }
 
 export function Dashboard() {

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import select
 
 from uniffy.core.errors import ConflictError, MembershipRequiredError
 from uniffy.core.models.permissions.content_member import ContentMember
@@ -180,9 +181,7 @@ async def test_selected_projects_stay_limited_to_readable_ones(access, board) ->
 
 
 async def test_me_and_my_teams_resolve_for_the_viewer(access, board) -> None:
-    mine = await _metric(
-        access, access.member_id, "overdue", MetricScope(people=PeopleScope.ME), 10
-    )
+    mine = await _metric(access, access.member_id, "overdue", MetricScope(people=PeopleScope.ME), 10)
     assert [item.project_id for item in mine.items] == [board.private]
     # The team holds member and ghost; peer's membership is inactive.
     _, rows = await _metric(
@@ -241,18 +240,115 @@ async def test_sprints_under_me_skip_sprints_without_the_viewers_work(
     await session.commit()
     everyone = await _metric(access, access.member_id, "sprints", MetricScope(), 1)
     assert [s.name for s in everyone] == ["Sprint 0"]
-    mine = await _metric(
-        access, access.member_id, "sprints", MetricScope(people=PeopleScope.ME), 1
-    )
+    mine = await _metric(access, access.member_id, "sprints", MetricScope(people=PeopleScope.ME), 1)
     assert [(s.sprint_id, s.total) for s in mine] == [(board.sprint, 1)]
+
+
+async def test_due_groups_count_every_open_task_and_list_the_first_rows(
+    session, access, board
+) -> None:
+    today = datetime.now(UTC).date()
+    member = [str(access.member_id)]
+
+    def task(project_id, number, **fields) -> Task:
+        return Task(
+            project_id=project_id,
+            organization_id=access.org_id,
+            owner_id=access.member_id,
+            title=f"Task {number}",
+            number=number,
+            **fields,
+        )
+
+    session.add_all([
+        *(
+            task(board.open, number, due_date=today.isoformat(), assignee_ids=member)
+            for number in (10, 11, 12)
+        ),
+        task(board.open, 20, due_date=(today + timedelta(days=3)).isoformat(), assignee_ids=member),
+        task(
+            board.open,
+            21,
+            due_date=today.isoformat(),
+            assignee_ids=member,
+            completed_at=datetime.now(UTC),
+        ),
+        # The admin cannot read the private project, so its task never reaches their groups.
+        task(board.private, 30, due_date=today.isoformat(), assignee_ids=[str(access.admin_id)]),
+    ])
+    await session.commit()
+
+    mine = MetricScope(people=PeopleScope.ME)
+    groups = await _metric(access, access.member_id, "due_groups", mine, 2)
+    counts = groups.counts
+    assert (counts.overdue, counts.due_today, counts.upcoming) == (1, 3, 2)
+    # At most two rows per group: overdue, then due today, then dated before undated.
+    assert [(item.project_id, item.number) for item in groups.items] == [
+        (board.private, 1),
+        (board.open, 10),
+        (board.open, 11),
+        (board.open, 20),
+        (board.open, 2),
+    ]
+    admin = await _metric(access, access.admin_id, "due_groups", mine, 5)
+    assert (admin.counts.overdue, admin.counts.due_today, admin.counts.upcoming) == (0, 0, 0)
+    assert admin.items == []
+
+
+async def test_recently_updated_lists_readable_tasks_newest_first(session, access, board) -> None:
+    newest = datetime.now(UTC) + timedelta(minutes=5)
+    rows = (
+        await session.execute(
+            select(Task).where(Task.project_id.in_([board.open, board.private]), Task.number == 1)
+        )
+    ).scalars()
+    for task in rows:
+        task.updated_at = newest + (
+            timedelta(minutes=1) if task.project_id == board.private else timedelta(0)
+        )
+    await session.commit()
+
+    recent = await _metric(access, access.admin_id, "recently_updated", MetricScope(), 10)
+    assert recent.items[0].project_id == board.open
+    assert recent.items[0].number == 1
+    assert {item.project_id for item in recent.items} == {board.open, board.shared}
+    assert recent.total == len(recent.items) == 5
+    member = await _metric(access, access.member_id, "recently_updated", MetricScope(), 1)
+    assert [(item.project_id, item.number) for item in member.items] == [(board.private, 1)]
+
+
+async def test_activity_counts_the_viewers_tasks_per_day(session, access, board) -> None:
+    session.add(
+        Task(
+            project_id=board.open,
+            organization_id=access.org_id,
+            owner_id=access.member_id,
+            title="Closed",
+            number=40,
+            assignee_ids=[str(access.member_id)],
+            completed_at=datetime.now(UTC),
+        )
+    )
+    await session.commit()
+
+    days = await _metric(access, access.member_id, "activity", MetricScope(people=PeopleScope.ME), 7)
+    assert len(days) == 7
+    assert days[-1].day == datetime.now(UTC).date()
+    # Open 2 and Private 1 are assigned to the member, plus the task closed today.
+    assert (days[-1].updated, days[-1].completed) == (3, 1)
+    assert all(day.updated == day.completed == 0 for day in days[:-1])
+    admin = await _metric(access, access.admin_id, "activity", MetricScope(people=PeopleScope.ME), 7)
+    assert sum(day.updated for day in admin) == 0
 
 
 async def test_project_refs_name_only_readable_projects(access, board) -> None:
     async with open_session() as db:
         resolved = await resolve_scope(db, access.admin_id, access.org_id, MetricScope())
-        refs = await TaskMetricsReader(db, resolved).project_refs(
-            {board.open, board.shared, board.private}
-        )
+        refs = await TaskMetricsReader(db, resolved).project_refs({
+            board.open,
+            board.shared,
+            board.private,
+        })
     assert {ref.project_id: ref.name for ref in refs} == {
         board.open: "Open",
         board.shared: "Shared",

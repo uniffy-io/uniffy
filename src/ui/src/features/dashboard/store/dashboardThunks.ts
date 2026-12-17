@@ -95,13 +95,19 @@ export interface FetchMetricArgs {
   metric: TaskMetricKind;
   filters: WidgetFilters;
   limit?: number;
+  /** Ask even when a fresh answer is cached, as a refresh does. */
+  force?: boolean;
 }
 
 export interface FetchedMetric {
   metrics: TaskMetrics;
   /** The invalidation generation the request started in; older answers are dropped. */
   generation: number;
+  fetchedAt: number;
 }
+
+/** Widgets that mount moments apart, such as the greeting and the list, share one answer. */
+const METRIC_FRESH_MS = 5_000;
 
 export const fetchTaskMetric = createAsyncThunk<FetchedMetric, FetchMetricArgs, ThunkConfig>(
   "dashboard/fetchTaskMetric",
@@ -118,10 +124,25 @@ export const fetchTaskMetric = createAsyncThunk<FetchedMetric, FetchMetricArgs, 
         getEffectiveTimeZone(),
         limit,
       );
-      return { metrics, generation };
+      return { metrics, generation, fetchedAt: Date.now() };
     } catch (error) {
       return rejectWithValue(message(error, "Failed to load the widget"));
     }
+  },
+  {
+    // Widgets that share a result mount together; one request answers all of them.
+    condition: ({ key, force }, { getState }) => {
+      const { metrics, metricsGeneration } = getState().dashboard;
+      const entry = metrics[key];
+      if (entry?.status === "loading" && entry.requestGeneration === metricsGeneration) {
+        return false;
+      }
+      const fresh =
+        entry?.status === "ready" &&
+        entry.fetchedAt !== undefined &&
+        Date.now() - entry.fetchedAt < METRIC_FRESH_MS;
+      return force === true || !fresh;
+    },
   },
 );
 
@@ -130,7 +151,9 @@ export const refreshTaskMetrics = createAsyncThunk<void, void, ThunkConfig>(
   "dashboard/refreshTaskMetrics",
   async (_, { getState, dispatch }) => {
     for (const entry of Object.values(getState().dashboard.metrics)) {
-      if (entry.args && entry.mounted > 0) void dispatch(fetchTaskMetric(entry.args));
+      if (entry.args && entry.mounted > 0) {
+        void dispatch(fetchTaskMetric({ ...entry.args, force: true }));
+      }
     }
   },
 );

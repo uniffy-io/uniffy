@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import String, cast, func, or_, select
 
+from uniffy.core.activity import count_updates_by_day
 from uniffy.core.errors import NotFoundError
 from uniffy.core.models.notes.note import Note
 from uniffy.core.models.permissions.content_member import ContentMember
@@ -110,6 +112,23 @@ class NoteBrowser:
         if personal_only:
             query = query.where(Note.owner_id == user_id)
         return query
+
+    async def count_updates_by_day(
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        day_starts: Sequence[datetime],
+    ) -> list[int]:
+        """Readable notes and canvases updated in each day; folders and templates do not count."""
+        conditions = [
+            Note.organization_id == organization_id,
+            Note.is_deleted == False,  # noqa: E712
+            Note.node_type.in_([NodeType.NOTE, NodeType.CANVAS]),
+            await self._access_filter(user_id, organization_id),
+        ]
+        return await count_updates_by_day(
+            self.operations.session, Note.updated_at, conditions, day_starts
+        )
 
     async def _access_filter(self, user_id: UUID, organization_id: UUID) -> Any:
         return await self.operations.access_query.build_accessible_filter(

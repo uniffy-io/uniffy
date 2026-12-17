@@ -55,6 +55,9 @@ const (
 	NotesServiceMoveNoteProcedure = "/notes.v1.NotesService/MoveNote"
 	// NotesServiceCopyNoteProcedure is the fully-qualified name of the NotesService's CopyNote RPC.
 	NotesServiceCopyNoteProcedure = "/notes.v1.NotesService/CopyNote"
+	// NotesServiceGetNoteActivityProcedure is the fully-qualified name of the NotesService's
+	// GetNoteActivity RPC.
+	NotesServiceGetNoteActivityProcedure = "/notes.v1.NotesService/GetNoteActivity"
 )
 
 // NotesServiceClient is a client for the notes.v1.NotesService service.
@@ -79,6 +82,8 @@ type NotesServiceClient interface {
 	MoveNote(context.Context, *connect.Request[v1.MoveNoteRequest]) (*connect.Response[v1.MoveNoteResponse], error)
 	// Copy note to another space
 	CopyNote(context.Context, *connect.Request[v1.CopyNoteRequest]) (*connect.Response[v1.CopyNoteResponse], error)
+	// Count accessible notes updated in each of a run of days.
+	GetNoteActivity(context.Context, *connect.Request[v1.GetNoteActivityRequest]) (*connect.Response[v1.GetNoteActivityResponse], error)
 }
 
 // NewNotesServiceClient constructs a client for the notes.v1.NotesService service. By default, it
@@ -152,21 +157,28 @@ func NewNotesServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(notesServiceMethods.ByName("CopyNote")),
 			connect.WithClientOptions(opts...),
 		),
+		getNoteActivity: connect.NewClient[v1.GetNoteActivityRequest, v1.GetNoteActivityResponse](
+			httpClient,
+			baseURL+NotesServiceGetNoteActivityProcedure,
+			connect.WithSchema(notesServiceMethods.ByName("GetNoteActivity")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // notesServiceClient implements NotesServiceClient.
 type notesServiceClient struct {
-	createNote   *connect.Client[v1.CreateNoteRequest, v1.CreateNoteResponse]
-	getNote      *connect.Client[v1.GetNoteRequest, v1.GetNoteResponse]
-	updateNote   *connect.Client[v1.UpdateNoteRequest, v1.UpdateNoteResponse]
-	deleteNote   *connect.Client[v1.DeleteNoteRequest, v1.DeleteNoteResponse]
-	listNotes    *connect.Client[v1.ListNotesRequest, v1.ListNotesResponse]
-	getBacklinks *connect.Client[v1.GetBacklinksRequest, v1.GetBacklinksResponse]
-	restoreNote  *connect.Client[v1.RestoreNoteRequest, v1.RestoreNoteResponse]
-	emptyTrash   *connect.Client[v1.EmptyTrashRequest, v1.EmptyTrashResponse]
-	moveNote     *connect.Client[v1.MoveNoteRequest, v1.MoveNoteResponse]
-	copyNote     *connect.Client[v1.CopyNoteRequest, v1.CopyNoteResponse]
+	createNote      *connect.Client[v1.CreateNoteRequest, v1.CreateNoteResponse]
+	getNote         *connect.Client[v1.GetNoteRequest, v1.GetNoteResponse]
+	updateNote      *connect.Client[v1.UpdateNoteRequest, v1.UpdateNoteResponse]
+	deleteNote      *connect.Client[v1.DeleteNoteRequest, v1.DeleteNoteResponse]
+	listNotes       *connect.Client[v1.ListNotesRequest, v1.ListNotesResponse]
+	getBacklinks    *connect.Client[v1.GetBacklinksRequest, v1.GetBacklinksResponse]
+	restoreNote     *connect.Client[v1.RestoreNoteRequest, v1.RestoreNoteResponse]
+	emptyTrash      *connect.Client[v1.EmptyTrashRequest, v1.EmptyTrashResponse]
+	moveNote        *connect.Client[v1.MoveNoteRequest, v1.MoveNoteResponse]
+	copyNote        *connect.Client[v1.CopyNoteRequest, v1.CopyNoteResponse]
+	getNoteActivity *connect.Client[v1.GetNoteActivityRequest, v1.GetNoteActivityResponse]
 }
 
 // CreateNote calls notes.v1.NotesService.CreateNote.
@@ -219,6 +231,11 @@ func (c *notesServiceClient) CopyNote(ctx context.Context, req *connect.Request[
 	return c.copyNote.CallUnary(ctx, req)
 }
 
+// GetNoteActivity calls notes.v1.NotesService.GetNoteActivity.
+func (c *notesServiceClient) GetNoteActivity(ctx context.Context, req *connect.Request[v1.GetNoteActivityRequest]) (*connect.Response[v1.GetNoteActivityResponse], error) {
+	return c.getNoteActivity.CallUnary(ctx, req)
+}
+
 // NotesServiceHandler is an implementation of the notes.v1.NotesService service.
 type NotesServiceHandler interface {
 	// Create a new note
@@ -241,6 +258,8 @@ type NotesServiceHandler interface {
 	MoveNote(context.Context, *connect.Request[v1.MoveNoteRequest]) (*connect.Response[v1.MoveNoteResponse], error)
 	// Copy note to another space
 	CopyNote(context.Context, *connect.Request[v1.CopyNoteRequest]) (*connect.Response[v1.CopyNoteResponse], error)
+	// Count accessible notes updated in each of a run of days.
+	GetNoteActivity(context.Context, *connect.Request[v1.GetNoteActivityRequest]) (*connect.Response[v1.GetNoteActivityResponse], error)
 }
 
 // NewNotesServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -310,6 +329,12 @@ func NewNotesServiceHandler(svc NotesServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(notesServiceMethods.ByName("CopyNote")),
 		connect.WithHandlerOptions(opts...),
 	)
+	notesServiceGetNoteActivityHandler := connect.NewUnaryHandler(
+		NotesServiceGetNoteActivityProcedure,
+		svc.GetNoteActivity,
+		connect.WithSchema(notesServiceMethods.ByName("GetNoteActivity")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/notes.v1.NotesService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NotesServiceCreateNoteProcedure:
@@ -332,6 +357,8 @@ func NewNotesServiceHandler(svc NotesServiceHandler, opts ...connect.HandlerOpti
 			notesServiceMoveNoteHandler.ServeHTTP(w, r)
 		case NotesServiceCopyNoteProcedure:
 			notesServiceCopyNoteHandler.ServeHTTP(w, r)
+		case NotesServiceGetNoteActivityProcedure:
+			notesServiceGetNoteActivityHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -379,4 +406,8 @@ func (UnimplementedNotesServiceHandler) MoveNote(context.Context, *connect.Reque
 
 func (UnimplementedNotesServiceHandler) CopyNote(context.Context, *connect.Request[v1.CopyNoteRequest]) (*connect.Response[v1.CopyNoteResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("notes.v1.NotesService.CopyNote is not implemented"))
+}
+
+func (UnimplementedNotesServiceHandler) GetNoteActivity(context.Context, *connect.Request[v1.GetNoteActivityRequest]) (*connect.Response[v1.GetNoteActivityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("notes.v1.NotesService.GetNoteActivity is not implemented"))
 }

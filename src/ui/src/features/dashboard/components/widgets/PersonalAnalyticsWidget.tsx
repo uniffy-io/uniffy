@@ -1,112 +1,86 @@
 import { useMemo } from "react";
+import { format } from "date-fns";
+import { fromZonedTime } from "date-fns-tz";
 import { ChartLine } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
 import { WidgetCard, EmptyWidget } from "@/features/dashboard/components/widgets/WidgetCard";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { AreaChart, Area, Tooltip, XAxis } from "recharts";
-import type { Task } from "@/features/projects/types/project";
 import { selectRecentFiles, selectRecentFilesLoading } from "@/features/files/store/selectors";
 import { fileActivityKey, useFileActivity } from "@/features/files/hooks/useFileActivity";
-
-function getDayLabel(date: Date): string {
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-function isInDateRange(
-  ts: { seconds: number; nanos: number } | undefined,
-  dayStart: Date,
-  dayEnd: Date,
-): boolean {
-  if (!ts) return false;
-  const d = ts.seconds * 1000;
-  return d >= dayStart.getTime() && d < dayEnd.getTime();
-}
-
-function isIsoInDateRange(iso: string | undefined | null, dayStart: Date, dayEnd: Date): boolean {
-  if (!iso) return false;
-  const d = new Date(iso).getTime();
-  return d >= dayStart.getTime() && d < dayEnd.getTime();
-}
+import { useNoteActivity } from "@/features/notes/hooks/useNoteActivity";
+import { useTaskMetric } from "@/features/dashboard/hooks/useTaskMetric";
+import type { WidgetFilters } from "@/features/dashboard/types";
+import { effectiveDayKey, formatDateShort, parseCalendarDate } from "@/shared/utils/dateFormatting";
+import { getEffectiveTimeZone } from "@/shared/utils/timezone";
 
 const DAYS = 14;
 const WEEK = 7;
+const MY_TASKS: WidgetFilters = { projects: "all", projectIds: [], people: "me", sprint: "any" };
 
-/** Local midnights of the last `days` days, oldest first. */
-function localDayStarts(today: Date, days: number): Date[] {
-  return Array.from(
-    { length: days },
-    (_, index) =>
-      new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - index)),
-  );
+/** The last `days` calendar days of the effective zone, oldest first, with the instant each starts. */
+function recentDays(todayKey: string, days: number): { key: string; start: Date }[] {
+  const zone = getEffectiveTimeZone();
+  const today = parseCalendarDate(todayKey);
+  return Array.from({ length: days }, (_, index) => {
+    const day = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() - (days - 1 - index),
+    );
+    const key = format(day, "yyyy-MM-dd");
+    return { key, start: fromZonedTime(`${key}T00:00:00`, zone) };
+  });
 }
 
 export function PersonalAnalyticsWidget() {
   const { isMobile } = useBreakpoint();
 
-  const notes = useAppSelector((state) => state.notes?.notes ?? {});
-  // The dashboard's one page of the most recently updated files. Its rows stand in for the
-  // server counts only when those fail; a new page also means files changed, so it re-asks.
+  // The dashboard's one page of the most recently updated files; a new page means files
+  // changed, so the counts are asked for again.
   const files = useAppSelector(selectRecentFiles);
-  const tasks = useAppSelector((state) => state.projects?.tasks ?? {});
-  const userId = useAppSelector((state) => state.auth.user?.id ?? "");
-
   const filesLoading = useAppSelector(selectRecentFilesLoading);
   const filesKey = useMemo(() => fileActivityKey(files, filesLoading), [files, filesLoading]);
 
-  const todayKey = new Date().toDateString();
-  const dayStarts = useMemo(() => localDayStarts(new Date(todayKey), DAYS), [todayKey]);
+  // A note saved anywhere in this tab moves the newest update time and asks again.
+  const notes = useAppSelector((state) => state.notes?.notes ?? {});
+  const notesKey = useMemo(() => {
+    let latest = 0;
+    for (const note of Object.values(notes)) {
+      latest = Math.max(latest, Number(note.updatedAt?.seconds ?? 0));
+    }
+    return latest;
+  }, [notes]);
+
+  const todayKey = effectiveDayKey(new Date());
+  const days = useMemo(() => recentDays(todayKey, DAYS), [todayKey]);
+  const dayStarts = useMemo(() => days.map((day) => day.start), [days]);
   const fileCounts = useFileActivity(dayStarts, filesKey);
+  const noteCounts = useNoteActivity(dayStarts, notesKey);
+  // Day by day in the effective zone, the same days as above; the default range covers them.
+  const taskActivity = useTaskMetric("your-activity", "activity", MY_TASKS).data?.activity;
 
   const { chartData, weekSummary } = useMemo(() => {
-    const data: { name: string; activity: number }[] = [];
-    let weekNotes = 0;
-    let weekTasks = 0;
-
-    dayStarts.forEach((dayStart, index) => {
-      // The next midnight, not 24 hours on, so a daylight saving day keeps its real length.
-      const dayEnd =
-        dayStarts[index + 1] ??
-        new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate() + 1);
-      const isThisWeek = index >= DAYS - WEEK;
-      let count = 0;
-
-      Object.values(notes).forEach((n) => {
-        if (!n.isDeleted && isInDateRange(n.updatedAt, dayStart, dayEnd)) {
-          count++;
-          if (isThisWeek) weekNotes++;
-        }
-      });
-
-      if (fileCounts) {
-        count += fileCounts[index] ?? 0;
-      } else {
-        files.forEach((f) => {
-          if (!f.isDeleted && isInDateRange(f.updatedAt, dayStart, dayEnd)) {
-            count++;
-          }
-        });
-      }
-
-      Object.values(tasks).forEach((t: Task) => {
-        if (t.assigneeIds.includes(userId) && isIsoInDateRange(t.updatedAt, dayStart, dayEnd)) {
-          count++;
-          if (t.completedAt && isIsoInDateRange(t.completedAt, dayStart, dayEnd) && isThisWeek) {
-            weekTasks++;
-          }
-        }
-      });
-
-      data.push({
-        name: getDayLabel(dayStart),
-        activity: count,
-      });
-    });
-
+    const tasksByDay = new Map((taskActivity ?? []).map((day) => [day.date, day]));
+    const perDay = days.map((day, index) => ({
+      key: day.key,
+      notes: noteCounts?.[index] ?? 0,
+      files: fileCounts?.[index] ?? 0,
+      tasksUpdated: tasksByDay.get(day.key)?.updated ?? 0,
+      tasksCompleted: tasksByDay.get(day.key)?.completed ?? 0,
+    }));
+    const thisWeek = perDay.slice(DAYS - WEEK);
     return {
-      chartData: data,
-      weekSummary: { notes: weekNotes, tasks: weekTasks },
+      chartData: perDay.map((day) => ({
+        name: formatDateShort(day.key),
+        activity: day.notes + day.files + day.tasksUpdated,
+      })),
+      weekSummary: {
+        notes: thisWeek.reduce((sum, day) => sum + day.notes, 0),
+        tasks: thisWeek.reduce((sum, day) => sum + day.tasksCompleted, 0),
+      },
     };
-  }, [dayStarts, notes, files, fileCounts, tasks, userId]);
+  }, [days, noteCounts, fileCounts, taskActivity]);
 
   const hasActivity = chartData.some((d) => d.activity > 0);
 

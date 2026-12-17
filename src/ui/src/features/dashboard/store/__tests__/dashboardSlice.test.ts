@@ -39,6 +39,8 @@ const metrics = (title: string): TaskMetrics =>
     statusByProject: [],
     bugTrend: [],
     sprints: [],
+    dueGroups: { overdue: 0, dueToday: 0, upcoming: 0 },
+    activity: [],
   }) as unknown as TaskMetrics;
 
 type State = ReturnType<typeof dashboardReducer>;
@@ -48,7 +50,11 @@ function loaded(state: State, key: string, title: string, generation = state.met
   const pending = dashboardReducer(state, fetchTaskMetric.pending("r", args(key)));
   return dashboardReducer(
     pending,
-    fetchTaskMetric.fulfilled({ metrics: metrics(title), generation }, "r", args(key)),
+    fetchTaskMetric.fulfilled(
+      { metrics: metrics(title), generation, fetchedAt: 0 },
+      "r",
+      args(key),
+    ),
   );
 }
 
@@ -66,7 +72,7 @@ describe("dashboard metric cache", () => {
     state = dashboardReducer(
       state,
       fetchTaskMetric.fulfilled(
-        { metrics: metrics("Private task"), generation: started },
+        { metrics: metrics("Private task"), generation: started, fetchedAt: 0 },
         "r2",
         args("a"),
       ),
@@ -101,6 +107,54 @@ describe("dashboard metric cache", () => {
     await refreshTaskMetrics()(dispatch, () => root, undefined);
 
     expect(dispatched.map((arg) => arg.key)).toEqual(["me"]);
+  });
+
+  it("sends one request for widgets that share a result, and a fresh one after a change", async () => {
+    let state = dashboardReducer(empty(), metricMounted("shared"));
+    state = dashboardReducer(state, metricMounted("shared"));
+    getTaskMetrics.mockClear();
+    getTaskMetrics.mockResolvedValue(metrics("z"));
+    const root = { auth: { currentOrganizationId: "org" }, dashboard: state };
+    const getState = () => root as unknown as RootState;
+    const dispatch = vi.fn((action: unknown) => {
+      if (typeof action === "function") return action(dispatch, getState, undefined);
+      root.dashboard = dashboardReducer(root.dashboard, action as { type: string });
+      return action;
+    });
+
+    const first = fetchTaskMetric(args("shared"))(dispatch, getState, undefined);
+    const second = fetchTaskMetric(args("shared"))(dispatch, getState, undefined);
+    await Promise.all([first, second]);
+    expect(getTaskMetrics).toHaveBeenCalledTimes(1);
+
+    // An access change starts a new generation; the next request is not held back by the old one.
+    root.dashboard = dashboardReducer(
+      dashboardReducer(root.dashboard, fetchTaskMetric.pending("late", args("shared"))),
+      metricsInvalidated(),
+    );
+    await fetchTaskMetric(args("shared"))(dispatch, getState, undefined);
+    expect(getTaskMetrics).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses an answer a moment old, unless the caller forces a refresh", async () => {
+    getTaskMetrics.mockClear();
+    getTaskMetrics.mockResolvedValue(metrics("z"));
+    const root = {
+      auth: { currentOrganizationId: "org" },
+      dashboard: dashboardReducer(empty(), metricMounted("fresh")),
+    };
+    const getState = () => root as unknown as RootState;
+    const dispatch = vi.fn((action: unknown) => {
+      if (typeof action === "function") return action(dispatch, getState, undefined);
+      root.dashboard = dashboardReducer(root.dashboard, action as { type: string });
+      return action;
+    });
+
+    await fetchTaskMetric(args("fresh"))(dispatch, getState, undefined);
+    await fetchTaskMetric(args("fresh"))(dispatch, getState, undefined);
+    expect(getTaskMetrics).toHaveBeenCalledTimes(1);
+    await fetchTaskMetric({ ...args("fresh"), force: true })(dispatch, getState, undefined);
+    expect(getTaskMetrics).toHaveBeenCalledTimes(2);
   });
 
   it("keeps only a bounded number of results no widget shows", () => {

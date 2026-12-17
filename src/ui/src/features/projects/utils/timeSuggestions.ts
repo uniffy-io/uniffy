@@ -64,7 +64,7 @@ export function eventSuggestions(
 
 /** The person's tasks finished inside the week that have no row yet, newest first. */
 export function completedSuggestions(
-  tasks: readonly Task[],
+  tasks: readonly Pick<Task, "id" | "projectId" | "completedAt" | "assigneeIds">[],
   days: readonly string[],
   userId: string,
   excludeTaskIds: ReadonlySet<string>,

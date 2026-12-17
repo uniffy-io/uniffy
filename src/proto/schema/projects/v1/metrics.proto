@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package projects.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/uniffy-io/uniffy-proto-go/projects/v1;projectsv1";
 
 // Task metrics for dashboard widgets. Every number is a server-side aggregate over the
@@ -21,6 +23,12 @@ enum TaskMetric {
   TASK_METRIC_BUG_TREND = 6;
   // Open tasks in a review status.
   TASK_METRIC_REVIEW_QUEUE = 7;
+  // Open tasks split by due date into overdue, due today and upcoming.
+  TASK_METRIC_DUE_GROUPS = 8;
+  // Tasks most recently updated, open or completed.
+  TASK_METRIC_RECENTLY_UPDATED = 9;
+  // Tasks updated and tasks completed per day.
+  TASK_METRIC_ACTIVITY = 10;
 }
 
 enum MetricProjectScope {
@@ -57,9 +65,9 @@ message GetTaskMetricsRequest {
   string organization_id = 1;
   TaskMetric metric = 2;
   TaskMetricsScope scope = 3;
-  // Rows in task lists, 1 to 50 (default 8).
+  // Rows in task lists, 1 to 50 (default 8). Due groups return up to this many per group.
   int32 limit = 4;
-  // Days covered by the bug trend, 7 to 180 (default 30).
+  // Days covered by the bug trend and the activity, 7 to 180 (default 30).
   int32 days = 5;
   // IANA zone that decides what "today" and "overdue" mean; UTC when empty.
   string time_zone = 6;
@@ -74,6 +82,9 @@ message TaskMetricItem {
   repeated string assignee_ids = 6;
   string status = 7;
   string priority = 8;
+  string task_type = 9;
+  google.protobuf.Timestamp updated_at = 10;
+  optional google.protobuf.Timestamp completed_at = 11;
 }
 
 message WorkloadRow {
@@ -122,6 +133,20 @@ message SprintProgress {
   repeated BurndownPoint burndown = 8;
 }
 
+// Open task counts per due date group. Upcoming holds tasks due after today and undated ones.
+message DueGroups {
+  int32 overdue = 1;
+  int32 due_today = 2;
+  int32 upcoming = 3;
+}
+
+message TaskActivityDay {
+  // YYYY-MM-DD in the request time zone.
+  string date = 1;
+  int32 updated = 2;
+  int32 completed = 3;
+}
+
 // A project a row above points at; every one is readable by the caller.
 message MetricProject {
   string id = 1;
@@ -130,9 +155,11 @@ message MetricProject {
 }
 
 message GetTaskMetricsResponse {
-  // The headline count: overdue, blocked or in-review tasks, or open tasks for workload.
+  // The headline count: overdue, blocked or in-review tasks, open tasks for workload and due
+  // groups, or the rows returned for recently updated tasks.
   int32 total = 1;
-  // The first rows behind the headline count, most urgent first.
+  // The first rows behind the headline count, most urgent first. Due groups list overdue rows,
+  // then due today, then upcoming; recently updated lists the newest change first.
   repeated TaskMetricItem items = 2;
   repeated WorkloadRow workload = 3;
   repeated ProjectStatusRow status_by_project = 4;
@@ -140,4 +167,7 @@ message GetTaskMetricsResponse {
   repeated SprintProgress sprints = 6;
   // Names for the projects the rows reference, so a client needs no project list of its own.
   repeated MetricProject projects = 7;
+  DueGroups due_groups = 8;
+  // One entry per day of the requested range, oldest first.
+  repeated TaskActivityDay activity = 9;
 }

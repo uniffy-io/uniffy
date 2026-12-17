@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CaretDown, CaretRight, Clock, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,10 @@ import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
 import { useTaskSearch } from "@/features/projects/hooks/useTaskSearch";
 import type { Worklog } from "@/features/projects/types/time";
 import { useAssignedTasks } from "@/features/projects/hooks/useAssignedTasks";
+import { selectTaskListLoadedIds } from "@/features/projects/store/projectsSlice";
+import { fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { useTaskMetric } from "@/features/dashboard/hooks/useTaskMetric";
+import type { WidgetFilters } from "@/features/dashboard/types";
 import { selectWeekEvents, selectWeekWorklogs } from "@/features/projects/store/timeSlice";
 import { fetchUserWorklogs, fetchWeekEvents } from "@/features/projects/store/timeThunks";
 import {
@@ -22,6 +26,8 @@ import { addDays, weekRangeKey, weekdayShort } from "@/features/projects/utils/t
 import { useTaskLabels } from "@/features/projects/components/time/useTaskLabels";
 
 const RECENT_DAYS = 14;
+const RECENT_TASK_ROWS = 50;
+const MY_TASKS: WidgetFilters = { projects: "all", projectIds: [], people: "me", sprint: "any" };
 
 export interface SuggestedEntry {
   taskId: string;
@@ -167,6 +173,23 @@ export function TaskRail({
   }, [dispatch, days]);
 
   const assignedTasks = useAssignedTasks();
+  // The person's tasks changed most recently, open or done, ranked on the server.
+  const recentTasks = useTaskMetric(
+    "time-rail-recent",
+    "recently_updated",
+    MY_TASKS,
+    RECENT_TASK_ROWS,
+  ).data;
+
+  // Meetings land on the internal project's tasks, so that one project's first page loads.
+  const loadedIds = useAppSelector(selectTaskListLoadedIds);
+  const requestedPinned = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pinnedProjectId || loadedIds[pinnedProjectId]) return;
+    if (requestedPinned.current === pinnedProjectId) return;
+    requestedPinned.current = pinnedProjectId;
+    void dispatch(fetchProjectTasks({ projectId: pinnedProjectId, firstPageOnly: true }));
+  }, [dispatch, pinnedProjectId, loadedIds]);
 
   // What the person logged lately is the best guess at what they will log next.
   const today = effectiveDayKey(new Date());
@@ -193,19 +216,38 @@ export function TaskRail({
   );
   const labels = useTaskLabels(loggedIds);
 
+  // Labels for tasks the server listed, which the store may not hold.
+  const serverRows = useMemo(() => {
+    const rows = new Map<string, { title: string; code: string | null; type: string }>();
+    for (const hit of assignedTasks) {
+      rows.set(hit.id, { title: hit.title, code: hit.code, type: hit.type });
+    }
+    for (const task of recentTasks?.items ?? []) {
+      if (rows.has(task.taskId)) continue;
+      const slug = recentTasks?.projects[task.projectId]?.slug;
+      rows.set(task.taskId, {
+        title: task.title,
+        code: slug ? `${slug.toUpperCase()}-${task.number}` : null,
+        type: task.taskType || "task",
+      });
+    }
+    return rows;
+  }, [assignedTasks, recentTasks]);
+
   const rowOf = useCallback(
     (taskId: string, projectId: string): RailRow => {
       const task = tasks[taskId];
+      const listed = serverRows.get(taskId);
       const slug = projects[projectId]?.slug;
       return {
         taskId,
         projectId,
-        title: task?.title || labels[taskId] || "Task",
-        code: task && slug ? `${slug.toUpperCase()}-${task.number}` : null,
-        type: task?.taskType || "task",
+        title: task?.title || listed?.title || labels[taskId] || "Task",
+        code: task && slug ? `${slug.toUpperCase()}-${task.number}` : (listed?.code ?? null),
+        type: task?.taskType || listed?.type || "task",
       };
     },
-    [tasks, projects, labels],
+    [tasks, projects, labels, serverRows],
   );
 
   const filtered = useMemo((): RailRow[] => {
@@ -220,26 +262,30 @@ export function TaskRail({
       for (const entry of byLatest) {
         if (!seen.has(entry.taskId)) seen.set(entry.taskId, rowOf(entry.taskId, entry.projectId));
       }
-      for (const done of completedSuggestions(taskList, days, userId, new Set(), dayOf)) {
-        const task = tasks[done.taskId];
-        if (task && !seen.has(task.id)) {
-          seen.set(task.id, { ...rowOf(task.id, task.projectId), note: weekdayShort(done.day) });
+      const mine = (recentTasks?.items ?? []).map((task) => ({
+        id: task.taskId,
+        projectId: task.projectId,
+        completedAt: task.completedAt,
+        assigneeIds: task.assigneeIds,
+        updatedAt: task.updatedAt,
+      }));
+      for (const done of completedSuggestions(mine, days, userId, new Set(), dayOf)) {
+        if (!seen.has(done.taskId)) {
+          seen.set(done.taskId, {
+            ...rowOf(done.taskId, done.projectId),
+            note: weekdayShort(done.day),
+          });
         }
       }
-      for (const task of taskList) {
-        if (
-          !seen.has(task.id) &&
-          !task.completedAt &&
-          task.assigneeIds.includes(userId) &&
-          task.updatedAt.slice(0, 10) >= since
-        ) {
+      for (const task of mine) {
+        if (!seen.has(task.id) && !task.completedAt && task.updatedAt.slice(0, 10) >= since) {
           seen.set(task.id, rowOf(task.id, task.projectId));
         }
       }
       return [...seen.values()].slice(0, MAX_SUGGESTIONS);
     }
     return [];
-  }, [filter, assignedTasks, taskList, userId, loggedLately, rowOf, tasks, days, today]);
+  }, [filter, assignedTasks, recentTasks, userId, loggedLately, rowOf, days, today]);
 
   const searchRows = useMemo(
     (): RailRow[] =>

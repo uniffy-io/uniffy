@@ -1,4 +1,5 @@
 import { createClient } from "@connectrpc/connect";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { unaryTransport } from "@/config/api";
 import { healthStats } from "@/features/projects/utils/projectHealth";
 import { SettingsService } from "@uniffy/proto/settings/v1/settings_pb";
@@ -116,6 +117,9 @@ const METRIC: Record<TaskMetricKind, TaskMetric> = {
   status_by_project: TaskMetric.STATUS_BY_PROJECT,
   bug_trend: TaskMetric.BUG_TREND,
   review_queue: TaskMetric.REVIEW_QUEUE,
+  due_groups: TaskMetric.DUE_GROUPS,
+  recently_updated: TaskMetric.RECENTLY_UPDATED,
+  activity: TaskMetric.ACTIVITY,
 };
 const METRIC_PROJECTS: Record<ProjectScope, MetricProjectScope> = {
   all: MetricProjectScope.ALL,
@@ -143,6 +147,10 @@ function metricsFromProto(response: GetTaskMetricsResponse): TaskMetrics {
       dueDate: item.dueDate,
       assigneeIds: item.assigneeIds,
       status: item.status,
+      priority: item.priority,
+      taskType: item.taskType,
+      updatedAt: item.updatedAt ? timestampDate(item.updatedAt).toISOString() : "",
+      completedAt: item.completedAt ? timestampDate(item.completedAt).toISOString() : null,
     })),
     workload: response.workload.map((row) => ({ ...row })),
     statusByProject: response.statusByProject.map((row) => ({
@@ -176,6 +184,16 @@ function metricsFromProto(response: GetTaskMetricsResponse): TaskMetrics {
         date: point.date,
         remaining: point.remaining,
       })),
+    })),
+    dueGroups: {
+      overdue: response.dueGroups?.overdue ?? 0,
+      dueToday: response.dueGroups?.dueToday ?? 0,
+      upcoming: response.dueGroups?.upcoming ?? 0,
+    },
+    activity: response.activity.map((day) => ({
+      date: day.date,
+      updated: day.updated,
+      completed: day.completed,
     })),
     projects: Object.fromEntries(
       response.projects.map((project) => [project.id, { name: project.name, slug: project.slug }]),

@@ -19,6 +19,10 @@ interface MetricEntry {
   status: LoadStatus;
   data?: TaskMetrics;
   args?: FetchMetricArgs;
+  /** The invalidation generation of the request in flight, so an equal request waits on it. */
+  requestGeneration?: number;
+  /** When the shown answer arrived, so a widget mounting moments later reuses it. */
+  fetchedAt?: number;
   /** Widgets on screen showing this result; refresh and invalidation reach only these. */
   mounted: number;
   /** Order the entry lost its last widget in, so the oldest unused result goes first. */
@@ -135,6 +139,8 @@ const dashboardSlice = createSlice({
           status: "loading",
           data: entry?.data,
           args: action.meta.arg,
+          requestGeneration: state.metricsGeneration,
+          fetchedAt: entry?.fetchedAt,
           mounted: entry?.mounted ?? 0,
           releasedAt: entry?.releasedAt,
         };
@@ -145,6 +151,7 @@ const dashboardSlice = createSlice({
         if (!entry || action.payload.generation !== state.metricsGeneration) return;
         entry.status = "ready";
         entry.data = action.payload.metrics;
+        entry.fetchedAt = action.payload.fetchedAt;
         entry.args = action.meta.arg;
       })
       .addCase(fetchTaskMetric.rejected, (state, action) => {

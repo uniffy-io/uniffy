@@ -52,6 +52,9 @@ service NotesService {
 
   // Copy note to another space
   rpc CopyNote(CopyNoteRequest) returns (CopyNoteResponse) {}
+
+  // Count accessible notes updated in each of a run of days.
+  rpc GetNoteActivity(GetNoteActivityRequest) returns (GetNoteActivityResponse) {}
 }
 
 // Request to create a new note
@@ -177,6 +180,18 @@ message MoveNoteResponse {
 message CopyNoteResponse {
   // The note data
   Note note = 1;
+}
+
+message GetNoteActivityRequest {
+  string organization_id = 1;
+  // Start of each day in the caller's time zone, ascending, at most 31. The
+  // last day ends 24 hours after its start.
+  repeated google.protobuf.Timestamp day_starts = 2;
+}
+
+message GetNoteActivityResponse {
+  // Notes updated in each day, aligned with `day_starts`.
+  repeated int32 counts = 1;
 }
 
 // Request to list notes
