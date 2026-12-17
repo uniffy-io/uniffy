@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file notes/v1/notes.proto.
  */
 export const file_notes_v1_notes: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3Rlcy92MS9ub3Rlcy5wcm90bxIIbm90ZXMudjEikQQKEUNyZWF0ZU5vdGVSZXF1ZXN0EhcKD29yZ2FuaXphdGlvbl9pZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIPCgdjb250ZW50GAMgASgJEhEKBHNsdWcYBCABKAlIAIgBARIWCglwYXJlbnRfaWQYBSABKAlIAYgBARI7CghtZXRhZGF0YRgGIAMoCzIpLm5vdGVzLnYxLkNyZWF0ZU5vdGVSZXF1ZXN0Lk1ldGFkYXRhRW50cnkSLwoLYWNjZXNzX21vZGUYByABKA4yFS5jb21tb24udjEuQWNjZXNzTW9kZUgCiAEBEhEKCWdyb3VwX2lkcxgIIAMoCRIqCglub2RlX3R5cGUYCSABKA4yEi5ub3Rlcy52MS5Ob2RlVHlwZUgDiAEBEiUKBGljb24YCiABKAsyEi5ub3Rlcy52MS5Ob3RlSWNvbkgEiAEBEjIKDWJhc2VsaW5lX3JvbGUYCyABKA4yFi5jb21tb24udjEuQ29udGVudFJvbGVIBYgBARIPCgd0YWdfaWRzGAwgAygJGi8KDU1ldGFkYXRhRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIHCgVfc2x1Z0IMCgpfcGFyZW50X2lkQg4KDF9hY2Nlc3NfbW9kZUIMCgpfbm9kZV90eXBlQgcKBV9pY29uQhAKDl9iYXNlbGluZV9yb2xlIjoKDkdldE5vdGVSZXF1ZXN0Eg8KB25vdGVfaWQYASABKAkSFwoPb3JnYW5pemF0aW9uX2lkGAIgASgJIoUEChFVcGRhdGVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEhcKD29yZ2FuaXphdGlvbl9pZBgCIAEoCRISCgV0aXRsZRgDIAEoCUgAiAEBEhQKB2NvbnRlbnQYBCABKAlIAYgBARIRCgRzbHVnGAUgASgJSAKIAQESFgoJcGFyZW50X2lkGAYgASgJSAOIAQESOwoIbWV0YWRhdGEYByADKAsyKS5ub3Rlcy52MS5VcGRhdGVOb3RlUmVxdWVzdC5NZXRhZGF0YUVudHJ5EiUKBGljb24YCCABKAsyEi5ub3Rlcy52MS5Ob3RlSWNvbkgEiAEBEioKB3RhZ19pZHMYCSABKAsyFC5ub3Rlcy52MS5Ob3RlVGFnSWRzSAWIAQESJQoYZXhwZWN0ZWRfY29udGVudF92ZXJzaW9uGAogASgDSAaIAQESGQoMYmFzZV9jb250ZW50GAsgASgJSAeIAQEaLwoNTWV0YWRhdGFFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQggKBl90aXRsZUIKCghfY29udGVudEIHCgVfc2x1Z0IMCgpfcGFyZW50X2lkQgcKBV9pY29uQgoKCF90YWdfaWRzQhsKGV9leHBlY3RlZF9jb250ZW50X3ZlcnNpb25CDwoNX2Jhc2VfY29udGVudCIZCgpOb3RlVGFnSWRzEgsKA2lkcxgBIAMoCSJQChFEZWxldGVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEhcKD29yZ2FuaXphdGlvbl9pZBgCIAEoCRIRCglwZXJtYW5lbnQYAyABKAgiNgoSRGVsZXRlTm90ZVJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSIyChJDcmVhdGVOb3RlUmVzcG9uc2USHAoEbm90ZRgBIAEoCzIOLm5vdGVzLnYxLk5vdGUiLwoPR2V0Tm90ZVJlc3BvbnNlEhwKBG5vdGUYASABKAsyDi5ub3Rlcy52MS5Ob3RlIjIKElVwZGF0ZU5vdGVSZXNwb25zZRIcCgRub3RlGAEgASgLMg4ubm90ZXMudjEuTm90ZSIzChNSZXN0b3JlTm90ZVJlc3BvbnNlEhwKBG5vdGUYASABKAsyDi5ub3Rlcy52MS5Ob3RlIjAKEE1vdmVOb3RlUmVzcG9uc2USHAoEbm90ZRgBIAEoCzIOLm5vdGVzLnYxLk5vdGUiMAoQQ29weU5vdGVSZXNwb25zZRIcCgRub3RlGAEgASgLMg4ubm90ZXMudjEuTm90ZSJhChZHZXROb3RlQWN0aXZpdHlSZXF1ZXN0EhcKD29yZ2FuaXphdGlvbl9pZBgBIAEoCRIuCgpkYXlfc3RhcnRzGAIgAygLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIpChdHZXROb3RlQWN0aXZpdHlSZXNwb25zZRIOCgZjb3VudHMYASADKAUi1gIKEExpc3ROb3Rlc1JlcXVlc3QSFwoPb3JnYW5pemF0aW9uX2lkGAEgASgJEhYKCXBhcmVudF9pZBgCIAEoCUgAiAEBEhcKD2luY2x1ZGVfZGVsZXRlZBgDIAEoCBIMCgRwYWdlGAQgASgFEhEKCXBhZ2Vfc2l6ZRgFIAEoBRIPCgdzb3J0X2J5GAYgASgJEhIKCnNvcnRfb3JkZXIYByABKAkSLwoLYWNjZXNzX21vZGUYCCABKA4yFS5jb21tb24udjEuQWNjZXNzTW9kZUgBiAEBEhUKCGdyb3VwX2lkGAkgASgJSAKIAQESFQoNcGVyc29uYWxfb25seRgKIAEoCBIXCg9leGNsdWRlX2NvbnRlbnQYCyABKAgSDwoHdGFnX2lkcxgMIAMoCUIMCgpfcGFyZW50X2lkQg4KDF9hY2Nlc3NfbW9kZUILCglfZ3JvdXBfaWQifQoRTGlzdE5vdGVzUmVzcG9uc2USHQoFbm90ZXMYASADKAsyDi5ub3Rlcy52MS5Ob3RlEhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFEhMKC3RvdGFsX3BhZ2VzGAUgASgFIj8KE0dldEJhY2tsaW5rc1JlcXVlc3QSDwoHbm90ZV9pZBgBIAEoCRIXCg9vcmdhbml6YXRpb25faWQYAiABKAkiVwoUR2V0QmFja2xpbmtzUmVzcG9uc2USKgoJYmFja2xpbmtzGAEgAygLMhcubm90ZXMudjEuTm90ZVJlZmVyZW5jZRITCgt0b3RhbF9jb3VudBgCIAEoBSI+ChJSZXN0b3JlTm90ZVJlcXVlc3QSDwoHbm90ZV9pZBgBIAEoCRIXCg9vcmdhbml6YXRpb25faWQYAiABKAkiLAoRRW1wdHlUcmFzaFJlcXVlc3QSFwoPb3JnYW5pemF0aW9uX2lkGAEgASgJIk0KEkVtcHR5VHJhc2hSZXNwb25zZRIVCg1kZWxldGVkX2NvdW50GAEgASgFEg8KB3N1Y2Nlc3MYAiABKAgSDwoHbWVzc2FnZRgDIAEoCSIsCghOb3RlSWNvbhIRCglpY29uX3R5cGUYASABKAkSDQoFdmFsdWUYAiABKAki6AYKBE5vdGUSCgoCaWQYASABKAkSFwoPb3JnYW5pemF0aW9uX2lkGAIgASgJEhAKCG93bmVyX2lkGAMgASgJEioKC2FjY2Vzc19tb2RlGAQgASgOMhUuY29tbW9uLnYxLkFjY2Vzc01vZGUSJQoJbm9kZV90eXBlGAUgASgOMhIubm90ZXMudjEuTm9kZVR5cGUSDQoFdGl0bGUYBiABKAkSDwoHY29udGVudBgHIAEoCRIMCgRzbHVnGAggASgJEhIKCmlzX2RlbGV0ZWQYCSABKAgSDwoHdmVyc2lvbhgKIAEoAxIWCglwYXJlbnRfaWQYCyABKAlIAIgBARIuCghtZXRhZGF0YRgMIAMoCzIcLm5vdGVzLnYxLk5vdGUuTWV0YWRhdGFFbnRyeRIuCgpjcmVhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCgpkZWxldGVkX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgBiAEBEhEKCWdyb3VwX2lkcxgQIAMoCRIpCgl1c2VyX3JvbGUYESABKA4yFi5jb21tb24udjEuQ29udGVudFJvbGUSGwoTb3V0Z29pbmdfcmVmZXJlbmNlcxgSIAMoCRIlCgRpY29uGBMgASgLMhIubm90ZXMudjEuTm90ZUljb25IAogBARIsCgpvd25lcl9pbmZvGBQgASgLMhMubm90ZXMudjEuTm90ZU93bmVySAOIAQESLgoLc2hhcmVkX3dpdGgYFSADKAsyGS5ub3Rlcy52MS5Ob3RlU2hhcmVUYXJnZXQSMgoNYmFzZWxpbmVfcm9sZRgWIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZUgEiAEBEhoKBHRhZ3MYFyADKAsyDC50YWdzLnYxLlRhZxovCg1NZXRhZGF0YUVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDAoKX3BhcmVudF9pZEINCgtfZGVsZXRlZF9hdEIHCgVfaWNvbkINCgtfb3duZXJfaW5mb0IQCg5fYmFzZWxpbmVfcm9sZSKTAgoNTm90ZVJlZmVyZW5jZRIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRzbHVnGAMgASgJEhAKCG93bmVyX2lkGAQgASgJEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKC2FjY2Vzc19tb2RlGAYgASgOMhUuY29tbW9uLnYxLkFjY2Vzc01vZGUSJQoJbm9kZV90eXBlGAcgASgOMhIubm90ZXMudjEuTm9kZVR5cGUSMgoNYmFzZWxpbmVfcm9sZRgIIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZUgAiAEBQhAKDl9iYXNlbGluZV9yb2xlItwBCg9Nb3ZlTm90ZVJlcXVlc3QSDwoHbm90ZV9pZBgBIAEoCRIXCg9vcmdhbml6YXRpb25faWQYAiABKAkSMQoSdGFyZ2V0X2FjY2Vzc19tb2RlGAMgASgOMhUuY29tbW9uLnYxLkFjY2Vzc01vZGUSGAoQdGFyZ2V0X2dyb3VwX2lkcxgEIAMoCRI5ChR0YXJnZXRfYmFzZWxpbmVfcm9sZRgFIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZUgAiAEBQhcKFV90YXJnZXRfYmFzZWxpbmVfcm9sZSL6AQoPQ29weU5vdGVSZXF1ZXN0Eg8KB25vdGVfaWQYASABKAkSFwoPb3JnYW5pemF0aW9uX2lkGAIgASgJEjEKEnRhcmdldF9hY2Nlc3NfbW9kZRgDIAEoDjIVLmNvbW1vbi52MS5BY2Nlc3NNb2RlEhgKEHRhcmdldF9ncm91cF9pZHMYBCADKAkSEgoFdGl0bGUYBSABKAlIAIgBARI5ChR0YXJnZXRfYmFzZWxpbmVfcm9sZRgGIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZUgBiAEBQggKBl90aXRsZUIXChVfdGFyZ2V0X2Jhc2VsaW5lX3JvbGUiNAoJTm90ZU93bmVyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkihAEKD05vdGVTaGFyZVRhcmdldBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSFAoMbWVtYmVyX2NvdW50GAUgASgFEiQKBHJvbGUYBiABKA4yFi5jb21tb24udjEuQ29udGVudFJvbGUqfQoITm9kZVR5cGUSGQoVTk9ERV9UWVBFX1VOU1BFQ0lGSUVEEAASEgoOTk9ERV9UWVBFX05PVEUQARIUChBOT0RFX1RZUEVfRk9MREVSEAISFgoSTk9ERV9UWVBFX1RFTVBMQVRFEAMSFAoQTk9ERV9UWVBFX0NBTlZBUxAEMscGCgxOb3Rlc1NlcnZpY2USSQoKQ3JlYXRlTm90ZRIbLm5vdGVzLnYxLkNyZWF0ZU5vdGVSZXF1ZXN0Ghwubm90ZXMudjEuQ3JlYXRlTm90ZVJlc3BvbnNlIgASQAoHR2V0Tm90ZRIYLm5vdGVzLnYxLkdldE5vdGVSZXF1ZXN0Ghkubm90ZXMudjEuR2V0Tm90ZVJlc3BvbnNlIgASSQoKVXBkYXRlTm90ZRIbLm5vdGVzLnYxLlVwZGF0ZU5vdGVSZXF1ZXN0Ghwubm90ZXMudjEuVXBkYXRlTm90ZVJlc3BvbnNlIgASSQoKRGVsZXRlTm90ZRIbLm5vdGVzLnYxLkRlbGV0ZU5vdGVSZXF1ZXN0Ghwubm90ZXMudjEuRGVsZXRlTm90ZVJlc3BvbnNlIgASRgoJTGlzdE5vdGVzEhoubm90ZXMudjEuTGlzdE5vdGVzUmVxdWVzdBobLm5vdGVzLnYxLkxpc3ROb3Rlc1Jlc3BvbnNlIgASTwoMR2V0QmFja2xpbmtzEh0ubm90ZXMudjEuR2V0QmFja2xpbmtzUmVxdWVzdBoeLm5vdGVzLnYxLkdldEJhY2tsaW5rc1Jlc3BvbnNlIgASTAoLUmVzdG9yZU5vdGUSHC5ub3Rlcy52MS5SZXN0b3JlTm90ZVJlcXVlc3QaHS5ub3Rlcy52MS5SZXN0b3JlTm90ZVJlc3BvbnNlIgASSQoKRW1wdHlUcmFzaBIbLm5vdGVzLnYxLkVtcHR5VHJhc2hSZXF1ZXN0Ghwubm90ZXMudjEuRW1wdHlUcmFzaFJlc3BvbnNlIgASQwoITW92ZU5vdGUSGS5ub3Rlcy52MS5Nb3ZlTm90ZVJlcXVlc3QaGi5ub3Rlcy52MS5Nb3ZlTm90ZVJlc3BvbnNlIgASQwoIQ29weU5vdGUSGS5ub3Rlcy52MS5Db3B5Tm90ZVJlcXVlc3QaGi5ub3Rlcy52MS5Db3B5Tm90ZVJlc3BvbnNlIgASWAoPR2V0Tm90ZUFjdGl2aXR5EiAubm90ZXMudjEuR2V0Tm90ZUFjdGl2aXR5UmVxdWVzdBohLm5vdGVzLnYxLkdldE5vdGVBY3Rpdml0eVJlc3BvbnNlIgBCN1o1Z2l0aHViLmNvbS91bmlmZnktaW8vdW5pZmZ5LXByb3RvLWdvL25vdGVzL3YxO25vdGVzdjFiBnByb3RvMw", [file_common_v1_common, file_google_protobuf_timestamp, file_tags_v1_tags]);
+  fileDesc("ChRub3Rlcy92MS9ub3Rlcy5wcm90bxIIbm90ZXMudjEikQQKEUNyZWF0ZU5vdGVSZXF1ZXN0EhcKD29yZ2FuaXphdGlvbl9pZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIPCgdjb250ZW50GAMgASgJEhEKBHNsdWcYBCABKAlIAIgBARIWCglwYXJlbnRfaWQYBSABKAlIAYgBARI7CghtZXRhZGF0YRgGIAMoCzIpLm5vdGVzLnYxLkNyZWF0ZU5vdGVSZXF1ZXN0Lk1ldGFkYXRhRW50cnkSLwoLYWNjZXNzX21vZGUYByABKA4yFS5jb21tb24udjEuQWNjZXNzTW9kZUgCiAEBEhEKCWdyb3VwX2lkcxgIIAMoCRIqCglub2RlX3R5cGUYCSABKA4yEi5ub3Rlcy52MS5Ob2RlVHlwZUgDiAEBEiUKBGljb24YCiABKAsyEi5ub3Rlcy52MS5Ob3RlSWNvbkgEiAEBEjIKDWJhc2VsaW5lX3JvbGUYCyABKA4yFi5jb21tb24udjEuQ29udGVudFJvbGVIBYgBARIPCgd0YWdfaWRzGAwgAygJGi8KDU1ldGFkYXRhRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIHCgVfc2x1Z0IMCgpfcGFyZW50X2lkQg4KDF9hY2Nlc3NfbW9kZUIMCgpfbm9kZV90eXBlQgcKBV9pY29uQhAKDl9iYXNlbGluZV9yb2xlIjoKDkdldE5vdGVSZXF1ZXN0Eg8KB25vdGVfaWQYASABKAkSFwoPb3JnYW5pemF0aW9uX2lkGAIgASgJIoUEChFVcGRhdGVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEhcKD29yZ2FuaXphdGlvbl9pZBgCIAEoCRISCgV0aXRsZRgDIAEoCUgAiAEBEhQKB2NvbnRlbnQYBCABKAlIAYgBARIRCgRzbHVnGAUgASgJSAKIAQESFgoJcGFyZW50X2lkGAYgASgJSAOIAQESOwoIbWV0YWRhdGEYByADKAsyKS5ub3Rlcy52MS5VcGRhdGVOb3RlUmVxdWVzdC5NZXRhZGF0YUVudHJ5EiUKBGljb24YCCABKAsyEi5ub3Rlcy52MS5Ob3RlSWNvbkgEiAEBEioKB3RhZ19pZHMYCSABKAsyFC5ub3Rlcy52MS5Ob3RlVGFnSWRzSAWIAQESJQoYZXhwZWN0ZWRfY29udGVudF92ZXJzaW9uGAogASgDSAaIAQESGQoMYmFzZV9jb250ZW50GAsgASgJSAeIAQEaLwoNTWV0YWRhdGFFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQggKBl90aXRsZUIKCghfY29udGVudEIHCgVfc2x1Z0IMCgpfcGFyZW50X2lkQgcKBV9pY29uQgoKCF90YWdfaWRzQhsKGV9leHBlY3RlZF9jb250ZW50X3ZlcnNpb25CDwoNX2Jhc2VfY29udGVudCIZCgpOb3RlVGFnSWRzEgsKA2lkcxgBIAMoCSJQChFEZWxldGVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEhcKD29yZ2FuaXphdGlvbl9pZBgCIAEoCRIRCglwZXJtYW5lbnQYAyABKAgiNgoSRGVsZXRlTm90ZVJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSIyChJDcmVhdGVOb3RlUmVzcG9uc2USHAoEbm90ZRgBIAEoCzIOLm5vdGVzLnYxLk5vdGUiWwoPR2V0Tm90ZVJlc3BvbnNlEhwKBG5vdGUYASABKAsyDi5ub3Rlcy52MS5Ob3RlEioKCWFuY2VzdG9ycxgCIAMoCzIXLm5vdGVzLnYxLk5vdGVSZWZlcmVuY2UiMgoSVXBkYXRlTm90ZVJlc3BvbnNlEhwKBG5vdGUYASABKAsyDi5ub3Rlcy52MS5Ob3RlIjMKE1Jlc3RvcmVOb3RlUmVzcG9uc2USHAoEbm90ZRgBIAEoCzIOLm5vdGVzLnYxLk5vdGUiMAoQTW92ZU5vdGVSZXNwb25zZRIcCgRub3RlGAEgASgLMg4ubm90ZXMudjEuTm90ZSIwChBDb3B5Tm90ZVJlc3BvbnNlEhwKBG5vdGUYASABKAsyDi5ub3Rlcy52MS5Ob3RlImEKFkdldE5vdGVBY3Rpdml0eVJlcXVlc3QSFwoPb3JnYW5pemF0aW9uX2lkGAEgASgJEi4KCmRheV9zdGFydHMYAiADKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIikKF0dldE5vdGVBY3Rpdml0eVJlc3BvbnNlEg4KBmNvdW50cxgBIAMoBSKmAwoQTGlzdE5vdGVzUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSFgoJcGFyZW50X2lkGAIgASgJSACIAQESJgoHc2VjdGlvbhgNIAEoDjIVLm5vdGVzLnYxLk5vdGVTZWN0aW9uEiYKBW9yZGVyGA4gASgOMhcubm90ZXMudjEuTm90ZUxpc3RPcmRlchImCgpub2RlX3R5cGVzGA8gAygOMhIubm90ZXMudjEuTm9kZVR5cGUSDQoFbGltaXQYECABKAUSEwoGY3Vyc29yGBEgASgJSAGIAQESFgoOaW5jbHVkZV9jb3VudHMYEiABKAgSFwoPaW5jbHVkZV9jb250ZW50GBMgASgIQgwKCl9wYXJlbnRfaWRCCQoHX2N1cnNvckoECAMQDVIPaW5jbHVkZV9kZWxldGVkUgRwYWdlUglwYWdlX3NpemVSB3NvcnRfYnlSCnNvcnRfb3JkZXJSC2FjY2Vzc19tb2RlUghncm91cF9pZFINcGVyc29uYWxfb25seVIPZXhjbHVkZV9jb250ZW50Ugd0YWdfaWRzIsIBChFMaXN0Tm90ZXNSZXNwb25zZRIdCgVub3RlcxgBIAMoCzIOLm5vdGVzLnYxLk5vdGUSEwoLdG90YWxfY291bnQYAiABKAUSFAoMZm9sZGVyX2NvdW50GAYgASgFEhUKDWNvdW50c19jYXBwZWQYByABKAgSGAoLbmV4dF9jdXJzb3IYCCABKAlIAIgBAUIOCgxfbmV4dF9jdXJzb3JKBAgDEAZSBHBhZ2VSCXBhZ2Vfc2l6ZVILdG90YWxfcGFnZXMiPwoTR2V0QmFja2xpbmtzUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEhcKD29yZ2FuaXphdGlvbl9pZBgCIAEoCSJXChRHZXRCYWNrbGlua3NSZXNwb25zZRIqCgliYWNrbGlua3MYASADKAsyFy5ub3Rlcy52MS5Ob3RlUmVmZXJlbmNlEhMKC3RvdGFsX2NvdW50GAIgASgFIj4KElJlc3RvcmVOb3RlUmVxdWVzdBIPCgdub3RlX2lkGAEgASgJEhcKD29yZ2FuaXphdGlvbl9pZBgCIAEoCSIsChFFbXB0eVRyYXNoUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkiTQoSRW1wdHlUcmFzaFJlc3BvbnNlEhUKDWRlbGV0ZWRfY291bnQYASABKAUSDwoHc3VjY2VzcxgCIAEoCBIPCgdtZXNzYWdlGAMgASgJIiwKCE5vdGVJY29uEhEKCWljb25fdHlwZRgBIAEoCRINCgV2YWx1ZRgCIAEoCSL+BgoETm90ZRIKCgJpZBgBIAEoCRIXCg9vcmdhbml6YXRpb25faWQYAiABKAkSEAoIb3duZXJfaWQYAyABKAkSKgoLYWNjZXNzX21vZGUYBCABKA4yFS5jb21tb24udjEuQWNjZXNzTW9kZRIlCglub2RlX3R5cGUYBSABKA4yEi5ub3Rlcy52MS5Ob2RlVHlwZRINCgV0aXRsZRgGIAEoCRIPCgdjb250ZW50GAcgASgJEgwKBHNsdWcYCCABKAkSEgoKaXNfZGVsZXRlZBgJIAEoCBIPCgd2ZXJzaW9uGAogASgDEhYKCXBhcmVudF9pZBgLIAEoCUgAiAEBEi4KCG1ldGFkYXRhGAwgAygLMhwubm90ZXMudjEuTm90ZS5NZXRhZGF0YUVudHJ5Ei4KCmNyZWF0ZWRfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjMKCmRlbGV0ZWRfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESEQoJZ3JvdXBfaWRzGBAgAygJEikKCXVzZXJfcm9sZRgRIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZRIbChNvdXRnb2luZ19yZWZlcmVuY2VzGBIgAygJEiUKBGljb24YEyABKAsyEi5ub3Rlcy52MS5Ob3RlSWNvbkgCiAEBEiwKCm93bmVyX2luZm8YFCABKAsyEy5ub3Rlcy52MS5Ob3RlT3duZXJIA4gBARIuCgtzaGFyZWRfd2l0aBgVIAMoCzIZLm5vdGVzLnYxLk5vdGVTaGFyZVRhcmdldBIyCg1iYXNlbGluZV9yb2xlGBYgASgOMhYuY29tbW9uLnYxLkNvbnRlbnRSb2xlSASIAQESGgoEdGFncxgXIAMoCzIMLnRhZ3MudjEuVGFnEhQKDGhhc19jaGlsZHJlbhgYIAEoCBovCg1NZXRhZGF0YUVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCDAoKX3BhcmVudF9pZEINCgtfZGVsZXRlZF9hdEIHCgVfaWNvbkINCgtfb3duZXJfaW5mb0IQCg5fYmFzZWxpbmVfcm9sZSLDAgoNTm90ZVJlZmVyZW5jZRIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRzbHVnGAMgASgJEhAKCG93bmVyX2lkGAQgASgJEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKC2FjY2Vzc19tb2RlGAYgASgOMhUuY29tbW9uLnYxLkFjY2Vzc01vZGUSJQoJbm9kZV90eXBlGAcgASgOMhIubm90ZXMudjEuTm9kZVR5cGUSMgoNYmFzZWxpbmVfcm9sZRgIIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZUgAiAEBEiUKBGljb24YCSABKAsyEi5ub3Rlcy52MS5Ob3RlSWNvbkgBiAEBQhAKDl9iYXNlbGluZV9yb2xlQgcKBV9pY29uItwBCg9Nb3ZlTm90ZVJlcXVlc3QSDwoHbm90ZV9pZBgBIAEoCRIXCg9vcmdhbml6YXRpb25faWQYAiABKAkSMQoSdGFyZ2V0X2FjY2Vzc19tb2RlGAMgASgOMhUuY29tbW9uLnYxLkFjY2Vzc01vZGUSGAoQdGFyZ2V0X2dyb3VwX2lkcxgEIAMoCRI5ChR0YXJnZXRfYmFzZWxpbmVfcm9sZRgFIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZUgAiAEBQhcKFV90YXJnZXRfYmFzZWxpbmVfcm9sZSL6AQoPQ29weU5vdGVSZXF1ZXN0Eg8KB25vdGVfaWQYASABKAkSFwoPb3JnYW5pemF0aW9uX2lkGAIgASgJEjEKEnRhcmdldF9hY2Nlc3NfbW9kZRgDIAEoDjIVLmNvbW1vbi52MS5BY2Nlc3NNb2RlEhgKEHRhcmdldF9ncm91cF9pZHMYBCADKAkSEgoFdGl0bGUYBSABKAlIAIgBARI5ChR0YXJnZXRfYmFzZWxpbmVfcm9sZRgGIAEoDjIWLmNvbW1vbi52MS5Db250ZW50Um9sZUgBiAEBQggKBl90aXRsZUIXChVfdGFyZ2V0X2Jhc2VsaW5lX3JvbGUiNAoJTm90ZU93bmVyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFZW1haWwYAyABKAkihAEKD05vdGVTaGFyZVRhcmdldBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkSFAoMbWVtYmVyX2NvdW50GAUgASgFEiQKBHJvbGUYBiABKA4yFi5jb21tb24udjEuQ29udGVudFJvbGUqfQoITm9kZVR5cGUSGQoVTk9ERV9UWVBFX1VOU1BFQ0lGSUVEEAASEgoOTk9ERV9UWVBFX05PVEUQARIUChBOT0RFX1RZUEVfRk9MREVSEAISFgoSTk9ERV9UWVBFX1RFTVBMQVRFEAMSFAoQTk9ERV9UWVBFX0NBTlZBUxAEKpYBCgtOb3RlU2VjdGlvbhIcChhOT1RFX1NFQ1RJT05fVU5TUEVDSUZJRUQQABIZChVOT1RFX1NFQ1RJT05fUEVSU09OQUwQARIXChNOT1RFX1NFQ1RJT05fU0hBUkVEEAISHQoZTk9URV9TRUNUSU9OX09SR0FOSVpBVElPThADEhYKEk5PVEVfU0VDVElPTl9UUkFTSBAEKmYKDU5vdGVMaXN0T3JkZXISHwobTk9URV9MSVNUX09SREVSX1VOU1BFQ0lGSUVEEAASGAoUTk9URV9MSVNUX09SREVSX1RSRUUQARIaChZOT1RFX0xJU1RfT1JERVJfUkVDRU5UEAIyxwYKDE5vdGVzU2VydmljZRJJCgpDcmVhdGVOb3RlEhsubm90ZXMudjEuQ3JlYXRlTm90ZVJlcXVlc3QaHC5ub3Rlcy52MS5DcmVhdGVOb3RlUmVzcG9uc2UiABJACgdHZXROb3RlEhgubm90ZXMudjEuR2V0Tm90ZVJlcXVlc3QaGS5ub3Rlcy52MS5HZXROb3RlUmVzcG9uc2UiABJJCgpVcGRhdGVOb3RlEhsubm90ZXMudjEuVXBkYXRlTm90ZVJlcXVlc3QaHC5ub3Rlcy52MS5VcGRhdGVOb3RlUmVzcG9uc2UiABJJCgpEZWxldGVOb3RlEhsubm90ZXMudjEuRGVsZXRlTm90ZVJlcXVlc3QaHC5ub3Rlcy52MS5EZWxldGVOb3RlUmVzcG9uc2UiABJGCglMaXN0Tm90ZXMSGi5ub3Rlcy52MS5MaXN0Tm90ZXNSZXF1ZXN0Ghsubm90ZXMudjEuTGlzdE5vdGVzUmVzcG9uc2UiABJPCgxHZXRCYWNrbGlua3MSHS5ub3Rlcy52MS5HZXRCYWNrbGlua3NSZXF1ZXN0Gh4ubm90ZXMudjEuR2V0QmFja2xpbmtzUmVzcG9uc2UiABJMCgtSZXN0b3JlTm90ZRIcLm5vdGVzLnYxLlJlc3RvcmVOb3RlUmVxdWVzdBodLm5vdGVzLnYxLlJlc3RvcmVOb3RlUmVzcG9uc2UiABJJCgpFbXB0eVRyYXNoEhsubm90ZXMudjEuRW1wdHlUcmFzaFJlcXVlc3QaHC5ub3Rlcy52MS5FbXB0eVRyYXNoUmVzcG9uc2UiABJDCghNb3ZlTm90ZRIZLm5vdGVzLnYxLk1vdmVOb3RlUmVxdWVzdBoaLm5vdGVzLnYxLk1vdmVOb3RlUmVzcG9uc2UiABJDCghDb3B5Tm90ZRIZLm5vdGVzLnYxLkNvcHlOb3RlUmVxdWVzdBoaLm5vdGVzLnYxLkNvcHlOb3RlUmVzcG9uc2UiABJYCg9HZXROb3RlQWN0aXZpdHkSIC5ub3Rlcy52MS5HZXROb3RlQWN0aXZpdHlSZXF1ZXN0GiEubm90ZXMudjEuR2V0Tm90ZUFjdGl2aXR5UmVzcG9uc2UiAEI3WjVnaXRodWIuY29tL3VuaWZmeS1pby91bmlmZnktcHJvdG8tZ28vbm90ZXMvdjE7bm90ZXN2MWIGcHJvdG8z", [file_common_v1_common, file_google_protobuf_timestamp, file_tags_v1_tags]);
 
 /**
  * Request to create a new note
@@ -354,6 +354,14 @@ export type GetNoteResponse = Message<"notes.v1.GetNoteResponse"> & {
    * @generated from field: notes.v1.Note note = 1;
    */
   note?: Note | undefined;
+
+  /**
+   * Live ancestors the caller can see, root first, ending at the parent. The chain stops below
+   * the first ancestor that is deleted or hidden.
+   *
+   * @generated from field: repeated notes.v1.NoteReference ancestors = 2;
+   */
+  ancestors: NoteReference[];
 };
 
 /**
@@ -492,95 +500,69 @@ export const GetNoteActivityResponseSchema: GenMessage<GetNoteActivityResponse> 
   messageDesc(file_notes_v1_notes, 13);
 
 /**
- * Request to list notes
- *
  * @generated from message notes.v1.ListNotesRequest
  */
 export type ListNotesRequest = Message<"notes.v1.ListNotesRequest"> & {
   /**
-   * Organization ID
-   *
    * @generated from field: string organization_id = 1;
    */
   organizationId: string;
 
   /**
-   * Optional parent ID filter (null = root notes only)
+   * Children of this note. An empty string lists the roots of the scope: within a section, a
+   * note whose parent is not a live note of that section the caller can see. Unset lists
+   * every depth.
    *
    * @generated from field: optional string parent_id = 2;
    */
   parentId?: string | undefined;
 
   /**
-   * Include deleted notes
+   * Unset lists live notes of every section.
    *
-   * @generated from field: bool include_deleted = 3;
+   * @generated from field: notes.v1.NoteSection section = 13;
    */
-  includeDeleted: boolean;
+  section: NoteSection;
 
   /**
-   * Pagination: page number (1-indexed)
+   * Ignored for the trash, which lists newest deletion first.
    *
-   * @generated from field: int32 page = 4;
+   * @generated from field: notes.v1.NoteListOrder order = 14;
    */
-  page: number;
+  order: NoteListOrder;
 
   /**
-   * Pagination: page size (default: 50, max: 100)
+   * Empty lists every node type. Also narrows which children `has_children` counts.
    *
-   * @generated from field: int32 page_size = 5;
+   * @generated from field: repeated notes.v1.NodeType node_types = 15;
    */
-  pageSize: number;
+  nodeTypes: NodeType[];
 
   /**
-   * Sort by field (created_at, updated_at, title)
+   * Default 200, at most 500.
    *
-   * @generated from field: string sort_by = 6;
+   * @generated from field: int32 limit = 16;
    */
-  sortBy: string;
+  limit: number;
 
   /**
-   * Sort order (asc, desc)
-   *
-   * @generated from field: string sort_order = 7;
+   * @generated from field: optional string cursor = 17;
    */
-  sortOrder: string;
+  cursor?: string | undefined;
 
   /**
-   * Optional access mode filter
+   * Fill `total_count` and `folder_count` for the whole listing.
    *
-   * @generated from field: optional common.v1.AccessMode access_mode = 8;
+   * @generated from field: bool include_counts = 18;
    */
-  accessMode?: AccessMode | undefined;
+  includeCounts: boolean;
 
   /**
-   * Optional group ID filter (for group-scoped notes)
+   * Fill `content`; a canvas sends its JSON.
    *
-   * @generated from field: optional string group_id = 9;
+   * @generated from field: bool include_content = 19;
    */
-  groupId?: string | undefined;
-
-  /**
-   * Show only my personal notes
-   *
-   * @generated from field: bool personal_only = 10;
-   */
-  personalOnly: boolean;
-
-  /**
-   * Exclude content field from response (for tree/list views)
-   *
-   * @generated from field: bool exclude_content = 11;
-   */
-  excludeContent: boolean;
-
-  /**
-   * Filter notes that carry every tag id in this list (logical AND).
-   * Empty = no tag filter.
-   *
-   * @generated from field: repeated string tag_ids = 12;
-   */
-  tagIds: string[];
+  includeContent: boolean;
 };
 
 /**
@@ -591,45 +573,41 @@ export const ListNotesRequestSchema: GenMessage<ListNotesRequest> = /*@__PURE__*
   messageDesc(file_notes_v1_notes, 14);
 
 /**
- * Response for listing notes
- *
  * @generated from message notes.v1.ListNotesResponse
  */
 export type ListNotesResponse = Message<"notes.v1.ListNotesResponse"> & {
   /**
-   * List of notes
-   *
    * @generated from field: repeated notes.v1.Note notes = 1;
    */
   notes: Note[];
 
   /**
-   * Total count of notes matching filters
+   * Set with `include_counts`, at most 10,000.
    *
    * @generated from field: int32 total_count = 2;
    */
   totalCount: number;
 
   /**
-   * Current page
+   * Folders among `total_count`.
    *
-   * @generated from field: int32 page = 3;
+   * @generated from field: int32 folder_count = 6;
    */
-  page: number;
+  folderCount: number;
 
   /**
-   * Page size
+   * The count stopped at its cap: more notes match.
    *
-   * @generated from field: int32 page_size = 4;
+   * @generated from field: bool counts_capped = 7;
    */
-  pageSize: number;
+  countsCapped: boolean;
 
   /**
-   * Total pages
+   * Absent on the last page.
    *
-   * @generated from field: int32 total_pages = 5;
+   * @generated from field: optional string next_cursor = 8;
    */
-  totalPages: number;
+  nextCursor?: string | undefined;
 };
 
 /**
@@ -973,6 +951,14 @@ export type Note = Message<"notes.v1.Note"> & {
    * @generated from field: repeated tags.v1.Tag tags = 23;
    */
   tags: Tag[];
+
+  /**
+   * Set by ListNotes: a live child the caller can see exists, within the listing's section and
+   * node types.
+   *
+   * @generated from field: bool has_children = 24;
+   */
+  hasChildren: boolean;
 };
 
 /**
@@ -1043,6 +1029,11 @@ export type NoteReference = Message<"notes.v1.NoteReference"> & {
    * @generated from field: optional common.v1.ContentRole baseline_role = 8;
    */
   baselineRole?: ContentRole | undefined;
+
+  /**
+   * @generated from field: optional notes.v1.NoteIcon icon = 9;
+   */
+  icon?: NoteIcon | undefined;
 };
 
 /**
@@ -1293,6 +1284,85 @@ export enum NodeType {
  */
 export const NodeTypeSchema: GenEnum<NodeType> = /*@__PURE__*/
   enumDesc(file_notes_v1_notes, 0);
+
+/**
+ * Which notes sidebar section a listing covers, as the caller sees it. Organization defaults
+ * resolve a note without its own access mode.
+ *
+ * @generated from enum notes.v1.NoteSection
+ */
+export enum NoteSection {
+  /**
+   * @generated from enum value: NOTE_SECTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Live, not open to the organization, owned by the caller.
+   *
+   * @generated from enum value: NOTE_SECTION_PERSONAL = 1;
+   */
+  PERSONAL = 1,
+
+  /**
+   * Live, not open to the organization, owned by someone else.
+   *
+   * @generated from enum value: NOTE_SECTION_SHARED = 2;
+   */
+  SHARED = 2,
+
+  /**
+   * Live and open to the organization.
+   *
+   * @generated from enum value: NOTE_SECTION_ORGANIZATION = 3;
+   */
+  ORGANIZATION = 3,
+
+  /**
+   * Deleted, newest deletion first, one flat level.
+   *
+   * @generated from enum value: NOTE_SECTION_TRASH = 4;
+   */
+  TRASH = 4,
+}
+
+/**
+ * Describes the enum notes.v1.NoteSection.
+ */
+export const NoteSectionSchema: GenEnum<NoteSection> = /*@__PURE__*/
+  enumDesc(file_notes_v1_notes, 1);
+
+/**
+ * @generated from enum notes.v1.NoteListOrder
+ */
+export enum NoteListOrder {
+  /**
+   * Same as NOTE_LIST_ORDER_TREE.
+   *
+   * @generated from enum value: NOTE_LIST_ORDER_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Folders first, then title, case insensitive.
+   *
+   * @generated from enum value: NOTE_LIST_ORDER_TREE = 1;
+   */
+  TREE = 1,
+
+  /**
+   * Most recently updated first.
+   *
+   * @generated from enum value: NOTE_LIST_ORDER_RECENT = 2;
+   */
+  RECENT = 2,
+}
+
+/**
+ * Describes the enum notes.v1.NoteListOrder.
+ */
+export const NoteListOrderSchema: GenEnum<NoteListOrder> = /*@__PURE__*/
+  enumDesc(file_notes_v1_notes, 2);
 
 /**
  * NotesService provides note management functionality

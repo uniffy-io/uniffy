@@ -1,654 +1,267 @@
-import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
-import { notesApi } from "@/features/notes/api/notesApi";
-import {
-  organizeNotesBySection,
-  noteToTreeNode,
-  sortTreeNodes,
-} from "@/features/notes/utils/notesTreeUtils";
 import { AccessMode, ContentType } from "@uniffy/proto/common/v1/common_pb";
-import type { RootState } from "@/app/store";
-import type { Note } from "@uniffy/proto/notes/v1/notes_pb";
 import {
-  updateNote,
-  updateNoteIcon,
-  initializeNotesData,
+  copyNote,
   createNote,
   deleteNote,
-  restoreNote,
+  emptyNotesTrash,
   moveNote,
+  restoreNote,
+  syncNotesAccess,
+  updateNote,
+  updateNoteIcon,
+  type NoteAncestor,
+  type SerializedNote,
 } from "@/features/notes/store/notesThunks";
+import { removeNote } from "@/features/notes/store/notesSlice";
+import { loadTrashPage, loadTreeBranch } from "@/features/notes/store/notesTreeThunks";
+import {
+  emptyTrash,
+  emptyTreeModel,
+  markTrashStale,
+  markTreeStale,
+  mergeBranchPage,
+  mergeTrashPage,
+  placeRow,
+  removeFromTrash,
+  removeRow,
+  renameRow,
+  revealRow,
+  type ParentVisibility,
+  type TreeModel,
+  type TreeRow,
+} from "@/features/notes/store/notesTreeModel";
 import { setContentAccessMode } from "@/features/permissions/store/permissionsThunks";
-import type { NoteIcon } from "@/features/notes/utils/noteIconConstants";
-import { bulkUpsertTags } from "@/features/tags/store/tagsSlice";
-import { tagToPlain } from "@/features/tags/store/tagsThunks";
+import {
+  TREE_SECTIONS,
+  sectionForNote,
+  treeTypeToNodeType,
+} from "@/features/notes/utils/notesTreeUtils";
 
-const noteToPlain = (note: Note) => ({
-  id: note.id,
-  organizationId: note.organizationId,
-  ownerId: note.ownerId,
-  accessMode: note.accessMode,
-  baselineRole: note.baselineRole ?? null,
-  userRole: note.userRole,
-  nodeType: note.nodeType,
-  title: note.title,
-  content: note.content,
-  slug: note.slug,
-  isDeleted: note.isDeleted,
-  version: typeof note.version === "bigint" ? Number(note.version) : note.version,
-  parentId: note.parentId,
-  tagIds: note.tags.map((t) => t.id),
-  metadata: { ...note.metadata },
-  createdAt: note.createdAt
-    ? {
-        seconds:
-          typeof note.createdAt.seconds === "bigint"
-            ? Number(note.createdAt.seconds)
-            : note.createdAt.seconds,
-        nanos:
-          typeof note.createdAt.nanos === "bigint"
-            ? Number(note.createdAt.nanos)
-            : note.createdAt.nanos,
-      }
-    : undefined,
-  updatedAt: note.updatedAt
-    ? {
-        seconds:
-          typeof note.updatedAt.seconds === "bigint"
-            ? Number(note.updatedAt.seconds)
-            : note.updatedAt.seconds,
-        nanos:
-          typeof note.updatedAt.nanos === "bigint"
-            ? Number(note.updatedAt.nanos)
-            : note.updatedAt.nanos,
-      }
-    : undefined,
-  deletedAt: note.deletedAt
-    ? {
-        seconds:
-          typeof note.deletedAt.seconds === "bigint"
-            ? Number(note.deletedAt.seconds)
-            : note.deletedAt.seconds,
-        nanos:
-          typeof note.deletedAt.nanos === "bigint"
-            ? Number(note.deletedAt.nanos)
-            : note.deletedAt.nanos,
-      }
-    : undefined,
-  outgoingReferences: [...note.outgoingReferences],
-  icon: note.icon
-    ? {
-        type: note.icon.iconType as "icon" | "emoji",
-        value: note.icon.value,
-      }
-    : undefined,
-});
+export type {
+  TreeBranch,
+  TreeNode,
+  TrashItem,
+  TrashListing,
+} from "@/features/notes/store/notesTreeModel";
 
-export interface TreeNode {
-  id: string;
-  title: string;
-  type: "note" | "folder" | "canvas";
-  icon?: NoteIcon;
-  children?: TreeNode[];
-  noteId?: string;
-  folderId?: string;
-  isExpanded?: boolean;
-  accessMode?: number;
-  ownerId?: string;
-  updatedAt?: string;
-}
-
-interface NotesTreeState {
-  tree: {
-    personal: TreeNode[];
-    shared: TreeNode[];
-    organization: TreeNode[];
-    trash: TreeNode[];
-  };
+interface NotesTreeState extends TreeModel {
   expandedNodes: string[];
   selectedNodeId: string | null;
-  draggedNodeId: string | null;
-  dropTargetId: string | null;
-  treeWidth: number;
-  isTreeCollapsed: boolean;
-  loading: boolean;
-  error: string | null;
-  // Distinguishes "tree hydrated" from "state.notes populated", since fetchNote can fill notes without tree.
-  treeLoaded: boolean;
 }
 
-export const fetchNotesTree = createAsyncThunk<
-  NotesTreeState["tree"],
-  void,
-  { state: RootState; rejectValue: string }
->("notesTree/fetchNotesTree", async (_, { getState, rejectWithValue, dispatch }) => {
-  try {
-    const state = getState();
-    const organizationId = state.auth.currentOrganizationId;
-    const currentUserId = state.auth.user?.id || "";
-
-    if (!organizationId) {
-      return rejectWithValue("No organization selected");
-    }
-
-    const pageSize = 100;
-
-    const firstResponse = await notesApi.listNotes({
-      organizationId,
-      page: 1,
-      pageSize,
-      includeDeleted: true,
-      excludeContent: true,
-    });
-
-    const allNotes = [...firstResponse.notes];
-
-    if (firstResponse.totalPages > 1) {
-      const remainingPages = Array.from(
-        { length: firstResponse.totalPages - 1 },
-        (_element, i) => i + 2,
-      );
-
-      const pageResponses = await Promise.all(
-        remainingPages.map((page) =>
-          notesApi.listNotes({
-            organizationId,
-            page,
-            pageSize,
-            includeDeleted: true,
-            excludeContent: true,
-          }),
-        ),
-      );
-
-      for (const response of pageResponses) {
-        allNotes.push(...response.notes);
-      }
-    }
-
-    const seen = new Map<string, ReturnType<typeof tagToPlain>>();
-    for (const note of allNotes) {
-      for (const tag of note.tags) {
-        if (!seen.has(tag.id)) seen.set(tag.id, tagToPlain(tag));
-      }
-    }
-    if (seen.size > 0) {
-      dispatch(bulkUpsertTags(Array.from(seen.values())));
-    }
-
-    const notes = allNotes.map(noteToPlain);
-
-    const organized = organizeNotesBySection(notes, currentUserId);
-
-    return organized;
-  } catch (error) {
-    return rejectWithValue(error instanceof Error ? error.message : "Failed to load notes tree");
-  }
-});
-
-const emptyTree: NotesTreeState["tree"] = {
-  personal: [],
-  shared: [],
-  organization: [],
-  trash: [],
-};
-
 const initialState: NotesTreeState = {
-  tree: emptyTree,
+  ...emptyTreeModel(),
   expandedNodes: ["personal"],
   selectedNodeId: null,
-  draggedNodeId: null,
-  dropTargetId: null,
-  treeWidth: 280,
-  isTreeCollapsed: false,
-  loading: false,
-  error: null,
-  treeLoaded: false,
 };
+
+/** A note returned by a single-note RPC: it does not report whether children exist. */
+function rowOf(note: SerializedNote): TreeRow {
+  return { ...note, hasChildren: undefined };
+}
+
+function expand(state: NotesTreeState, ids: readonly string[]): void {
+  for (const id of ids) {
+    if (!state.expandedNodes.includes(id)) state.expandedNodes.push(id);
+  }
+}
+
+/** Placement of a note whose visible ancestors are known: under its parent only when the parent
+ * is the last of them and sits in the same section. */
+function parentVisibility(
+  note: SerializedNote,
+  ancestors: readonly NoteAncestor[],
+  viewerId: string,
+): ParentVisibility {
+  const parent = ancestors[ancestors.length - 1];
+  if (!note.parentId || parent?.id !== note.parentId) return "hidden";
+  return sectionForNote(parent, viewerId) === sectionForNote(note, viewerId) ? "visible" : "hidden";
+}
+
+/** Re-places a note after a single-note RPC, when the tree has loaded anything to place it in. */
+function place(state: NotesTreeState, note: SerializedNote): void {
+  if (!state.viewerId) return;
+  if (note.isDeleted) {
+    removeRow(state, note.id, true);
+    return;
+  }
+  placeRow(state, rowOf(note), state.viewerId);
+}
 
 export const notesTreeSlice = createSlice({
   name: "notesTree",
   initialState,
   reducers: {
-    setTree: (state, action: PayloadAction<NotesTreeState["tree"]>) => {
-      state.tree = action.payload;
-    },
-
-    setPersonalNodes: (state, action: PayloadAction<TreeNode[]>) => {
-      state.tree.personal = action.payload;
-    },
-
-    setSharedNodes: (state, action: PayloadAction<TreeNode[]>) => {
-      state.tree.shared = action.payload;
-    },
-
-    setOrganizationNodes: (state, action: PayloadAction<TreeNode[]>) => {
-      state.tree.organization = action.payload;
-    },
-
-    setTrashNodes: (state, action: PayloadAction<TreeNode[]>) => {
-      state.tree.trash = action.payload;
-    },
-
-    addNodeToSection: (
-      state,
-      action: PayloadAction<{
-        section: "personal" | "shared" | "organization" | "trash";
-        node: TreeNode;
-        parentId?: string;
-      }>,
-    ) => {
-      const { section, node, parentId } = action.payload;
-      if (parentId) {
-        state.tree[section].push(node);
-      } else {
-        state.tree[section].push(node);
-      }
-    },
-
-    updateNodeTitle: (state, action: PayloadAction<{ nodeId: string; title: string }>) => {
-      const { nodeId, title } = action.payload;
-      const updateAndSort = (nodes: TreeNode[]): boolean => {
-        for (const node of nodes) {
-          if (node.id === nodeId) {
-            node.title = title;
-            sortTreeNodes(nodes);
-            return true;
-          }
-          if (node.children && updateAndSort(node.children)) {
-            return true;
-          }
-        }
-        return false;
-      };
-
-      for (const section of ["personal", "shared", "organization", "trash"] as const) {
-        if (updateAndSort(state.tree[section])) break;
-      }
-    },
-
-    removeNode: (state, action: PayloadAction<string>) => {
-      const nodeId = action.payload;
-      const removeFromArray = (nodes: TreeNode[]): TreeNode[] => {
-        return nodes
-          .filter((n) => n.id !== nodeId)
-          .map((n) => ({
-            ...n,
-            children: n.children ? removeFromArray(n.children) : undefined,
-          }));
-      };
-
-      for (const section of ["personal", "shared", "organization", "trash"] as const) {
-        state.tree[section] = removeFromArray(state.tree[section]);
-      }
-    },
-
     toggleNodeExpanded: (state, action: PayloadAction<string>) => {
-      const nodeId = action.payload;
-      const index = state.expandedNodes.indexOf(nodeId);
-      if (index === -1) {
-        state.expandedNodes.push(nodeId);
-      } else {
-        state.expandedNodes.splice(index, 1);
-      }
+      const index = state.expandedNodes.indexOf(action.payload);
+      if (index === -1) state.expandedNodes.push(action.payload);
+      else state.expandedNodes.splice(index, 1);
     },
 
     expandNode: (state, action: PayloadAction<string>) => {
-      if (!state.expandedNodes.includes(action.payload)) {
-        state.expandedNodes.push(action.payload);
-      }
+      expand(state, [action.payload]);
     },
 
-    collapseNode: (state, action: PayloadAction<string>) => {
-      state.expandedNodes = state.expandedNodes.filter((id) => id !== action.payload);
-    },
-
+    /** Expands every section and every folder already loaded; deeper levels load as they open. */
     expandAll: (state) => {
-      const collectFolderIds = (nodes: TreeNode[]): string[] => {
-        const ids: string[] = [];
-        for (const node of nodes) {
-          if (node.type === "folder") {
-            ids.push(node.id);
-            if (node.children) {
-              ids.push(...collectFolderIds(node.children));
-            }
-          }
-        }
-        return ids;
-      };
-
-      state.expandedNodes = ["personal", "shared", "organization", "trash"];
-
-      for (const section of ["personal", "shared", "organization", "trash"] as const) {
-        state.expandedNodes.push(...collectFolderIds(state.tree[section]));
-      }
+      expand(state, TREE_SECTIONS);
+      expand(
+        state,
+        Object.values(state.nodes)
+          .filter((node) => node.type === "folder" && node.hasChildren)
+          .map((node) => node.id),
+      );
     },
 
     collapseAll: (state) => {
       state.expandedNodes = [];
     },
 
+    setExpandedNodesFromStorage: (state, action: PayloadAction<string[]>) => {
+      state.expandedNodes = action.payload;
+    },
+
     setSelectedNode: (state, action: PayloadAction<string | null>) => {
       state.selectedNodeId = action.payload;
     },
 
-    setDraggedNode: (state, action: PayloadAction<string | null>) => {
-      state.draggedNodeId = action.payload;
+    /** Optimistic rename while the RPC runs; its response settles the title. */
+    renameTreeNode: (state, action: PayloadAction<{ nodeId: string; title: string }>) => {
+      renameRow(state, action.payload.nodeId, action.payload.title);
     },
 
-    setDropTarget: (state, action: PayloadAction<string | null>) => {
-      state.dropTargetId = action.payload;
+    /** Shows the opened note: places it and its ancestors of its section, and expands the path. */
+    revealTreeNote: (
+      state,
+      action: PayloadAction<{ note: SerializedNote; ancestors: NoteAncestor[]; viewerId: string }>,
+    ) => {
+      const { note, ancestors, viewerId } = action.payload;
+      if (note.isDeleted || !viewerId) return;
+      state.viewerId ??= viewerId;
+      expand(state, revealRow(state, rowOf(note), ancestors, viewerId));
     },
 
-    setTreeWidth: (state, action: PayloadAction<number>) => {
-      state.treeWidth = action.payload;
-    },
-
-    toggleTreeCollapsed: (state) => {
-      state.isTreeCollapsed = !state.isTreeCollapsed;
-    },
-
-    setTreeCollapsed: (state, action: PayloadAction<boolean>) => {
-      state.isTreeCollapsed = action.payload;
-    },
-
-    setTreeLoading: (state, action: PayloadAction<boolean>) => {
-      state.loading = action.payload;
-    },
-
-    setTreeError: (state, action: PayloadAction<string | null>) => {
-      state.error = action.payload;
-    },
-
-    clearTree: (state) => {
-      state.tree = emptyTree;
-      state.expandedNodes = ["personal"];
-      state.selectedNodeId = null;
-      state.error = null;
-      state.treeLoaded = false;
+    /** Reloads every loaded listing when it is next shown, keeping rows until it lands. */
+    refreshNotesTree: (state) => {
+      markTreeStale(state);
     },
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchNotesTree.pending, (state) => {
-        state.loading = true;
-        state.error = null;
-      })
-      .addCase(fetchNotesTree.fulfilled, (state, action) => {
-        state.loading = false;
-        state.tree = action.payload;
-        state.treeLoaded = true;
-      })
-      .addCase(fetchNotesTree.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? "Failed to load notes tree";
-      })
-      .addCase(updateNote.fulfilled, (state, action) => {
-        const { id, title, icon } = action.payload;
-        const updateAndSort = (nodes: TreeNode[]): boolean => {
-          for (const node of nodes) {
-            if (node.id === id) {
-              node.title = title;
-              node.icon = icon;
-              sortTreeNodes(nodes);
-              return true;
-            }
-            if (node.children && updateAndSort(node.children)) {
-              return true;
-            }
-          }
-          return false;
-        };
-
-        for (const section of ["personal", "shared", "organization", "trash"] as const) {
-          if (updateAndSort(state.tree[section])) break;
+      .addCase(loadTreeBranch.pending, (state, action) => {
+        const { key } = action.meta.arg;
+        const branch = state.branches[key];
+        if (branch) {
+          branch.status = "loading";
+          branch.stale = false;
+        } else {
+          state.branches[key] = { childIds: [], nextCursor: null, status: "loading", stale: false };
         }
       })
-      .addCase(updateNoteIcon.fulfilled, (state, action) => {
-        const { id, icon } = action.payload;
-        const updateInArray = (nodes: TreeNode[]): boolean => {
-          for (const node of nodes) {
-            if (node.id === id) {
-              node.icon = icon;
-              return true;
-            }
-            if (node.children && updateInArray(node.children)) {
-              return true;
-            }
-          }
-          return false;
-        };
-
-        for (const section of ["personal", "shared", "organization", "trash"] as const) {
-          if (updateInArray(state.tree[section])) break;
-        }
+      .addCase(loadTreeBranch.fulfilled, (state, action) => {
+        const { key, viewerId, rows, nextCursor, firstPage } = action.payload;
+        state.viewerId = viewerId;
+        mergeBranchPage(state, key, rows, { firstPage, nextCursor });
       })
-      .addCase(initializeNotesData.pending, (state, action) => {
-        const hasNodes =
-          state.tree.personal.length > 0 ||
-          state.tree.organization.length > 0 ||
-          state.tree.shared.length > 0;
-        if (!hasNodes && !action.meta.arg?.forceRefresh) {
-          state.loading = true;
-        } else if (action.meta.arg?.forceRefresh) {
-          state.loading = true;
-        }
-        state.error = null;
+      .addCase(loadTreeBranch.rejected, (state, action) => {
+        // A condition skip never started, so the branch keeps the state it had.
+        const branch = state.branches[action.meta.arg.key];
+        if (!branch || action.meta.condition) return;
+        // A failed load waits for a refresh instead of retrying on every render.
+        branch.status = action.meta.aborted ? "idle" : "error";
       })
-      .addCase(initializeNotesData.fulfilled, (state, action) => {
-        state.loading = false;
-        state.tree = action.payload.tree;
-        state.treeLoaded = true;
+      .addCase(loadTrashPage.pending, (state) => {
+        state.trash.status = "loading";
+        state.trash.stale = false;
       })
-      .addCase(initializeNotesData.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? "Failed to load notes tree";
+      .addCase(loadTrashPage.fulfilled, (state, action) => {
+        mergeTrashPage(state, action.payload.items, action.payload);
+      })
+      .addCase(loadTrashPage.rejected, (state, action) => {
+        if (action.meta.condition) return;
+        state.trash.status = action.meta.aborted ? "idle" : "error";
       })
       .addCase(createNote.fulfilled, (state, action) => {
-        const note = action.payload;
-        const newNode: TreeNode = noteToTreeNode(note);
-
-        const addToParent = (nodes: TreeNode[], parentId: string | undefined): boolean => {
-          if (!parentId) return false;
-          for (const node of nodes) {
-            if (node.id === parentId) {
-              if (!node.children) node.children = [];
-              node.children.push(newNode);
-              sortTreeNodes(node.children);
-              return true;
-            }
-            if (node.children && addToParent(node.children, parentId)) {
-              return true;
-            }
-          }
-          return false;
-        };
-
-        // OPEN_TO_ORG -> organization, otherwise personal.
-        const targetSection: "personal" | "organization" =
-          note.accessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal";
-
-        if (note.parentId) {
-          const sections = ["personal", "shared", "organization"] as const;
-          let added = false;
-          for (const section of sections) {
-            if (addToParent(state.tree[section], note.parentId)) {
-              added = true;
-              break;
-            }
-          }
-          if (!added) {
-            state.tree[targetSection].push(newNode);
-            sortTreeNodes(state.tree[targetSection]);
-          }
-        } else {
-          state.tree[targetSection].push(newNode);
-          sortTreeNodes(state.tree[targetSection]);
-        }
+        // A new note has no children yet, so its listing flag is right.
+        if (state.viewerId) placeRow(state, action.payload, state.viewerId);
+      })
+      .addCase(copyNote.fulfilled, (state, action) => {
+        place(state, action.payload);
+      })
+      .addCase(updateNote.fulfilled, (state, action) => {
+        place(state, action.payload);
+      })
+      .addCase(updateNoteIcon.fulfilled, (state, action) => {
+        place(state, action.payload);
+      })
+      .addCase(moveNote.fulfilled, (state, action) => {
+        place(state, action.payload);
+      })
+      .addCase(restoreNote.fulfilled, (state, action) => {
+        removeFromTrash(state, action.payload.id, true);
+        place(state, action.payload);
       })
       .addCase(deleteNote.fulfilled, (state, action) => {
         const { noteId, permanent } = action.payload;
-
-        if (permanent) {
-          const removeFromArray = (nodes: TreeNode[]): TreeNode[] => {
-            return nodes
-              .filter((n) => n.id !== noteId)
-              .map((n) => ({
-                ...n,
-                children: n.children ? removeFromArray(n.children) : undefined,
-              }));
-          };
-
-          for (const section of ["personal", "shared", "organization", "trash"] as const) {
-            state.tree[section] = removeFromArray(state.tree[section]);
+        removeRow(state, noteId, true);
+        if (permanent) removeFromTrash(state, noteId, false);
+        else markTrashStale(state);
+      })
+      .addCase(emptyNotesTrash.fulfilled, (state) => {
+        state.trash = { ...emptyTrash(), status: "loaded", totalCount: 0 };
+      })
+      .addCase(removeNote, (state, action) => {
+        removeRow(state, action.payload, false);
+      })
+      .addCase(syncNotesAccess.fulfilled, (state, action) => {
+        const { viewerId, placed, lost } = action.payload;
+        if (!state.viewerId || state.viewerId !== viewerId) return;
+        for (const id of lost) removeRow(state, id, false);
+        for (const { note, ancestors } of placed) {
+          if (note.isDeleted) {
+            removeRow(state, note.id, true);
+            continue;
           }
-        } else {
-          let removedNode: TreeNode | null = null;
-
-          const removeAndCapture = (nodes: TreeNode[]): TreeNode[] => {
-            const result: TreeNode[] = [];
-            for (const node of nodes) {
-              if (node.id === noteId) {
-                removedNode = { ...node };
-              } else {
-                result.push({
-                  ...node,
-                  children: node.children ? removeAndCapture(node.children) : undefined,
-                });
-              }
-            }
-            return result;
-          };
-
-          for (const section of ["personal", "shared", "organization"] as const) {
-            state.tree[section] = removeAndCapture(state.tree[section]);
-          }
-
-          if (removedNode) {
-            state.tree.trash.push(removedNode);
-          }
+          placeRow(state, rowOf(note), viewerId, parentVisibility(note, ancestors, viewerId));
         }
       })
-      .addCase(restoreNote.fulfilled, (state, action) => {
-        const note = action.payload;
-
-        state.tree.trash = state.tree.trash.filter((n) => n.id !== note.id);
-
-        const restoredNode: TreeNode = noteToTreeNode(note);
-
-        const section = note.accessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal";
-        state.tree[section].push(restoredNode);
-        sortTreeNodes(state.tree[section]);
-      })
-      .addCase(moveNote.fulfilled, (state, action) => {
-        const note = action.payload;
-
-        const findAndRemoveNode = (nodes: TreeNode[], nodeId: string): TreeNode | null => {
-          for (let i = 0; i < nodes.length; i++) {
-            if (nodes[i].id === nodeId) {
-              const [removed] = nodes.splice(i, 1);
-              return removed;
-            }
-            if (nodes[i].children) {
-              const found = findAndRemoveNode(nodes[i].children!, nodeId);
-              if (found) return found;
-            }
-          }
-          return null;
-        };
-
-        let movedNode: TreeNode | null = null;
-        for (const section of ["personal", "shared", "organization"] as const) {
-          movedNode = findAndRemoveNode(state.tree[section], note.id);
-          if (movedNode) break;
-        }
-        if (!movedNode) {
-          movedNode = noteToTreeNode(note);
-        }
-
-        movedNode.accessMode = note.accessMode;
-        movedNode.ownerId = note.ownerId;
-        movedNode.updatedAt = note.updatedAt?.seconds?.toString();
-
-        const targetSection =
-          note.accessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal";
-        state.tree[targetSection].push(movedNode);
-        sortTreeNodes(state.tree[targetSection]);
-      })
-      // SetAccessMode via Share dialog is distinct from moveNote RPC.
+      // The share dialog sets the policy without MoveNote; the resolved mode decides the section.
       .addCase(setContentAccessMode.fulfilled, (state, action) => {
-        if (action.meta.arg.contentType !== ContentType.NOTE) return;
-        const noteId = action.meta.arg.contentId;
-        const newAccessMode = action.payload.policy.accessMode;
-
-        const findAndRemoveNode = (nodes: TreeNode[], id: string): TreeNode | null => {
-          for (let i = 0; i < nodes.length; i++) {
-            if (nodes[i].id === id) {
-              const [removed] = nodes.splice(i, 1);
-              return removed;
-            }
-            if (nodes[i].children) {
-              const found = findAndRemoveNode(nodes[i].children!, id);
-              if (found) return found;
-            }
-          }
-          return null;
-        };
-
-        let movedNode: TreeNode | null = null;
-        for (const section of ["personal", "shared", "organization"] as const) {
-          movedNode = findAndRemoveNode(state.tree[section], noteId);
-          if (movedNode) break;
-        }
-        if (!movedNode) return;
-
-        movedNode.accessMode = newAccessMode;
-        const targetSection =
-          newAccessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal";
-        state.tree[targetSection].push(movedNode);
-        sortTreeNodes(state.tree[targetSection]);
-      })
-      .addMatcher(
-        (action): action is PayloadAction<{ tree: NotesTreeState["tree"] }> =>
-          action.type === "notes/backgroundRefreshComplete",
-        (state, action) => {
-          state.tree = action.payload.tree;
-          state.treeLoaded = true;
-        },
-      )
-      .addMatcher(
-        (action): action is PayloadAction<string[]> =>
-          action.type === "notesTree/setExpandedNodesFromStorage",
-        (state, action) => {
-          state.expandedNodes = action.payload;
-        },
-      );
+        if (action.meta.arg.contentType !== ContentType.NOTE || !state.viewerId) return;
+        const node = state.nodes[action.meta.arg.contentId];
+        const { policy } = action.payload;
+        const accessMode = policy.effectiveAccessMode ?? policy.accessMode;
+        if (!node || accessMode === AccessMode.UNSPECIFIED) return;
+        placeRow(
+          state,
+          {
+            id: node.id,
+            title: node.title,
+            nodeType: treeTypeToNodeType(node.type),
+            icon: node.icon,
+            accessMode,
+            ownerId: node.ownerId,
+            parentId: node.parentId,
+            hasChildren: node.hasChildren,
+          },
+          state.viewerId,
+        );
+      });
   },
 });
 
 export const {
-  setTree,
-  setPersonalNodes,
-  setSharedNodes,
-  setOrganizationNodes,
-  setTrashNodes,
-  addNodeToSection,
-  updateNodeTitle,
-  removeNode,
   toggleNodeExpanded,
   expandNode,
-  collapseNode,
   expandAll,
   collapseAll,
+  setExpandedNodesFromStorage,
   setSelectedNode,
-  setDraggedNode,
-  setDropTarget,
-  setTreeWidth,
-  toggleTreeCollapsed,
-  setTreeCollapsed,
-  setTreeLoading,
-  setTreeError,
-  clearTree,
+  renameTreeNode,
+  revealTreeNote,
+  refreshNotesTree,
 } = notesTreeSlice.actions;
 
 export const notesTreeReducer = notesTreeSlice.reducer;

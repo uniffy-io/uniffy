@@ -27,37 +27,16 @@ export {
   setLoadingNoteId,
   setError,
   clearError,
-  setSearchQuery,
-  setSortBy,
-  setSortOrder,
-  setShowDeleted,
-  setPagination,
   clearNotes,
 } from "@/features/notes/store/notesSlice";
 
 export {
-  setTree,
-  setPersonalNodes,
-  setSharedNodes,
-  setOrganizationNodes,
-  setTrashNodes,
-  addNodeToSection,
-  updateNodeTitle,
-  removeNode,
   toggleNodeExpanded,
   expandNode,
-  collapseNode,
   expandAll,
   collapseAll,
   setSelectedNode,
-  setDraggedNode,
-  setDropTarget,
-  setTreeWidth,
-  toggleTreeCollapsed,
-  setTreeCollapsed,
-  setTreeLoading,
-  setTreeError,
-  clearTree,
+  refreshNotesTree,
 } from "@/features/notes/store/notesTreeSlice";
 
 export {
@@ -76,8 +55,6 @@ export {
 } from "@/features/notes/store/editorSlice";
 
 export {
-  fetchNotes,
-  fetchDeletedNotes,
   fetchNote,
   createNote,
   updateNote,
@@ -85,19 +62,15 @@ export {
   restoreNote,
   moveNote,
   copyNote,
-  initializeNotesData,
 } from "@/features/notes/store/notesSlice";
 
-export { updateNoteIcon } from "@/features/notes/store/notesThunks";
-
-export { fetchNotesTree } from "@/features/notes/store/notesTreeSlice";
+export { updateNoteIcon, fetchRecentNotes } from "@/features/notes/store/notesThunks";
 
 export { useNoteLoader, useCurrentNote } from "@/features/notes/hooks/useNotesHooks";
 
-export { useNotesCacheSync } from "@/features/notes/hooks/useNotesCacheSync";
 export { useTreeStateSync } from "@/features/notes/hooks/useTreeStateSync";
 
-export { buildBreadcrumbPath } from "@/features/notes/utils/notesTreeUtils";
+export { buildBreadcrumbs } from "@/features/notes/utils/notesTreeUtils";
 export type { BreadcrumbItem } from "@/features/notes/utils/notesTreeUtils";
 
 export {
@@ -117,11 +90,6 @@ export {
   getIconSvgPaths,
   drawIconOnCanvas,
 } from "@/features/notes/utils/noteIcons";
-
-export {
-  clearAllCache as clearNotesCache,
-  clearCachedNotes,
-} from "@/features/notes/utils/notesCache";
 
 export { clearTreeState } from "@/features/notes/utils/treeStateStorage";
 

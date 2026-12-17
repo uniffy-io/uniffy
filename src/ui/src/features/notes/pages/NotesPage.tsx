@@ -19,32 +19,31 @@ import {
   toggleMetadataPanel,
 } from "@/features/notes/store/editorSlice";
 import type { EditorMode } from "@/features/notes/store/editorSlice";
-import {
-  setCurrentNote,
-  fetchNote,
-  initializeNotesData,
-  removeNote,
-} from "@/features/notes/store/notesSlice";
+import { setCurrentNote, fetchNote, removeNote } from "@/features/notes/store/notesSlice";
+import { resolveNotesLanding } from "@/features/notes/store/notesThunks";
 import {
   saveLastOpenedNote,
   loadLastOpenedNote,
   clearLastOpenedNote,
 } from "@/features/notes/utils/lastOpenedNote";
-import { chooseNotesLanding, viewRoutedNote } from "@/features/notes/utils/landing";
+import { viewRoutedNote } from "@/features/notes/utils/landing";
 import type { SerializedNote } from "@/features/notes/store/notesThunks";
 import { useShortcutHandler, useAppearanceSettings } from "@/features/settings";
-import { useNotesCacheSync } from "@/features/notes/hooks/useNotesCacheSync";
 import { recordRecentItem } from "@/features/search/utils/recentItems";
 import { SearchResultType } from "@uniffy/proto/search/v1/search_pb";
 import { WrongOrganizationNotice } from "@/features/auth/components/WrongOrganizationNotice";
 import { useContentOrganizationResolver } from "@/features/auth/hooks/useContentOrganizationResolver";
 import { buildUrn, UrnType } from "@/shared/utils/urn";
 
+/** Marks a route the landing chose from storage rather than one the user opened. */
+const LANDING_STATE = { notesLanding: true };
+
 export function NotesPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const { noteId } = useParams<{ noteId: string }>();
+  const fromLanding = Boolean((location.state as { notesLanding?: boolean } | null)?.notesLanding);
 
   const notesState = useAppSelector((state) => state.notes);
   const editorState = useAppSelector((state) => state.editor);
@@ -52,8 +51,6 @@ export function NotesPage() {
   const userId = useAppSelector((state) => state.auth.user?.id);
   const isZenMode = useAppSelector((state) => state.zenMode.isActive);
   const { defaultEditor, markdownShowPreview, markdownShowLineNumbers } = useAppearanceSettings();
-
-  useNotesCacheSync();
 
   const currentNoteId = notesState?.currentNoteId;
   const isSidebarOpen = editorState?.isSidebarOpen ?? true;
@@ -144,27 +141,27 @@ export function NotesPage() {
     });
   }, [organizationId, userId, currentNoteId, currentNote?.title]);
 
-  const treeLoaded = useAppSelector((state) => state.notesTree.treeLoaded);
-
-  // Gating on tree state (not notesCount) - fetchNote can mask an empty tree.
+  // `/notes` opens the last opened note, else the most recent one. The route fetch below checks a
+  // saved note; one that went to the trash since sends the page back here without it.
   useEffect(() => {
-    if (!organizationId || treeLoaded) return;
-
-    dispatch(initializeNotesData());
-  }, [dispatch, organizationId, treeLoaded]);
-
-  useEffect(() => {
-    if (noteId || !treeLoaded || !organizationId || !userId) return;
+    if (noteId || !organizationId || !userId) return;
 
     const lastOpenedId = loadLastOpenedNote(organizationId, userId);
-    const landingId = chooseNotesLanding(notesState.notes, lastOpenedId);
-    if (lastOpenedId && landingId !== lastOpenedId) {
-      clearLastOpenedNote(organizationId, userId);
+    if (lastOpenedId) {
+      navigate(`/notes/${lastOpenedId}`, { replace: true, state: LANDING_STATE });
+      return;
     }
-    if (landingId) {
-      navigate(`/notes/${landingId}`, { replace: true });
-    }
-  }, [noteId, treeLoaded, organizationId, userId, notesState.notes, navigate]);
+    let current = true;
+    dispatch(resolveNotesLanding())
+      .unwrap()
+      .then((landingId) => {
+        if (current && landingId) navigate(`/notes/${landingId}`, { replace: true });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [noteId, organizationId, userId, navigate, dispatch]);
 
   // Always refetch on noteId change or remount - returning from /chat would serve stale content and autosave could clobber concurrent edits.
   useEffect(() => {
@@ -176,6 +173,11 @@ export function NotesPage() {
       .unwrap()
       .then((loaded) => {
         if (!current) return;
+        if (loaded.isDeleted && fromLanding) {
+          if (organizationId && userId) clearLastOpenedNote(organizationId, userId);
+          navigate("/notes", { replace: true });
+          return;
+        }
         setLoadFailure(null);
         setLoadedRoute({ noteId, fromTrash: Boolean(loaded.isDeleted) });
         if (organizationId && userId) {
@@ -188,7 +190,7 @@ export function NotesPage() {
     return () => {
       current = false;
     };
-  }, [noteId, organizationId, userId, location.key, dispatch]);
+  }, [noteId, organizationId, userId, location.key, fromLanding, navigate, dispatch]);
 
   const leaveUnopenableNote = useCallback(
     (id: string) => {
@@ -196,7 +198,6 @@ export function NotesPage() {
         clearLastOpenedNote(organizationId, userId);
       }
       dispatch(removeNote(id));
-      dispatch(initializeNotesData({ forceRefresh: true }));
       navigate("/notes", { replace: true });
     },
     [organizationId, userId, dispatch, navigate],

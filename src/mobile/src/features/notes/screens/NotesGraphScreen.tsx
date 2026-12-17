@@ -362,7 +362,7 @@ export function NotesGraphScreen() {
   }, [selectedNode, links]);
 
   const stats = graph.data
-    ? `${graph.data.nodes.length} notes · ${links.filter((l) => l.source !== l.target).length} links`
+    ? `${graph.data.truncated ? `${graph.data.nodes.length} most recent notes` : `${graph.data.nodes.length} notes`} · ${links.filter((l) => l.source !== l.target).length} links`
     : "";
 
   const edgeDimColor = T.isDark ? "rgba(140,120,200,0.22)" : "rgba(100,80,160,0.18)";

@@ -16,10 +16,6 @@ import { clearStoredFilesFilters } from "@/features/files/store/filesFilterStora
 import { uploadService } from "@/features/files/upload";
 import { clearLibraryScope } from "@/features/library/store/clearLibraryScope";
 import {
-  clearAllCache as clearNotesCache,
-  clearCachedNotes,
-} from "@/features/notes/utils/notesCache";
-import {
   clearPendingDocsFor,
   discoverStoredPendingDocs,
   hasUnsyncedEdits,
@@ -67,10 +63,7 @@ export async function clearSessionCaches(
   } else if (boundary.reason === "lost-grant") {
     const { organizationId, userId } = boundary;
     if (organizationId) {
-      work.push(
-        uploadService.purgeOrganization(organizationId, userId),
-        clearCachedNotes(organizationId),
-      );
+      work.push(uploadService.purgeOrganization(organizationId, userId));
       if (userId) {
         clearRecentItemsForOrganization(organizationId, userId);
         work.push(clearPendingSends(userId, organizationId));
@@ -88,7 +81,6 @@ export async function clearSessionCaches(
     } else {
       uploadService.resetForScope();
     }
-    work.push(clearNotesCache());
   }
   for (const result of await Promise.allSettled(work)) {
     if (result.status === "rejected")

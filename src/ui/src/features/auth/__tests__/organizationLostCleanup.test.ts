@@ -13,7 +13,6 @@ const harness = vi.hoisted(() => ({
   clearBlobs: vi.fn(),
   purgeOrganization: vi.fn().mockResolvedValue(undefined),
   resetUploads: vi.fn(),
-  clearNotes: vi.fn().mockResolvedValue(undefined),
   clearRecents: vi.fn(),
   warning: vi.fn(),
   organizationId: "org-b",
@@ -71,7 +70,6 @@ vi.mock("@/features/files/upload", () => ({
     resetForScope: harness.resetUploads,
   },
 }));
-vi.mock("@/features/notes/utils/notesCache", () => ({ clearCachedNotes: harness.clearNotes }));
 vi.mock("@/features/search/utils/recentItems", () => ({
   clearRecentItemsForOrganization: harness.clearRecents,
 }));
@@ -114,7 +112,6 @@ it("cleans a lost organization's device stores after entering another organizati
   expect(harness.pending).toBeNull();
   expect(event).toHaveBeenCalledOnce();
   expect(harness.purgeOrganization).toHaveBeenCalledWith("org-a", "alice");
-  expect(harness.clearNotes).toHaveBeenCalledWith("org-a");
   expect(harness.clearRecents).toHaveBeenCalledWith("org-a", "alice");
   expect(harness.clearLibrary).not.toHaveBeenCalled();
   expect(harness.clearBlobs).not.toHaveBeenCalled();

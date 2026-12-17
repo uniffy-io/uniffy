@@ -14,13 +14,12 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { FONT } from "@theme/typography";
 import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookmarks";
 import { useDeleteNote, useUpdateNote } from "@features/notes/useNoteMutations";
+import { placementOf } from "@features/notes/noteTree";
+import type { NotePlacement } from "@features/notes/noteTree";
 
-export type FolderTarget = {
-  id: string;
+export type FolderTarget = NotePlacement & {
   title: string;
-  accessMode: number;
-  parentId: string | null;
-  childCount: number;
+  hasChildren: boolean;
 };
 
 export function FolderActionSheet({
@@ -59,7 +58,7 @@ export function FolderActionSheet({
   const confirmDelete = (folder: FolderTarget) => {
     Alert.alert(
       "Delete folder",
-      folder.childCount > 0
+      folder.hasChildren
         ? `"${folder.title}" and everything inside it will move to trash.`
         : `"${folder.title}" will move to trash.`,
       [
@@ -67,7 +66,7 @@ export function FolderActionSheet({
         {
           text: "Delete",
           style: "destructive",
-          onPress: () => deleteNote.mutate(folder.id),
+          onPress: () => deleteNote.mutate(placementOf(folder)),
         },
       ],
     );
@@ -79,11 +78,6 @@ export function FolderActionSheet({
         visible={!!target}
         onClose={onClose}
         title={target?.title ?? ""}
-        subtitle={
-          target && target.childCount > 0
-            ? `${target.childCount} ${target.childCount === 1 ? "item" : "items"}`
-            : undefined
-        }
         icon="folder"
         iconColor={T.accent}
         actions={[

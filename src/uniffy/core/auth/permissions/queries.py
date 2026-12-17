@@ -77,47 +77,13 @@ class ContentAccessQuery:
         The caller is still responsible for scoping the outer query to
         ``organization_id`` on the content table.
         """
-        from uniffy.core.models.login.group import Group
-        from uniffy.core.models.login.group_member import GroupMember
-        from uniffy.core.models.permissions.content_member import ContentMember
-
         # Membership is resolved once per (user, org) per query object rather
         # than as a correlated EXISTS, which would ride along on every row of
         # every list query.
         if not await self.is_active_member(user_id, organization_id):
             return true() if await self.has_support_access(user_id, organization_id) else false()
 
-        now = datetime.now(UTC)
-
-        user_groups_subq = (
-            select(GroupMember.group_id)
-            .join(Group, Group.id == GroupMember.group_id)
-            .where(
-                GroupMember.user_id == user_id,
-                GroupMember.is_active.is_(True),
-                Group.organization_id == organization_id,
-            )
-        )
-
-        explicit_member_subq = select(ContentMember.content_id).where(
-            ContentMember.organization_id == organization_id,
-            ContentMember.content_type == content_type,
-            ContentMember.role != ContentRole.BLOCKED,
-            or_(
-                ContentMember.expires_at.is_(None),
-                ContentMember.expires_at > now,
-            ),
-            or_(
-                and_(
-                    ContentMember.subject_type == SubjectType.USER,
-                    ContentMember.subject_id == user_id,
-                ),
-                and_(
-                    ContentMember.subject_type == SubjectType.GROUP,
-                    ContentMember.subject_id.in_(user_groups_subq),
-                ),
-            ),
-        )
+        explicit_member_subq = self.explicit_grant_subquery(user_id, organization_id, content_type)
 
         default_mode_scalar = _org_default_scalar(
             OrganizationPermissionDefaults.default_access_mode, organization_id, content_type
@@ -170,6 +136,51 @@ class ContentAccessQuery:
                 content_id_column=content_id_column,
             ),
             has_any_access,
+        )
+
+    @staticmethod
+    def explicit_grant_subquery(
+        user_id: UUID,
+        organization_id: UUID,
+        content_type: ContentType,
+    ) -> Select:
+        """Content ids carrying a live non-BLOCKED direct or group grant for the user.
+
+        A grant alone is not access: callers AND it with ``build_accessible_filter`` or with
+        ``build_not_blocked_filter``, since a BLOCKED row on another subject still wins.
+        """
+        from uniffy.core.models.login.group import Group
+        from uniffy.core.models.login.group_member import GroupMember
+        from uniffy.core.models.permissions.content_member import ContentMember
+
+        now = datetime.now(UTC)
+        user_groups_subq = (
+            select(GroupMember.group_id)
+            .join(Group, Group.id == GroupMember.group_id)
+            .where(
+                GroupMember.user_id == user_id,
+                GroupMember.is_active.is_(True),
+                Group.organization_id == organization_id,
+            )
+        )
+        return select(ContentMember.content_id).where(
+            ContentMember.organization_id == organization_id,
+            ContentMember.content_type == content_type,
+            ContentMember.role != ContentRole.BLOCKED,
+            or_(
+                ContentMember.expires_at.is_(None),
+                ContentMember.expires_at > now,
+            ),
+            or_(
+                and_(
+                    ContentMember.subject_type == SubjectType.USER,
+                    ContentMember.subject_id == user_id,
+                ),
+                and_(
+                    ContentMember.subject_type == SubjectType.GROUP,
+                    ContentMember.subject_id.in_(user_groups_subq),
+                ),
+            ),
         )
 
     @staticmethod

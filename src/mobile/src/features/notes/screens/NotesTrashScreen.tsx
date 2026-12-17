@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
 import { useNotesTrash } from "@features/notes/useNotes";
 import type { SerializedNote } from "@features/notes/noteSerializer";
 import { formatRelativeSeconds } from "@shared/lib/dateFormatting";
+import { formatNoteCount } from "@features/notes/noteTree";
 import { useRestoreNote, useEmptyNotesTrash } from "@features/notes/useNoteMutations";
 
 type SheetNote = { id: string; title: string } | null;
@@ -47,11 +48,26 @@ export function NotesTrashScreen() {
   const emptyTrash = useEmptyNotesTrash();
   const [sheetNote, setSheetNote] = useState<SheetNote>(null);
 
-  const notes = trash.data ?? [];
+  const notes = useMemo(() => {
+    const seen = new Set<string>();
+    const out: SerializedNote[] = [];
+    for (const note of (trash.data?.pages ?? []).flatMap((page) => page.notes)) {
+      if (seen.has(note.id)) continue;
+      seen.add(note.id);
+      out.push(note);
+    }
+    return out;
+  }, [trash.data]);
   const isEmpty = notes.length === 0;
+  const counts = trash.data?.pages[0]?.counts;
+  const countLabel = counts ? formatNoteCount(counts.total, counts.capped) : null;
 
   const confirmEmpty = () => {
-    Alert.alert("Empty trash", "Permanently delete your trashed notes? This cannot be undone.", [
+    const what =
+      counts && countLabel
+        ? `${countLabel} trashed ${counts.total === 1 && !counts.capped ? "item" : "items"}`
+        : "your trashed notes";
+    Alert.alert("Empty trash", `Permanently delete ${what}? This cannot be undone.`, [
       { text: "Cancel", style: "cancel" },
       { text: "Empty trash", style: "destructive", onPress: () => emptyTrash.mutate() },
     ]);
@@ -60,7 +76,7 @@ export function NotesTrashScreen() {
   return (
     <View style={[styles.container, { backgroundColor: T.pageBg }]}>
       <DomainHeader
-        title="Trash"
+        title={countLabel && !isEmpty ? `Trash (${countLabel})` : "Trash"}
         color={T.accent}
         icon="notes"
         onBack={() => router.back()}
@@ -76,7 +92,7 @@ export function NotesTrashScreen() {
         }
       />
 
-      {trash.isLoading && !trash.data ? (
+      {trash.isPending ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={T.accent} />
         </View>
@@ -122,9 +138,18 @@ export function NotesTrashScreen() {
             isEmpty ? styles.emptyContent : styles.listContent,
             { paddingBottom: bottomPad },
           ]}
+          onEndReached={() => {
+            if (trash.hasNextPage && !trash.isFetchingNextPage) void trash.fetchNextPage();
+          }}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            trash.isFetchingNextPage ? (
+              <ActivityIndicator style={styles.footer} color={T.accent} />
+            ) : null
+          }
           refreshControl={
             <RefreshControl
-              refreshing={trash.isFetching && !trash.isLoading}
+              refreshing={trash.isFetching && !trash.isPending && !trash.isFetchingNextPage}
               onRefresh={() => trash.refetch()}
               tintColor={T.accent}
               colors={[T.accent]}
@@ -157,6 +182,7 @@ export function NotesTrashScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   listContent: { paddingBottom: 24 },
+  footer: { paddingVertical: 16 },
   emptyContent: { flex: 1 },
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60 },
   row: {

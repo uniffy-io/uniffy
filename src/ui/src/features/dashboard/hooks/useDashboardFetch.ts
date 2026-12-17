@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import type { AppDispatch } from "@/app/store";
-import { fetchNotes } from "@/features/notes/store/notesThunks";
+import { fetchRecentNotes } from "@/features/notes/store/notesThunks";
 import { fetchNotifications } from "@/features/notifications/store/notificationsSlice";
 import { fetchFilesPage } from "@/features/files/store/filesThunks";
 import { ensureFileList } from "@/features/files/store/fileListThunks";
@@ -30,7 +30,6 @@ export function useDashboardFetch(): { refresh: () => void } {
   const fetchedRef = useRef(false);
 
   const orgId = useAppSelector((state) => state.auth.currentOrganizationId);
-  const notesCount = useAppSelector((state) => Object.keys(state.notes?.notes ?? {}).length);
   const eventsCount = useAppSelector((state) => Object.keys(state.calendar?.events ?? {}).length);
   const calendarsCount = useAppSelector((state) => state.calendar.calendarOrder.length);
   const projectsCount = useAppSelector(
@@ -42,9 +41,8 @@ export function useDashboardFetch(): { refresh: () => void } {
     if (!orgId || fetchedRef.current) return;
     fetchedRef.current = true;
 
-    if (notesCount === 0) {
-      dispatch(fetchNotes({ page: 1, pageSize: 50 }));
-    }
+    // The notes store also holds notes opened elsewhere, so its size says nothing about recents.
+    dispatch(fetchRecentNotes());
 
     if (eventsCount === 0) {
       fetchUpcomingEvents(dispatch);
@@ -75,7 +73,7 @@ export function useDashboardFetch(): { refresh: () => void } {
   }, [dispatch, orgId, recentFilesStale]);
 
   const refresh = useCallback(() => {
-    dispatch(fetchNotes({ page: 1, pageSize: 50 }));
+    dispatch(fetchRecentNotes());
     dispatch(fetchFilesPage({ params: RECENT_FILES_LIST, pageSize: RECENT_FILES_PAGE_SIZE }));
     fetchUpcomingEvents(dispatch);
     dispatch(fetchNotifications());

@@ -1,38 +1,31 @@
-import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
-import { FolderSimple, Check } from "phosphor-react-native";
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  ActivityIndicator,
+} from "react-native";
+import { FolderSimple, Check, CaretDown, CaretRight } from "phosphor-react-native";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { BottomSheet } from "@shared/components/BottomSheet";
 import { useTheme } from "@shared/hooks/useTheme";
 import { FONT } from "@theme/typography";
-import { useNotesTree } from "@features/notes/useNotesTree";
-import type { TreeNode } from "@features/notes/useNotesTree";
+import { useFolderPickerBranch } from "@features/notes/useNotesTree";
+import { flattenTreePages } from "@features/notes/noteTree";
+import type { NotePlacement, TreeNode } from "@features/notes/noteTree";
 import { useMoveNote } from "@features/notes/useNoteMutations";
 import { SpacePicker, type NoteSpace } from "@features/notes/components/SpacePicker";
 import { confirmOrgMove } from "@features/notes/orgMoveConfirm";
 
 export type MoveTarget = {
-  noteId: string;
+  note: NotePlacement;
   noteTitle: string;
-  currentAccessMode: AccessMode;
-  currentParentId: string | null;
 };
 
-type FolderOption = { id: string; title: string; depth: number };
-
-// Flattened folder list for the picker. The moved node is skipped along with its
-// whole subtree - a folder cannot become its own descendant.
-function collectFolders(nodes: TreeNode[], excludeId: string, depth = 0): FolderOption[] {
-  const out: FolderOption[] = [];
-  for (const node of nodes) {
-    if (node.type !== "folder" || node.id === excludeId) continue;
-    out.push({ id: node.id, title: node.title || "Untitled", depth });
-    if (node.children?.length) {
-      out.push(...collectFolders(node.children, excludeId, depth + 1));
-    }
-  }
-  return out;
-}
+const spaceOf = (accessMode: number): NoteSpace =>
+  accessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal";
 
 export function MoveNoteSheet({
   target,
@@ -42,38 +35,29 @@ export function MoveNoteSheet({
   onClose: () => void;
 }) {
   const T = useTheme();
-  const notesTree = useNotesTree();
   const moveNote = useMoveNote();
 
-  const [space, setSpace] = useState<NoteSpace>(
-    target?.currentAccessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal",
-  );
-  const [folderId, setFolderId] = useState<string | null>(target?.currentParentId ?? null);
+  const [space, setSpace] = useState<NoteSpace>(spaceOf(target?.note.accessMode ?? 0));
+  const [folderId, setFolderId] = useState<string | null>(target?.note.parentId ?? null);
 
   // Reset when a different note opens the sheet.
-  const [lastTargetId, setLastTargetId] = useState(target?.noteId ?? null);
-  if (target && target.noteId !== lastTargetId) {
-    setLastTargetId(target.noteId);
-    setSpace(target.currentAccessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal");
-    setFolderId(target.currentParentId);
+  const [lastTargetId, setLastTargetId] = useState(target?.note.id ?? null);
+  if (target && target.note.id !== lastTargetId) {
+    setLastTargetId(target.note.id);
+    setSpace(spaceOf(target.note.accessMode));
+    setFolderId(target.note.parentId);
   }
-
-  const folders = useMemo(() => {
-    if (!target) return [];
-    const section = (notesTree.data ?? []).find((s) => s.id === space);
-    return section ? collectFolders(section.nodes, target.noteId) : [];
-  }, [notesTree.data, space, target]);
 
   const targetAccessMode =
     space === "organization" ? AccessMode.OPEN_TO_ORG : AccessMode.OWNER_ONLY;
-  const accessModeChanged = target ? targetAccessMode !== target.currentAccessMode : false;
-  const parentChanged = target ? (folderId ?? "") !== (target.currentParentId ?? "") : false;
+  const accessModeChanged = target ? targetAccessMode !== target.note.accessMode : false;
+  const parentChanged = target ? (folderId ?? "") !== (target.note.parentId ?? "") : false;
   const canMove = accessModeChanged || parentChanged;
 
   const performMove = () => {
     if (!target) return;
     moveNote.mutate({
-      noteId: target.noteId,
+      from: target.note,
       targetAccessMode: accessModeChanged ? targetAccessMode : undefined,
       parentId: parentChanged ? (folderId ?? "") : undefined,
     });
@@ -112,15 +96,18 @@ export function MoveNoteSheet({
           selected={folderId === null}
           onPress={() => setFolderId(null)}
         />
-        {folders.map((folder) => (
-          <FolderRow
-            key={folder.id}
-            label={folder.title}
-            depth={folder.depth + 1}
-            selected={folderId === folder.id}
-            onPress={() => setFolderId(folder.id)}
+        {target ? (
+          <FolderBranch
+            // A space switch starts from a collapsed tree.
+            key={space}
+            space={space}
+            parentId={null}
+            depth={1}
+            excludeId={target.note.id}
+            selectedId={folderId}
+            onSelect={setFolderId}
           />
-        ))}
+        ) : null}
       </ScrollView>
 
       <TouchableOpacity
@@ -138,18 +125,103 @@ export function MoveNoteSheet({
   );
 }
 
+type BranchProps = {
+  space: NoteSpace;
+  parentId: string | null;
+  depth: number;
+  /** The moved note: hiding it hides its whole subtree, since a folder cannot hold itself. */
+  excludeId: string;
+  selectedId: string | null;
+  onSelect: (folderId: string) => void;
+};
+
+/** One level of folders, loaded when its parent opens. */
+function FolderBranch({ space, parentId, depth, excludeId, selectedId, onSelect }: BranchProps) {
+  const T = useTheme();
+  const branch = useFolderPickerBranch(space, parentId);
+  const folders = flattenTreePages(branch.data?.pages).filter((f) => f.id !== excludeId);
+
+  return (
+    <>
+      {folders.map((folder) => (
+        <FolderNode
+          key={folder.id}
+          folder={folder}
+          space={space}
+          depth={depth}
+          excludeId={excludeId}
+          selectedId={selectedId}
+          onSelect={onSelect}
+        />
+      ))}
+      {branch.isLoading || branch.isFetchingNextPage ? (
+        <View style={[styles.statusRow, { paddingLeft: 16 + depth * 18 }]}>
+          <ActivityIndicator size="small" color={T.accent} />
+        </View>
+      ) : branch.hasNextPage ? (
+        <TouchableOpacity
+          style={[styles.statusRow, { paddingLeft: 16 + depth * 18 }]}
+          onPress={() => branch.fetchNextPage()}
+          activeOpacity={0.7}
+        >
+          <Text style={[styles.statusText, { color: T.accent }]}>Show more folders</Text>
+        </TouchableOpacity>
+      ) : null}
+    </>
+  );
+}
+
+function FolderNode({
+  folder,
+  space,
+  depth,
+  excludeId,
+  selectedId,
+  onSelect,
+}: Omit<BranchProps, "parentId"> & { folder: TreeNode }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <FolderRow
+        label={folder.title || "Untitled"}
+        depth={depth}
+        selected={selectedId === folder.id}
+        onPress={() => onSelect(folder.id)}
+        expanded={folder.hasChildren ? expanded : undefined}
+        onToggle={() => setExpanded((open) => !open)}
+      />
+      {expanded ? (
+        <FolderBranch
+          space={space}
+          parentId={folder.id}
+          depth={depth + 1}
+          excludeId={excludeId}
+          selectedId={selectedId}
+          onSelect={onSelect}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function FolderRow({
   label,
   depth,
   selected,
   onPress,
+  expanded,
+  onToggle,
 }: {
   label: string;
   depth: number;
   selected: boolean;
   onPress: () => void;
+  /** Undefined when the folder holds no folders to open. */
+  expanded?: boolean;
+  onToggle?: () => void;
 }) {
   const T = useTheme();
+  const Caret = expanded ? CaretDown : CaretRight;
   return (
     <TouchableOpacity
       style={[
@@ -159,6 +231,18 @@ function FolderRow({
       onPress={onPress}
       activeOpacity={0.7}
     >
+      {expanded !== undefined ? (
+        <TouchableOpacity
+          onPress={onToggle}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? `Collapse ${label}` : `Expand ${label}`}
+        >
+          <Caret size={13} color={T.textDim} weight="bold" />
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.caretSpacer} />
+      )}
       <FolderSimple size={16} color={selected ? T.accent : T.textDim} weight="duotone" />
       <Text style={[styles.folderLabel, { color: selected ? T.accent : T.text }]} numberOfLines={1}>
         {label}
@@ -181,6 +265,9 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   folderLabel: { flex: 1, fontSize: 14, fontFamily: FONT.regular },
+  caretSpacer: { width: 13 },
+  statusRow: { paddingRight: 16, paddingVertical: 11, alignItems: "flex-start" },
+  statusText: { fontSize: 13, fontFamily: FONT.medium },
   moveBtn: {
     marginHorizontal: 20,
     marginTop: 14,

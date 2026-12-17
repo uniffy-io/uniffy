@@ -21,8 +21,19 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import { useDeleteNote } from "@features/notes/useNoteMutations";
-import { useNoteBreadcrumb, useNotesTree } from "@features/notes/useNotesTree";
-import type { TreeNode } from "@features/notes/useNotesTree";
+import {
+  breadcrumbHref,
+  useNoteBreadcrumb,
+  useNoteFolderChildren,
+} from "@features/notes/useNotesTree";
+import { useNote } from "@features/notes/useNotes";
+import {
+  flattenTreePages,
+  folderSummary,
+  mergeNoteStreams,
+  placementOf,
+} from "@features/notes/noteTree";
+import type { NotePlacement, TreeNode } from "@features/notes/noteTree";
 import { FolderRow, NoteRow } from "@features/notes/components/NoteTreeRows";
 import { MoveNoteSheet } from "@features/notes/components/MoveNoteSheet";
 import type { MoveTarget } from "@features/notes/components/MoveNoteSheet";
@@ -39,24 +50,10 @@ import {
 
 type ListItem = { kind: "folder"; node: TreeNode } | { kind: "note"; node: TreeNode };
 
-type SheetNote = {
-  id: string;
+type SheetNote = NotePlacement & {
   title: string;
   isCanvas: boolean;
-  accessMode: number;
-  parentId: string | null;
 };
-
-function findNode(nodes: TreeNode[], id: string): TreeNode | null {
-  for (const node of nodes) {
-    if (node.id === id) return node;
-    if (node.children?.length) {
-      const found = findNode(node.children, id);
-      if (found) return found;
-    }
-  }
-  return null;
-}
 
 export function NotesFolderScreen() {
   return (
@@ -72,7 +69,8 @@ function NotesFolderBody() {
   const insets = useSafeAreaInsets();
   const bottomPad =
     Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
-  const notesTree = useNotesTree();
+  const folderQuery = useNote(id);
+  const childrenQuery = useNoteFolderChildren(id);
   const deleteNote = useDeleteNote();
   const { setListRef, onListScroll } = useNoteDragList();
   const [sheetNote, setSheetNote] = useState<SheetNote | null>(null);
@@ -86,54 +84,44 @@ function NotesFolderBody() {
   const sheetBookmarked = useIsBookmarked(sheetUrn).data ?? false;
   const toggleBookmark = useToggleBookmark();
 
-  const { folderTitle, folderAccessMode, items } = useMemo(() => {
-    const sections = notesTree.data ?? [];
-    const allNodes: TreeNode[] = [];
-    for (const s of sections) allNodes.push(...s.nodes);
+  const folder = folderQuery.data;
+  const folderTitle = folder ? folder.title || "Untitled Folder" : "Folder";
+  const folderAccessMode = (folder?.accessMode ?? AccessMode.OWNER_ONLY) as AccessMode;
 
-    const folder = findNode(allNodes, id);
-    if (!folder) {
-      return {
-        folderTitle: "Folder",
-        folderAccessMode: AccessMode.OWNER_ONLY as AccessMode,
-        items: [] as ListItem[],
-      };
-    }
-
-    const children = folder.children ?? [];
-    const subfolders = children.filter((n) => n.type === "folder");
-    const notes = children
-      .filter((n) => n.type === "note")
-      .sort((a, b) => {
-        return (b.updatedAt?.seconds ?? 0) - (a.updatedAt?.seconds ?? 0);
-      });
-
-    const listItems: ListItem[] = [
-      ...subfolders.map((n) => ({ kind: "folder" as const, node: n })),
-      ...notes.map((n) => ({ kind: "note" as const, node: n })),
-    ];
-
-    return {
-      folderTitle: folder.title || "Untitled Folder",
-      folderAccessMode: folder.accessMode as AccessMode,
-      items: listItems,
-    };
-  }, [notesTree.data, id]);
+  // Folders first, then notes by title, in the order the server pages them. Every child shows
+  // here, whichever section it sits in.
+  const { data: childPages, hasNextPage } = childrenQuery;
+  const items = useMemo(() => {
+    const { items: nodes } = mergeNoteStreams(
+      [{ items: flattenTreePages(childPages?.pages), hasMore: hasNextPage }],
+      "tree",
+    );
+    return nodes.map((node): ListItem => ({
+      kind: node.type === "folder" ? "folder" : "note",
+      node,
+    }));
+  }, [childPages, hasNextPage]);
+  const counts = childPages?.pages[0]?.counts;
+  const summary = counts ? folderSummary(counts.total, counts.folders, counts.capped) : null;
 
   const renderItem = useCallback(
     ({ item }: { item: ListItem }) => {
       if (item.kind === "folder") {
         const openFolderSheet = () =>
           setFolderTarget({
-            id: item.node.id,
+            ...placementOf(item.node),
             title: item.node.title,
-            accessMode: item.node.accessMode,
-            parentId: item.node.parentId ?? null,
-            childCount: item.node.children?.length ?? 0,
+            hasChildren: item.node.hasChildren,
           });
         return (
           <DraggableNote note={toDragNote(item.node)}>
-            <FolderDropTarget folder={{ id: item.node.id, accessMode: item.node.accessMode }}>
+            <FolderDropTarget
+              folder={{
+                id: item.node.id,
+                accessMode: item.node.accessMode,
+                parentId: item.node.parentId ?? null,
+              }}
+            >
               {(active) => (
                 <FolderRow
                   node={item.node}
@@ -149,11 +137,9 @@ function NotesFolderBody() {
       }
       const open = () =>
         setSheetNote({
-          id: item.node.id,
+          ...placementOf(item.node),
           title: item.node.title,
           isCanvas: item.node.isCanvas,
-          accessMode: item.node.accessMode,
-          parentId: item.node.parentId ?? null,
         });
       return (
         <DraggableNote note={toDragNote(item.node)}>
@@ -192,7 +178,7 @@ function NotesFolderBody() {
             <React.Fragment key={crumb.id}>
               {i > 0 && <CaretRight size={11} color={T.textDim} weight="bold" />}
               <TouchableOpacity
-                onPress={() => router.push(`/notes/folder/${crumb.id}` as any)}
+                onPress={() => router.push(breadcrumbHref(crumb) as any)}
                 activeOpacity={0.7}
               >
                 <Text style={[styles.breadcrumb, { color: T.textDim }]} numberOfLines={1}>
@@ -204,7 +190,13 @@ function NotesFolderBody() {
         </View>
       )}
 
-      {notesTree.isLoading && !notesTree.data ? (
+      {summary ? (
+        <Text style={[styles.summary, { color: T.textDim }]} accessibilityRole="summary">
+          {summary}
+        </Text>
+      ) : null}
+
+      {childrenQuery.isPending ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={T.accent} />
         </View>
@@ -233,10 +225,28 @@ function NotesFolderBody() {
             items.length === 0 ? styles.emptyContent : styles.listContent,
             { paddingBottom: bottomPad },
           ]}
+          onEndReached={() => {
+            if (childrenQuery.hasNextPage && !childrenQuery.isFetchingNextPage) {
+              void childrenQuery.fetchNextPage();
+            }
+          }}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            childrenQuery.isFetchingNextPage ? (
+              <ActivityIndicator style={styles.footer} color={T.accent} />
+            ) : null
+          }
           refreshControl={
             <RefreshControl
-              refreshing={notesTree.isFetching && !notesTree.isLoading}
-              onRefresh={() => notesTree.refetch()}
+              refreshing={
+                childrenQuery.isFetching &&
+                !childrenQuery.isPending &&
+                !childrenQuery.isFetchingNextPage
+              }
+              onRefresh={() => {
+                void childrenQuery.refetch();
+                void folderQuery.refetch();
+              }}
               tintColor={T.accent}
               colors={[T.accent]}
             />
@@ -274,12 +284,7 @@ function NotesFolderBody() {
             label: "Move to...",
             onPress: () => {
               if (sheetNote) {
-                setMoveTarget({
-                  noteId: sheetNote.id,
-                  noteTitle: sheetNote.title,
-                  currentAccessMode: sheetNote.accessMode,
-                  currentParentId: sheetNote.parentId,
-                });
+                setMoveTarget({ note: placementOf(sheetNote), noteTitle: sheetNote.title });
               }
               setSheetNote(null);
             },
@@ -298,7 +303,7 @@ function NotesFolderBody() {
             isDanger: true,
             onPress: () => {
               if (sheetNote) {
-                deleteNote.mutate(sheetNote.id);
+                deleteNote.mutate(placementOf(sheetNote));
                 setSheetNote(null);
               }
             },
@@ -317,14 +322,7 @@ function NotesFolderBody() {
       <FolderActionSheet
         target={folderTarget}
         onClose={() => setFolderTarget(null)}
-        onMove={(folder) =>
-          setMoveTarget({
-            noteId: folder.id,
-            noteTitle: folder.title,
-            currentAccessMode: folder.accessMode,
-            currentParentId: folder.parentId,
-          })
-        }
+        onMove={(target) => setMoveTarget({ note: placementOf(target), noteTitle: target.title })}
         onShare={setShareNoteId}
       />
 
@@ -353,6 +351,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   breadcrumb: { fontSize: 12, fontFamily: FONT.medium },
+  summary: { fontSize: 12, fontFamily: FONT.regular, paddingHorizontal: 16, paddingTop: 10 },
+  footer: { paddingVertical: 16 },
   listContent: { paddingBottom: 24 },
   emptyContent: { flex: 1 },
   emptyWrap: { paddingTop: 60, alignItems: "center", gap: 16 },

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { memo, useState, useRef, useEffect, useCallback } from "react";
 import {
   CaretDown,
   CaretRight,
@@ -6,28 +6,26 @@ import {
   BookmarkSimple as BookmarkSimpleIcon,
   SelectionAll,
   DotsThree,
+  CircleNotch,
 } from "@phosphor-icons/react";
+import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { Input } from "@/components/ui/input";
 import { useIsBookmarked } from "@/features/bookmarks";
 import { renderNoteIcon } from "@/features/notes/utils/noteIcons";
 import { CreateDropdown } from "@/features/notes/components/sidebar/CreateDropdown";
+import { loadTreeBranch } from "@/features/notes/store/notesTreeThunks";
+import { isTreeSection } from "@/features/notes/utils/notesTreeUtils";
+import { cn } from "@/shared/utils/cn";
 import type {
   TreeNodeActions,
   TreeNodeDragState,
   EditingState,
-  TreeNode,
 } from "@/features/notes/components/sidebar/types";
 
-interface TreeNodeItemProps {
-  node: TreeNode;
-  depth?: number;
-  isExpanded: boolean;
-  isSelected: boolean;
+interface TreeRowCallbacks {
   actions: TreeNodeActions;
   drag: TreeNodeDragState;
   editing: EditingState;
-  isNodeExpanded: (nodeId: string) => boolean;
-  isNodeSelected: (nodeId: string) => boolean;
   onOpenMenu: (
     nodeId: string,
     nodeType: "note" | "folder" | "canvas",
@@ -38,73 +36,66 @@ interface TreeNodeItemProps {
   onCreateFolder: (parentId: string) => void;
 }
 
-export function TreeNodeItem({
-  node,
-  depth = 0,
-  isExpanded,
-  isSelected,
+interface TreeNodeItemProps extends TreeRowCallbacks {
+  nodeId: string;
+}
+
+const rowClass =
+  "w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-md hover:bg-muted/60 transition-colors text-left group cursor-pointer";
+
+function TreeNodeItemInner({
+  nodeId,
   actions,
   drag,
   editing,
-  isNodeExpanded,
-  isNodeSelected,
   onOpenMenu,
   onCreateNote,
   onCreateCanvas,
   onCreateFolder,
 }: TreeNodeItemProps) {
+  const node = useAppSelector((state) => state.notesTree.nodes[nodeId]);
+  const isExpanded = useAppSelector((state) => state.notesTree.expandedNodes.includes(nodeId));
+  const isSelected = useAppSelector(
+    (state) => state.notes.currentNoteId === nodeId || state.notesTree.selectedNodeId === nodeId,
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const [editValue, setEditValue] = useState(node.title);
+  const [editValue, setEditValue] = useState(node?.title ?? "");
   const [isDragOver, setIsDragOver] = useState(false);
-  const isFolder = node.type === "folder";
-  const hasChildren = isFolder && node.children && node.children.length > 0;
-  const isEditing = editing.editingId === node.id;
-  const isDragging = drag.draggedNodeId === node.id;
-
-  const noteUrn = node.noteId ? `urn:uniffy:content:NOTE:${node.noteId}` : "";
-  const isBookmarked = useIsBookmarked(noteUrn);
-
-  // Prevent dropping into own descendants.
-  const isDescendant = (nodeToCheck: TreeNode, targetId: string): boolean => {
-    if (nodeToCheck.id === targetId) return true;
-    if (!nodeToCheck.children) return false;
-    return nodeToCheck.children.some((child) => isDescendant(child, targetId));
-  };
-
-  const canDropHere =
-    isFolder &&
-    drag.draggedNodeId !== node.id &&
-    (!drag.draggedNodeId || !isDescendant(node, drag.draggedNodeId));
+  const isEditing = editing.editingId === nodeId;
+  const isDragging = drag.draggedNodeId === nodeId;
+  const isBookmarked = useIsBookmarked(node ? `urn:uniffy:content:NOTE:${nodeId}` : "");
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
       inputRef.current.focus();
       inputRef.current.select();
-      setEditValue(node.title);
+      setEditValue(node?.title ?? "");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally only run when isEditing changes
   }, [isEditing]);
 
+  const title = node?.title ?? "";
   const handleSubmitRename = useCallback(() => {
-    if (editValue.trim() && editValue !== node.title) {
-      actions.onRename(node.id, editValue.trim());
+    if (editValue.trim() && editValue !== title) {
+      actions.onRename(nodeId, editValue.trim());
     }
     editing.onCancelEdit();
-  }, [editValue, node.title, node.id, actions, editing]);
+  }, [editValue, title, nodeId, actions, editing]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === "Enter") {
         handleSubmitRename();
       } else if (e.key === "Escape") {
-        setEditValue(node.title);
+        setEditValue(title);
         editing.onCancelEdit();
       }
     },
-    [handleSubmitRename, node.title, editing],
+    [handleSubmitRename, title, editing],
   );
 
+  const nodeType = node?.type ?? "note";
   const handleMenuClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -116,10 +107,13 @@ export function TreeNodeItem({
       const x = rect.right + menuWidth > window.innerWidth ? rect.left - menuWidth : rect.right;
       const y = rect.bottom + menuHeight > window.innerHeight ? rect.top - menuHeight : rect.bottom;
 
-      onOpenMenu(node.id, node.type, { x, y });
+      onOpenMenu(nodeId, nodeType, { x, y });
     },
-    [node.id, node.type, onOpenMenu],
+    [nodeId, nodeType, onOpenMenu],
   );
+
+  if (!node) return null;
+  const isFolder = node.type === "folder";
 
   const renderEditInput = () => (
     <Input
@@ -134,53 +128,52 @@ export function TreeNodeItem({
     />
   );
 
-  const renderDotsButton = () => (
-    <button
-      ref={menuButtonRef}
-      onClick={handleMenuClick}
-      className="p-0.5 rounded hover:bg-muted cursor-pointer opacity-0 group-hover:opacity-100 transition-all shrink-0"
-      title="Actions"
-    >
-      <DotsThree size={16} weight="bold" className="text-muted-foreground" />
-    </button>
-  );
-
   const renderHoverActions = () => (
     <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all shrink-0">
       {isFolder && (
         <CreateDropdown
           compact
-          onCreateNote={() => onCreateNote(node.id)}
-          onCreateCanvas={() => onCreateCanvas(node.id)}
-          onCreateFolder={() => onCreateFolder(node.id)}
+          onCreateNote={() => onCreateNote(nodeId)}
+          onCreateCanvas={() => onCreateCanvas(nodeId)}
+          onCreateFolder={() => onCreateFolder(nodeId)}
         />
       )}
-      {renderDotsButton()}
+      <button
+        ref={menuButtonRef}
+        onClick={handleMenuClick}
+        className="p-0.5 rounded hover:bg-muted cursor-pointer opacity-0 group-hover:opacity-100 transition-all shrink-0"
+        title="Actions"
+      >
+        <DotsThree size={16} weight="bold" className="text-muted-foreground" />
+      </button>
     </div>
   );
 
   if (isFolder) {
     return (
-      <div data-node-id={node.id}>
+      <div data-node-id={nodeId}>
         <div
           draggable={!isEditing}
           onDragStart={(e) => {
             e.stopPropagation();
-            drag.onDragStart(node.id);
+            drag.onDragStart(nodeId);
           }}
           onDragEnd={drag.onDragEnd}
-          className={`w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-md hover:bg-muted/60 transition-colors text-left group cursor-pointer ${
-            isDragOver ? "bg-primary/10 ring-2 ring-primary" : ""
-          } ${isDragging ? "opacity-50" : ""} ${isSelected ? "bg-muted text-foreground font-medium" : ""}`}
+          className={cn(
+            rowClass,
+            isDragOver && "bg-primary/10 ring-2 ring-primary",
+            isDragging && "opacity-50",
+            isSelected && "bg-muted text-foreground font-medium",
+          )}
           onClick={() => {
             if (isEditing) return;
-            actions.onSelect(node.id);
+            actions.onSelect(nodeId);
             if (!isExpanded) {
-              actions.onToggle(node.id);
+              actions.onToggle(nodeId);
             }
           }}
           onDragOver={(e) => {
-            if (canDropHere) {
+            if (drag.canDropOn(nodeId)) {
               e.preventDefault();
               setIsDragOver(true);
             }
@@ -190,15 +183,15 @@ export function TreeNodeItem({
             e.preventDefault();
             e.stopPropagation();
             setIsDragOver(false);
-            if (canDropHere && drag.draggedNodeId) {
-              drag.onDrop(node.id, drag.draggedNodeId);
+            if (drag.draggedNodeId && drag.canDropOn(nodeId)) {
+              drag.onDrop(nodeId, drag.draggedNodeId);
             }
           }}
         >
           <button
             onClick={(e) => {
               e.stopPropagation();
-              actions.onToggle(node.id);
+              actions.onToggle(nodeId);
             }}
             className="flex items-center"
           >
@@ -214,33 +207,25 @@ export function TreeNodeItem({
           ) : (
             <span
               className="flex-1 truncate cursor-pointer"
-              onDoubleClick={() => editing.onStartEdit(node.id)}
+              onDoubleClick={() => editing.onStartEdit(nodeId)}
             >
               {node.title}
             </span>
           )}
           {renderHoverActions()}
         </div>
-        {isExpanded && hasChildren && (
+        {isExpanded && node.hasChildren && (
           <div className="ml-3 pl-2 border-l border-border space-y-0.5 mt-0.5">
-            {node.children!.map((child) => (
-              <TreeNodeItem
-                key={child.id}
-                node={child}
-                depth={depth + 1}
-                isExpanded={isNodeExpanded(child.id)}
-                isSelected={isNodeSelected(child.id)}
-                actions={actions}
-                drag={drag}
-                editing={editing}
-                isNodeExpanded={isNodeExpanded}
-                isNodeSelected={isNodeSelected}
-                onOpenMenu={onOpenMenu}
-                onCreateNote={onCreateNote}
-                onCreateCanvas={onCreateCanvas}
-                onCreateFolder={onCreateFolder}
-              />
-            ))}
+            <TreeBranchRows
+              branchKey={nodeId}
+              actions={actions}
+              drag={drag}
+              editing={editing}
+              onOpenMenu={onOpenMenu}
+              onCreateNote={onCreateNote}
+              onCreateCanvas={onCreateCanvas}
+              onCreateFolder={onCreateFolder}
+            />
           </div>
         )}
       </div>
@@ -249,17 +234,19 @@ export function TreeNodeItem({
 
   return (
     <div
-      data-node-id={node.id}
+      data-node-id={nodeId}
       draggable={!isEditing}
       onDragStart={(e) => {
         e.stopPropagation();
-        drag.onDragStart(node.id);
+        drag.onDragStart(nodeId);
       }}
       onDragEnd={drag.onDragEnd}
-      className={`w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-md hover:bg-muted/60 transition-colors text-left group cursor-pointer ${
-        isSelected ? "bg-muted text-foreground font-medium" : ""
-      } ${isDragging ? "opacity-50" : ""}`}
-      onClick={() => actions.onSelect(node.id)}
+      className={cn(
+        rowClass,
+        isSelected && "bg-muted text-foreground font-medium",
+        isDragging && "opacity-50",
+      )}
+      onClick={() => actions.onSelect(nodeId)}
     >
       {node.type === "canvas" ? (
         <SelectionAll size={16} weight="duotone" className="text-muted-foreground shrink-0" />
@@ -276,7 +263,7 @@ export function TreeNodeItem({
           className="flex-1 truncate"
           onDoubleClick={(e) => {
             e.stopPropagation();
-            editing.onStartEdit(node.id);
+            editing.onStartEdit(nodeId);
           }}
         >
           {node.title}
@@ -286,3 +273,57 @@ export function TreeNodeItem({
     </div>
   );
 }
+
+export const TreeNodeItem = memo(TreeNodeItemInner);
+
+interface TreeBranchRowsProps extends TreeRowCallbacks {
+  branchKey: string;
+}
+
+/** The loaded rows of a section or folder, with its loading, failure and next page rows. */
+function TreeBranchRowsInner({ branchKey, ...callbacks }: TreeBranchRowsProps) {
+  const dispatch = useAppDispatch();
+  const branch = useAppSelector((state) => state.notesTree.branches[branchKey]);
+  const status = branch?.status ?? "idle";
+  const childIds = branch?.childIds ?? [];
+  const waiting = status === "idle" || status === "loading";
+
+  return (
+    <>
+      {childIds.map((childId) => (
+        <TreeNodeItem key={childId} nodeId={childId} {...callbacks} />
+      ))}
+      {waiting && childIds.length === 0 && (
+        <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+          <CircleNotch size={12} className="animate-spin" />
+          Loading
+        </div>
+      )}
+      {status === "loaded" && childIds.length === 0 && isTreeSection(branchKey) && (
+        <div className="px-2 py-1.5 text-xs text-muted-foreground">No notes yet</div>
+      )}
+      {status === "error" && (
+        <button
+          type="button"
+          onClick={() => void dispatch(loadTreeBranch({ key: branchKey }))}
+          className="w-full px-2 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted/60 focus-ring"
+        >
+          Could not load. Retry
+        </button>
+      )}
+      {branch?.nextCursor && (
+        <button
+          type="button"
+          disabled={status === "loading"}
+          onClick={() => void dispatch(loadTreeBranch({ key: branchKey, more: true }))}
+          className="w-full flex items-center gap-2 px-2 py-1.5 text-left text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted/60 disabled:opacity-60 focus-ring"
+        >
+          {status === "loading" && <CircleNotch size={12} className="animate-spin" />}
+          Show more
+        </button>
+      )}
+    </>
+  );
+}
+
+export const TreeBranchRows = memo(TreeBranchRowsInner);

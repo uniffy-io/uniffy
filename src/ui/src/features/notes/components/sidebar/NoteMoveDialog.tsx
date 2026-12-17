@@ -1,20 +1,14 @@
 import { useState, useCallback, useMemo } from "react";
-import {
-  Folder,
-  FolderOpen,
-  LockSimple,
-  Buildings,
-  CaretRight,
-  CaretDown,
-} from "@phosphor-icons/react";
-import { useAppSelector, useAppDispatch } from "@/app/hooks";
+import { Folder, LockSimple, Buildings } from "@phosphor-icons/react";
+import { useAppDispatch } from "@/app/hooks";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { cn } from "@/shared/utils/cn";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
-import { moveNote, updateNote, initializeNotesData } from "@/features/notes/store/notesSlice";
-import type { TreeNode, MoveTarget } from "@/features/notes/components/sidebar/types";
+import { moveNote, updateNote } from "@/features/notes/store/notesSlice";
+import { NoteFolderPicker } from "@/features/notes/components/sidebar/NoteFolderPicker";
+import type { MoveTarget } from "@/features/notes/components/sidebar/types";
 
 type VisibilityOption = "personal" | "organization";
 
@@ -25,42 +19,14 @@ interface NoteMoveDialogProps {
 
 export function NoteMoveDialog({ target, onClose }: NoteMoveDialogProps) {
   const dispatch = useAppDispatch();
-  const tree = useAppSelector((state) => state.notesTree.tree);
 
   const [selectedVisibility, setSelectedVisibility] = useState<VisibilityOption>(
     target.currentAccessMode === AccessMode.OPEN_TO_ORG ? "organization" : "personal",
   );
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(target.currentParentId);
-  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
   const [isMoving, setIsMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showOrgConfirm, setShowOrgConfirm] = useState(false);
-
-  // Get only folders for the selected visibility
-  const availableFolders = useMemo(() => {
-    const nodes = selectedVisibility === "personal" ? tree.personal : tree.organization;
-    function filterFolders(items: TreeNode[]): TreeNode[] {
-      return items
-        .filter((n) => n.type === "folder" && n.id !== target.noteId)
-        .map((n) => ({
-          ...n,
-          children: n.children ? filterFolders(n.children) : undefined,
-        }));
-    }
-    return filterFolders(nodes);
-  }, [selectedVisibility, tree.personal, tree.organization, target.noteId]);
-
-  const toggleFolder = useCallback((folderId: string) => {
-    setExpandedFolders((prev) => {
-      const next = new Set(prev);
-      if (next.has(folderId)) {
-        next.delete(folderId);
-      } else {
-        next.add(folderId);
-      }
-      return next;
-    });
-  }, []);
 
   const handleSelectFolder = useCallback(
     (folderId: string | null) => {
@@ -115,7 +81,6 @@ export function NoteMoveDialog({ target, onClose }: NoteMoveDialogProps) {
         ).unwrap();
       }
 
-      dispatch(initializeNotesData({ forceRefresh: true }));
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to move note");
@@ -139,62 +104,6 @@ export function NoteMoveDialog({ target, onClose }: NoteMoveDialogProps) {
 
     await performMove();
   }, [selectedVisibility, target.currentAccessMode, performMove]);
-
-  const renderFolderNode = useMemo(() => {
-    function renderNode(node: TreeNode, depth = 0): React.ReactNode {
-      if (node.type !== "folder") return null;
-
-      const isExpanded = expandedFolders.has(node.id);
-      const isSelected = selectedFolderId === node.id;
-      const isDisabled = node.id === target.noteId;
-      const folderChildren = node.children?.filter((c) => c.type === "folder") ?? [];
-      const hasChildren = folderChildren.length > 0;
-
-      return (
-        <div key={node.id}>
-          <div
-            className={cn(
-              "flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors",
-              isSelected && "bg-primary/10 ring-1 ring-primary",
-              !isSelected && !isDisabled && "hover:bg-muted",
-              isDisabled && "opacity-50 cursor-not-allowed",
-            )}
-            style={{ paddingLeft: `${depth * 16 + 8}px` }}
-            onClick={() => !isDisabled && handleSelectFolder(node.id)}
-          >
-            {hasChildren ? (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleFolder(node.id);
-                }}
-                className="p-0.5"
-              >
-                {isExpanded ? (
-                  <CaretDown size={12} weight="bold" className="text-muted-foreground" />
-                ) : (
-                  <CaretRight size={12} weight="bold" className="text-muted-foreground" />
-                )}
-              </button>
-            ) : (
-              <span className="w-4" />
-            )}
-            {isExpanded ? (
-              <FolderOpen size={16} weight="duotone" className="text-muted-foreground" />
-            ) : (
-              <Folder size={16} weight="duotone" className="text-muted-foreground" />
-            )}
-            <span className="text-sm truncate flex-1">{node.title}</span>
-          </div>
-
-          {isExpanded && hasChildren && (
-            <div>{folderChildren.map((child) => renderNode(child, depth + 1))}</div>
-          )}
-        </div>
-      );
-    }
-    return renderNode;
-  }, [expandedFolders, selectedFolderId, target.noteId, handleSelectFolder, toggleFolder]);
 
   return (
     <Modal onClose={onClose} closeDisabled={isMoving} maxWidth="max-w-md">
@@ -271,16 +180,13 @@ export function NoteMoveDialog({ target, onClose }: NoteMoveDialogProps) {
               <span className="text-sm font-medium">Root (No folder)</span>
             </div>
 
-            <div className="py-1">
-              {availableFolders.length > 0 ? (
-                availableFolders.map((node) => renderFolderNode(node))
-              ) : (
-                <div className="px-3 py-4 text-center text-sm text-muted-foreground">
-                  No folders in{" "}
-                  {selectedVisibility === "personal" ? "Personal Space" : "Organization"}
-                </div>
-              )}
-            </div>
+            <NoteFolderPicker
+              key={selectedVisibility}
+              section={selectedVisibility}
+              excludeId={target.noteId}
+              selectedId={selectedFolderId}
+              onSelect={handleSelectFolder}
+            />
           </div>
         </div>
 

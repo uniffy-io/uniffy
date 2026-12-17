@@ -198,15 +198,12 @@ const SESSION_CLEANUP_TIMEOUT_MS = 2_000;
 async function clearEndedSessionStores(userId: string): Promise<void> {
   clearRecentItemsForUser(userId);
   clearStoredFilesFilters(userId);
-  // Imported on demand: the upload engine imports this module for its transport, and both
-  // register their databases with storage encryption when they load.
+  // Imported on demand: the upload engine imports this module for its transport, and registers
+  // its database with storage encryption when it loads.
   const uploads = import("@/features/files/upload").then(({ uploadService }) =>
     uploadService.purgeUser(userId),
   );
-  const notes = import("@/features/notes/utils/notesCache").then(({ clearAllCache }) =>
-    clearAllCache(),
-  );
-  const cleanup = Promise.allSettled([notes, uploads]);
+  const cleanup = Promise.allSettled([uploads]);
   await Promise.race([
     cleanup,
     new Promise((resolve) => setTimeout(resolve, SESSION_CLEANUP_TIMEOUT_MS)),

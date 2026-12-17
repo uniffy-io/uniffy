@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { DotsThree, Folder } from "phosphor-react-native";
 import type { ThemeColors } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import type { TreeNode } from "@features/notes/useNotesTree";
+import type { TreeNode } from "@features/notes/noteTree";
 import { NoteGlyph } from "@features/notes/components/NoteGlyph";
 
 /**
@@ -58,7 +58,6 @@ export function FolderRow({
   onPress: () => void;
   onDots: () => void;
 }) {
-  const childCount = node.children?.length ?? 0;
   return (
     <TouchableOpacity
       style={[
@@ -75,11 +74,6 @@ export function FolderRow({
       <Text style={[styles.title, { color: T.textBright }]} numberOfLines={1}>
         {node.title || "Untitled"}
       </Text>
-      {childCount > 0 ? (
-        <Text style={[styles.meta, { color: T.textDim }]}>
-          {childCount} {childCount === 1 ? "item" : "items"}
-        </Text>
-      ) : null}
       <TouchableOpacity onPress={onDots} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
         <DotsThree size={18} color={T.textDim} weight="bold" />
       </TouchableOpacity>

@@ -2,7 +2,6 @@
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy.core.content.base_operations import BaseContentOperations
 from uniffy.core.models.notes.note import Note
 from uniffy.core.search.indexer import SearchIndexer
-from uniffy.core.types import AccessMode, ContentType, NodeType, ParentSelection, SortOrder
+from uniffy.core.types import ContentType, NodeType, ParentSelection, SortOrder
+from uniffy.domains.notes.browse.listing import DEFAULT_PAGE_SIZE, NoteListPage, NoteListQuery
 from uniffy.domains.notes.browse.operations import NoteBrowser
+from uniffy.domains.notes.browse.pages import NotePages
 from uniffy.domains.notes.content.fields import extract_canvas_text
 from uniffy.domains.notes.registration import register_note_content
 from uniffy.domains.notes.sharing.queries import NoteSharingInfo, NoteSharingQueries
@@ -56,11 +57,6 @@ class NoteReader(BaseContentOperations[Note]):
         user_id: UUID,
         organization_id: UUID,
         parent_id: UUID | ParentSelection | None = None,
-        access_mode: AccessMode | None = None,
-        group_id: UUID | None = None,
-        personal_only: bool = False,
-        include_deleted: bool = False,
-        tag_ids: list[UUID] | None = None,
         node_types: list[NodeType] | None = None,
         page: int = 1,
         page_size: int = 50,
@@ -71,17 +67,36 @@ class NoteReader(BaseContentOperations[Note]):
             user_id=user_id,
             organization_id=organization_id,
             parent_id=parent_id,
-            access_mode=access_mode,
-            group_id=group_id,
-            personal_only=personal_only,
-            include_deleted=include_deleted,
-            tag_ids=tag_ids,
             node_types=node_types,
             page=page,
             page_size=page_size,
             sort_by=sort_by,
             sort_order=sort_order,
         )
+
+    async def list_page(
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        listing: NoteListQuery,
+        *,
+        cursor: str | None = None,
+        limit: int = DEFAULT_PAGE_SIZE,
+        include_counts: bool = False,
+        include_content: bool = False,
+    ) -> NoteListPage:
+        return await NotePages(self).list_page(
+            user_id,
+            organization_id,
+            listing,
+            cursor=cursor,
+            limit=limit,
+            include_counts=include_counts,
+            include_content=include_content,
+        )
+
+    async def ancestors(self, user_id: UUID, organization_id: UUID, note: Note) -> list[Note]:
+        return await NotePages(self).ancestors(user_id, organization_id, note)
 
     async def count_updates_by_day(
         self,
@@ -97,26 +112,3 @@ class NoteReader(BaseContentOperations[Note]):
         current_user_id: UUID,
     ) -> dict[UUID, NoteSharingInfo]:
         return await NoteSharingQueries(self).get_notes_sharing_info(notes, current_user_id)
-
-    async def _apply_access_filter(
-        self,
-        query: Any,
-        user_id: UUID,
-        organization_id: UUID,
-        *,
-        personal_only: bool,
-    ) -> Any:
-        return await NoteBrowser(self).apply_access_filter(
-            query,
-            user_id,
-            organization_id,
-            personal_only=personal_only,
-        )
-
-    @staticmethod
-    def _tag_filter_subquery(tag_ids: list[UUID]):
-        return NoteBrowser.tag_filter_subquery(tag_ids)
-
-    @staticmethod
-    def _group_member_subquery(organization_id: UUID, group_id: UUID):
-        return NoteBrowser.group_member_subquery(organization_id, group_id)
