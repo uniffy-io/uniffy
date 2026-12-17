@@ -1,5 +1,6 @@
 """The user chat stream passes on only the events of the organization it serves."""
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
 from types import SimpleNamespace
 from typing import Any
@@ -22,7 +23,7 @@ from uniffy.core.types import generate_id
 from uniffy.domains.chat.streaming import events as evt
 from uniffy.domains.chat.streaming import handlers as handlers_module
 from uniffy.domains.chat.streaming.handlers import ChatStreamHandlers
-from uniffy.domains.chat.streaming.scope import ChannelOrganizationFilter
+from uniffy.domains.chat.streaming.scope import ChannelOrganizationFilter, ChannelOrganizations
 
 
 class _Channels:
@@ -68,6 +69,101 @@ async def test_filter_looks_up_a_missing_channel_again() -> None:
     organizations[channel_id] = own_org
     assert await scope.admits({"channel_id": str(channel_id)})
     assert channels.calls == [channel_id, channel_id]
+
+
+class _HeldChannels(_Channels):
+    """Answers only once released, so every caller is already waiting when the row arrives."""
+
+    def __init__(self, organizations: dict[UUID, UUID]) -> None:
+        super().__init__(organizations)
+        self.release = asyncio.Event()
+        self.failures = 0
+
+    async def lookup(self, channel_id: UUID) -> UUID | None:
+        self.calls.append(channel_id)
+        await self.release.wait()
+        if self.failures:
+            self.failures -= 1
+            raise ConnectionError("pool timeout")
+        return self._organizations.get(channel_id)
+
+
+async def test_streams_waiting_on_one_channel_share_one_read() -> None:
+    org, channel_id = generate_id(), generate_id()
+    channels = _HeldChannels({channel_id: org})
+    shared = ChannelOrganizations(channels.lookup)
+    scopes = [ChannelOrganizationFilter(org, lookup=shared.lookup) for _ in range(300)]
+
+    waiting = [
+        asyncio.create_task(scope.admits({"channel_id": str(channel_id)})) for scope in scopes
+    ]
+    await asyncio.sleep(0)
+    channels.release.set()
+
+    assert all(await asyncio.gather(*waiting))
+    assert await ChannelOrganizationFilter(org, lookup=shared.lookup).admits({
+        "channel_id": str(channel_id)
+    })
+    assert channels.calls == [channel_id]
+
+
+async def test_a_stream_that_goes_away_does_not_cancel_the_shared_read() -> None:
+    org, channel_id = generate_id(), generate_id()
+    channels = _HeldChannels({channel_id: org})
+    shared = ChannelOrganizations(channels.lookup)
+
+    leaving = asyncio.create_task(shared.lookup(channel_id))
+    staying = asyncio.create_task(shared.lookup(channel_id))
+    await asyncio.sleep(0)
+    leaving.cancel()
+    channels.release.set()
+
+    assert await staying == org
+    with pytest.raises(asyncio.CancelledError):
+        await leaving
+    assert channels.calls == [channel_id]
+
+
+async def test_a_failed_read_reaches_every_waiter_and_is_read_again() -> None:
+    org, channel_id = generate_id(), generate_id()
+    channels = _HeldChannels({channel_id: org})
+    channels.failures = 1
+    shared = ChannelOrganizations(channels.lookup)
+
+    waiting = [asyncio.create_task(shared.lookup(channel_id)) for _ in range(3)]
+    await asyncio.sleep(0)
+    channels.release.set()
+    outcomes = await asyncio.gather(*waiting, return_exceptions=True)
+
+    assert all(isinstance(outcome, ConnectionError) for outcome in outcomes)
+    assert await shared.lookup(channel_id) == org
+    assert channels.calls == [channel_id, channel_id]
+
+
+async def test_a_missing_channel_is_read_again_by_the_shared_lookup() -> None:
+    org, channel_id = generate_id(), generate_id()
+    organizations: dict[UUID, UUID] = {}
+    channels = _Channels(organizations)
+    shared = ChannelOrganizations(channels.lookup)
+
+    assert await shared.lookup(channel_id) is None
+    organizations[channel_id] = org
+    assert await shared.lookup(channel_id) == org
+    assert await shared.lookup(channel_id) == org
+    assert channels.calls == [channel_id, channel_id]
+
+
+async def test_the_shared_lookup_forgets_the_least_recent_channel_past_its_bound() -> None:
+    org = generate_id()
+    first, second, third = generate_id(), generate_id(), generate_id()
+    channels = _Channels({first: org, second: org, third: org})
+    shared = ChannelOrganizations(channels.lookup, capacity=2)
+
+    for channel_id in (first, second, first, third, first, second):
+        assert await shared.lookup(channel_id) == org
+
+    # first stayed recent, so third pushed out second, which is read again.
+    assert channels.calls == [first, second, third, second]
 
 
 @pytest.fixture
