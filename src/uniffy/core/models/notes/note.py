@@ -23,6 +23,12 @@ class Note(SQLModel, table=True):
             "updated_at",
             postgresql_where=text("is_deleted = false AND outgoing_references IS NOT NULL"),
         ),
+        Index(
+            "ix_notes_notes_org_updated",
+            "organization_id",
+            "updated_at",
+            postgresql_where=text("is_deleted = false"),
+        ),
     )
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)

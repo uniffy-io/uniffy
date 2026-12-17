@@ -6,8 +6,18 @@
 
 let preferredTimeZone: string | null = null;
 
+// Resolving the zone builds a formatter, which costs tens of microseconds; date helpers ask
+// for it on every call, so a long list rendered thousands of formatters. The zone only changes
+// when the device moves, so a minute of staleness is invisible.
+const BROWSER_ZONE_TTL_MS = 60_000;
+let browserTimeZone: { zone: string; readAt: number } | null = null;
+
 export function getBrowserTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = Date.now();
+  if (!browserTimeZone || now - browserTimeZone.readAt > BROWSER_ZONE_TTL_MS) {
+    browserTimeZone = { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, readAt: now };
+  }
+  return browserTimeZone.zone;
 }
 
 export function setPreferredTimeZone(timeZone: string | null): void {

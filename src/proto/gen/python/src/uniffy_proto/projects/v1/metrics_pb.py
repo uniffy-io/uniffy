@@ -13,9 +13,11 @@ from typing import Literal, TYPE_CHECKING, TypeAlias
 
 from protobuf import Enum, Message
 from protobuf._codegen import file_desc
+from protobuf.wkt.google.protobuf import timestamp_pb
 
 if TYPE_CHECKING:
     from protobuf import DescFile
+    from protobuf.wkt.google.protobuf.timestamp_pb import Timestamp
 
 
 _TaskMetricsScopeFields: TypeAlias = Literal["projects", "project_ids", "people", "sprint"]
@@ -88,13 +90,13 @@ class GetTaskMetricsRequest(Message[_GetTaskMetricsRequestFields]):
             optional projects.v1.TaskMetricsScope scope = 3;
             ```
         limit:
-            Rows in task lists, 1 to 50 (default 8).
+            Rows in task lists, 1 to 50 (default 8). Due groups return up to this many per group.
 
             ```proto
             int32 limit = 4;
             ```
         days:
-            Days covered by the bug trend, 7 to 180 (default 30).
+            Days covered by the bug trend and the activity, 7 to 180 (default 30).
 
             ```proto
             int32 days = 5;
@@ -130,7 +132,7 @@ class GetTaskMetricsRequest(Message[_GetTaskMetricsRequestFields]):
         days: int
         time_zone: str
 
-_TaskMetricItemFields: TypeAlias = Literal["task_id", "project_id", "number", "title", "due_date", "assignee_ids", "status", "priority"]
+_TaskMetricItemFields: TypeAlias = Literal["task_id", "project_id", "number", "title", "due_date", "assignee_ids", "status", "priority", "task_type", "updated_at", "completed_at"]
 
 class TaskMetricItem(Message[_TaskMetricItemFields]):
     """
@@ -171,9 +173,21 @@ class TaskMetricItem(Message[_TaskMetricItemFields]):
             ```proto
             string priority = 8;
             ```
+        task_type:
+            ```proto
+            string task_type = 9;
+            ```
+        updated_at:
+            ```proto
+            optional google.protobuf.Timestamp updated_at = 10;
+            ```
+        completed_at:
+            ```proto
+            optional google.protobuf.Timestamp completed_at = 11;
+            ```
     """
 
-    __slots__ = ("task_id", "project_id", "number", "title", "due_date", "assignee_ids", "status", "priority")
+    __slots__ = ("task_id", "project_id", "number", "title", "due_date", "assignee_ids", "status", "priority", "task_type", "updated_at", "completed_at")
 
     if TYPE_CHECKING:
 
@@ -188,6 +202,9 @@ class TaskMetricItem(Message[_TaskMetricItemFields]):
             assignee_ids: list[str] | None = None,
             status: str = "",
             priority: str = "",
+            task_type: str = "",
+            updated_at: Timestamp | None = None,
+            completed_at: Timestamp | None = None,
         ) -> None:
             pass
 
@@ -199,6 +216,9 @@ class TaskMetricItem(Message[_TaskMetricItemFields]):
         assignee_ids: list[str]
         status: str
         priority: str
+        task_type: str
+        updated_at: Timestamp | None
+        completed_at: Timestamp | None
 
 _WorkloadRowFields: TypeAlias = Literal["user_id", "open", "overdue"]
 
@@ -475,6 +495,90 @@ class SprintProgress(Message[_SprintProgressFields]):
         completed: int
         burndown: list[BurndownPoint]
 
+_DueGroupsFields: TypeAlias = Literal["overdue", "due_today", "upcoming"]
+
+class DueGroups(Message[_DueGroupsFields]):
+    """
+    Open task counts per due date group. Upcoming holds tasks due after today and undated ones.
+
+    ```proto
+    message projects.v1.DueGroups
+    ```
+
+    Attributes:
+        overdue:
+            ```proto
+            int32 overdue = 1;
+            ```
+        due_today:
+            ```proto
+            int32 due_today = 2;
+            ```
+        upcoming:
+            ```proto
+            int32 upcoming = 3;
+            ```
+    """
+
+    __slots__ = ("overdue", "due_today", "upcoming")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            overdue: int = 0,
+            due_today: int = 0,
+            upcoming: int = 0,
+        ) -> None:
+            pass
+
+        overdue: int
+        due_today: int
+        upcoming: int
+
+_TaskActivityDayFields: TypeAlias = Literal["date", "updated", "completed"]
+
+class TaskActivityDay(Message[_TaskActivityDayFields]):
+    """
+    ```proto
+    message projects.v1.TaskActivityDay
+    ```
+
+    Attributes:
+        date:
+            YYYY-MM-DD in the request time zone.
+
+            ```proto
+            string date = 1;
+            ```
+        updated:
+            ```proto
+            int32 updated = 2;
+            ```
+        completed:
+            ```proto
+            int32 completed = 3;
+            ```
+    """
+
+    __slots__ = ("date", "updated", "completed")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            date: str = "",
+            updated: int = 0,
+            completed: int = 0,
+        ) -> None:
+            pass
+
+        date: str
+        updated: int
+        completed: int
+
 _MetricProjectFields: TypeAlias = Literal["id", "name", "slug"]
 
 class MetricProject(Message[_MetricProjectFields]):
@@ -517,7 +621,7 @@ class MetricProject(Message[_MetricProjectFields]):
         name: str
         slug: str
 
-_GetTaskMetricsResponseFields: TypeAlias = Literal["total", "items", "workload", "status_by_project", "bug_trend", "sprints", "projects"]
+_GetTaskMetricsResponseFields: TypeAlias = Literal["total", "items", "workload", "status_by_project", "bug_trend", "sprints", "projects", "due_groups", "activity"]
 
 class GetTaskMetricsResponse(Message[_GetTaskMetricsResponseFields]):
     """
@@ -527,13 +631,15 @@ class GetTaskMetricsResponse(Message[_GetTaskMetricsResponseFields]):
 
     Attributes:
         total:
-            The headline count: overdue, blocked or in-review tasks, or open tasks for workload.
+            The headline count: overdue, blocked or in-review tasks, open tasks for workload and due
+            groups, or the rows returned for recently updated tasks.
 
             ```proto
             int32 total = 1;
             ```
         items:
-            The first rows behind the headline count, most urgent first.
+            The first rows behind the headline count, most urgent first. Due groups list overdue rows,
+            then due today, then upcoming; recently updated lists the newest change first.
 
             ```proto
             repeated projects.v1.TaskMetricItem items = 2;
@@ -560,9 +666,19 @@ class GetTaskMetricsResponse(Message[_GetTaskMetricsResponseFields]):
             ```proto
             repeated projects.v1.MetricProject projects = 7;
             ```
+        due_groups:
+            ```proto
+            optional projects.v1.DueGroups due_groups = 8;
+            ```
+        activity:
+            One entry per day of the requested range, oldest first.
+
+            ```proto
+            repeated projects.v1.TaskActivityDay activity = 9;
+            ```
     """
 
-    __slots__ = ("total", "items", "workload", "status_by_project", "bug_trend", "sprints", "projects")
+    __slots__ = ("total", "items", "workload", "status_by_project", "bug_trend", "sprints", "projects", "due_groups", "activity")
 
     if TYPE_CHECKING:
 
@@ -576,6 +692,8 @@ class GetTaskMetricsResponse(Message[_GetTaskMetricsResponseFields]):
             bug_trend: list[BugTrendPoint] | None = None,
             sprints: list[SprintProgress] | None = None,
             projects: list[MetricProject] | None = None,
+            due_groups: DueGroups | None = None,
+            activity: list[TaskActivityDay] | None = None,
         ) -> None:
             pass
 
@@ -586,6 +704,8 @@ class GetTaskMetricsResponse(Message[_GetTaskMetricsResponseFields]):
         bug_trend: list[BugTrendPoint]
         sprints: list[SprintProgress]
         projects: list[MetricProject]
+        due_groups: DueGroups | None
+        activity: list[TaskActivityDay]
 
 class TaskMetric(Enum):
     """
@@ -636,6 +756,24 @@ class TaskMetric(Enum):
             ```proto
             TASK_METRIC_REVIEW_QUEUE = 7
             ```
+        DUE_GROUPS:
+            Open tasks split by due date into overdue, due today and upcoming.
+
+            ```proto
+            TASK_METRIC_DUE_GROUPS = 8
+            ```
+        RECENTLY_UPDATED:
+            Tasks most recently updated, open or completed.
+
+            ```proto
+            TASK_METRIC_RECENTLY_UPDATED = 9
+            ```
+        ACTIVITY:
+            Tasks updated and tasks completed per day.
+
+            ```proto
+            TASK_METRIC_ACTIVITY = 10
+            ```
     """
 
     UNSPECIFIED = 0
@@ -646,6 +784,9 @@ class TaskMetric(Enum):
     STATUS_BY_PROJECT = 5
     BUG_TREND = 6
     REVIEW_QUEUE = 7
+    DUE_GROUPS = 8
+    RECENTLY_UPDATED = 9
+    ACTIVITY = 10
 
 class MetricProjectScope(Enum):
     """
@@ -738,8 +879,10 @@ class MetricSprintScope(Enum):
 
 
 _DESC = file_desc(
-    b'\n\x19projects/v1/metrics.proto\x12\x0bprojects.v1"\xe0\x01\n\x10TaskMetricsScope\x12;\n\x08projects\x18\x01 \x01(\x0e2\x1f.projects.v1.MetricProjectScopeR\x08projects\x12\x1f\n\x0bproject_ids\x18\x02 \x03(\tR\nprojectIds\x126\n\x06people\x18\x03 \x01(\x0e2\x1e.projects.v1.MetricPeopleScopeR\x06people\x126\n\x06sprint\x18\x04 \x01(\x0e2\x1e.projects.v1.MetricSprintScopeR\x06sprint"\xed\x01\n\x15GetTaskMetricsRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12/\n\x06metric\x18\x02 \x01(\x0e2\x17.projects.v1.TaskMetricR\x06metric\x123\n\x05scope\x18\x03 \x01(\x0b2\x1d.projects.v1.TaskMetricsScopeR\x05scope\x12\x14\n\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x12\n\x04days\x18\x05 \x01(\x05R\x04days\x12\x1b\n\ttime_zone\x18\x06 \x01(\tR\x08timeZone"\xe8\x01\n\x0eTaskMetricItem\x12\x17\n\x07task_id\x18\x01 \x01(\tR\x06taskId\x12\x1d\n\nproject_id\x18\x02 \x01(\tR\tprojectId\x12\x16\n\x06number\x18\x03 \x01(\x05R\x06number\x12\x14\n\x05title\x18\x04 \x01(\tR\x05title\x12\x19\n\x08due_date\x18\x05 \x01(\tR\x07dueDate\x12!\n\x0cassignee_ids\x18\x06 \x03(\tR\x0bassigneeIds\x12\x16\n\x06status\x18\x07 \x01(\tR\x06status\x12\x1a\n\x08priority\x18\x08 \x01(\tR\x08priority"T\n\x0bWorkloadRow\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x12\n\x04open\x18\x02 \x01(\x05R\x04open\x12\x18\n\x07overdue\x18\x03 \x01(\x05R\x07overdue"\xe9\x02\n\x10ProjectStatusRow\x12\x1d\n\nproject_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n\x04todo\x18\x02 \x01(\x05R\x04todo\x12\x1f\n\x0bin_progress\x18\x03 \x01(\x05R\ninProgress\x12\x16\n\x06review\x18\x04 \x01(\x05R\x06review\x12\x1c\n\tcompleted\x18\x05 \x01(\x05R\tcompleted\x12&\n\x0ftop_level_total\x18\x06 \x01(\x05R\rtopLevelTotal\x12.\n\x13top_level_completed\x18\x07 \x01(\x05R\x11topLevelCompleted\x12\x18\n\x07overdue\x18\x08 \x01(\x05R\x07overdue\x12+\n\x11estimated_minutes\x18\t \x01(\x03R\x10estimatedMinutes\x12,\n\x12time_spent_minutes\x18\n \x01(\x03R\x10timeSpentMinutes"S\n\rBugTrendPoint\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x16\n\x06opened\x18\x02 \x01(\x05R\x06opened\x12\x16\n\x06closed\x18\x03 \x01(\x05R\x06closed"A\n\rBurndownPoint\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x1c\n\tremaining\x18\x02 \x01(\x05R\tremaining"\x86\x02\n\x0eSprintProgress\x12\x1b\n\tsprint_id\x18\x01 \x01(\tR\x08sprintId\x12\x1d\n\nproject_id\x18\x02 \x01(\tR\tprojectId\x12\x12\n\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n\nstart_date\x18\x04 \x01(\tR\tstartDate\x12\x19\n\x08end_date\x18\x05 \x01(\tR\x07endDate\x12\x14\n\x05total\x18\x06 \x01(\x05R\x05total\x12\x1c\n\tcompleted\x18\x07 \x01(\x05R\tcompleted\x126\n\x08burndown\x18\x08 \x03(\x0b2\x1a.projects.v1.BurndownPointR\x08burndown"G\n\rMetricProject\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n\x04slug\x18\x03 \x01(\tR\x04slug"\x8a\x03\n\x16GetTaskMetricsResponse\x12\x14\n\x05total\x18\x01 \x01(\x05R\x05total\x121\n\x05items\x18\x02 \x03(\x0b2\x1b.projects.v1.TaskMetricItemR\x05items\x124\n\x08workload\x18\x03 \x03(\x0b2\x18.projects.v1.WorkloadRowR\x08workload\x12I\n\x11status_by_project\x18\x04 \x03(\x0b2\x1d.projects.v1.ProjectStatusRowR\x0fstatusByProject\x127\n\tbug_trend\x18\x05 \x03(\x0b2\x1a.projects.v1.BugTrendPointR\x08bugTrend\x125\n\x07sprints\x18\x06 \x03(\x0b2\x1b.projects.v1.SprintProgressR\x07sprints\x126\n\x08projects\x18\x07 \x03(\x0b2\x1a.projects.v1.MetricProjectR\x08projects*\xf2\x01\n\nTaskMetric\x12\x1b\n\x17TASK_METRIC_UNSPECIFIED\x10\x00\x12\x1f\n\x1bTASK_METRIC_SPRINT_PROGRESS\x10\x01\x12\x17\n\x13TASK_METRIC_OVERDUE\x10\x02\x12\x17\n\x13TASK_METRIC_BLOCKED\x10\x03\x12\x18\n\x14TASK_METRIC_WORKLOAD\x10\x04\x12!\n\x1dTASK_METRIC_STATUS_BY_PROJECT\x10\x05\x12\x19\n\x15TASK_METRIC_BUG_TREND\x10\x06\x12\x1c\n\x18TASK_METRIC_REVIEW_QUEUE\x10\x07*\xa1\x01\n\x12MetricProjectScope\x12$\n METRIC_PROJECT_SCOPE_UNSPECIFIED\x10\x00\x12\x1c\n\x18METRIC_PROJECT_SCOPE_ALL\x10\x01\x12$\n METRIC_PROJECT_SCOPE_MY_PROJECTS\x10\x02\x12!\n\x1dMETRIC_PROJECT_SCOPE_SELECTED\x10\x03*\x98\x01\n\x11MetricPeopleScope\x12#\n\x1fMETRIC_PEOPLE_SCOPE_UNSPECIFIED\x10\x00\x12 \n\x1cMETRIC_PEOPLE_SCOPE_EVERYONE\x10\x01\x12\x1a\n\x16METRIC_PEOPLE_SCOPE_ME\x10\x02\x12 \n\x1cMETRIC_PEOPLE_SCOPE_MY_TEAMS\x10\x03*u\n\x11MetricSprintScope\x12#\n\x1fMETRIC_SPRINT_SCOPE_UNSPECIFIED\x10\x00\x12\x1b\n\x17METRIC_SPRINT_SCOPE_ANY\x10\x01\x12\x1e\n\x1aMETRIC_SPRINT_SCOPE_ACTIVE\x10\x02B=Z;github.com/uniffy-io/uniffy-proto-go/projects/v1;projectsv1b\x06proto3',
-    [],
+    b'\n\x19projects/v1/metrics.proto\x12\x0bprojects.v1\x1a\x1fgoogle/protobuf/timestamp.proto"\xe0\x01\n\x10TaskMetricsScope\x12;\n\x08projects\x18\x01 \x01(\x0e2\x1f.projects.v1.MetricProjectScopeR\x08projects\x12\x1f\n\x0bproject_ids\x18\x02 \x03(\tR\nprojectIds\x126\n\x06people\x18\x03 \x01(\x0e2\x1e.projects.v1.MetricPeopleScopeR\x06people\x126\n\x06sprint\x18\x04 \x01(\x0e2\x1e.projects.v1.MetricSprintScopeR\x06sprint"\xed\x01\n\x15GetTaskMetricsRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12/\n\x06metric\x18\x02 \x01(\x0e2\x17.projects.v1.TaskMetricR\x06metric\x123\n\x05scope\x18\x03 \x01(\x0b2\x1d.projects.v1.TaskMetricsScopeR\x05scope\x12\x14\n\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x12\n\x04days\x18\x05 \x01(\x05R\x04days\x12\x1b\n\ttime_zone\x18\x06 \x01(\tR\x08timeZone"\x95\x03\n\x0eTaskMetricItem\x12\x17\n\x07task_id\x18\x01 \x01(\tR\x06taskId\x12\x1d\n\nproject_id\x18\x02 \x01(\tR\tprojectId\x12\x16\n\x06number\x18\x03 \x01(\x05R\x06number\x12\x14\n\x05title\x18\x04 \x01(\tR\x05title\x12\x19\n\x08due_date\x18\x05 \x01(\tR\x07dueDate\x12!\n\x0cassignee_ids\x18\x06 \x03(\tR\x0bassigneeIds\x12\x16\n\x06status\x18\x07 \x01(\tR\x06status\x12\x1a\n\x08priority\x18\x08 \x01(\tR\x08priority\x12\x1b\n\ttask_type\x18\t \x01(\tR\x08taskType\x129\n\nupdated_at\x18\n \x01(\x0b2\x1a.google.protobuf.TimestampR\tupdatedAt\x12B\n\x0ccompleted_at\x18\x0b \x01(\x0b2\x1a.google.protobuf.TimestampH\x00R\x0bcompletedAt\x88\x01\x01B\x0f\n\r_completed_at"T\n\x0bWorkloadRow\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x12\n\x04open\x18\x02 \x01(\x05R\x04open\x12\x18\n\x07overdue\x18\x03 \x01(\x05R\x07overdue"\xe9\x02\n\x10ProjectStatusRow\x12\x1d\n\nproject_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n\x04todo\x18\x02 \x01(\x05R\x04todo\x12\x1f\n\x0bin_progress\x18\x03 \x01(\x05R\ninProgress\x12\x16\n\x06review\x18\x04 \x01(\x05R\x06review\x12\x1c\n\tcompleted\x18\x05 \x01(\x05R\tcompleted\x12&\n\x0ftop_level_total\x18\x06 \x01(\x05R\rtopLevelTotal\x12.\n\x13top_level_completed\x18\x07 \x01(\x05R\x11topLevelCompleted\x12\x18\n\x07overdue\x18\x08 \x01(\x05R\x07overdue\x12+\n\x11estimated_minutes\x18\t \x01(\x03R\x10estimatedMinutes\x12,\n\x12time_spent_minutes\x18\n \x01(\x03R\x10timeSpentMinutes"S\n\rBugTrendPoint\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x16\n\x06opened\x18\x02 \x01(\x05R\x06opened\x12\x16\n\x06closed\x18\x03 \x01(\x05R\x06closed"A\n\rBurndownPoint\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x1c\n\tremaining\x18\x02 \x01(\x05R\tremaining"\x86\x02\n\x0eSprintProgress\x12\x1b\n\tsprint_id\x18\x01 \x01(\tR\x08sprintId\x12\x1d\n\nproject_id\x18\x02 \x01(\tR\tprojectId\x12\x12\n\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n\nstart_date\x18\x04 \x01(\tR\tstartDate\x12\x19\n\x08end_date\x18\x05 \x01(\tR\x07endDate\x12\x14\n\x05total\x18\x06 \x01(\x05R\x05total\x12\x1c\n\tcompleted\x18\x07 \x01(\x05R\tcompleted\x126\n\x08burndown\x18\x08 \x03(\x0b2\x1a.projects.v1.BurndownPointR\x08burndown"^\n\tDueGroups\x12\x18\n\x07overdue\x18\x01 \x01(\x05R\x07overdue\x12\x1b\n\tdue_today\x18\x02 \x01(\x05R\x08dueToday\x12\x1a\n\x08upcoming\x18\x03 \x01(\x05R\x08upcoming"]\n\x0fTaskActivityDay\x12\x12\n\x04date\x18\x01 \x01(\tR\x04date\x12\x18\n\x07updated\x18\x02 \x01(\x05R\x07updated\x12\x1c\n\tcompleted\x18\x03 \x01(\x05R\tcompleted"G\n\rMetricProject\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n\x04slug\x18\x03 \x01(\tR\x04slug"\xfb\x03\n\x16GetTaskMetricsResponse\x12\x14\n\x05total\x18\x01 \x01(\x05R\x05total\x121\n\x05items\x18\x02 \x03(\x0b2\x1b.projects.v1.TaskMetricItemR\x05items\x124\n\x08workload\x18\x03 \x03(\x0b2\x18.projects.v1.WorkloadRowR\x08workload\x12I\n\x11status_by_project\x18\x04 \x03(\x0b2\x1d.projects.v1.ProjectStatusRowR\x0fstatusByProject\x127\n\tbug_trend\x18\x05 \x03(\x0b2\x1a.projects.v1.BugTrendPointR\x08bugTrend\x125\n\x07sprints\x18\x06 \x03(\x0b2\x1b.projects.v1.SprintProgressR\x07sprints\x126\n\x08projects\x18\x07 \x03(\x0b2\x1a.projects.v1.MetricProjectR\x08projects\x125\n\ndue_groups\x18\x08 \x01(\x0b2\x16.projects.v1.DueGroupsR\tdueGroups\x128\n\x08activity\x18\t \x03(\x0b2\x1c.projects.v1.TaskActivityDayR\x08activity*\xca\x02\n\nTaskMetric\x12\x1b\n\x17TASK_METRIC_UNSPECIFIED\x10\x00\x12\x1f\n\x1bTASK_METRIC_SPRINT_PROGRESS\x10\x01\x12\x17\n\x13TASK_METRIC_OVERDUE\x10\x02\x12\x17\n\x13TASK_METRIC_BLOCKED\x10\x03\x12\x18\n\x14TASK_METRIC_WORKLOAD\x10\x04\x12!\n\x1dTASK_METRIC_STATUS_BY_PROJECT\x10\x05\x12\x19\n\x15TASK_METRIC_BUG_TREND\x10\x06\x12\x1c\n\x18TASK_METRIC_REVIEW_QUEUE\x10\x07\x12\x1a\n\x16TASK_METRIC_DUE_GROUPS\x10\x08\x12 \n\x1cTASK_METRIC_RECENTLY_UPDATED\x10\t\x12\x18\n\x14TASK_METRIC_ACTIVITY\x10\n*\xa1\x01\n\x12MetricProjectScope\x12$\n METRIC_PROJECT_SCOPE_UNSPECIFIED\x10\x00\x12\x1c\n\x18METRIC_PROJECT_SCOPE_ALL\x10\x01\x12$\n METRIC_PROJECT_SCOPE_MY_PROJECTS\x10\x02\x12!\n\x1dMETRIC_PROJECT_SCOPE_SELECTED\x10\x03*\x98\x01\n\x11MetricPeopleScope\x12#\n\x1fMETRIC_PEOPLE_SCOPE_UNSPECIFIED\x10\x00\x12 \n\x1cMETRIC_PEOPLE_SCOPE_EVERYONE\x10\x01\x12\x1a\n\x16METRIC_PEOPLE_SCOPE_ME\x10\x02\x12 \n\x1cMETRIC_PEOPLE_SCOPE_MY_TEAMS\x10\x03*u\n\x11MetricSprintScope\x12#\n\x1fMETRIC_SPRINT_SCOPE_UNSPECIFIED\x10\x00\x12\x1b\n\x17METRIC_SPRINT_SCOPE_ANY\x10\x01\x12\x1e\n\x1aMETRIC_SPRINT_SCOPE_ACTIVE\x10\x02B=Z;github.com/uniffy-io/uniffy-proto-go/projects/v1;projectsv1b\x06proto3',
+    [
+        timestamp_pb.desc(),
+    ],
     {
         "TaskMetricsScope": TaskMetricsScope,
         "GetTaskMetricsRequest": GetTaskMetricsRequest,
@@ -749,6 +892,8 @@ _DESC = file_desc(
         "BugTrendPoint": BugTrendPoint,
         "BurndownPoint": BurndownPoint,
         "SprintProgress": SprintProgress,
+        "DueGroups": DueGroups,
+        "TaskActivityDay": TaskActivityDay,
         "MetricProject": MetricProject,
         "GetTaskMetricsResponse": GetTaskMetricsResponse,
         "TaskMetric": TaskMetric,

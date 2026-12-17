@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { useAppSelector } from "@/app/hooks";
-import { useMyTasks } from "@/features/dashboard/hooks/useMyTasks";
+import { MY_TASKS_DIALOG_ROWS, useMyTasks } from "@/features/dashboard/hooks/useMyTasks";
 import { MyTaskSection } from "@/features/dashboard/components/widgets/MyTaskSection";
+import { WidgetSkeleton } from "@/features/dashboard/components/widgets/WidgetCard";
 
 export type MyTasksView = "overdue" | "dueToday" | "upcoming" | "all";
 
@@ -29,13 +29,20 @@ interface MyTasksDialogProps {
 
 export function MyTasksDialog({ initialView, onClose }: MyTasksDialogProps) {
   const [view, setView] = useState<MyTasksView>(initialView);
-  const projects = useAppSelector((state) => state.projects.projects);
-  const { overdue, dueToday, upcoming, totalCount } = useMyTasks();
+  const {
+    overdue,
+    dueToday,
+    upcoming,
+    counts: groupCounts,
+    totalCount,
+    projects,
+    loading,
+  } = useMyTasks(MY_TASKS_DIALOG_ROWS);
 
   const counts: Record<MyTasksView, number> = {
-    overdue: overdue.length,
-    dueToday: dueToday.length,
-    upcoming: upcoming.length,
+    overdue: groupCounts.overdue,
+    dueToday: groupCounts.dueToday,
+    upcoming: groupCounts.upcoming,
     all: totalCount,
   };
   const sections = [
@@ -72,7 +79,9 @@ export function MyTasksDialog({ initialView, onClose }: MyTasksDialogProps) {
         />
       </div>
       <ModalBody scrollable={false} className="flex-1 min-h-0 overflow-y-auto space-y-3">
-        {counts[view] === 0 ? (
+        {loading ? (
+          <WidgetSkeleton rows={6} />
+        ) : counts[view] === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{EMPTY_COPY[view]}</p>
         ) : (
           sections
@@ -83,7 +92,9 @@ export function MyTasksDialog({ initialView, onClose }: MyTasksDialogProps) {
                 label={section.label}
                 tone={section.tone}
                 tasks={section.tasks}
+                count={counts[section.view]}
                 projects={projects}
+                showRemainder
               />
             ))
         )}

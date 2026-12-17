@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { NotePencil, ArrowRight } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
+import { newest } from "@/shared/utils/newest";
 import { cn } from "@/shared/utils/cn";
 import {
   WidgetCard,
@@ -20,16 +21,15 @@ export function RecentNotesWidget() {
   const notes = useAppSelector((state) => state.notes?.notes ?? {});
   const isLoading = useAppSelector((state) => state.notes?.loading ?? false);
 
-  const recentNotes = useMemo(() => {
-    return Object.values(notes)
-      .filter((n) => !n.isDeleted)
-      .sort((a, b) => {
-        const aTime = a.updatedAt?.seconds ?? 0;
-        const bTime = b.updatedAt?.seconds ?? 0;
-        return bTime - aTime;
-      })
-      .slice(0, 5);
-  }, [notes]);
+  const recentNotes = useMemo(
+    () =>
+      newest(
+        Object.values(notes).filter((n) => !n.isDeleted),
+        (n) => Number(n.updatedAt?.seconds ?? 0),
+        5,
+      ),
+    [notes],
+  );
 
   const isEmpty = recentNotes.length === 0 && !isLoading;
 
@@ -51,7 +51,7 @@ export function RecentNotesWidget() {
         ) : null
       }
     >
-      {isLoading && Object.keys(notes).length === 0 ? (
+      {isLoading && recentNotes.length === 0 ? (
         <WidgetSkeleton rows={4} />
       ) : isEmpty ? (
         <EmptyWidget

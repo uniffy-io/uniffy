@@ -70,8 +70,7 @@ export function QuickStatsWidget() {
   const unreadCount = useAppSelector((state) => state.notifications?.unreadCount ?? 0);
   const notificationsLoading = useAppSelector((state) => state.notifications?.loading ?? false);
 
-  const tasksLoading = useAppSelector((state) => state.projects?.loading?.tasks ?? false);
-  const { dueToday } = useMyTasks();
+  const { counts: taskCounts, loading: tasksLoading } = useMyTasks();
   const [isDueTodayOpen, setIsDueTodayOpen] = useState(false);
 
   const events = useAppSelector((state) => state.calendar?.events ?? {});
@@ -104,7 +103,7 @@ export function QuickStatsWidget() {
     {
       icon: Target,
       label: "Tasks due",
-      value: dueToday.length,
+      value: taskCounts.dueToday,
       target: { onSelect: () => setIsDueTodayOpen(true) },
       iconColor: "bg-gradient-to-br from-teal-500 to-teal-600",
       loading: tasksLoading,

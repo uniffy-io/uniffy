@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CheckSquare, ArrowRight } from "@phosphor-icons/react";
-import { useAppSelector } from "@/app/hooks";
 import {
   WidgetCard,
   EmptyWidget,
@@ -16,12 +15,9 @@ const MAX_TASKS = 8;
 export function MyTasksWidget() {
   const navigate = useNavigate();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const hasTasks = useAppSelector((state) => Object.keys(state.projects.tasks).length > 0);
-  const projects = useAppSelector((state) => state.projects.projects);
-  const isLoading = useAppSelector((state) => state.projects.loading.tasks);
-  const { overdue, dueToday, upcoming, totalCount } = useMyTasks();
+  const { overdue, dueToday, upcoming, counts, totalCount, projects, loading } = useMyTasks();
 
-  const isEmpty = totalCount === 0 && !isLoading;
+  const isEmpty = totalCount === 0 && !loading;
   const overdueRows = Math.min(overdue.length, MAX_TASKS);
   const todayRows = Math.min(dueToday.length, MAX_TASKS - overdueRows);
   const upcomingRows = MAX_TASKS - overdueRows - todayRows;
@@ -47,7 +43,7 @@ export function MyTasksWidget() {
           ) : null
         }
       >
-        {isLoading && !hasTasks ? (
+        {loading ? (
           <WidgetSkeleton rows={4} />
         ) : isEmpty ? (
           <EmptyWidget
@@ -65,6 +61,7 @@ export function MyTasksWidget() {
               label="Overdue"
               tone="overdue"
               tasks={overdue}
+              count={counts.overdue}
               projects={projects}
               limit={overdueRows}
             />
@@ -72,6 +69,7 @@ export function MyTasksWidget() {
               label="Due today"
               tone="today"
               tasks={dueToday}
+              count={counts.dueToday}
               projects={projects}
               limit={todayRows}
             />
@@ -79,6 +77,7 @@ export function MyTasksWidget() {
               label="Upcoming"
               tone="upcoming"
               tasks={upcoming}
+              count={counts.upcoming}
               projects={projects}
               limit={upcomingRows}
             />

@@ -2,11 +2,14 @@
 
 from uuid import UUID
 
+from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
 from uniffy_proto.notes.v1.notes_pb import (
     GetBacklinksRequest,
     GetBacklinksResponse,
+    GetNoteActivityRequest,
+    GetNoteActivityResponse,
     GetNoteRequest,
     GetNoteResponse,
     ListNotesRequest,
@@ -16,6 +19,7 @@ from uniffy_proto.notes.v1.notes_pb import (
 from uniffy.core.auth.permissions import resolve_effective_policy
 from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.auth.principal import current_user_id
+from uniffy.core.converters import timestamp_to_datetime
 from uniffy.core.converters.common_proto import access_mode_from_proto
 from uniffy.core.types import ContentType, ParentSelection, SortOrder
 from uniffy.domains.notes.converters import note_to_proto, note_to_reference
@@ -188,3 +192,25 @@ class NoteQueryHandlers:
             raise
         except Exception as exc:
             raise map_domain_error("get_backlinks", exc) from exc
+
+    async def get_note_activity(
+        self,
+        request: GetNoteActivityRequest,
+        ctx: RequestContext,
+    ) -> GetNoteActivityResponse:
+        user_id = current_user_id()
+        organization_id = parse_uuid(request.organization_id, "organization_id")
+        try:
+            day_starts = [timestamp_to_datetime(start) for start in request.day_starts]
+        except ValueError, OverflowError, OSError:
+            raise ConnectError(Code.INVALID_ARGUMENT, "Invalid day_starts") from None
+        try:
+            async with open_session() as session:
+                counts = await NoteReader(session).count_updates_by_day(
+                    user_id, organization_id, day_starts
+                )
+                return GetNoteActivityResponse(counts=counts)
+        except ConnectError:
+            raise
+        except Exception as exc:
+            raise map_domain_error("get_note_activity", exc) from exc

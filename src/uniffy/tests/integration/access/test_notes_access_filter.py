@@ -7,6 +7,8 @@ check that is to put a private note in the database and confirm the admin's
 list does not contain it.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from uniffy.core.types import AccessMode, generate_id
@@ -115,3 +117,26 @@ class TestFilters:
             access_mode=AccessMode.OWNER_ONLY,
         )
         assert listed == {access.private_note_id}
+
+
+def _recent_days() -> list[datetime]:
+    """Yesterday and today in UTC, so a fixture written just before midnight still counts."""
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return [today - timedelta(days=1), today]
+
+
+async def _activity(session, user_id, org_id) -> int:
+    return sum(await NoteReader(session).count_updates_by_day(user_id, org_id, _recent_days()))
+
+
+class TestNoteActivity:
+    async def test_counts_only_the_notes_each_caller_can_read(self, session, access) -> None:
+        assert await _activity(session, access.member_id, access.org_id) == 5
+        assert await _activity(session, access.admin_id, access.org_id) == 3
+        assert await _activity(session, access.owner_id, access.org_id) == 2
+        assert await _activity(session, access.peer_id, access.org_id) == 3
+
+    async def test_a_deactivated_member_or_outsider_counts_nothing(self, session, access) -> None:
+        assert await _activity(session, access.ghost_id, access.org_id) == 0
+        assert await _activity(session, access.outsider_id, access.org_id) == 0
+        assert await _activity(session, access.member_id, access.other_org_id) == 0

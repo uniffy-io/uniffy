@@ -11,8 +11,7 @@ import { RECENT_FILES_LIST, RECENT_FILES_PAGE_SIZE } from "@/features/files/stor
 import { selectRecentFilesStale } from "@/features/files/store/selectors";
 import { fetchEventsInRange, fetchCategories } from "@/features/calendar/store/calendarThunks";
 import { fetchCalendars } from "@/features/calendar/store/calendarsThunks";
-import { fetchProjects, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
-import { selectTaskListLoadedIds } from "@/features/projects/store/projectsSlice";
+import { fetchProjects } from "@/features/projects/store/projectsThunks";
 import { refreshTaskMetrics } from "@/features/dashboard/store/dashboardThunks";
 
 function fetchUpcomingEvents(dispatch: AppDispatch) {
@@ -22,16 +21,13 @@ function fetchUpcomingEvents(dispatch: AppDispatch) {
   dispatch(fetchEventsInRange({ startDate, endDate }));
 }
 
-// The widgets sample across projects; loading every page here would pull every task in the org.
-function fetchTaskSample(dispatch: AppDispatch, projectId: string) {
-  dispatch(fetchProjectTasks({ projectId, firstPageOnly: true }));
-}
-
-/** Loads what the dashboard reads; `refresh` reloads it on demand. */
+/**
+ * Loads what the dashboard reads; `refresh` reloads it on demand. Task widgets ask the server for
+ * counts and their first rows, so no task list loads here: its cost would grow with the org.
+ */
 export function useDashboardFetch(): { refresh: () => void } {
   const dispatch = useAppDispatch();
   const fetchedRef = useRef(false);
-  const tasksFetchedRef = useRef(false);
 
   const orgId = useAppSelector((state) => state.auth.currentOrganizationId);
   const notesCount = useAppSelector((state) => Object.keys(state.notes?.notes ?? {}).length);
@@ -40,8 +36,6 @@ export function useDashboardFetch(): { refresh: () => void } {
   const projectsCount = useAppSelector(
     (state) => Object.keys(state.projects?.projects ?? {}).length,
   );
-  const projects = useAppSelector((state) => state.projects.projects);
-  const taskListLoadedIds = useAppSelector(selectTaskListLoadedIds);
   const recentFilesStale = useAppSelector(selectRecentFilesStale);
 
   useEffect(() => {
@@ -80,32 +74,13 @@ export function useDashboardFetch(): { refresh: () => void } {
     }
   }, [dispatch, orgId, recentFilesStale]);
 
-  // Tasks are scoped per project, so this waits for the project list. A project opened earlier in
-  // the session already holds its tasks; every other project still needs its sample.
-  useEffect(() => {
-    if (tasksFetchedRef.current) return;
-    const ids = Object.keys(projects);
-    if (ids.length === 0) return;
-    tasksFetchedRef.current = true;
-
-    for (const id of ids) {
-      if (!taskListLoadedIds[id]) fetchTaskSample(dispatch, id);
-    }
-  }, [projects, taskListLoadedIds, dispatch]);
-
   const refresh = useCallback(() => {
     dispatch(fetchNotes({ page: 1, pageSize: 50 }));
     dispatch(fetchFilesPage({ params: RECENT_FILES_LIST, pageSize: RECENT_FILES_PAGE_SIZE }));
     fetchUpcomingEvents(dispatch);
     dispatch(fetchNotifications());
     void dispatch(refreshTaskMetrics());
-    void dispatch(fetchProjects())
-      .unwrap()
-      .then((fresh) => {
-        for (const project of fresh) fetchTaskSample(dispatch, project.id);
-      })
-      // The rejected thunk already surfaced through the error toast middleware.
-      .catch(() => {});
+    void dispatch(fetchProjects());
   }, [dispatch]);
 
   return { refresh };

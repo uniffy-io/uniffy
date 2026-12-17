@@ -1,53 +1,24 @@
 import { calendarDayKey } from "@/shared/utils/dateFormatting";
-import type { Task } from "@/features/projects/types/project";
+import type { MetricTask } from "@/features/dashboard/types";
 
 export interface MyTaskGroups {
-  overdue: Task[];
-  dueToday: Task[];
+  overdue: MetricTask[];
+  dueToday: MetricTask[];
   /** Due after today first, then undated tasks. */
-  upcoming: Task[];
-}
-
-function byTitle(a: Task, b: Task): number {
-  return (a.title ?? "").localeCompare(b.title ?? "");
+  upcoming: MetricTask[];
 }
 
 /**
- * Open tasks assigned to `userId`, bucketed against `todayKey` (the effective zone's `YYYY-MM-DD`).
- * Due dates compare as calendar days, so a task due today is never overdue in any zone.
+ * Splits the server's due group rows against `todayKey` (the effective zone's `YYYY-MM-DD`, the
+ * zone the request named). The server already orders each group, so the order is kept.
  */
-export function categorizeMyTasks(
-  tasks: Iterable<Task>,
-  userId: string,
-  todayKey: string,
-): MyTaskGroups {
-  const overdue: { task: Task; due: string }[] = [];
-  const dueToday: Task[] = [];
-  const upcomingDated: { task: Task; due: string }[] = [];
-  const undated: Task[] = [];
-
-  for (const task of tasks) {
-    if (task.deletedAt || task.completedAt) continue;
-    if (!task.assigneeIds.includes(userId)) continue;
-    if (!task.dueDate) {
-      undated.push(task);
-      continue;
-    }
-    const due = calendarDayKey(task.dueDate);
-    if (due < todayKey) overdue.push({ task, due });
-    else if (due === todayKey) dueToday.push(task);
-    else upcomingDated.push({ task, due });
+export function splitDueGroups(items: readonly MetricTask[], todayKey: string): MyTaskGroups {
+  const groups: MyTaskGroups = { overdue: [], dueToday: [], upcoming: [] };
+  for (const item of items) {
+    const due = item.dueDate ? calendarDayKey(item.dueDate) : null;
+    if (due === null || due > todayKey) groups.upcoming.push(item);
+    else if (due === todayKey) groups.dueToday.push(item);
+    else groups.overdue.push(item);
   }
-
-  const byDue = (a: { task: Task; due: string }, b: { task: Task; due: string }) =>
-    a.due.localeCompare(b.due) || byTitle(a.task, b.task);
-
-  return {
-    overdue: overdue.sort(byDue).map((entry) => entry.task),
-    dueToday: dueToday.sort(byTitle),
-    upcoming: [
-      ...upcomingDated.sort(byDue).map((entry) => entry.task),
-      ...undated.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    ],
-  };
+  return groups;
 }

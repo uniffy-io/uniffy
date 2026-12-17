@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import type { Dispatch, UnknownAction } from "@reduxjs/toolkit";
 import { notesApi } from "@/features/notes/api/notesApi";
 import type { RootState, AppDispatch } from "@/app/store";
@@ -643,3 +644,19 @@ export const initializeNotesData = createAsyncThunk<
     return rejectWithValue(error instanceof Error ? error.message : "Failed to initialize notes");
   }
 });
+
+/** Server counts of readable notes updated per day, aligned with `dayStarts`; null on failure. */
+export const fetchNoteActivity = createAsyncThunk<number[] | null, Date[], { state: RootState }>(
+  "notes/fetchActivity",
+  async (dayStarts, { getState }) => {
+    try {
+      const response = await notesApi.getNoteActivity({
+        organizationId: getOrganizationId(getState()),
+        dayStarts: dayStarts.map(timestampFromDate),
+      });
+      return response.counts;
+    } catch {
+      return null;
+    }
+  },
+);

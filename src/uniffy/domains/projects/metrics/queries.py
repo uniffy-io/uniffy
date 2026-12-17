@@ -1,7 +1,6 @@
 """Aggregate task metrics over a resolved viewer scope, one grouped query per metric."""
 
 from collections import defaultdict
-from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
@@ -21,86 +20,25 @@ from uniffy.core.models.projects.field_definition import (
 from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.sprint import Sprint, SprintStatus
 from uniffy.core.models.projects.task import Task, TaskType
+from uniffy.domains.projects.metrics.results import (
+    ActivityDay,
+    BugDay,
+    DueGroupCounts,
+    DueGroupList,
+    HealthSums,
+    MetricItem,
+    ProjectRef,
+    ProjectStatusCounts,
+    SprintSummary,
+    TaskList,
+    WorkloadEntry,
+)
 from uniffy.domains.projects.metrics.scope import ResolvedScope
 from uniffy.domains.projects.statuses import parse_task_status_semantics
 
 _JSON_ARRAY = "array"
 # A burndown longer than a year is drawn from its last year only.
 _MAX_BURNDOWN_DAYS = 366
-
-
-@dataclass(frozen=True)
-class MetricItem:
-    task_id: UUID
-    project_id: UUID
-    number: int
-    title: str
-    due_date: str | None
-    assignee_ids: list[str]
-    status: str
-    priority: str
-
-
-@dataclass(frozen=True)
-class TaskList:
-    total: int
-    items: list[MetricItem]
-
-
-@dataclass(frozen=True)
-class WorkloadEntry:
-    user_id: str | None
-    open: int
-    overdue: int
-
-
-@dataclass(frozen=True)
-class ProjectStatusCounts:
-    project_id: UUID
-    todo: int
-    in_progress: int
-    review: int
-    completed: int
-    top_level_total: int
-    top_level_completed: int
-    overdue: int
-    estimated_minutes: int
-    time_spent_minutes: int
-
-
-@dataclass
-class _HealthSums:
-    top_level_total: int = 0
-    top_level_completed: int = 0
-    overdue: int = 0
-    estimated_minutes: int = 0
-    time_spent_minutes: int = 0
-
-
-@dataclass(frozen=True)
-class ProjectRef:
-    project_id: UUID
-    name: str
-    slug: str
-
-
-@dataclass(frozen=True)
-class BugDay:
-    day: date
-    opened: int
-    closed: int
-
-
-@dataclass(frozen=True)
-class SprintSummary:
-    sprint_id: UUID
-    project_id: UUID
-    name: str
-    start_date: str | None
-    end_date: str | None
-    total: int
-    completed: int
-    burndown: list[tuple[date, int]]
 
 
 def _item(task: Task) -> MetricItem:
@@ -113,6 +51,9 @@ def _item(task: Task) -> MetricItem:
         assignee_ids=list(task.assignee_ids or []),
         status=task.status,
         priority=task.priority,
+        task_type=task.task_type,
+        updated_at=task.updated_at,
+        completed_at=task.completed_at,
     )
 
 
@@ -157,6 +98,50 @@ class TaskMetricsReader:
         return await self._task_list(
             self._overdue(), [Task.due_date.asc(), Task.number.asc()], limit
         )
+
+    async def due_groups(self, limit: int) -> DueGroupList:
+        """Open tasks as overdue, due today and upcoming, with the first `limit` rows of each."""
+        today = self.scope.today_key
+        overdue = Task.due_date < today
+        due_today = Task.due_date == today
+        upcoming = Task.due_date.is_(None) | (Task.due_date > today)
+        counted = await self.session.execute(
+            self._tasks(
+                func.count().filter(overdue),
+                func.count().filter(due_today),
+                func.count().filter(upcoming),
+            ).where(self._open())
+        )
+        counts = DueGroupCounts(*counted.one())
+        groups = (
+            (counts.overdue, overdue, [Task.due_date.asc(), Task.number.asc()]),
+            (counts.due_today, due_today, [Task.number.asc()]),
+            (
+                counts.upcoming,
+                upcoming,
+                [Task.due_date.asc().nulls_last(), Task.updated_at.desc()],
+            ),
+        )
+        items: list[MetricItem] = []
+        for count, condition, order in groups:
+            if count == 0:
+                continue
+            rows = await self.session.execute(
+                self
+                ._tasks(Task)
+                .where(self._open(), condition)
+                .order_by(*order, Task.id)
+                .limit(limit)
+            )
+            items.extend(_item(task) for task in rows.scalars().all())
+        return DueGroupList(counts, items)
+
+    async def recently_updated(self, limit: int) -> TaskList:
+        rows = await self.session.execute(
+            self._tasks(Task).order_by(Task.updated_at.desc(), Task.id).limit(limit)
+        )
+        items = [_item(task) for task in rows.scalars().all()]
+        return TaskList(len(items), items)
 
     def _blocked(self) -> Any:
         """Open tasks with an open blocker, as a join from each listed id to the blocker's key.
@@ -262,7 +247,7 @@ class TaskMetricsReader:
         rows = result.all()
         semantics = await self._semantics(sorted({row[0] for row in rows}))
         buckets: dict[UUID, dict[TaskStatusSemantic, int]] = defaultdict(lambda: defaultdict(int))
-        health: dict[UUID, _HealthSums] = defaultdict(_HealthSums)
+        health: dict[UUID, HealthSums] = defaultdict(HealthSums)
         for project_id, status, is_done, count, top, overdue, estimated, spent in rows:
             if is_done:
                 semantic = TaskStatusSemantic.COMPLETED
@@ -356,6 +341,31 @@ class TaskMetricsReader:
         closed_by_day = dict(closed.all())
         return [
             BugDay(day, opened_by_day.get(day, 0), closed_by_day.get(day, 0))
+            for day in (first + timedelta(days=offset) for offset in range(days))
+        ]
+
+    async def activity(self, days: int) -> list[ActivityDay]:
+        """Tasks updated and tasks completed per local day, oldest day first."""
+        first = self.scope.today - timedelta(days=days - 1)
+        since = datetime.combine(first, time.min, tzinfo=self.scope.zone)
+        updated_day = self._local_day(Task.updated_at)
+        closed_day = self._local_day(Task.completed_at)
+        updated = await self.session.execute(
+            self
+            ._tasks(updated_day, func.count())
+            .where(Task.updated_at >= since)
+            .group_by(updated_day)
+        )
+        closed = await self.session.execute(
+            self
+            ._tasks(closed_day, func.count())
+            .where(Task.completed_at >= since)
+            .group_by(closed_day)
+        )
+        updated_by_day = dict(updated.all())
+        closed_by_day = dict(closed.all())
+        return [
+            ActivityDay(day, updated_by_day.get(day, 0), closed_by_day.get(day, 0))
             for day in (first + timedelta(days=offset) for offset in range(days))
         ]
 

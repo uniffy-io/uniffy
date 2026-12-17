@@ -7,6 +7,7 @@ import {
   DeleteNoteRequestSchema,
   EmptyTrashRequestSchema,
   GetBacklinksRequestSchema,
+  GetNoteActivityRequestSchema,
   GetNoteRequestSchema,
   ListNotesRequestSchema,
   MoveNoteRequestSchema,
@@ -36,6 +37,10 @@ export const notesApi = {
 
   listNotes: async (request: MessageInitShape<typeof ListNotesRequestSchema>) => {
     return notesClient.listNotes(request);
+  },
+
+  getNoteActivity: async (request: MessageInitShape<typeof GetNoteActivityRequestSchema>) => {
+    return notesClient.getNoteActivity(request);
   },
 
   getBacklinks: async (request: MessageInitShape<typeof GetBacklinksRequestSchema>) => {

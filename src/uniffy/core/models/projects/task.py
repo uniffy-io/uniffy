@@ -31,6 +31,12 @@ class Task(SQLModel, table=True):
             "updated_at",
             postgresql_where=text("is_deleted = false AND outgoing_references IS NOT NULL"),
         ),
+        Index(
+            "ix_projects_tasks_org_updated",
+            "organization_id",
+            "updated_at",
+            postgresql_where=text("is_deleted = false"),
+        ),
         Index("ix_projects_tasks_assignee_ids", "assignee_ids", postgresql_using="gin"),
         Index(
             "ix_projects_tasks_field_values",

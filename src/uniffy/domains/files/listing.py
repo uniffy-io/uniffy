@@ -1,9 +1,9 @@
 """Shape of a files listing (sort, scope, filters) and the SQL each part contributes."""
 
 import hashlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import Enum
 from typing import Any
 from uuid import UUID
@@ -62,11 +62,6 @@ class MimeCategory(str, Enum):
 
 _MIME_CATEGORY_VALUES = frozenset(category.value for category in MimeCategory)
 
-# A dashboard asks for two weeks; a month keeps the range scan bounded.
-MAX_ACTIVITY_DAYS = 31
-ACTIVITY_DAY = timedelta(days=1)
-# Local days run 23 to 25 hours across a daylight saving change.
-_MAX_ACTIVITY_DAY_GAP = timedelta(hours=25)
 
 SORT_VALUE_TYPES: dict[FileSortField, type[KeysetValue]] = {
     FileSortField.UPDATED_AT: datetime,
@@ -307,14 +302,3 @@ def filter_conditions(
         conditions.append(File.created_at <= filters.created_before)
     conditions.extend(has_tag(tag_id, organization_id) for tag_id in sorted(set(filters.tag_ids)))
     return conditions
-
-
-def require_activity_days(day_starts: Sequence[datetime]) -> None:
-    """Consecutive day starts, so the counted range stays one bounded run of days."""
-    if not day_starts:
-        raise ValidationError("day_starts", "At least one day")
-    if len(day_starts) > MAX_ACTIVITY_DAYS:
-        raise ValidationError("day_starts", f"At most {MAX_ACTIVITY_DAYS} days")
-    for earlier, later in zip(day_starts, day_starts[1:], strict=False):
-        if not timedelta(0) < later - earlier <= _MAX_ACTIVITY_DAY_GAP:
-            raise ValidationError("day_starts", "Days must be consecutive and ascending")

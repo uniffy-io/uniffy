@@ -6,10 +6,10 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import DateTime, Select, and_, bindparam, func, or_, select, union_all
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import Select, and_, func, or_, select, union_all
 from sqlalchemy.orm import selectinload
 
+from uniffy.core.activity import count_updates_by_day
 from uniffy.core.models.files.file import File
 from uniffy.core.models.files.folder import Folder
 from uniffy.core.models.login.group import Group
@@ -25,7 +25,6 @@ from uniffy.core.types import (
     SubjectType,
 )
 from uniffy.domains.files.listing import (
-    ACTIVITY_DAY,
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
     SORT_VALUE_TYPES,
@@ -37,7 +36,6 @@ from uniffy.domains.files.listing import (
     keyset_order,
     mime_category_branches,
     mime_category_condition,
-    require_activity_days,
     sort_key,
     view_scope_condition,
 )
@@ -156,33 +154,12 @@ class FileQueryOperations:
         day_starts: Sequence[datetime],
     ) -> list[int]:
         """Live files updated in each day, over the same rows the every-folder listing shows."""
-        require_activity_days(day_starts)
         conditions = await self._listing_conditions(
             user_id,
             organization_id,
             FileListQuery(folder_id=ParentSelection.ALL),
         )
-        thresholds = bindparam(
-            "day_starts",
-            list(day_starts),
-            type_=ARRAY(DateTime(timezone=True)),
-        )
-        # Bucket i holds day_starts[i - 1] up to the next start, so a local day of 23 or
-        # 25 hours keeps its own length.
-        day = func.width_bucket(File.updated_at, thresholds)
-        query = (
-            select(day.label("day"), func.count())
-            .where(
-                *conditions,
-                File.updated_at >= day_starts[0],
-                File.updated_at < day_starts[-1] + ACTIVITY_DAY,
-            )
-            .group_by(day)
-        )
-        counts = [0] * len(day_starts)
-        for bucket, count in (await self.session.execute(query)).all():
-            counts[bucket - 1] = count
-        return counts
+        return await count_updates_by_day(self.session, File.updated_at, conditions, day_starts)
 
     async def _listing_conditions(
         self,

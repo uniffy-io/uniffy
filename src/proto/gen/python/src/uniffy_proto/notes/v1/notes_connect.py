@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import notes_pb
-from .notes_pb import CopyNoteRequest, CopyNoteResponse, CreateNoteRequest, CreateNoteResponse, DeleteNoteRequest, DeleteNoteResponse, EmptyTrashRequest, EmptyTrashResponse, GetBacklinksRequest, GetBacklinksResponse, GetNoteRequest, GetNoteResponse, ListNotesRequest, ListNotesResponse, MoveNoteRequest, MoveNoteResponse, RestoreNoteRequest, RestoreNoteResponse, UpdateNoteRequest, UpdateNoteResponse
+from .notes_pb import CopyNoteRequest, CopyNoteResponse, CreateNoteRequest, CreateNoteResponse, DeleteNoteRequest, DeleteNoteResponse, EmptyTrashRequest, EmptyTrashResponse, GetBacklinksRequest, GetBacklinksResponse, GetNoteActivityRequest, GetNoteActivityResponse, GetNoteRequest, GetNoteResponse, ListNotesRequest, ListNotesResponse, MoveNoteRequest, MoveNoteResponse, RestoreNoteRequest, RestoreNoteResponse, UpdateNoteRequest, UpdateNoteResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -91,6 +91,12 @@ class NotesService(Protocol):
     async def copy_note(self, request: CopyNoteRequest, ctx: RequestContext[CopyNoteRequest, CopyNoteResponse], /) -> CopyNoteResponse:
         """
         Copy note to another space
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def get_note_activity(self, request: GetNoteActivityRequest, ctx: RequestContext[GetNoteActivityRequest, GetNoteActivityResponse], /) -> GetNoteActivityResponse:
+        """
+        Count accessible notes updated in each of a run of days.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -361,6 +367,29 @@ class NotesServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def get_note_activity(
+        self,
+        request: GetNoteActivityRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> GetNoteActivityResponse:
+        """
+        Count accessible notes updated in each of a run of days.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetNoteActivity",
+                service_name="notes.v1.NotesService",
+                input=GetNoteActivityRequest,
+                output=GetNoteActivityResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class NotesServiceSync(Protocol):
     """
@@ -423,6 +452,12 @@ class NotesServiceSync(Protocol):
     def copy_note(self, request: CopyNoteRequest, ctx: RequestContext[CopyNoteRequest, CopyNoteResponse], /) -> CopyNoteResponse:
         """
         Copy note to another space
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def get_note_activity(self, request: GetNoteActivityRequest, ctx: RequestContext[GetNoteActivityRequest, GetNoteActivityResponse], /) -> GetNoteActivityResponse:
+        """
+        Count accessible notes updated in each of a run of days.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -681,6 +716,29 @@ class NotesServiceClientSync(ConnectClientSync):
                 service_name="notes.v1.NotesService",
                 input=CopyNoteRequest,
                 output=CopyNoteResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def get_note_activity(
+        self,
+        request: GetNoteActivityRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> GetNoteActivityResponse:
+        """
+        Count accessible notes updated in each of a run of days.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="GetNoteActivity",
+                service_name="notes.v1.NotesService",
+                input=GetNoteActivityRequest,
+                output=GetNoteActivityResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

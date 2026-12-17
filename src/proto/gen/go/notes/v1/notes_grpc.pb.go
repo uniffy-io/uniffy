@@ -19,16 +19,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	NotesService_CreateNote_FullMethodName   = "/notes.v1.NotesService/CreateNote"
-	NotesService_GetNote_FullMethodName      = "/notes.v1.NotesService/GetNote"
-	NotesService_UpdateNote_FullMethodName   = "/notes.v1.NotesService/UpdateNote"
-	NotesService_DeleteNote_FullMethodName   = "/notes.v1.NotesService/DeleteNote"
-	NotesService_ListNotes_FullMethodName    = "/notes.v1.NotesService/ListNotes"
-	NotesService_GetBacklinks_FullMethodName = "/notes.v1.NotesService/GetBacklinks"
-	NotesService_RestoreNote_FullMethodName  = "/notes.v1.NotesService/RestoreNote"
-	NotesService_EmptyTrash_FullMethodName   = "/notes.v1.NotesService/EmptyTrash"
-	NotesService_MoveNote_FullMethodName     = "/notes.v1.NotesService/MoveNote"
-	NotesService_CopyNote_FullMethodName     = "/notes.v1.NotesService/CopyNote"
+	NotesService_CreateNote_FullMethodName      = "/notes.v1.NotesService/CreateNote"
+	NotesService_GetNote_FullMethodName         = "/notes.v1.NotesService/GetNote"
+	NotesService_UpdateNote_FullMethodName      = "/notes.v1.NotesService/UpdateNote"
+	NotesService_DeleteNote_FullMethodName      = "/notes.v1.NotesService/DeleteNote"
+	NotesService_ListNotes_FullMethodName       = "/notes.v1.NotesService/ListNotes"
+	NotesService_GetBacklinks_FullMethodName    = "/notes.v1.NotesService/GetBacklinks"
+	NotesService_RestoreNote_FullMethodName     = "/notes.v1.NotesService/RestoreNote"
+	NotesService_EmptyTrash_FullMethodName      = "/notes.v1.NotesService/EmptyTrash"
+	NotesService_MoveNote_FullMethodName        = "/notes.v1.NotesService/MoveNote"
+	NotesService_CopyNote_FullMethodName        = "/notes.v1.NotesService/CopyNote"
+	NotesService_GetNoteActivity_FullMethodName = "/notes.v1.NotesService/GetNoteActivity"
 )
 
 // NotesServiceClient is the client API for NotesService service.
@@ -57,6 +58,8 @@ type NotesServiceClient interface {
 	MoveNote(ctx context.Context, in *MoveNoteRequest, opts ...grpc.CallOption) (*MoveNoteResponse, error)
 	// Copy note to another space
 	CopyNote(ctx context.Context, in *CopyNoteRequest, opts ...grpc.CallOption) (*CopyNoteResponse, error)
+	// Count accessible notes updated in each of a run of days.
+	GetNoteActivity(ctx context.Context, in *GetNoteActivityRequest, opts ...grpc.CallOption) (*GetNoteActivityResponse, error)
 }
 
 type notesServiceClient struct {
@@ -167,6 +170,16 @@ func (c *notesServiceClient) CopyNote(ctx context.Context, in *CopyNoteRequest, 
 	return out, nil
 }
 
+func (c *notesServiceClient) GetNoteActivity(ctx context.Context, in *GetNoteActivityRequest, opts ...grpc.CallOption) (*GetNoteActivityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetNoteActivityResponse)
+	err := c.cc.Invoke(ctx, NotesService_GetNoteActivity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NotesServiceServer is the server API for NotesService service.
 // All implementations must embed UnimplementedNotesServiceServer
 // for forward compatibility.
@@ -193,6 +206,8 @@ type NotesServiceServer interface {
 	MoveNote(context.Context, *MoveNoteRequest) (*MoveNoteResponse, error)
 	// Copy note to another space
 	CopyNote(context.Context, *CopyNoteRequest) (*CopyNoteResponse, error)
+	// Count accessible notes updated in each of a run of days.
+	GetNoteActivity(context.Context, *GetNoteActivityRequest) (*GetNoteActivityResponse, error)
 	mustEmbedUnimplementedNotesServiceServer()
 }
 
@@ -232,6 +247,9 @@ func (UnimplementedNotesServiceServer) MoveNote(context.Context, *MoveNoteReques
 }
 func (UnimplementedNotesServiceServer) CopyNote(context.Context, *CopyNoteRequest) (*CopyNoteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CopyNote not implemented")
+}
+func (UnimplementedNotesServiceServer) GetNoteActivity(context.Context, *GetNoteActivityRequest) (*GetNoteActivityResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetNoteActivity not implemented")
 }
 func (UnimplementedNotesServiceServer) mustEmbedUnimplementedNotesServiceServer() {}
 func (UnimplementedNotesServiceServer) testEmbeddedByValue()                      {}
@@ -434,6 +452,24 @@ func _NotesService_CopyNote_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NotesService_GetNoteActivity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNoteActivityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotesServiceServer).GetNoteActivity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotesService_GetNoteActivity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotesServiceServer).GetNoteActivity(ctx, req.(*GetNoteActivityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NotesService_ServiceDesc is the grpc.ServiceDesc for NotesService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -480,6 +516,10 @@ var NotesService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CopyNote",
 			Handler:    _NotesService_CopyNote_Handler,
+		},
+		{
+			MethodName: "GetNoteActivity",
+			Handler:    _NotesService_GetNoteActivity_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

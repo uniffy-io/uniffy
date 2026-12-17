@@ -17,10 +17,12 @@ import {
   formatFileSize,
   formatSmartDateTime,
 } from "@/shared/utils/dateFormatting";
-import type { Task } from "@/features/projects/types/project";
 import { taskLinkPath } from "@/features/projects/utils/taskPath";
 import type { CalendarEvent } from "@/features/calendar/types";
 import { selectRecentFiles, selectRecentFilesLoading } from "@/features/files/store/selectors";
+import { useTaskMetric } from "@/features/dashboard/hooks/useTaskMetric";
+import type { MetricTask, WidgetFilters } from "@/features/dashboard/types";
+import { newest } from "@/shared/utils/newest";
 
 interface ActivityItem {
   id: string;
@@ -143,6 +145,32 @@ function ActivityRow({ item, showType }: { item: ActivityItem; showType: boolean
   );
 }
 
+/** Rows the widget shows; each source contributes at most this many candidates. */
+const ROWS = 20;
+const RECENT_TASK_FILTERS: WidgetFilters = {
+  projects: "all",
+  projectIds: [],
+  people: "everyone",
+  sprint: "any",
+};
+
+/** A row before its labels are built, so only the rows on screen pay for formatting. */
+interface Candidate {
+  type: UrnType;
+  id: string;
+  at: number;
+  build: () => ActivityItem;
+}
+
+function protoMillis(ts: { seconds: number | bigint; nanos: number } | undefined): number {
+  return ts ? Number(ts.seconds) * 1000 + Math.floor(ts.nanos / 1e6) : 0;
+}
+
+function isoMillis(value: string | null | undefined): number {
+  const millis = value ? Date.parse(value) : NaN;
+  return Number.isNaN(millis) ? 0 : millis;
+}
+
 export function RecentActivityWidget() {
   const [activeFilter, setActiveFilter] = useState<FilterTab>("all");
 
@@ -155,8 +183,12 @@ export function RecentActivityWidget() {
   const events = useAppSelector((state) => state.calendar?.events ?? {});
   const eventsLoading = useAppSelector((state) => state.calendar?.loading?.events ?? false);
 
-  const tasks = useAppSelector((state) => state.projects?.tasks ?? {});
-  const tasksLoading = useAppSelector((state) => state.projects?.loading?.tasks ?? false);
+  const recentTasks = useTaskMetric(
+    "recent-activity",
+    "recently_updated",
+    RECENT_TASK_FILTERS,
+    ROWS,
+  );
 
   const projects = useAppSelector((state) => state.projects?.projects ?? {});
   const projectsLoading = useAppSelector((state) => state.projects?.loading?.projects ?? false);
@@ -164,127 +196,164 @@ export function RecentActivityWidget() {
   const tagsById = useAppSelector((state) => state.tags?.byId ?? {});
 
   const isLoading =
-    notesLoading || filesLoading || eventsLoading || tasksLoading || projectsLoading;
+    notesLoading || filesLoading || eventsLoading || recentTasks.loading || projectsLoading;
   const showType = activeFilter === "all";
 
-  const allItems = useMemo(() => {
-    const items: ActivityItem[] = [];
+  const noteCandidates = useMemo(
+    () =>
+      newest(
+        Object.values(notes).filter((note) => !note.isDeleted),
+        (note) => protoMillis(note.updatedAt),
+        ROWS,
+      ).map((note): Candidate => ({
+        type: UrnType.NOTE,
+        id: note.id,
+        at: protoMillis(note.updatedAt),
+        build: () => {
+          const wordCount = (note.content || "").split(/\s+/).filter(Boolean).length;
+          return {
+            id: note.id,
+            title: note.title,
+            type: UrnType.NOTE,
+            updatedAt: timestampToString(note.updatedAt),
+            href: `/notes/${note.id}`,
+            meta: wordCount > 0 ? `${wordCount} words` : "Empty",
+          };
+        },
+      })),
+    [notes],
+  );
 
-    Object.values(notes).forEach((note) => {
-      if (!note.isDeleted) {
-        const wordCount = (note.content || "").split(/\s+/).filter(Boolean).length;
-        items.push({
-          id: note.id,
-          title: note.title,
-          type: UrnType.NOTE,
-          updatedAt: timestampToString(note.updatedAt),
-          href: `/notes/${note.id}`,
-          meta: wordCount > 0 ? `${wordCount} words` : "Empty",
-          extra: undefined,
-        });
-      }
-    });
-
-    files.forEach((file) => {
-      if (!file.isDeleted) {
-        items.push({
-          id: file.id,
-          title: file.filename,
+  const fileCandidates = useMemo(
+    () =>
+      files
+        .filter((file) => !file.isDeleted)
+        .map((file): Candidate => ({
           type: UrnType.FILE,
-          updatedAt: timestampToString(file.updatedAt),
-          href: `/files?file=${file.id}`,
-          meta: `${mimeToLabel(file.mimeType)} \u00b7 ${formatFileSize(file.sizeBytes)}`,
-          extra: file.tagIds?.length
-            ? file.tagIds
-                .slice(0, 3)
-                .map((id) => tagsById[id]?.slug)
-                .filter(Boolean)
-                .join(", ") || undefined
-            : undefined,
-        });
-      }
-    });
+          id: file.id,
+          at: protoMillis(file.updatedAt),
+          build: () => ({
+            id: file.id,
+            title: file.filename,
+            type: UrnType.FILE,
+            updatedAt: timestampToString(file.updatedAt),
+            href: `/files?file=${file.id}`,
+            meta: `${mimeToLabel(file.mimeType)} \u00b7 ${formatFileSize(file.sizeBytes)}`,
+            extra: file.tagIds?.length
+              ? file.tagIds
+                  .slice(0, 3)
+                  .map((id) => tagsById[id]?.slug)
+                  .filter(Boolean)
+                  .join(", ") || undefined
+              : undefined,
+          }),
+        })),
+    [files, tagsById],
+  );
 
-    Object.values(events).forEach((event: CalendarEvent) => {
-      items.push({
-        id: event.id,
-        title: event.title,
-        type: UrnType.CALENDAR_EVENT,
-        updatedAt: event.updatedAt,
-        href: `/calendar?event=${event.id}`,
-        meta: event.isAllDay ? "All day" : formatSmartDateTime(event.startTime),
-        extra: event.location || undefined,
-      });
-    });
+  const eventCandidates = useMemo(
+    () =>
+      newest(Object.values(events), (event) => isoMillis(event.updatedAt), ROWS).map(
+        (event: CalendarEvent): Candidate => ({
+          type: UrnType.CALENDAR_EVENT,
+          id: event.id,
+          at: isoMillis(event.updatedAt),
+          build: () => ({
+            id: event.id,
+            title: event.title,
+            type: UrnType.CALENDAR_EVENT,
+            updatedAt: event.updatedAt,
+            href: `/calendar?event=${event.id}`,
+            meta: event.isAllDay ? "All day" : formatSmartDateTime(event.startTime),
+            extra: event.location || undefined,
+          }),
+        }),
+      ),
+    [events],
+  );
 
-    Object.values(tasks).forEach((task: Task) => {
-      if (!task.deletedAt) {
-        const project = task.projectId ? projects[task.projectId] : undefined;
-        const status = statusOptionsOf(project?.fieldDefinitions).find((o) => o.id === task.status);
-        const parts = [status?.label, priorityText(task.priority)].filter(Boolean);
-        items.push({
-          id: task.id,
-          title: task.title,
+  const taskRows = recentTasks.data?.items;
+  const taskProjects = recentTasks.data?.projects;
+  const taskCandidates = useMemo(
+    () =>
+      (taskRows ?? []).map((task: MetricTask): Candidate => {
+        return {
           type: UrnType.TASK,
-          updatedAt: task.updatedAt,
-          href: taskLinkPath(task.id),
-          meta: parts.join(" \u00b7 "),
-          extra: [project?.name, task.dueDate ? `Due ${formatSmartDateTime(task.dueDate)}` : null]
-            .filter(Boolean)
-            .join(" \u00b7 "),
-          statusDot: taskStatusDot(status ? statusSemanticOf(status) : null),
-        });
-      }
-    });
+          id: task.taskId,
+          at: isoMillis(task.updatedAt),
+          build: () => {
+            const project = projects[task.projectId];
+            const status = statusOptionsOf(project?.fieldDefinitions).find(
+              (option) => option.id === task.status,
+            );
+            const projectName = taskProjects?.[task.projectId]?.name ?? project?.name;
+            return {
+              id: task.taskId,
+              title: task.title,
+              type: UrnType.TASK,
+              updatedAt: task.updatedAt,
+              href: taskLinkPath(task.taskId),
+              meta: [status?.label, priorityText(task.priority)].filter(Boolean).join(" \u00b7 "),
+              extra: [projectName, task.dueDate ? `Due ${formatSmartDateTime(task.dueDate)}` : null]
+                .filter(Boolean)
+                .join(" \u00b7 "),
+              statusDot: taskStatusDot(
+                task.completedAt ? "completed" : status ? statusSemanticOf(status) : null,
+              ),
+            };
+          },
+        };
+      }),
+    [taskRows, taskProjects, projects],
+  );
 
-    Object.values(projects).forEach((project) => {
-      if (!project.deletedAt) {
-        const allProjectTasks = Object.values(tasks).filter(
-          (t: Task) => t.projectId === project.id && !t.deletedAt,
-        );
-        const doneCount = allProjectTasks.filter((t: Task) => t.completedAt).length;
-        const totalCount = allProjectTasks.length;
-        items.push({
+  const projectCandidates = useMemo(
+    () =>
+      newest(
+        Object.values(projects).filter((project) => !project.deletedAt),
+        (project) => isoMillis(project.updatedAt),
+        ROWS,
+      ).map((project): Candidate => ({
+        type: UrnType.PROJECT,
+        id: project.id,
+        at: isoMillis(project.updatedAt),
+        build: () => ({
           id: project.id,
           title: project.name,
           type: UrnType.PROJECT,
           updatedAt: project.updatedAt,
           href: `/projects/${project.id}`,
-          meta: totalCount > 0 ? `${doneCount}/${totalCount} tasks completed` : "No tasks yet",
+          // Server rollups over top-level tasks, so the row needs none of the tasks.
+          meta:
+            project.taskCount > 0
+              ? `${project.completedTaskCount}/${project.taskCount} tasks completed`
+              : "No tasks yet",
           extra: project.description ? project.description.slice(0, 80) : undefined,
-        });
-      }
-    });
-
-    return items.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  }, [notes, files, events, tasks, projects, tagsById]);
-
-  const tabCounts = useMemo(() => {
-    const counts: Record<FilterTab, number> = {
-      all: 0,
-      notes: 0,
-      files: 0,
-      tasks: 0,
-      events: 0,
-      projects: 0,
-    };
-    for (const item of allItems) {
-      counts.all++;
-      if (item.type === UrnType.NOTE) counts.notes++;
-      else if (item.type === UrnType.FILE) counts.files++;
-      else if (item.type === UrnType.TASK) counts.tasks++;
-      else if (item.type === UrnType.CALENDAR_EVENT) counts.events++;
-      else if (item.type === UrnType.PROJECT) counts.projects++;
-    }
-    return counts;
-  }, [allItems]);
+        }),
+      })),
+    [projects],
+  );
 
   const filteredItems = useMemo(() => {
-    const tab = FILTER_TABS.find((t) => t.key === activeFilter);
-    const type = tab?.type ?? null;
-    const filtered = type ? allItems.filter((item) => item.type === type) : allItems;
-    return filtered.slice(0, 20);
-  }, [allItems, activeFilter]);
+    const type = FILTER_TABS.find((tab) => tab.key === activeFilter)?.type ?? null;
+    const candidates = [
+      ...noteCandidates,
+      ...fileCandidates,
+      ...eventCandidates,
+      ...taskCandidates,
+      ...projectCandidates,
+    ].filter((candidate) => type === null || candidate.type === type);
+    return newest(candidates, (candidate) => candidate.at, ROWS).map((candidate) =>
+      candidate.build(),
+    );
+  }, [
+    activeFilter,
+    noteCandidates,
+    fileCandidates,
+    eventCandidates,
+    taskCandidates,
+    projectCandidates,
+  ]);
 
   const isEmpty = filteredItems.length === 0 && !isLoading;
 
@@ -298,7 +367,6 @@ export function RecentActivityWidget() {
     >
       <div className="flex items-center gap-1 mb-3 flex-wrap">
         {FILTER_TABS.map((tab) => {
-          const count = tabCounts[tab.key];
           const tabConfig = tab.type ? getContentTypeConfig(tab.type) : null;
           const TabIcon = tabConfig?.icon;
           return (
@@ -314,18 +382,6 @@ export function RecentActivityWidget() {
             >
               {TabIcon && <TabIcon size={13} weight="duotone" />}
               {tab.label}
-              {count > 0 && (
-                <span
-                  className={cn(
-                    "text-[10px] min-w-5 text-center px-1 py-0.5 rounded-full tabular-nums leading-none",
-                    activeFilter === tab.key
-                      ? "bg-primary/20 text-primary"
-                      : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {count}
-                </span>
-              )}
             </button>
           );
         })}
@@ -339,7 +395,7 @@ export function RecentActivityWidget() {
         <span className="text-right">Updated</span>
       </div>
 
-      {isLoading && Object.keys(notes).length === 0 ? (
+      {isLoading && filteredItems.length === 0 ? (
         <WidgetSkeleton rows={6} />
       ) : isEmpty ? (
         <EmptyWidget

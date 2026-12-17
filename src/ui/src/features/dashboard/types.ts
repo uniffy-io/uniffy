@@ -65,7 +65,10 @@ export type TaskMetricKind =
   | "workload"
   | "status_by_project"
   | "bug_trend"
-  | "review_queue";
+  | "review_queue"
+  | "due_groups"
+  | "recently_updated"
+  | "activity";
 
 export interface MetricTask {
   taskId: string;
@@ -75,6 +78,25 @@ export interface MetricTask {
   dueDate: string;
   assigneeIds: string[];
   status: string;
+  priority: string;
+  taskType: string;
+  /** ISO timestamps. */
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+/** Open task counts per due date group; upcoming holds later and undated tasks. */
+export interface DueGroupCounts {
+  overdue: number;
+  dueToday: number;
+  upcoming: number;
+}
+
+export interface TaskActivityDay {
+  /** YYYY-MM-DD in the request time zone. */
+  date: string;
+  updated: number;
+  completed: number;
 }
 
 export interface WorkloadEntry {
@@ -117,6 +139,8 @@ export interface TaskMetrics {
   statusByProject: ProjectStatusCounts[];
   bugTrend: BugTrendDay[];
   sprints: SprintProgress[];
+  dueGroups: DueGroupCounts;
+  activity: TaskActivityDay[];
   /** The projects the rows reference, by id; every one is readable by the viewer. */
   projects: Record<string, MetricProjectRef>;
 }

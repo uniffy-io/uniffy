@@ -31,7 +31,6 @@ import {
   clearRecentItemsForUser,
 } from "@/features/search/utils/recentItems";
 import { teardownStorageEncryption } from "@/shared/crypto/storageEncryption";
-import { clearRequestedTaskPages } from "@/features/projects/hooks/useAssignedTasks";
 import { resetPeoplePickerSession } from "@/components/subject/collaborators";
 
 /**
@@ -60,7 +59,6 @@ export async function clearSessionCaches(
   if (boundary.reason !== "lost-grant" || !boundary.preserveCurrentScope) {
     clearLibraryScope(dispatch);
     clearBlobCache();
-    clearRequestedTaskPages();
     resetPeoplePickerSession();
   }
   const work: Promise<unknown>[] = [];
