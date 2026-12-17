@@ -222,6 +222,16 @@ describe("folder listings", () => {
     );
   }
 
+  it("ignores a folder id that names an Object.prototype member", () => {
+    const arg = { folderId: "__proto__" };
+    const state = reducer(
+      reducer(undefined, { type: "init" }),
+      fetchFolderChildren.pending("list", arg),
+    );
+    expect(Object.keys(state.notes.folderChildren)).toEqual([]);
+    expect(Object.prototype).not.toHaveProperty("loading");
+  });
+
   it("lists a note created in the folder and counts it", () => {
     let state = listed();
     state = reducer(

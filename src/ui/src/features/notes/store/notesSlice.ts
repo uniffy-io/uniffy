@@ -18,6 +18,7 @@ import {
   type SerializedNote,
 } from "@/features/notes/store/notesThunks";
 import { setContentAccessMode } from "@/features/permissions/store/permissionsThunks";
+import { isSafeRecordKey } from "@/shared/utils/recordKeys";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
 
@@ -229,6 +230,8 @@ export const notesSlice = createSlice({
     builder
       .addCase(fetchFolderChildren.pending, (state, action) => {
         const { folderId } = action.meta.arg;
+        // The folder id comes from the URL.
+        if (!isSafeRecordKey(folderId)) return;
         state.folderChildren[folderId] ??= {
           ids: [],
           nextCursor: null,
@@ -242,6 +245,7 @@ export const notesSlice = createSlice({
       })
       .addCase(fetchFolderChildren.fulfilled, (state, action) => {
         const page = action.payload;
+        if (!isSafeRecordKey(page.folderId)) return;
         const listing = state.folderChildren[page.folderId];
         if (!listing) return;
         for (const note of page.notes) {
@@ -261,12 +265,16 @@ export const notesSlice = createSlice({
         }
       })
       .addCase(fetchFolderChildren.rejected, (state, action) => {
-        const listing = state.folderChildren[action.meta.arg.folderId];
+        const { folderId } = action.meta.arg;
+        if (!isSafeRecordKey(folderId)) return;
+        const listing = state.folderChildren[folderId];
         if (listing && !action.meta.condition) listing.loading = false;
       });
 
     builder.addCase(noteAncestorsLoaded, (state, action) => {
-      state.ancestors[action.payload.noteId] = action.payload.ancestors;
+      const { noteId, ancestors } = action.payload;
+      if (!isSafeRecordKey(noteId)) return;
+      state.ancestors[noteId] = ancestors;
     });
 
     builder
