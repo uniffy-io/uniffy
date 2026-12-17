@@ -1,6 +1,20 @@
 """Producer-facing notification background-job contracts."""
 
-from uniffy.core.jobs import JobRecovery, JobRef, JobReliability, JobWorkload, QueueName
+from collections.abc import Iterable
+from uuid import UUID
+
+from loguru import logger
+
+from uniffy.core.jobs import (
+    JobRecovery,
+    JobRef,
+    JobReliability,
+    JobWorkload,
+    QueueName,
+    enqueue_job_reconnecting,
+)
+
+logger = logger.bind(component="notifications.jobs.contracts")
 
 DELIVER_PUSH_NOTIFICATION = JobRef(
     name="deliver_push_notification",
@@ -68,6 +82,21 @@ RECOVER_NOTIFICATION_EVENTS_SCHEDULE = JobRef(
 def notification_outbox_job_id(event_id: object) -> str:
     """One delivery job per outbox event, whichever fleet wakes it."""
     return f"notification-outbox:{event_id}"
+
+
+async def wake_notification_outbox(event_ids: Iterable[UUID]) -> None:
+    """Deliver committed outbox events now instead of on the next recovery sweep."""
+    for event_id in event_ids:
+        try:
+            await enqueue_job_reconnecting(
+                DELIVER_NOTIFICATION_OUTBOX,
+                str(event_id),
+                _job_id=notification_outbox_job_id(event_id),
+            )
+        except Exception:
+            logger.warning(
+                "Notification wakeup deferred to the outbox sweep", event_id=str(event_id)
+            )
 
 
 NOTIFICATION_JOB_REFS = (

@@ -22,6 +22,7 @@ from uniffy.core.search import SearchIndexer
 from uniffy.core.search.engine import SearchAll, SearchAny, SearchFilter, SearchTerm
 from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import AccessMode, ContentRole, ContentType, NotificationType
+from uniffy.domains.notifications.jobs import contracts as notification_job_contracts
 from uniffy.domains.permissions.access import ResourceAccessResolver, ResourceKey
 from uniffy.domains.permissions.members import ContentMembersOperations
 from uniffy.domains.scheduling.calendar import search as calendar_search
@@ -609,7 +610,7 @@ class TestRefresh:
 
         with (
             patch.object(refresh_module, "fetch_public", refused),
-            patch.object(refresh_module, "enqueue_job_reconnecting", wake),
+            patch.object(notification_job_contracts, "enqueue_job_reconnecting", wake),
         ):
             for _ in range(4):
                 report = await run_refresh(session, subscription_id, _indexer())

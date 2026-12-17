@@ -30,6 +30,7 @@ from uniffy.core.models.login.user import User
 from uniffy.core.models.shared import AttendeeRole, AttendeeStatus
 from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.types import ContentType
+from uniffy.domains.notifications.jobs.contracts import wake_notification_outbox
 from uniffy.domains.scheduling.calendar.connections.clients import ProviderClient, client_for
 from uniffy.domains.scheduling.calendar.connections.credentials import (
     resolve_provider_credentials,
@@ -39,7 +40,6 @@ from uniffy.domains.scheduling.calendar.connections.normalize import ChangeBatch
 from uniffy.domains.scheduling.calendar.connections.notices import (
     PROVIDER_LABELS,
     stage_conflict_notice,
-    wake_outbox,
 )
 from uniffy.domains.scheduling.calendar.connections.outbox import PROVIDER_SYNC_FLAG
 from uniffy.domains.scheduling.calendar.connections.payloads import (
@@ -352,7 +352,7 @@ class _Delivery:
             await self.session.commit()
         finally:
             self.session.info.pop(PROVIDER_SYNC_FLAG, None)
-        await wake_outbox(staged)
+        await wake_notification_outbox(staged)
         self.changed_locally = True
         refreshed = await self.session.get(CalendarEvent, self.claim.event_id)
         if refreshed is not None:
