@@ -16,7 +16,6 @@ from uniffy.core.crypto.org_cipher import OrgCipher
 from uniffy.core.events import NotificationEvent, emit_notification
 from uniffy.core.events.bus import stage_notification_events
 from uniffy.core.events.realtime import publish_content_changed
-from uniffy.core.jobs import enqueue_job_reconnecting
 from uniffy.core.models.calendar.calendar import Calendar
 from uniffy.core.models.calendar.subscription import CalendarSubscription, SubscriptionFailure
 from uniffy.core.models.login.organization import Organization
@@ -24,10 +23,7 @@ from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.core.models.login.user import User
 from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.types import CalendarType, ContentType, NotificationType
-from uniffy.domains.notifications.jobs.contracts import (
-    DELIVER_NOTIFICATION_OUTBOX,
-    notification_outbox_job_id,
-)
+from uniffy.domains.notifications.jobs.contracts import wake_notification_outbox
 from uniffy.domains.scheduling.calendar.calendars.search import remove_event_documents
 from uniffy.domains.scheduling.calendar.ical.parse import (
     FEED_LIMITS,
@@ -422,7 +418,7 @@ async def _record_failure(
         status=refused.status,
         consecutive_failures=failures,
     )
-    await _wake_outbox(staged)
+    await wake_notification_outbox(staged)
     await publish_subscription_changed(subscription)
     return RefreshReport(RefreshStatus.FAILED, failure=refused.failure)
 
@@ -439,20 +435,6 @@ async def _notify_broken(subscription: CalendarSubscription, calendar_name: str)
             target_user_ids=[subscription.owner_id],
         )
     )
-
-
-async def _wake_outbox(event_ids: list[UUID]) -> None:
-    for event_id in event_ids:
-        try:
-            await enqueue_job_reconnecting(
-                DELIVER_NOTIFICATION_OUTBOX,
-                str(event_id),
-                _job_id=notification_outbox_job_id(event_id),
-            )
-        except Exception:
-            logger.warning(
-                "Notification wakeup deferred to the outbox sweep", event_id=str(event_id)
-            )
 
 
 async def publish_subscription_changed(subscription: CalendarSubscription) -> None:

@@ -56,6 +56,7 @@ from uniffy.core.types import (
     NotificationType,
     generate_id,
 )
+from uniffy.domains.notifications.jobs import contracts as notification_job_contracts
 from uniffy.domains.scheduling.calendar import queries
 from uniffy.domains.scheduling.calendar import search as calendar_search
 from uniffy.domains.scheduling.calendar.calendars import search as calendars_search
@@ -169,10 +170,7 @@ def _quiet_effects():
         patch.object(connection_ops, "check_rate_limit", AsyncMock()),
         patch.object(calendar_search, "publish_mention_state", AsyncMock()),
         patch.object(calendars_search, "publish_mention_state", AsyncMock()),
-        patch(
-            "uniffy.domains.scheduling.calendar.connections.notices.enqueue_job_reconnecting",
-            AsyncMock(),
-        ),
+        patch.object(notification_job_contracts, "enqueue_job_reconnecting", AsyncMock()),
     ):
         yield
 

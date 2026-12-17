@@ -38,6 +38,15 @@ class Task(SQLModel, table=True):
             postgresql_using="gin",
         ),
         Index("ix_projects_tasks_project_due_date", "project_id", "due_date"),
+        # The due date reminder scan, kept to open tasks so finished work never costs it a read.
+        Index(
+            "ix_projects_tasks_open_due_date",
+            "due_date",
+            "id",
+            postgresql_where=text(
+                "completed_at IS NULL AND is_deleted = false AND due_date IS NOT NULL"
+            ),
+        ),
     )
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)

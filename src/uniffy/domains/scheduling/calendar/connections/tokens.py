@@ -14,13 +14,13 @@ from uniffy.core.models.calendar.connection import (
     ConnectionStatus,
     SyncFailure,
 )
+from uniffy.domains.notifications.jobs.contracts import wake_notification_outbox
 from uniffy.domains.scheduling.calendar.connections.clients import client_for
 from uniffy.domains.scheduling.calendar.connections.credentials import (
     resolve_provider_credentials,
 )
 from uniffy.domains.scheduling.calendar.connections.notices import (
     stage_reconnect_notice,
-    wake_outbox,
 )
 from uniffy.domains.scheduling.calendar.connections.providers.base import (
     ReauthRequired,
@@ -134,7 +134,7 @@ async def _require_reauth(
         connection_id=str(connection_id),
         reason=reason,
     )
-    await wake_outbox(staged)
+    await wake_notification_outbox(staged)
 
 
 async def require_reauth(
