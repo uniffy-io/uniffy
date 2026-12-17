@@ -127,7 +127,7 @@ max_connections >= n_backend_pods * 100
                  + headroom for pgbouncer / psql
 ```
 
-The bundled CloudNativePG cluster ships sane parameters; for an external Postgres, start from `shared_buffers ~25%` of RAM and `effective_cache_size ~75%`.
+Stock PostgreSQL settings fit a tiny machine, on the bundled cluster and on your own server alike. [Configure Uniffy](/docs/deployment/configure/#tuning) lists the parameters to raise first and how to turn on query statistics.
 
 ### Meilisearch
 

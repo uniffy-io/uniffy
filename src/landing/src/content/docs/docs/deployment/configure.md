@@ -43,6 +43,44 @@ The primary store. Uniffy targets PostgreSQL 18 and requires async (`asyncpg`).
 
 Total max connections per backend pod is `WORKERS * (DB_POOL_SIZE + DB_MAX_OVERFLOW)`. Include backend, core, egress, and media pods when sizing Postgres `max_connections`.
 
+### Tuning
+
+Stock PostgreSQL settings fit a tiny machine: 128 MB of shared buffers and 4 MB per sort. Uniffy runs on them. Lists and searches over a large file collection then read from disk far more than they need to. Raise these four first.
+
+| Parameter | Starting value | Why |
+|---|---|---|
+| `shared_buffers` | 25% of the memory you budget for PostgreSQL | PostgreSQL's own cache for hot tables and indexes. |
+| `effective_cache_size` | 75% of that budget | Tells the planner how much the operating system caches as well, so it picks index scans. Allocates nothing. |
+| `work_mem` | `16MB` | Memory for each sort or hash step before it spills to disk. One query can use several, so keep it modest when `max_connections` is high. |
+| `random_page_cost` | `1.1` on SSD | The stock value of 4 assumes spinning disks and steers the planner away from indexes. |
+
+On the bundled database, set them under `postgres.parameters` in your Helm values. On your own server, set them in `postgresql.conf` or your provider's parameter group. Changing `shared_buffers` needs a PostgreSQL restart.
+
+The 8 GB machine from [Install on k3s](/docs/deployment/install-k3s/) runs everything on one host. A budget of about 2 GB for PostgreSQL there means `shared_buffers: 512MB` and `effective_cache_size: 1536MB`.
+
+### Query statistics
+
+The `pg_stat_statements` extension counts how often each query runs and how long it takes. The numbers stay inside your database. Turn it on before you chase a slow page, because it shows which queries cost the most in total.
+
+On the bundled database, add any parameter that starts with `pg_stat_statements.`. CloudNativePG then loads the library and creates the extension in every database.
+
+```yaml
+postgres:
+  parameters:
+    pg_stat_statements.max: "10000"
+```
+
+On your own server, add `pg_stat_statements` to `shared_preload_libraries`, restart PostgreSQL, and run `CREATE EXTENSION pg_stat_statements;` in the Uniffy database. Most managed PostgreSQL services ship the extension ready to enable.
+
+The queries that cost the most in total:
+
+```sql
+SELECT calls, round(total_exec_time) AS total_ms, round(mean_exec_time::numeric, 1) AS mean_ms, query
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 20;
+```
+
 ## Authentication and encryption
 
 | Variable | Default | Purpose |

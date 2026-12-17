@@ -47,6 +47,32 @@ services:
       POSTGRES_PASSWORD: uniffy
       POSTGRES_DB: uniffy
       POSTGRES_HOST_AUTH_METHOD: trust
+    # Memory defaults fit an 8 GB laptop. On a bigger machine raise them in a
+    # .env next to the root compose file, for example
+    # POSTGRES_SHARED_BUFFERS=4GB and POSTGRES_EFFECTIVE_CACHE_SIZE=16GB.
+    # max_connections covers backend plus three worker fleets at their default
+    # pool of 30 each. random_page_cost assumes the volume sits on an SSD.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - track_io_timing=on
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-2GB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-256MB}
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-200}
+      - -c
+      - random_page_cost=1.1
+    # Parallel queries share memory through /dev/shm. Docker's 64 MB default
+    # fails them with "could not resize shared memory segment".
+    shm_size: 512mb
     ports:
       - "5432:5432"
     volumes:
