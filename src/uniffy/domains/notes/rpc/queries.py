@@ -20,13 +20,18 @@ from uniffy.core.auth.permissions import resolve_effective_policy
 from uniffy.core.auth.permissions.checker import PermissionChecker
 from uniffy.core.auth.principal import current_user_id
 from uniffy.core.converters import timestamp_to_datetime
-from uniffy.core.converters.common_proto import access_mode_from_proto
-from uniffy.core.types import ContentType, ParentSelection, SortOrder
-from uniffy.domains.notes.converters import note_to_proto, note_to_reference
+from uniffy.core.types import ContentType, ParentSelection
+from uniffy.domains.notes.browse.listing import NoteListQuery
+from uniffy.domains.notes.converters import (
+    node_type_from_proto,
+    note_list_order_from_proto,
+    note_section_from_proto,
+    note_to_proto,
+    note_to_reference,
+)
 from uniffy.domains.notes.reader import NoteReader
 from uniffy.domains.notes.rpc.support import (
     map_domain_error,
-    parse_tag_ids,
     parse_uuid,
     resolve_note_policy,
     resolve_user_role,
@@ -64,6 +69,11 @@ class NoteQueryHandlers:
                     organization_id,
                     note,
                 )
+                ancestors = await operations.ancestors(user_id, organization_id, note)
+                default_mode, default_baseline = await PermissionChecker(session).get_org_defaults(
+                    organization_id,
+                    ContentType.NOTE,
+                )
                 return GetNoteResponse(
                     note=note_to_proto(
                         note,
@@ -73,7 +83,19 @@ class NoteQueryHandlers:
                         user_role=user_role,
                         effective_access_mode=effective_mode,
                         effective_baseline_role=effective_baseline,
-                    )
+                    ),
+                    ancestors=[
+                        note_to_reference(
+                            ancestor,
+                            *resolve_effective_policy(
+                                ancestor.access_mode,
+                                ancestor.baseline_role,
+                                default_mode,
+                                default_baseline,
+                            ),
+                        )
+                        for ancestor in ancestors
+                    ],
                 )
         except ConnectError:
             raise
@@ -87,45 +109,40 @@ class NoteQueryHandlers:
     ) -> ListNotesResponse:
         user_id = current_user_id()
         organization_id = parse_uuid(request.organization_id, "organization_id")
-        group_id = (
-            parse_uuid(request.group_id, "group_id") if request.has_field("group_id") else None
-        )
-        parent_id: UUID | ParentSelection | None = None
-        if request.has_field("parent_id"):
-            parent_id = (
-                ParentSelection.ROOT
-                if request.parent_id == ""
-                else parse_uuid(request.parent_id, "parent_id")
-            )
-        access_mode = request.access_mode if request.access_mode else None
-        page = max(1, request.page or 1)
-        page_size = min(500, max(1, request.page_size or 50))
-        tag_ids = parse_tag_ids(list(request.tag_ids)) if request.tag_ids else None
-
         try:
+            parent: UUID | ParentSelection | None = None
+            if request.has_field("parent_id"):
+                parent = (
+                    ParentSelection.ROOT
+                    if request.parent_id == ""
+                    else parse_uuid(request.parent_id, "parent_id")
+                )
+            listing = NoteListQuery(
+                section=note_section_from_proto(request.section),
+                parent=parent,
+                node_types=tuple(
+                    dict.fromkeys(node_type_from_proto(value) for value in request.node_types)
+                ),
+                order=note_list_order_from_proto(request.order),
+            )
             async with open_session() as session:
                 operations = NoteReader(session)
-                notes, total = await operations.list_notes(
-                    user_id=user_id,
-                    organization_id=organization_id,
-                    parent_id=parent_id,
-                    access_mode=(access_mode_from_proto(access_mode) if access_mode else None),
-                    group_id=group_id,
-                    personal_only=request.personal_only,
-                    include_deleted=request.include_deleted,
-                    tag_ids=tag_ids,
-                    page=page,
-                    page_size=page_size,
-                    sort_by=request.sort_by or "updated_at",
-                    sort_order=SortOrder(request.sort_order or SortOrder.DESCENDING),
+                page = await operations.list_page(
+                    user_id,
+                    organization_id,
+                    listing,
+                    cursor=request.cursor if request.has_field("cursor") else None,
+                    limit=request.limit,
+                    include_counts=request.include_counts,
+                    include_content=request.include_content,
                 )
+                notes = page.notes
                 sharing = await operations.get_notes_sharing_info(notes, user_id)
                 tags_by_urn = await ContentTagReader(session).get_for_urns(
                     organization_id=organization_id,
                     content_urns=[_note_urn(note.id) for note in notes],
                 )
-                checker = PermissionChecker(session)
-                default_mode, default_baseline = await checker.get_org_defaults(
+                default_mode, default_baseline = await PermissionChecker(session).get_org_defaults(
                     organization_id,
                     ContentType.NOTE,
                 )
@@ -137,7 +154,6 @@ class NoteQueryHandlers:
                 proto_notes = []
                 for note in notes:
                     info = sharing.get(note.id)
-                    user_role = decisions[ResourceKey(ContentType.NOTE, note.id)].role
                     effective_mode, effective_baseline = resolve_effective_policy(
                         note.access_mode,
                         note.baseline_role,
@@ -147,23 +163,25 @@ class NoteQueryHandlers:
                     proto_notes.append(
                         note_to_proto(
                             note,
-                            exclude_content=request.exclude_content,
+                            exclude_content=not request.include_content,
                             owner_info=info.owner_info if info else None,
                             shared_with=info.shared_with if info else None,
                             tags=tags_by_urn.get(_note_urn(note.id), []),
-                            user_role=user_role,
+                            user_role=decisions[ResourceKey(ContentType.NOTE, note.id)].role,
                             effective_access_mode=effective_mode,
                             effective_baseline_role=effective_baseline,
+                            has_children=page.has_children.get(note.id, False),
                         )
                     )
 
-                return ListNotesResponse(
-                    notes=proto_notes,
-                    total_count=total,
-                    page=page,
-                    page_size=page_size,
-                    total_pages=(total + page_size - 1) // page_size,
-                )
+                response = ListNotesResponse(notes=proto_notes)
+                if page.next_cursor is not None:
+                    response.next_cursor = page.next_cursor
+                if page.total_count is not None:
+                    response.total_count = page.total_count
+                    response.folder_count = page.folder_count or 0
+                    response.counts_capped = page.counts_capped
+                return response
         except ConnectError:
             raise
         except Exception as exc:

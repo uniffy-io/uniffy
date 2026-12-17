@@ -1,6 +1,7 @@
 import { memo, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTreeStateSync } from "@/features/notes/hooks/useTreeStateSync";
+import { useNotesTreeLoader } from "@/features/notes/hooks/useNotesTreeLoader";
 import {
   CaretDown,
   CaretRight,
@@ -10,33 +11,45 @@ import {
   Buildings,
   ArrowsClockwise,
 } from "@phosphor-icons/react";
-import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "@/app/hooks";
 import {
   setCurrentNote,
   createNote,
   prefetchNote,
   deleteNote,
   updateNote,
-  initializeNotesData,
   moveNote,
   copyNote,
 } from "@/features/notes/store/notesSlice";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import {
   toggleNodeExpanded,
   expandNode,
-  updateNodeTitle,
   expandAll,
   collapseAll,
   setSelectedNode,
+  renameTreeNode,
+  revealTreeNote,
+  refreshNotesTree,
 } from "@/features/notes/store/notesTreeSlice";
-import type { TreeNode } from "@/features/notes/store/notesTreeSlice";
+import {
+  countLoadingBranches,
+  isWithin,
+  type TreeModel,
+} from "@/features/notes/store/notesTreeModel";
+import {
+  TREE_SECTIONS,
+  accessModeForSection,
+  isTreeSection,
+  type TreeSection,
+} from "@/features/notes/utils/notesTreeUtils";
 import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useBookmarkStatuses } from "@/features/bookmarks";
 import { cn } from "@/shared/utils/cn";
 import { SidebarHeader } from "@/features/notes/components/sidebar/SidebarHeader";
-import { TreeNodeItem } from "@/features/notes/components/sidebar/TreeNodeItem";
+import { TreeBranchRows } from "@/features/notes/components/sidebar/TreeNodeItem";
 import { TreeNodeContextMenu } from "@/features/notes/components/sidebar/TreeNodeContextMenu";
 import { TrashSection } from "@/features/notes/components/sidebar/TrashSection";
 import { NoteMoveDialog } from "@/features/notes/components/sidebar/NoteMoveDialog";
@@ -45,7 +58,7 @@ import { NotesSidebarSkeleton } from "@/features/notes/components/sidebar/NotesS
 import type { ActiveMenuState, MoveTarget } from "@/features/notes/components/sidebar/types";
 
 interface SectionConfig {
-  id: "personal" | "shared" | "organization" | "trash";
+  id: TreeSection;
   name: string;
   icon: typeof LockSimple;
   scope?: number;
@@ -57,105 +70,85 @@ const SECTIONS: SectionConfig[] = [
   { id: "organization", name: "Organization", icon: Buildings, scope: AccessMode.OPEN_TO_ORG },
 ];
 
-function findNodeRecursively(nodes: TreeNode[], nodeId: string): TreeNode | null {
-  for (const node of nodes) {
-    if (node.id === nodeId) return node;
-    if (node.children) {
-      const found = findNodeRecursively(node.children, nodeId);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function findNodeParentId(
-  nodes: TreeNode[],
-  nodeId: string,
-  parentId: string | null = null,
-): string | null {
-  for (const node of nodes) {
-    if (node.id === nodeId) return parentId;
-    if (node.children) {
-      const found = findNodeParentId(node.children, nodeId, node.id);
-      if (found !== null) return found;
-    }
-  }
-  return null;
-}
-
-function visibleNoteUrns(nodes: TreeNode[], expandedNodes: Set<string>): string[] {
+/** Notes on screen: the rows of expanded sections and of expanded folders under them. */
+function visibleNoteUrns(
+  tree: Pick<TreeModel, "nodes" | "branches">,
+  expanded: ReadonlySet<string>,
+): string[] {
   const urns: string[] = [];
-  for (const node of nodes) {
-    if (node.type !== "folder") {
-      urns.push(`urn:uniffy:content:NOTE:${node.noteId ?? node.id}`);
+  const walk = (key: string) => {
+    for (const id of tree.branches[key]?.childIds ?? []) {
+      const node = tree.nodes[id];
+      if (!node) continue;
+      if (node.type !== "folder") urns.push(`urn:uniffy:content:NOTE:${id}`);
+      else if (expanded.has(id)) walk(id);
     }
-    if (node.type === "folder" && expandedNodes.has(node.id) && node.children) {
-      urns.push(...visibleNoteUrns(node.children, expandedNodes));
-    }
-  }
+  };
+  for (const section of TREE_SECTIONS) if (expanded.has(section)) walk(section);
   return urns;
 }
 
 function NotesSidebarInner() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const store = useAppStore();
 
   const currentNoteId = useAppSelector((state) => state.notes.currentNoteId);
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
-  const tree = useAppSelector((state) => state.notesTree.tree);
+  const viewerId = useAppSelector((state) => state.auth.user?.id ?? "");
+  const nodes = useAppSelector((state) => state.notesTree.nodes);
+  const branches = useAppSelector((state) => state.notesTree.branches);
   const expandedNodes = useAppSelector((state) => state.notesTree.expandedNodes);
-  const selectedNodeId = useAppSelector((state) => state.notesTree.selectedNodeId);
-  const loading = useAppSelector((state) => state.notesTree.loading);
-  const treeLoaded = useAppSelector((state) => state.notesTree.treeLoaded);
+  const loading = useAppSelector(
+    (state) =>
+      countLoadingBranches(state.notesTree) > 0 || state.notesTree.trash.status === "loading",
+  );
   const creatingNote = useAppSelector((state) => state.notes.creatingNote);
+  const currentNote = useAppSelector((state) =>
+    currentNoteId ? state.notes.notes[currentNoteId] : undefined,
+  );
+  const currentAncestors = useAppSelector((state) =>
+    currentNoteId ? state.notes.ancestors[noteRecordKey(currentNoteId)] : undefined,
+  );
 
-  // Reveal the routed note in the tree (deep link / search result click):
-  // expand its section and ancestor folders, expand the node itself when it
-  // is a folder, and scroll it into view. Runs once per note id.
-  const revealedNoteIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!currentNoteId || !treeLoaded) return;
-    if (revealedNoteIdRef.current === currentNoteId) return;
-
-    const findPath = (nodes: TreeNode[], trail: TreeNode[]): TreeNode[] | null => {
-      for (const node of nodes) {
-        if (node.id === currentNoteId) return [...trail, node];
-        if (node.children) {
-          const found = findPath(node.children, [...trail, node]);
-          if (found) return found;
-        }
-      }
-      return null;
-    };
-
-    for (const section of ["personal", "shared", "organization"] as const) {
-      const path = findPath(tree[section], []);
-      if (!path) continue;
-      revealedNoteIdRef.current = currentNoteId;
-      dispatch(expandNode(section));
-      for (const node of path) {
-        if (node.type === "folder") {
-          dispatch(expandNode(node.id));
-        }
-      }
-      const timer = setTimeout(() => {
-        document
-          .querySelector(`[data-node-id="${currentNoteId}"]`)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [currentNoteId, treeLoaded, tree, dispatch]);
-
-  const visibleBookmarkUrns = useMemo(() => {
-    const expanded = new Set(expandedNodes);
-    return SECTIONS.flatMap((section) =>
-      expanded.has(section.id) ? visibleNoteUrns(tree[section.id], expanded) : [],
-    );
-  }, [tree, expandedNodes]);
-  useBookmarkStatuses(visibleBookmarkUrns);
-
+  useNotesTreeLoader();
   useTreeStateSync();
+
+  const treeOf = useCallback(() => store.getState().notesTree, [store]);
+
+  // Reveal the routed note in the tree (deep link, search result, breadcrumb): place it with its
+  // ancestors of its section and expand the path. Runs once per note id.
+  const revealedNoteIdRef = useRef<string | null>(null);
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
+  useEffect(() => {
+    if (!currentNote || !currentAncestors || !viewerId) return;
+    if (revealedNoteIdRef.current === currentNote.id) return;
+    revealedNoteIdRef.current = currentNote.id;
+    dispatch(revealTreeNote({ note: currentNote, ancestors: currentAncestors, viewerId }));
+    setScrollTarget(currentNote.id);
+  }, [currentNote, currentAncestors, viewerId, dispatch]);
+
+  // Scrolls once the revealed row's branch has its page: rows that land earlier push it down.
+  const scrollBranchStatus = useAppSelector((state) => {
+    const node = scrollTarget ? state.notesTree.nodes[scrollTarget] : undefined;
+    return node ? (state.notesTree.branches[node.parentKey]?.status ?? "idle") : "gone";
+  });
+  useEffect(() => {
+    if (!scrollTarget || scrollBranchStatus === "idle" || scrollBranchStatus === "loading") return;
+    const timer = setTimeout(() => {
+      document
+        .querySelector(`[data-node-id="${scrollTarget}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setScrollTarget(null);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [scrollTarget, scrollBranchStatus]);
+
+  const visibleBookmarkUrns = useMemo(
+    () => visibleNoteUrns({ nodes, branches }, new Set(expandedNodes)),
+    [nodes, branches, expandedNodes],
+  );
+  useBookmarkStatuses(visibleBookmarkUrns);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draggedNodeId, setDraggedNodeId] = useState<string | null>(null);
@@ -170,15 +163,13 @@ function NotesSidebarInner() {
 
   const isExpanded = useCallback((id: string) => expandedNodes.includes(id), [expandedNodes]);
 
+  // The access mode the tree shows a row under; a shared row counts as private to the viewer.
   const findNodeVisibility = useCallback(
     (nodeId: string): number => {
-      if (findNodeRecursively(tree.personal, nodeId)) return AccessMode.OWNER_ONLY;
-      if (findNodeRecursively(tree.organization, nodeId)) return AccessMode.OPEN_TO_ORG;
-      if (findNodeRecursively(tree.shared, nodeId)) return AccessMode.OWNER_ONLY;
-
-      return AccessMode.OWNER_ONLY;
+      const node = treeOf().nodes[nodeId];
+      return node ? accessModeForSection(node.section) : AccessMode.OWNER_ONLY;
     },
-    [tree],
+    [treeOf],
   );
 
   const handleToggle = useCallback(
@@ -258,8 +249,7 @@ function NotesSidebarInner() {
   const handleCreateSubfolder = useCallback(
     async (parentId: string) => {
       dispatch(expandNode(parentId));
-      const accessMode = findNodeVisibility(parentId);
-      await handleNewFolder(accessMode, parentId);
+      await handleNewFolder(findNodeVisibility(parentId), parentId);
     },
     [dispatch, findNodeVisibility, handleNewFolder],
   );
@@ -267,13 +257,12 @@ function NotesSidebarInner() {
   const handleCreateNoteInFolder = useCallback(
     async (parentId: string) => {
       dispatch(expandNode(parentId));
-      const accessMode = findNodeVisibility(parentId);
       try {
         const result = await dispatch(
           createNote({
             title: "Untitled Note",
             content: "",
-            accessMode,
+            accessMode: findNodeVisibility(parentId),
             nodeType: NodeType.NOTE,
             parentId,
           }),
@@ -288,7 +277,6 @@ function NotesSidebarInner() {
   const handleCreateCanvasInFolder = useCallback(
     async (parentId: string) => {
       dispatch(expandNode(parentId));
-      const accessMode = findNodeVisibility(parentId);
       try {
         const { createEmptyCanvas, serializeCanvas } =
           await import("@/features/notes/canvas/types");
@@ -296,7 +284,7 @@ function NotesSidebarInner() {
           createNote({
             title: "Untitled Canvas",
             content: serializeCanvas(createEmptyCanvas()),
-            accessMode,
+            accessMode: findNodeVisibility(parentId),
             nodeType: NodeType.CANVAS,
             parentId,
           }),
@@ -311,77 +299,83 @@ function NotesSidebarInner() {
   const handleRename = useCallback(
     async (nodeId: string, newTitle: string) => {
       if (!organizationId) return;
-      dispatch(updateNodeTitle({ nodeId, title: newTitle }));
+      const previousTitle = treeOf().nodes[nodeId]?.title;
+      dispatch(renameTreeNode({ nodeId, title: newTitle }));
       try {
         await dispatch(updateNote({ noteId: nodeId, title: newTitle })).unwrap();
       } catch {
-        dispatch(initializeNotesData({ forceRefresh: true }));
+        if (previousTitle !== undefined) {
+          dispatch(renameTreeNode({ nodeId, title: previousTitle }));
+        }
       }
     },
-    [dispatch, organizationId],
+    [dispatch, organizationId, treeOf],
   );
 
   const handleDelete = useCallback(
     async (noteId: string) => {
       try {
         await dispatch(deleteNote({ noteId })).unwrap();
-        if (currentNoteId === noteId) {
+        if (store.getState().notes.currentNoteId === noteId) {
           dispatch(setCurrentNote(null));
         }
       } catch {}
     },
-    [dispatch, currentNoteId],
+    [dispatch, store],
   );
 
   const handleCopy = useCallback(
     async (noteId: string) => {
-      const visibility = findNodeVisibility(noteId);
-      const allNodes = [...tree.personal, ...tree.shared, ...tree.organization];
-      const node = findNodeRecursively(allNodes, noteId);
+      const node = treeOf().nodes[noteId];
       const title = node ? `Copy of ${node.title}` : "Copy";
 
       try {
         const result = await dispatch(
           copyNote({
             noteId,
-            targetAccessMode: visibility,
+            targetAccessMode: findNodeVisibility(noteId),
             title,
           }),
         ).unwrap();
-        dispatch(initializeNotesData({ forceRefresh: true }));
         navigate(`/notes/${result.id}`);
       } catch {}
     },
-    [findNodeVisibility, tree, dispatch, navigate],
+    [findNodeVisibility, treeOf, dispatch, navigate],
   );
 
   const handleOpenMoveDialog = useCallback(
     (nodeId: string) => {
-      const visibility = findNodeVisibility(nodeId);
-      const allNodes = [...tree.personal, ...tree.shared, ...tree.organization];
-      const node = findNodeRecursively(allNodes, nodeId);
-      const parentId = findNodeParentId([...tree.personal, ...tree.organization], nodeId);
-
+      const node = treeOf().nodes[nodeId];
       setMoveTarget({
         noteId: nodeId,
         noteTitle: node?.title ?? "Note",
-        currentAccessMode: visibility,
-        currentParentId: parentId,
+        currentAccessMode: findNodeVisibility(nodeId),
+        currentParentId: node && !isTreeSection(node.parentKey) ? node.parentKey : null,
       });
     },
-    [findNodeVisibility, tree],
+    [findNodeVisibility, treeOf],
+  );
+
+  // Moving between spaces changes the access mode, then the parent; each step patches the tree.
+  const moveInto = useCallback(
+    async (noteId: string, targetAccessMode: number, targetFolderId: string | null) => {
+      try {
+        if (findNodeVisibility(noteId) !== targetAccessMode) {
+          await dispatch(moveNote({ noteId, targetAccessMode })).unwrap();
+        }
+        await dispatch(updateNote({ noteId, parentId: targetFolderId ?? "" })).unwrap();
+      } catch {}
+    },
+    [dispatch, findNodeVisibility],
   );
 
   const handleDrop = useCallback(
     async (targetFolderId: string, droppedNodeId: string) => {
       if (!organizationId) return;
-
-      const droppedNodeVisibility = findNodeVisibility(droppedNodeId);
       const targetFolderVisibility = findNodeVisibility(targetFolderId);
-
       if (
         targetFolderVisibility === AccessMode.OPEN_TO_ORG &&
-        droppedNodeVisibility !== AccessMode.OPEN_TO_ORG
+        findNodeVisibility(droppedNodeId) !== AccessMode.OPEN_TO_ORG
       ) {
         setPendingOrgMove({
           noteId: droppedNodeId,
@@ -390,34 +384,17 @@ function NotesSidebarInner() {
         });
         return;
       }
-
-      try {
-        if (droppedNodeVisibility !== targetFolderVisibility) {
-          await dispatch(
-            moveNote({
-              noteId: droppedNodeId,
-              targetAccessMode: targetFolderVisibility,
-            }),
-          ).unwrap();
-        }
-        await dispatch(updateNote({ noteId: droppedNodeId, parentId: targetFolderId })).unwrap();
-        dispatch(initializeNotesData({ forceRefresh: true }));
-      } catch {
-        dispatch(initializeNotesData({ forceRefresh: true }));
-      }
+      await moveInto(droppedNodeId, targetFolderVisibility, targetFolderId);
     },
-    [dispatch, organizationId, findNodeVisibility],
+    [organizationId, findNodeVisibility, moveInto],
   );
 
   const handleDropOnSection = useCallback(
     async (targetAccessMode: number, droppedNodeId: string) => {
       if (!organizationId) return;
-
-      const droppedNodeVisibility = findNodeVisibility(droppedNodeId);
-
       if (
         targetAccessMode === AccessMode.OPEN_TO_ORG &&
-        droppedNodeVisibility !== AccessMode.OPEN_TO_ORG
+        findNodeVisibility(droppedNodeId) !== AccessMode.OPEN_TO_ORG
       ) {
         setPendingOrgMove({
           noteId: droppedNodeId,
@@ -426,34 +403,18 @@ function NotesSidebarInner() {
         });
         return;
       }
-
-      try {
-        if (droppedNodeVisibility !== targetAccessMode) {
-          await dispatch(moveNote({ noteId: droppedNodeId, targetAccessMode })).unwrap();
-        }
-        await dispatch(updateNote({ noteId: droppedNodeId, parentId: "" })).unwrap();
-        dispatch(initializeNotesData({ forceRefresh: true }));
-      } catch {
-        dispatch(initializeNotesData({ forceRefresh: true }));
-      }
+      await moveInto(droppedNodeId, targetAccessMode, null);
     },
-    [dispatch, organizationId, findNodeVisibility],
+    [organizationId, findNodeVisibility, moveInto],
   );
 
   const handleOrgMoveConfirm = useCallback(async () => {
     if (!pendingOrgMove || !organizationId) return;
     const { noteId, targetAccessMode, targetFolderId } = pendingOrgMove;
-
-    try {
-      await dispatch(moveNote({ noteId, targetAccessMode })).unwrap();
-      await dispatch(updateNote({ noteId, parentId: targetFolderId ?? "" })).unwrap();
-      dispatch(initializeNotesData({ forceRefresh: true }));
-    } catch {
-      dispatch(initializeNotesData({ forceRefresh: true }));
-    } finally {
-      setPendingOrgMove(null);
-    }
-  }, [pendingOrgMove, organizationId, dispatch]);
+    // moveInto settles its own failures, so the dialog always closes.
+    await moveInto(noteId, targetAccessMode, targetFolderId);
+    setPendingOrgMove(null);
+  }, [pendingOrgMove, organizationId, moveInto]);
 
   const handleOpenMenu = useCallback(
     (
@@ -474,13 +435,6 @@ function NotesSidebarInner() {
     setEditingId(nodeId);
   }, []);
 
-  const handleMenuMove = useCallback(
-    (nodeId: string) => {
-      handleOpenMoveDialog(nodeId);
-    },
-    [handleOpenMoveDialog],
-  );
-
   const treeActions = useMemo(
     () => ({
       onToggle: handleToggle,
@@ -491,14 +445,21 @@ function NotesSidebarInner() {
     [handleToggle, handleSelectNote, handleRename, handleDelete],
   );
 
+  const canDropOn = useCallback(
+    (targetNodeId: string) =>
+      draggedNodeId !== null && !isWithin(treeOf(), targetNodeId, draggedNodeId),
+    [draggedNodeId, treeOf],
+  );
+
   const treeDrag = useMemo(
     () => ({
       draggedNodeId,
+      canDropOn,
       onDrop: handleDrop,
       onDragStart: (nodeId: string) => setDraggedNodeId(nodeId),
       onDragEnd: () => setDraggedNodeId(null),
     }),
-    [draggedNodeId, handleDrop],
+    [draggedNodeId, canDropOn, handleDrop],
   );
 
   const treeEditing = useMemo(
@@ -510,17 +471,15 @@ function NotesSidebarInner() {
     [editingId],
   );
 
-  const isNodeSelected = useCallback(
-    (nodeId: string) => currentNoteId === nodeId || selectedNodeId === nodeId,
-    [currentNoteId, selectedNodeId],
-  );
-
   const handleRefresh = useCallback(() => {
-    dispatch(initializeNotesData({ forceRefresh: true }));
+    dispatch(refreshNotesTree());
   }, [dispatch]);
 
+  const nothingLoaded = TREE_SECTIONS.every(
+    (section) => !branches[section] || branches[section].status !== "loaded",
+  );
+
   const renderSection = (config: SectionConfig) => {
-    const nodes = tree[config.id];
     const sectionExpanded = isExpanded(config.id);
     const SectionIcon = config.icon;
     const canDropOnSection = config.scope && draggedNodeId;
@@ -568,30 +527,19 @@ function NotesSidebarInner() {
           )}
         </div>
 
-        {sectionExpanded && nodes.length > 0 && (
+        {sectionExpanded && (
           <div className="ml-4 pl-2 border-l border-border space-y-0.5 mt-0.5">
-            {nodes.map((node) => (
-              <TreeNodeItem
-                key={node.id}
-                node={node}
-                isExpanded={isExpanded(node.id)}
-                isSelected={currentNoteId === node.id}
-                actions={treeActions}
-                drag={treeDrag}
-                editing={treeEditing}
-                isNodeExpanded={isExpanded}
-                isNodeSelected={isNodeSelected}
-                onOpenMenu={handleOpenMenu}
-                onCreateNote={handleCreateNoteInFolder}
-                onCreateCanvas={handleCreateCanvasInFolder}
-                onCreateFolder={handleCreateSubfolder}
-              />
-            ))}
+            <TreeBranchRows
+              branchKey={config.id}
+              actions={treeActions}
+              drag={treeDrag}
+              editing={treeEditing}
+              onOpenMenu={handleOpenMenu}
+              onCreateNote={handleCreateNoteInFolder}
+              onCreateCanvas={handleCreateCanvasInFolder}
+              onCreateFolder={handleCreateSubfolder}
+            />
           </div>
-        )}
-
-        {sectionExpanded && nodes.length === 0 && (
-          <div className="ml-8 py-2 text-xs text-muted-foreground">No notes yet</div>
         )}
       </div>
     );
@@ -612,7 +560,7 @@ function NotesSidebarInner() {
             <button
               onClick={() => dispatch(expandAll())}
               className="p-1 rounded-md bg-transparent hover:bg-muted transition-colors"
-              title="Expand all"
+              title="Expand loaded folders"
             >
               <CaretDown size={14} weight="bold" className="text-muted-foreground" />
             </button>
@@ -636,20 +584,8 @@ function NotesSidebarInner() {
               />
             </button>
           </div>
-          {loading &&
-          tree.personal.length === 0 &&
-          tree.organization.length === 0 &&
-          tree.shared.length === 0 ? (
-            <NotesSidebarSkeleton />
-          ) : (
-            <>{SECTIONS.map(renderSection)}</>
-          )}
-          <TrashSection
-            trashNodes={tree.trash}
-            currentNoteId={currentNoteId}
-            organizationId={organizationId}
-            onSelectNote={handleSelectNote}
-          />
+          {loading && nothingLoaded ? <NotesSidebarSkeleton /> : <>{SECTIONS.map(renderSection)}</>}
+          <TrashSection currentNoteId={currentNoteId} onSelectNote={handleSelectNote} />
         </nav>
       </div>
 
@@ -671,7 +607,7 @@ function NotesSidebarInner() {
           onRename={handleMenuRename}
           onDelete={handleDelete}
           onCopy={handleCopy}
-          onMove={handleMenuMove}
+          onMove={handleOpenMoveDialog}
         />
       )}
 

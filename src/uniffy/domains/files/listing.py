@@ -8,11 +8,16 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, Uuid, any_, cast, false, func, literal, or_, select, tuple_
+from sqlalchemy import String, Uuid, cast, false, func, literal, select, tuple_
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.sql import Select
 
 from uniffy.core.content.references import CONTENT_URN_PREFIX
+from uniffy.core.content.sections import (
+    ContentSection,
+    reported_mode_condition,
+    section_condition,
+)
 from uniffy.core.errors import ValidationError
 from uniffy.core.json_codec import OPTION_SORT_KEYS, dumps_bytes
 from uniffy.core.models.files.file import File
@@ -188,20 +193,14 @@ def keyset_after(key: Any, sort_order: SortOrder, position: KeysetCursor) -> Any
 
 
 def access_mode_condition(modes: Iterable[AccessMode], default_mode: AccessMode) -> Any:
-    """Rows whose reported access mode is in ``modes``, a NULL row mode reporting ``default_mode``.
-
-    The default is resolved once per request, so the planner estimates plain column tests
-    instead of a per-row ``coalesce`` over the defaults table.
-    """
-    wanted = sorted(set(modes), key=lambda mode: mode.value)
-    stored = File.access_mode == wanted[0] if len(wanted) == 1 else File.access_mode.in_(wanted)
-    if default_mode in wanted:
-        return or_(stored, File.access_mode.is_(None))
-    # A NULL row mode compares to NULL here and drops out, so this must never be negated.
-    return stored
+    return reported_mode_condition(File.access_mode, modes, default_mode)
 
 
-_NOT_OPEN_TO_ORG = tuple(mode for mode in AccessMode if mode != AccessMode.OPEN_TO_ORG)
+_SCOPE_SECTIONS = {
+    FileViewScope.PERSONAL: ContentSection.PERSONAL,
+    FileViewScope.SHARED: ContentSection.SHARED,
+    FileViewScope.ORGANIZATION: ContentSection.ORGANIZATION,
+}
 
 
 def view_scope_condition(
@@ -210,27 +209,18 @@ def view_scope_condition(
     default_mode: AccessMode,
     granted_ids: Select,
 ) -> Any | None:
-    """Same buckets as the client's ``bucketForContent`` on the reported access mode.
-
-    Someone else's file that is not open to the organization is visible only through a grant,
-    so naming ``granted_ids`` in the shared bucket keeps its rows and starts the read there.
-    """
-    match scope:
-        case FileViewScope.ORGANIZATION:
-            return access_mode_condition((AccessMode.OPEN_TO_ORG,), default_mode)
-        case FileViewScope.PERSONAL:
-            return (File.owner_id == user_id) & access_mode_condition(_NOT_OPEN_TO_ORG, default_mode)
-        case FileViewScope.SHARED:
-            # An array rather than IN: the planner then probes the primary key once per grant
-            # instead of scanning every private file in the organization for a hash semi-join.
-            granted = func.array(granted_ids.scalar_subquery(), type_=_UUID_ARRAY)
-            return (
-                (File.owner_id != user_id)
-                & access_mode_condition(_NOT_OPEN_TO_ORG, default_mode)
-                & (File.id == any_(granted))
-            )
-        case _:
-            return None
+    section = _SCOPE_SECTIONS.get(scope)
+    if section is None:
+        return None
+    return section_condition(
+        section,
+        id_column=File.id,
+        owner_id_column=File.owner_id,
+        access_mode_column=File.access_mode,
+        user_id=user_id,
+        default_mode=default_mode,
+        granted_ids=granted_ids,
+    )
 
 
 def file_extension() -> Any:

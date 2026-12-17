@@ -10,10 +10,16 @@ from uniffy_proto.notes.v1.notes_pb import (
     NoteIcon as ProtoNoteIcon,
 )
 from uniffy_proto.notes.v1.notes_pb import (
+    NoteListOrder as ProtoNoteListOrder,
+)
+from uniffy_proto.notes.v1.notes_pb import (
     NoteOwner as ProtoNoteOwner,
 )
 from uniffy_proto.notes.v1.notes_pb import (
     NoteReference,
+)
+from uniffy_proto.notes.v1.notes_pb import (
+    NoteSection as ProtoNoteSection,
 )
 from uniffy_proto.notes.v1.notes_pb import (
     NoteShareTarget as ProtoNoteShareTarget,
@@ -24,10 +30,12 @@ from uniffy.core.converters.common_proto import (
     access_mode_to_proto,
     content_role_to_proto,
 )
+from uniffy.core.errors import ValidationError
 from uniffy.core.json_codec import dumps_str
 from uniffy.core.models.notes.note import Note
 from uniffy.core.models.tags.tag import Tag
 from uniffy.core.types import AccessMode, ContentRole, NodeType
+from uniffy.domains.notes.browse.listing import NoteListOrder, NoteSection
 from uniffy.domains.tags.converters import tag_to_proto
 
 NODE_TYPE_TO_PROTO: dict[NodeType, ProtoNodeType] = {
@@ -50,6 +58,35 @@ def node_type_from_proto(value: ProtoNodeType) -> NodeType:
     return NODE_TYPE_FROM_PROTO.get(value, NodeType.NOTE)
 
 
+_SECTION_FROM_PROTO: dict[ProtoNoteSection, NoteSection | None] = {
+    ProtoNoteSection.UNSPECIFIED: None,
+    ProtoNoteSection.PERSONAL: NoteSection.PERSONAL,
+    ProtoNoteSection.SHARED: NoteSection.SHARED,
+    ProtoNoteSection.ORGANIZATION: NoteSection.ORGANIZATION,
+    ProtoNoteSection.TRASH: NoteSection.TRASH,
+}
+
+
+_ORDER_FROM_PROTO: dict[ProtoNoteListOrder, NoteListOrder] = {
+    ProtoNoteListOrder.UNSPECIFIED: NoteListOrder.TREE,
+    ProtoNoteListOrder.TREE: NoteListOrder.TREE,
+    ProtoNoteListOrder.RECENT: NoteListOrder.RECENT,
+}
+
+
+def note_section_from_proto(value: ProtoNoteSection) -> NoteSection | None:
+    if value not in _SECTION_FROM_PROTO:
+        raise ValidationError("section", "Unknown section")
+    return _SECTION_FROM_PROTO[value]
+
+
+def note_list_order_from_proto(value: ProtoNoteListOrder) -> NoteListOrder:
+    order = _ORDER_FROM_PROTO.get(value)
+    if order is None:
+        raise ValidationError("order", "Unknown order")
+    return order
+
+
 def note_to_proto(
     note: Note,
     user_role: ContentRole | None = None,
@@ -59,8 +96,8 @@ def note_to_proto(
     tags: list[Tag] | None = None,
     effective_access_mode: AccessMode | None = None,
     effective_baseline_role: ContentRole | None = None,
+    has_children: bool = False,
 ) -> ProtoNote:
-    """Convert a :class:`Note` to its proto."""
     resolved_mode = effective_access_mode if effective_access_mode is not None else note.access_mode
     resolved_baseline = (
         effective_baseline_role if effective_baseline_role is not None else note.baseline_role
@@ -81,6 +118,7 @@ def note_to_proto(
         updated_at=datetime_to_timestamp(note.updated_at),
         outgoing_references=note.outgoing_references or [],
         tags=[tag_to_proto(t) for t in tags] if tags else [],
+        has_children=has_children,
     )
 
     if resolved_baseline is not None:
@@ -131,6 +169,9 @@ def note_to_reference(
     )
     if resolved_baseline is not None:
         ref.baseline_role = content_role_to_proto(resolved_baseline)
+    icon = _build_icon_proto(note)
+    if icon is not None:
+        ref.icon = icon
     return ref
 
 

@@ -1,4 +1,4 @@
-import type { Note } from "@uniffy/proto/notes/v1/notes_pb";
+import type { Note, NoteReference } from "@uniffy/proto/notes/v1/notes_pb";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 
 export interface PlainTimestamp {
@@ -39,6 +39,18 @@ export interface SerializedNote {
     | null;
   tags: SerializedNoteTag[];
   metadata: { [key: string]: string };
+  /** Only set by ListNotes: a live child the viewer can see exists in the listing's scope. */
+  hasChildren: boolean;
+}
+
+/** One live ancestor the viewer can see, root first in a chain. */
+export interface NoteAncestor {
+  id: string;
+  title: string;
+  nodeType: number;
+  accessMode: number;
+  ownerId: string;
+  icon?: { type: string; value: string };
 }
 
 export interface SerializedNoteTag {
@@ -101,6 +113,20 @@ export function noteToPlain(note: Note): SerializedNote {
         : null,
     tags: note.tags.map((t) => ({ id: t.id, name: t.name, color: t.color || "#7C5CFC" })),
     metadata: note.metadata,
+    hasChildren: note.hasChildren,
+  };
+}
+
+export function referenceToAncestor(reference: NoteReference): NoteAncestor {
+  return {
+    id: reference.id,
+    title: reference.title,
+    nodeType: reference.nodeType,
+    accessMode: reference.accessMode,
+    ownerId: reference.ownerId,
+    icon: reference.icon
+      ? { type: reference.icon.iconType, value: reference.icon.value }
+      : undefined,
   };
 }
 

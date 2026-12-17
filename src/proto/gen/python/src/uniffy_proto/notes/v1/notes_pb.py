@@ -452,7 +452,7 @@ class CreateNoteResponse(Message[_CreateNoteResponseFields]):
 
         note: Note | None
 
-_GetNoteResponseFields: TypeAlias = Literal["note"]
+_GetNoteResponseFields: TypeAlias = Literal["note", "ancestors"]
 
 class GetNoteResponse(Message[_GetNoteResponseFields]):
     """
@@ -469,9 +469,16 @@ class GetNoteResponse(Message[_GetNoteResponseFields]):
             ```proto
             optional notes.v1.Note note = 1;
             ```
+        ancestors:
+            Live ancestors the caller can see, root first, ending at the parent. The chain stops below
+            the first ancestor that is deleted or hidden.
+
+            ```proto
+            repeated notes.v1.NoteReference ancestors = 2;
+            ```
     """
 
-    __slots__ = ("note",)
+    __slots__ = ("note", "ancestors")
 
     if TYPE_CHECKING:
 
@@ -479,10 +486,12 @@ class GetNoteResponse(Message[_GetNoteResponseFields]):
             self,
             *,
             note: Note | None = None,
+            ancestors: list[NoteReference] | None = None,
         ) -> None:
             pass
 
         note: Note | None
+        ancestors: list[NoteReference]
 
 _UpdateNoteResponseFields: TypeAlias = Literal["note"]
 
@@ -679,93 +688,70 @@ class GetNoteActivityResponse(Message[_GetNoteActivityResponseFields]):
 
         counts: list[int]
 
-_ListNotesRequestFields: TypeAlias = Literal["organization_id", "parent_id", "include_deleted", "page", "page_size", "sort_by", "sort_order", "access_mode", "group_id", "personal_only", "exclude_content", "tag_ids"]
+_ListNotesRequestFields: TypeAlias = Literal["organization_id", "parent_id", "section", "order", "node_types", "limit", "cursor", "include_counts", "include_content"]
 
 class ListNotesRequest(Message[_ListNotesRequestFields]):
     """
-    Request to list notes
-
     ```proto
     message notes.v1.ListNotesRequest
     ```
 
     Attributes:
         organization_id:
-            Organization ID
-
             ```proto
             string organization_id = 1;
             ```
         parent_id:
-            Optional parent ID filter (null = root notes only)
+            Children of this note. An empty string lists the roots of the scope: within a section, a
+            note whose parent is not a live note of that section the caller can see. Unset lists
+            every depth.
 
             ```proto
             optional string parent_id = 2;
             ```
-        include_deleted:
-            Include deleted notes
+        section:
+            Unset lists live notes of every section.
 
             ```proto
-            bool include_deleted = 3;
+            notes.v1.NoteSection section = 13;
             ```
-        page:
-            Pagination: page number (1-indexed)
+        order:
+            Ignored for the trash, which lists newest deletion first.
 
             ```proto
-            int32 page = 4;
+            notes.v1.NoteListOrder order = 14;
             ```
-        page_size:
-            Pagination: page size (default: 50, max: 100)
+        node_types:
+            Empty lists every node type. Also narrows which children `has_children` counts.
 
             ```proto
-            int32 page_size = 5;
+            repeated notes.v1.NodeType node_types = 15 [packed = true];
             ```
-        sort_by:
-            Sort by field (created_at, updated_at, title)
+        limit:
+            Default 200, at most 500.
 
             ```proto
-            string sort_by = 6;
+            int32 limit = 16;
             ```
-        sort_order:
-            Sort order (asc, desc)
-
+        cursor:
             ```proto
-            string sort_order = 7;
+            optional string cursor = 17;
             ```
-        access_mode:
-            Optional access mode filter
+        include_counts:
+            Fill `total_count` and `folder_count` for the whole listing.
 
             ```proto
-            optional common.v1.AccessMode access_mode = 8;
+            bool include_counts = 18;
             ```
-        group_id:
-            Optional group ID filter (for group-scoped notes)
+        include_content:
+            Fill `content`; a canvas sends its JSON.
 
             ```proto
-            optional string group_id = 9;
-            ```
-        personal_only:
-            Show only my personal notes
-
-            ```proto
-            bool personal_only = 10;
-            ```
-        exclude_content:
-            Exclude content field from response (for tree/list views)
-
-            ```proto
-            bool exclude_content = 11;
-            ```
-        tag_ids:
-            Filter notes that carry every tag id in this list (logical AND).
-            Empty = no tag filter.
-
-            ```proto
-            repeated string tag_ids = 12;
+            bool include_content = 19;
             ```
     """
 
-    __slots__ = ("organization_id", "parent_id", "include_deleted", "page", "page_size", "sort_by", "sort_order", "access_mode", "group_id", "personal_only", "exclude_content", "tag_ids")
+    __slots__ = ("organization_id", "parent_id", "section", "order", "node_types", "limit", "cursor", "include_counts", "include_content")
 
     if TYPE_CHECKING:
 
@@ -774,76 +760,66 @@ class ListNotesRequest(Message[_ListNotesRequestFields]):
             *,
             organization_id: str = "",
             parent_id: str | None = None,
-            include_deleted: bool = False,
-            page: int = 0,
-            page_size: int = 0,
-            sort_by: str = "",
-            sort_order: str = "",
-            access_mode: AccessMode | None = None,
-            group_id: str | None = None,
-            personal_only: bool = False,
-            exclude_content: bool = False,
-            tag_ids: list[str] | None = None,
+            section: NoteSection | None = None,
+            order: NoteListOrder | None = None,
+            node_types: list[NodeType] | None = None,
+            limit: int = 0,
+            cursor: str | None = None,
+            include_counts: bool = False,
+            include_content: bool = False,
         ) -> None:
             pass
 
         organization_id: str
         parent_id: str
-        include_deleted: bool
-        page: int
-        page_size: int
-        sort_by: str
-        sort_order: str
-        access_mode: AccessMode
-        group_id: str
-        personal_only: bool
-        exclude_content: bool
-        tag_ids: list[str]
+        section: NoteSection
+        order: NoteListOrder
+        node_types: list[NodeType]
+        limit: int
+        cursor: str
+        include_counts: bool
+        include_content: bool
 
-_ListNotesResponseFields: TypeAlias = Literal["notes", "total_count", "page", "page_size", "total_pages"]
+_ListNotesResponseFields: TypeAlias = Literal["notes", "total_count", "folder_count", "counts_capped", "next_cursor"]
 
 class ListNotesResponse(Message[_ListNotesResponseFields]):
     """
-    Response for listing notes
-
     ```proto
     message notes.v1.ListNotesResponse
     ```
 
     Attributes:
         notes:
-            List of notes
-
             ```proto
             repeated notes.v1.Note notes = 1;
             ```
         total_count:
-            Total count of notes matching filters
+            Set with `include_counts`, at most 10,000.
 
             ```proto
             int32 total_count = 2;
             ```
-        page:
-            Current page
+        folder_count:
+            Folders among `total_count`.
 
             ```proto
-            int32 page = 3;
+            int32 folder_count = 6;
             ```
-        page_size:
-            Page size
+        counts_capped:
+            The count stopped at its cap: more notes match.
 
             ```proto
-            int32 page_size = 4;
+            bool counts_capped = 7;
             ```
-        total_pages:
-            Total pages
+        next_cursor:
+            Absent on the last page.
 
             ```proto
-            int32 total_pages = 5;
+            optional string next_cursor = 8;
             ```
     """
 
-    __slots__ = ("notes", "total_count", "page", "page_size", "total_pages")
+    __slots__ = ("notes", "total_count", "folder_count", "counts_capped", "next_cursor")
 
     if TYPE_CHECKING:
 
@@ -852,17 +828,17 @@ class ListNotesResponse(Message[_ListNotesResponseFields]):
             *,
             notes: list[Note] | None = None,
             total_count: int = 0,
-            page: int = 0,
-            page_size: int = 0,
-            total_pages: int = 0,
+            folder_count: int = 0,
+            counts_capped: bool = False,
+            next_cursor: str | None = None,
         ) -> None:
             pass
 
         notes: list[Note]
         total_count: int
-        page: int
-        page_size: int
-        total_pages: int
+        folder_count: int
+        counts_capped: bool
+        next_cursor: str
 
 _GetBacklinksRequestFields: TypeAlias = Literal["note_id", "organization_id"]
 
@@ -1104,7 +1080,7 @@ class NoteIcon(Message[_NoteIconFields]):
         icon_type: str
         value: str
 
-_NoteFields: TypeAlias = Literal["id", "organization_id", "owner_id", "access_mode", "node_type", "title", "content", "slug", "is_deleted", "version", "parent_id", "metadata", "created_at", "updated_at", "deleted_at", "group_ids", "user_role", "outgoing_references", "icon", "owner_info", "shared_with", "baseline_role", "tags"]
+_NoteFields: TypeAlias = Literal["id", "organization_id", "owner_id", "access_mode", "node_type", "title", "content", "slug", "is_deleted", "version", "parent_id", "metadata", "created_at", "updated_at", "deleted_at", "group_ids", "user_role", "outgoing_references", "icon", "owner_info", "shared_with", "baseline_role", "tags", "has_children"]
 
 class Note(Message[_NoteFields]):
     """
@@ -1253,9 +1229,16 @@ class Note(Message[_NoteFields]):
             ```proto
             repeated tags.v1.Tag tags = 23;
             ```
+        has_children:
+            Set by ListNotes: a live child the caller can see exists, within the listing's section and
+            node types.
+
+            ```proto
+            bool has_children = 24;
+            ```
     """
 
-    __slots__ = ("id", "organization_id", "owner_id", "access_mode", "node_type", "title", "content", "slug", "is_deleted", "version", "parent_id", "metadata", "created_at", "updated_at", "deleted_at", "group_ids", "user_role", "outgoing_references", "icon", "owner_info", "shared_with", "baseline_role", "tags")
+    __slots__ = ("id", "organization_id", "owner_id", "access_mode", "node_type", "title", "content", "slug", "is_deleted", "version", "parent_id", "metadata", "created_at", "updated_at", "deleted_at", "group_ids", "user_role", "outgoing_references", "icon", "owner_info", "shared_with", "baseline_role", "tags", "has_children")
 
     if TYPE_CHECKING:
 
@@ -1285,6 +1268,7 @@ class Note(Message[_NoteFields]):
             shared_with: list[NoteShareTarget] | None = None,
             baseline_role: ContentRole | None = None,
             tags: list[Tag] | None = None,
+            has_children: bool = False,
         ) -> None:
             pass
 
@@ -1311,8 +1295,9 @@ class Note(Message[_NoteFields]):
         shared_with: list[NoteShareTarget]
         baseline_role: ContentRole
         tags: list[Tag]
+        has_children: bool
 
-_NoteReferenceFields: TypeAlias = Literal["id", "title", "slug", "owner_id", "updated_at", "access_mode", "node_type", "baseline_role"]
+_NoteReferenceFields: TypeAlias = Literal["id", "title", "slug", "owner_id", "updated_at", "access_mode", "node_type", "baseline_role", "icon"]
 
 class NoteReference(Message[_NoteReferenceFields]):
     """
@@ -1371,9 +1356,13 @@ class NoteReference(Message[_NoteReferenceFields]):
             ```proto
             optional common.v1.ContentRole baseline_role = 8;
             ```
+        icon:
+            ```proto
+            optional notes.v1.NoteIcon icon = 9;
+            ```
     """
 
-    __slots__ = ("id", "title", "slug", "owner_id", "updated_at", "access_mode", "node_type", "baseline_role")
+    __slots__ = ("id", "title", "slug", "owner_id", "updated_at", "access_mode", "node_type", "baseline_role", "icon")
 
     if TYPE_CHECKING:
 
@@ -1388,6 +1377,7 @@ class NoteReference(Message[_NoteReferenceFields]):
             access_mode: AccessMode | None = None,
             node_type: NodeType | None = None,
             baseline_role: ContentRole | None = None,
+            icon: NoteIcon | None = None,
         ) -> None:
             pass
 
@@ -1399,6 +1389,7 @@ class NoteReference(Message[_NoteReferenceFields]):
         access_mode: AccessMode
         node_type: NodeType
         baseline_role: ContentRole
+        icon: NoteIcon | None
 
 _MoveNoteRequestFields: TypeAlias = Literal["note_id", "organization_id", "target_access_mode", "target_group_ids", "target_baseline_role"]
 
@@ -1701,9 +1692,86 @@ class NodeType(Enum):
     TEMPLATE = 3
     CANVAS = 4
 
+class NoteSection(Enum):
+    """
+    Which notes sidebar section a listing covers, as the caller sees it. Organization defaults
+    resolve a note without its own access mode.
+
+    ```proto
+    enum notes.v1.NoteSection
+    ```
+
+    Attributes:
+        UNSPECIFIED:
+            ```proto
+            NOTE_SECTION_UNSPECIFIED = 0
+            ```
+        PERSONAL:
+            Live, not open to the organization, owned by the caller.
+
+            ```proto
+            NOTE_SECTION_PERSONAL = 1
+            ```
+        SHARED:
+            Live, not open to the organization, owned by someone else.
+
+            ```proto
+            NOTE_SECTION_SHARED = 2
+            ```
+        ORGANIZATION:
+            Live and open to the organization.
+
+            ```proto
+            NOTE_SECTION_ORGANIZATION = 3
+            ```
+        TRASH:
+            Deleted, newest deletion first, one flat level.
+
+            ```proto
+            NOTE_SECTION_TRASH = 4
+            ```
+    """
+
+    UNSPECIFIED = 0
+    PERSONAL = 1
+    SHARED = 2
+    ORGANIZATION = 3
+    TRASH = 4
+
+class NoteListOrder(Enum):
+    """
+    ```proto
+    enum notes.v1.NoteListOrder
+    ```
+
+    Attributes:
+        UNSPECIFIED:
+            Same as NOTE_LIST_ORDER_TREE.
+
+            ```proto
+            NOTE_LIST_ORDER_UNSPECIFIED = 0
+            ```
+        TREE:
+            Folders first, then title, case insensitive.
+
+            ```proto
+            NOTE_LIST_ORDER_TREE = 1
+            ```
+        RECENT:
+            Most recently updated first.
+
+            ```proto
+            NOTE_LIST_ORDER_RECENT = 2
+            ```
+    """
+
+    UNSPECIFIED = 0
+    TREE = 1
+    RECENT = 2
+
 
 _DESC = file_desc(
-    b'\n\x14notes/v1/notes.proto\x12\x08notes.v1\x1a\x16common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x12tags/v1/tags.proto"\x93\x05\n\x11CreateNoteRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n\x07content\x18\x03 \x01(\tR\x07content\x12\x17\n\x04slug\x18\x04 \x01(\tH\x00R\x04slug\x88\x01\x01\x12 \n\tparent_id\x18\x05 \x01(\tH\x01R\x08parentId\x88\x01\x01\x12E\n\x08metadata\x18\x06 \x03(\x0b2).notes.v1.CreateNoteRequest.MetadataEntryR\x08metadata\x12;\n\x0baccess_mode\x18\x07 \x01(\x0e2\x15.common.v1.AccessModeH\x02R\naccessMode\x88\x01\x01\x12\x1b\n\tgroup_ids\x18\x08 \x03(\tR\x08groupIds\x124\n\tnode_type\x18\t \x01(\x0e2\x12.notes.v1.NodeTypeH\x03R\x08nodeType\x88\x01\x01\x12+\n\x04icon\x18\n \x01(\x0b2\x12.notes.v1.NoteIconH\x04R\x04icon\x88\x01\x01\x12@\n\rbaseline_role\x18\x0b \x01(\x0e2\x16.common.v1.ContentRoleH\x05R\x0cbaselineRole\x88\x01\x01\x12\x17\n\x07tag_ids\x18\x0c \x03(\tR\x06tagIds\x1a;\n\rMetadataEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x07\n\x05_slugB\x0c\n\n_parent_idB\x0e\n\x0c_access_modeB\x0c\n\n_node_typeB\x07\n\x05_iconB\x10\n\x0e_baseline_role"R\n\x0eGetNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId"\x86\x05\n\x11UpdateNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x19\n\x05title\x18\x03 \x01(\tH\x00R\x05title\x88\x01\x01\x12\x1d\n\x07content\x18\x04 \x01(\tH\x01R\x07content\x88\x01\x01\x12\x17\n\x04slug\x18\x05 \x01(\tH\x02R\x04slug\x88\x01\x01\x12 \n\tparent_id\x18\x06 \x01(\tH\x03R\x08parentId\x88\x01\x01\x12E\n\x08metadata\x18\x07 \x03(\x0b2).notes.v1.UpdateNoteRequest.MetadataEntryR\x08metadata\x12+\n\x04icon\x18\x08 \x01(\x0b2\x12.notes.v1.NoteIconH\x04R\x04icon\x88\x01\x01\x122\n\x07tag_ids\x18\t \x01(\x0b2\x14.notes.v1.NoteTagIdsH\x05R\x06tagIds\x88\x01\x01\x12=\n\x18expected_content_version\x18\n \x01(\x03H\x06R\x16expectedContentVersion\x88\x01\x01\x12&\n\x0cbase_content\x18\x0b \x01(\tH\x07R\x0bbaseContent\x88\x01\x01\x1a;\n\rMetadataEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x08\n\x06_titleB\n\n\x08_contentB\x07\n\x05_slugB\x0c\n\n_parent_idB\x07\n\x05_iconB\n\n\x08_tag_idsB\x1b\n\x19_expected_content_versionB\x0f\n\r_base_content"\x1e\n\nNoteTagIds\x12\x10\n\x03ids\x18\x01 \x03(\tR\x03ids"s\n\x11DeleteNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x1c\n\tpermanent\x18\x03 \x01(\x08R\tpermanent"H\n\x12DeleteNoteResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success\x12\x18\n\x07message\x18\x02 \x01(\tR\x07message"8\n\x12CreateNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"5\n\x0fGetNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"8\n\x12UpdateNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"9\n\x13RestoreNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"6\n\x10MoveNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"6\n\x10CopyNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"|\n\x16GetNoteActivityRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x129\n\nday_starts\x18\x02 \x03(\x0b2\x1a.google.protobuf.TimestampR\tdayStarts"1\n\x17GetNoteActivityResponse\x12\x16\n\x06counts\x18\x01 \x03(\x05R\x06counts"\xde\x03\n\x10ListNotesRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12 \n\tparent_id\x18\x02 \x01(\tH\x00R\x08parentId\x88\x01\x01\x12\'\n\x0finclude_deleted\x18\x03 \x01(\x08R\x0eincludeDeleted\x12\x12\n\x04page\x18\x04 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x05 \x01(\x05R\x08pageSize\x12\x17\n\x07sort_by\x18\x06 \x01(\tR\x06sortBy\x12\x1d\n\nsort_order\x18\x07 \x01(\tR\tsortOrder\x12;\n\x0baccess_mode\x18\x08 \x01(\x0e2\x15.common.v1.AccessModeH\x01R\naccessMode\x88\x01\x01\x12\x1e\n\x08group_id\x18\t \x01(\tH\x02R\x07groupId\x88\x01\x01\x12#\n\rpersonal_only\x18\n \x01(\x08R\x0cpersonalOnly\x12\'\n\x0fexclude_content\x18\x0b \x01(\x08R\x0eexcludeContent\x12\x17\n\x07tag_ids\x18\x0c \x03(\tR\x06tagIdsB\x0c\n\n_parent_idB\x0e\n\x0c_access_modeB\x0b\n\t_group_id"\xac\x01\n\x11ListNotesResponse\x12$\n\x05notes\x18\x01 \x03(\x0b2\x0e.notes.v1.NoteR\x05notes\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount\x12\x12\n\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize\x12\x1f\n\x0btotal_pages\x18\x05 \x01(\x05R\ntotalPages"W\n\x13GetBacklinksRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId"n\n\x14GetBacklinksResponse\x125\n\tbacklinks\x18\x01 \x03(\x0b2\x17.notes.v1.NoteReferenceR\tbacklinks\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount"V\n\x12RestoreNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId"<\n\x11EmptyTrashRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId"m\n\x12EmptyTrashResponse\x12#\n\rdeleted_count\x18\x01 \x01(\x05R\x0cdeletedCount\x12\x18\n\x07success\x18\x02 \x01(\x08R\x07success\x12\x18\n\x07message\x18\x03 \x01(\tR\x07message"=\n\x08NoteIcon\x12\x1b\n\ticon_type\x18\x01 \x01(\tR\x08iconType\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value"\xdf\x08\n\x04Note\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x19\n\x08owner_id\x18\x03 \x01(\tR\x07ownerId\x126\n\x0baccess_mode\x18\x04 \x01(\x0e2\x15.common.v1.AccessModeR\naccessMode\x12/\n\tnode_type\x18\x05 \x01(\x0e2\x12.notes.v1.NodeTypeR\x08nodeType\x12\x14\n\x05title\x18\x06 \x01(\tR\x05title\x12\x18\n\x07content\x18\x07 \x01(\tR\x07content\x12\x12\n\x04slug\x18\x08 \x01(\tR\x04slug\x12\x1d\n\nis_deleted\x18\t \x01(\x08R\tisDeleted\x12\x18\n\x07version\x18\n \x01(\x03R\x07version\x12 \n\tparent_id\x18\x0b \x01(\tH\x00R\x08parentId\x88\x01\x01\x128\n\x08metadata\x18\x0c \x03(\x0b2\x1c.notes.v1.Note.MetadataEntryR\x08metadata\x129\n\ncreated_at\x18\r \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n\nupdated_at\x18\x0e \x01(\x0b2\x1a.google.protobuf.TimestampR\tupdatedAt\x12>\n\ndeleted_at\x18\x0f \x01(\x0b2\x1a.google.protobuf.TimestampH\x01R\tdeletedAt\x88\x01\x01\x12\x1b\n\tgroup_ids\x18\x10 \x03(\tR\x08groupIds\x123\n\tuser_role\x18\x11 \x01(\x0e2\x16.common.v1.ContentRoleR\x08userRole\x12/\n\x13outgoing_references\x18\x12 \x03(\tR\x12outgoingReferences\x12+\n\x04icon\x18\x13 \x01(\x0b2\x12.notes.v1.NoteIconH\x02R\x04icon\x88\x01\x01\x127\n\nowner_info\x18\x14 \x01(\x0b2\x13.notes.v1.NoteOwnerH\x03R\townerInfo\x88\x01\x01\x12:\n\x0bshared_with\x18\x15 \x03(\x0b2\x19.notes.v1.NoteShareTargetR\nsharedWith\x12@\n\rbaseline_role\x18\x16 \x01(\x0e2\x16.common.v1.ContentRoleH\x04R\x0cbaselineRole\x88\x01\x01\x12 \n\x04tags\x18\x17 \x03(\x0b2\x0c.tags.v1.TagR\x04tags\x1a;\n\rMetadataEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0c\n\n_parent_idB\r\n\x0b_deleted_atB\x07\n\x05_iconB\r\n\x0b_owner_infoB\x10\n\x0e_baseline_role"\xdc\x02\n\rNoteReference\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n\x04slug\x18\x03 \x01(\tR\x04slug\x12\x19\n\x08owner_id\x18\x04 \x01(\tR\x07ownerId\x129\n\nupdated_at\x18\x05 \x01(\x0b2\x1a.google.protobuf.TimestampR\tupdatedAt\x126\n\x0baccess_mode\x18\x06 \x01(\x0e2\x15.common.v1.AccessModeR\naccessMode\x12/\n\tnode_type\x18\x07 \x01(\x0e2\x12.notes.v1.NodeTypeR\x08nodeType\x12@\n\rbaseline_role\x18\x08 \x01(\x0e2\x16.common.v1.ContentRoleH\x00R\x0cbaselineRole\x88\x01\x01B\x10\n\x0e_baseline_role"\xaa\x02\n\x0fMoveNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12C\n\x12target_access_mode\x18\x03 \x01(\x0e2\x15.common.v1.AccessModeR\x10targetAccessMode\x12(\n\x10target_group_ids\x18\x04 \x03(\tR\x0etargetGroupIds\x12M\n\x14target_baseline_role\x18\x05 \x01(\x0e2\x16.common.v1.ContentRoleH\x00R\x12targetBaselineRole\x88\x01\x01B\x17\n\x15_target_baseline_role"\xcf\x02\n\x0fCopyNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12C\n\x12target_access_mode\x18\x03 \x01(\x0e2\x15.common.v1.AccessModeR\x10targetAccessMode\x12(\n\x10target_group_ids\x18\x04 \x03(\tR\x0etargetGroupIds\x12\x19\n\x05title\x18\x05 \x01(\tH\x00R\x05title\x88\x01\x01\x12M\n\x14target_baseline_role\x18\x06 \x01(\x0e2\x16.common.v1.ContentRoleH\x01R\x12targetBaselineRole\x88\x01\x01B\x08\n\x06_titleB\x17\n\x15_target_baseline_role"E\n\tNoteOwner\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n\x05email\x18\x03 \x01(\tR\x05email"\xae\x01\n\x0fNoteShareTarget\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n\x05email\x18\x04 \x01(\tR\x05email\x12!\n\x0cmember_count\x18\x05 \x01(\x05R\x0bmemberCount\x12*\n\x04role\x18\x06 \x01(\x0e2\x16.common.v1.ContentRoleR\x04role*}\n\x08NodeType\x12\x19\n\x15NODE_TYPE_UNSPECIFIED\x10\x00\x12\x12\n\x0eNODE_TYPE_NOTE\x10\x01\x12\x14\n\x10NODE_TYPE_FOLDER\x10\x02\x12\x16\n\x12NODE_TYPE_TEMPLATE\x10\x03\x12\x14\n\x10NODE_TYPE_CANVAS\x10\x042\xc7\x06\n\x0cNotesService\x12I\n\nCreateNote\x12\x1b.notes.v1.CreateNoteRequest\x1a\x1c.notes.v1.CreateNoteResponse"\x00\x12@\n\x07GetNote\x12\x18.notes.v1.GetNoteRequest\x1a\x19.notes.v1.GetNoteResponse"\x00\x12I\n\nUpdateNote\x12\x1b.notes.v1.UpdateNoteRequest\x1a\x1c.notes.v1.UpdateNoteResponse"\x00\x12I\n\nDeleteNote\x12\x1b.notes.v1.DeleteNoteRequest\x1a\x1c.notes.v1.DeleteNoteResponse"\x00\x12F\n\tListNotes\x12\x1a.notes.v1.ListNotesRequest\x1a\x1b.notes.v1.ListNotesResponse"\x00\x12O\n\x0cGetBacklinks\x12\x1d.notes.v1.GetBacklinksRequest\x1a\x1e.notes.v1.GetBacklinksResponse"\x00\x12L\n\x0bRestoreNote\x12\x1c.notes.v1.RestoreNoteRequest\x1a\x1d.notes.v1.RestoreNoteResponse"\x00\x12I\n\nEmptyTrash\x12\x1b.notes.v1.EmptyTrashRequest\x1a\x1c.notes.v1.EmptyTrashResponse"\x00\x12C\n\x08MoveNote\x12\x19.notes.v1.MoveNoteRequest\x1a\x1a.notes.v1.MoveNoteResponse"\x00\x12C\n\x08CopyNote\x12\x19.notes.v1.CopyNoteRequest\x1a\x1a.notes.v1.CopyNoteResponse"\x00\x12X\n\x0fGetNoteActivity\x12 .notes.v1.GetNoteActivityRequest\x1a!.notes.v1.GetNoteActivityResponse"\x00B7Z5github.com/uniffy-io/uniffy-proto-go/notes/v1;notesv1b\x06proto3',
+    b'\n\x14notes/v1/notes.proto\x12\x08notes.v1\x1a\x16common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x12tags/v1/tags.proto"\x93\x05\n\x11CreateNoteRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n\x07content\x18\x03 \x01(\tR\x07content\x12\x17\n\x04slug\x18\x04 \x01(\tH\x00R\x04slug\x88\x01\x01\x12 \n\tparent_id\x18\x05 \x01(\tH\x01R\x08parentId\x88\x01\x01\x12E\n\x08metadata\x18\x06 \x03(\x0b2).notes.v1.CreateNoteRequest.MetadataEntryR\x08metadata\x12;\n\x0baccess_mode\x18\x07 \x01(\x0e2\x15.common.v1.AccessModeH\x02R\naccessMode\x88\x01\x01\x12\x1b\n\tgroup_ids\x18\x08 \x03(\tR\x08groupIds\x124\n\tnode_type\x18\t \x01(\x0e2\x12.notes.v1.NodeTypeH\x03R\x08nodeType\x88\x01\x01\x12+\n\x04icon\x18\n \x01(\x0b2\x12.notes.v1.NoteIconH\x04R\x04icon\x88\x01\x01\x12@\n\rbaseline_role\x18\x0b \x01(\x0e2\x16.common.v1.ContentRoleH\x05R\x0cbaselineRole\x88\x01\x01\x12\x17\n\x07tag_ids\x18\x0c \x03(\tR\x06tagIds\x1a;\n\rMetadataEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x07\n\x05_slugB\x0c\n\n_parent_idB\x0e\n\x0c_access_modeB\x0c\n\n_node_typeB\x07\n\x05_iconB\x10\n\x0e_baseline_role"R\n\x0eGetNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId"\x86\x05\n\x11UpdateNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x19\n\x05title\x18\x03 \x01(\tH\x00R\x05title\x88\x01\x01\x12\x1d\n\x07content\x18\x04 \x01(\tH\x01R\x07content\x88\x01\x01\x12\x17\n\x04slug\x18\x05 \x01(\tH\x02R\x04slug\x88\x01\x01\x12 \n\tparent_id\x18\x06 \x01(\tH\x03R\x08parentId\x88\x01\x01\x12E\n\x08metadata\x18\x07 \x03(\x0b2).notes.v1.UpdateNoteRequest.MetadataEntryR\x08metadata\x12+\n\x04icon\x18\x08 \x01(\x0b2\x12.notes.v1.NoteIconH\x04R\x04icon\x88\x01\x01\x122\n\x07tag_ids\x18\t \x01(\x0b2\x14.notes.v1.NoteTagIdsH\x05R\x06tagIds\x88\x01\x01\x12=\n\x18expected_content_version\x18\n \x01(\x03H\x06R\x16expectedContentVersion\x88\x01\x01\x12&\n\x0cbase_content\x18\x0b \x01(\tH\x07R\x0bbaseContent\x88\x01\x01\x1a;\n\rMetadataEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x08\n\x06_titleB\n\n\x08_contentB\x07\n\x05_slugB\x0c\n\n_parent_idB\x07\n\x05_iconB\n\n\x08_tag_idsB\x1b\n\x19_expected_content_versionB\x0f\n\r_base_content"\x1e\n\nNoteTagIds\x12\x10\n\x03ids\x18\x01 \x03(\tR\x03ids"s\n\x11DeleteNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x1c\n\tpermanent\x18\x03 \x01(\x08R\tpermanent"H\n\x12DeleteNoteResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success\x12\x18\n\x07message\x18\x02 \x01(\tR\x07message"8\n\x12CreateNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"l\n\x0fGetNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note\x125\n\tancestors\x18\x02 \x03(\x0b2\x17.notes.v1.NoteReferenceR\tancestors"8\n\x12UpdateNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"9\n\x13RestoreNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"6\n\x10MoveNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"6\n\x10CopyNoteResponse\x12"\n\x04note\x18\x01 \x01(\x0b2\x0e.notes.v1.NoteR\x04note"|\n\x16GetNoteActivityRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x129\n\nday_starts\x18\x02 \x03(\x0b2\x1a.google.protobuf.TimestampR\tdayStarts"1\n\x17GetNoteActivityResponse\x12\x16\n\x06counts\x18\x01 \x03(\x05R\x06counts"\x89\x04\n\x10ListNotesRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12 \n\tparent_id\x18\x02 \x01(\tH\x00R\x08parentId\x88\x01\x01\x12/\n\x07section\x18\r \x01(\x0e2\x15.notes.v1.NoteSectionR\x07section\x12-\n\x05order\x18\x0e \x01(\x0e2\x17.notes.v1.NoteListOrderR\x05order\x121\n\nnode_types\x18\x0f \x03(\x0e2\x12.notes.v1.NodeTypeR\tnodeTypes\x12\x14\n\x05limit\x18\x10 \x01(\x05R\x05limit\x12\x1b\n\x06cursor\x18\x11 \x01(\tH\x01R\x06cursor\x88\x01\x01\x12%\n\x0einclude_counts\x18\x12 \x01(\x08R\rincludeCounts\x12\'\n\x0finclude_content\x18\x13 \x01(\x08R\x0eincludeContentB\x0c\n\n_parent_idB\t\n\x07_cursorJ\x04\x08\x03\x10\rR\x0finclude_deletedR\x04pageR\tpage_sizeR\x07sort_byR\nsort_orderR\x0baccess_modeR\x08group_idR\rpersonal_onlyR\x0fexclude_contentR\x07tag_ids"\xfc\x01\n\x11ListNotesResponse\x12$\n\x05notes\x18\x01 \x03(\x0b2\x0e.notes.v1.NoteR\x05notes\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount\x12!\n\x0cfolder_count\x18\x06 \x01(\x05R\x0bfolderCount\x12#\n\rcounts_capped\x18\x07 \x01(\x08R\x0ccountsCapped\x12$\n\x0bnext_cursor\x18\x08 \x01(\tH\x00R\nnextCursor\x88\x01\x01B\x0e\n\x0c_next_cursorJ\x04\x08\x03\x10\x06R\x04pageR\tpage_sizeR\x0btotal_pages"W\n\x13GetBacklinksRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId"n\n\x14GetBacklinksResponse\x125\n\tbacklinks\x18\x01 \x03(\x0b2\x17.notes.v1.NoteReferenceR\tbacklinks\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount"V\n\x12RestoreNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId"<\n\x11EmptyTrashRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId"m\n\x12EmptyTrashResponse\x12#\n\rdeleted_count\x18\x01 \x01(\x05R\x0cdeletedCount\x12\x18\n\x07success\x18\x02 \x01(\x08R\x07success\x12\x18\n\x07message\x18\x03 \x01(\tR\x07message"=\n\x08NoteIcon\x12\x1b\n\ticon_type\x18\x01 \x01(\tR\x08iconType\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value"\x82\t\n\x04Note\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x19\n\x08owner_id\x18\x03 \x01(\tR\x07ownerId\x126\n\x0baccess_mode\x18\x04 \x01(\x0e2\x15.common.v1.AccessModeR\naccessMode\x12/\n\tnode_type\x18\x05 \x01(\x0e2\x12.notes.v1.NodeTypeR\x08nodeType\x12\x14\n\x05title\x18\x06 \x01(\tR\x05title\x12\x18\n\x07content\x18\x07 \x01(\tR\x07content\x12\x12\n\x04slug\x18\x08 \x01(\tR\x04slug\x12\x1d\n\nis_deleted\x18\t \x01(\x08R\tisDeleted\x12\x18\n\x07version\x18\n \x01(\x03R\x07version\x12 \n\tparent_id\x18\x0b \x01(\tH\x00R\x08parentId\x88\x01\x01\x128\n\x08metadata\x18\x0c \x03(\x0b2\x1c.notes.v1.Note.MetadataEntryR\x08metadata\x129\n\ncreated_at\x18\r \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n\nupdated_at\x18\x0e \x01(\x0b2\x1a.google.protobuf.TimestampR\tupdatedAt\x12>\n\ndeleted_at\x18\x0f \x01(\x0b2\x1a.google.protobuf.TimestampH\x01R\tdeletedAt\x88\x01\x01\x12\x1b\n\tgroup_ids\x18\x10 \x03(\tR\x08groupIds\x123\n\tuser_role\x18\x11 \x01(\x0e2\x16.common.v1.ContentRoleR\x08userRole\x12/\n\x13outgoing_references\x18\x12 \x03(\tR\x12outgoingReferences\x12+\n\x04icon\x18\x13 \x01(\x0b2\x12.notes.v1.NoteIconH\x02R\x04icon\x88\x01\x01\x127\n\nowner_info\x18\x14 \x01(\x0b2\x13.notes.v1.NoteOwnerH\x03R\townerInfo\x88\x01\x01\x12:\n\x0bshared_with\x18\x15 \x03(\x0b2\x19.notes.v1.NoteShareTargetR\nsharedWith\x12@\n\rbaseline_role\x18\x16 \x01(\x0e2\x16.common.v1.ContentRoleH\x04R\x0cbaselineRole\x88\x01\x01\x12 \n\x04tags\x18\x17 \x03(\x0b2\x0c.tags.v1.TagR\x04tags\x12!\n\x0chas_children\x18\x18 \x01(\x08R\x0bhasChildren\x1a;\n\rMetadataEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0c\n\n_parent_idB\r\n\x0b_deleted_atB\x07\n\x05_iconB\r\n\x0b_owner_infoB\x10\n\x0e_baseline_role"\x92\x03\n\rNoteReference\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n\x04slug\x18\x03 \x01(\tR\x04slug\x12\x19\n\x08owner_id\x18\x04 \x01(\tR\x07ownerId\x129\n\nupdated_at\x18\x05 \x01(\x0b2\x1a.google.protobuf.TimestampR\tupdatedAt\x126\n\x0baccess_mode\x18\x06 \x01(\x0e2\x15.common.v1.AccessModeR\naccessMode\x12/\n\tnode_type\x18\x07 \x01(\x0e2\x12.notes.v1.NodeTypeR\x08nodeType\x12@\n\rbaseline_role\x18\x08 \x01(\x0e2\x16.common.v1.ContentRoleH\x00R\x0cbaselineRole\x88\x01\x01\x12+\n\x04icon\x18\t \x01(\x0b2\x12.notes.v1.NoteIconH\x01R\x04icon\x88\x01\x01B\x10\n\x0e_baseline_roleB\x07\n\x05_icon"\xaa\x02\n\x0fMoveNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12C\n\x12target_access_mode\x18\x03 \x01(\x0e2\x15.common.v1.AccessModeR\x10targetAccessMode\x12(\n\x10target_group_ids\x18\x04 \x03(\tR\x0etargetGroupIds\x12M\n\x14target_baseline_role\x18\x05 \x01(\x0e2\x16.common.v1.ContentRoleH\x00R\x12targetBaselineRole\x88\x01\x01B\x17\n\x15_target_baseline_role"\xcf\x02\n\x0fCopyNoteRequest\x12\x17\n\x07note_id\x18\x01 \x01(\tR\x06noteId\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12C\n\x12target_access_mode\x18\x03 \x01(\x0e2\x15.common.v1.AccessModeR\x10targetAccessMode\x12(\n\x10target_group_ids\x18\x04 \x03(\tR\x0etargetGroupIds\x12\x19\n\x05title\x18\x05 \x01(\tH\x00R\x05title\x88\x01\x01\x12M\n\x14target_baseline_role\x18\x06 \x01(\x0e2\x16.common.v1.ContentRoleH\x01R\x12targetBaselineRole\x88\x01\x01B\x08\n\x06_titleB\x17\n\x15_target_baseline_role"E\n\tNoteOwner\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n\x05email\x18\x03 \x01(\tR\x05email"\xae\x01\n\x0fNoteShareTarget\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n\x05email\x18\x04 \x01(\tR\x05email\x12!\n\x0cmember_count\x18\x05 \x01(\x05R\x0bmemberCount\x12*\n\x04role\x18\x06 \x01(\x0e2\x16.common.v1.ContentRoleR\x04role*}\n\x08NodeType\x12\x19\n\x15NODE_TYPE_UNSPECIFIED\x10\x00\x12\x12\n\x0eNODE_TYPE_NOTE\x10\x01\x12\x14\n\x10NODE_TYPE_FOLDER\x10\x02\x12\x16\n\x12NODE_TYPE_TEMPLATE\x10\x03\x12\x14\n\x10NODE_TYPE_CANVAS\x10\x04*\x96\x01\n\x0bNoteSection\x12\x1c\n\x18NOTE_SECTION_UNSPECIFIED\x10\x00\x12\x19\n\x15NOTE_SECTION_PERSONAL\x10\x01\x12\x17\n\x13NOTE_SECTION_SHARED\x10\x02\x12\x1d\n\x19NOTE_SECTION_ORGANIZATION\x10\x03\x12\x16\n\x12NOTE_SECTION_TRASH\x10\x04*f\n\rNoteListOrder\x12\x1f\n\x1bNOTE_LIST_ORDER_UNSPECIFIED\x10\x00\x12\x18\n\x14NOTE_LIST_ORDER_TREE\x10\x01\x12\x1a\n\x16NOTE_LIST_ORDER_RECENT\x10\x022\xc7\x06\n\x0cNotesService\x12I\n\nCreateNote\x12\x1b.notes.v1.CreateNoteRequest\x1a\x1c.notes.v1.CreateNoteResponse"\x00\x12@\n\x07GetNote\x12\x18.notes.v1.GetNoteRequest\x1a\x19.notes.v1.GetNoteResponse"\x00\x12I\n\nUpdateNote\x12\x1b.notes.v1.UpdateNoteRequest\x1a\x1c.notes.v1.UpdateNoteResponse"\x00\x12I\n\nDeleteNote\x12\x1b.notes.v1.DeleteNoteRequest\x1a\x1c.notes.v1.DeleteNoteResponse"\x00\x12F\n\tListNotes\x12\x1a.notes.v1.ListNotesRequest\x1a\x1b.notes.v1.ListNotesResponse"\x00\x12O\n\x0cGetBacklinks\x12\x1d.notes.v1.GetBacklinksRequest\x1a\x1e.notes.v1.GetBacklinksResponse"\x00\x12L\n\x0bRestoreNote\x12\x1c.notes.v1.RestoreNoteRequest\x1a\x1d.notes.v1.RestoreNoteResponse"\x00\x12I\n\nEmptyTrash\x12\x1b.notes.v1.EmptyTrashRequest\x1a\x1c.notes.v1.EmptyTrashResponse"\x00\x12C\n\x08MoveNote\x12\x19.notes.v1.MoveNoteRequest\x1a\x1a.notes.v1.MoveNoteResponse"\x00\x12C\n\x08CopyNote\x12\x19.notes.v1.CopyNoteRequest\x1a\x1a.notes.v1.CopyNoteResponse"\x00\x12X\n\x0fGetNoteActivity\x12 .notes.v1.GetNoteActivityRequest\x1a!.notes.v1.GetNoteActivityResponse"\x00B7Z5github.com/uniffy-io/uniffy-proto-go/notes/v1;notesv1b\x06proto3',
     [
         common_pb.desc(),
         timestamp_pb.desc(),
@@ -1739,6 +1807,8 @@ _DESC = file_desc(
         "NoteOwner": NoteOwner,
         "NoteShareTarget": NoteShareTarget,
         "NodeType": NodeType,
+        "NoteSection": NoteSection,
+        "NoteListOrder": NoteListOrder,
     },
 )
 

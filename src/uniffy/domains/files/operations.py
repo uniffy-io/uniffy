@@ -283,9 +283,6 @@ class FileOperations(FileSearchOperations):
     ) -> list[int]:
         return await self.queries.count_updates_by_day(user_id, organization_id, day_starts)
 
-    def _explicit_grant_subquery(self, user_id: UUID, organization_id: UUID):
-        return self.queries._explicit_grant_subquery(user_id, organization_id)
-
     async def _get_file_versions(self, file_id: UUID) -> list[FileVersion]:
         return await self.versions.list_versions(file_id)
 

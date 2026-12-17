@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { combineReducers } from "@reduxjs/toolkit";
+import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
 import {
   notesReducer,
@@ -7,44 +8,17 @@ import {
   setCurrentNote,
   setNote,
 } from "@/features/notes/store/notesSlice";
-import { notesTreeReducer, type TreeNode } from "@/features/notes/store/notesTreeSlice";
-import {
-  deleteNote,
-  fetchNote,
-  initializeNotesData,
-  type SerializedNote,
-} from "@/features/notes/store/notesThunks";
-import {
-  chooseNotesLanding,
-  isRoutedNoteLost,
-  viewRoutedNote,
-} from "@/features/notes/utils/landing";
+import { notesTreeReducer } from "@/features/notes/store/notesTreeSlice";
+import { loadTreeBranch } from "@/features/notes/store/notesTreeThunks";
+import { deleteNote, fetchNote, type SerializedNote } from "@/features/notes/store/notesThunks";
+import type { TreeSection } from "@/features/notes/utils/notesTreeUtils";
+import { isRoutedNoteLost, viewRoutedNote } from "@/features/notes/utils/landing";
+
+const VIEWER = "alice";
 
 function note(id: string, nodeType = NodeType.NOTE, isDeleted = false): SerializedNote {
   return { id, nodeType, isDeleted } as SerializedNote;
 }
-
-describe("chooseNotesLanding", () => {
-  it("keeps an accessible last-opened item", () => {
-    const notes = { first: note("first"), recent: note("recent") };
-
-    expect(chooseNotesLanding(notes, "recent")).toBe("recent");
-  });
-
-  it("falls back to the first active note when the saved item is stale", () => {
-    const notes = {
-      folder: note("folder", NodeType.FOLDER),
-      deleted: note("deleted", NodeType.NOTE, true),
-      first: note("first"),
-    };
-
-    expect(chooseNotesLanding(notes, "missing")).toBe("first");
-  });
-
-  it("returns null for an empty notes workspace", () => {
-    expect(chooseNotesLanding({ deleted: note("deleted", NodeType.NOTE, true) }, null)).toBeNull();
-  });
-});
 
 describe("isRoutedNoteLost", () => {
   it("loses a note that is gone or was trashed while open", () => {
@@ -65,46 +39,40 @@ describe("isRoutedNoteLost", () => {
 describe("open note deleted or unshared", () => {
   const reducer = combineReducers({ notes: notesReducer, notesTree: notesTreeReducer });
   type State = ReturnType<typeof reducer>;
-  const emptyTree = { personal: [], shared: [], organization: [], trash: [] };
 
-  function row(id: string, title: string): SerializedNote {
-    return { id, title, content: `${title} body`, nodeType: NodeType.NOTE } as SerializedNote;
+  function row(id: string, title: string, ownerId = VIEWER): SerializedNote {
+    return {
+      id,
+      title,
+      ownerId,
+      accessMode: AccessMode.OWNER_ONLY,
+      content: `${title} body`,
+      nodeType: NodeType.NOTE,
+    } as SerializedNote;
   }
 
-  function sidebar(state: State, section: keyof State["notesTree"]["tree"]): string[] {
-    const ids: string[] = [];
-    const walk = (nodes: TreeNode[]) => {
-      for (const node of nodes) {
-        ids.push(node.id);
-        walk(node.children ?? []);
-      }
-    };
-    walk(state.notesTree.tree[section]);
-    return ids;
+  function sidebar(state: State, section: TreeSection): string[] {
+    return state.notesTree.branches[section]?.childIds ?? [];
   }
 
-  const node = (item: SerializedNote): TreeNode => ({
-    id: item.id,
-    title: item.title,
-    type: "note",
-  });
+  function loadSection(state: State, section: TreeSection, rows: SerializedNote[]): State {
+    const arg = { key: section };
+    const page = { key: section, viewerId: VIEWER, rows, nextCursor: null, firstPage: true };
+    state = reducer(state, loadTreeBranch.pending("load", arg));
+    return reducer(state, loadTreeBranch.fulfilled(page, "load", arg));
+  }
+
   const other = row("other", "Runbook");
 
   /** The notes page with `open` routed and on screen, the way it loads a note. */
   function openOnPage(open: SerializedNote, section: "personal" | "shared") {
-    const tree =
-      section === "shared"
-        ? { ...emptyTree, shared: [node(open)], personal: [node(other)] }
-        : { ...emptyTree, personal: [node(open), node(other)] };
     let state = reducer(undefined, { type: "init" });
-    state = reducer(
-      state,
-      initializeNotesData.fulfilled(
-        { notes: [open, other], tree, totalCount: 2 },
-        "load",
-        undefined,
-      ),
-    );
+    if (section === "shared") {
+      state = loadSection(state, "shared", [open]);
+      state = loadSection(state, "personal", [other]);
+    } else {
+      state = loadSection(state, "personal", [open, other]);
+    }
     state = reducer(state, setCurrentNote(open.id));
     state = reducer(state, fetchNote.fulfilled(open, "fetch", open.id));
     const shown = viewRoutedNote(state.notes.notes, open.id, false, null);
@@ -113,26 +81,13 @@ describe("open note deleted or unshared", () => {
   }
 
   it("keeps a note unshared while open on screen as last shown while the sidebar prunes it", () => {
-    const open = row("unshared", "Shared plan");
+    const open = row("unshared", "Shared plan", "bob");
     let { state, shown } = openOnPage(open, "shared");
+    expect(sidebar(state, "shared")).toEqual([open.id]);
 
-    // The notification stream drops a note whose access went.
+    // The notification stream drops a note whose access went, from the store and the sidebar.
     state = reducer(state, removeNote(open.id));
     expect(state.notes.currentNoteId).toBeNull();
-    expect(viewRoutedNote(state.notes.notes, open.id, false, shown)).toEqual({
-      note: shown,
-      lost: true,
-    });
-
-    // Its follow-up refresh rebuilds the sidebar without it.
-    state = reducer(
-      state,
-      initializeNotesData.fulfilled(
-        { notes: [other], tree: { ...emptyTree, personal: [node(other)] }, totalCount: 1 },
-        "refresh",
-        { forceRefresh: true },
-      ),
-    );
     expect(sidebar(state, "shared")).toEqual([]);
     expect(sidebar(state, "personal")).toEqual(["other"]);
     const view = viewRoutedNote(state.notes.notes, open.id, false, shown);
@@ -140,7 +95,7 @@ describe("open note deleted or unshared", () => {
     expect(view.note?.content).toBe("Shared plan body");
   });
 
-  it("keeps a note moved to the trash while open on screen as last shown, listed only in the trash", () => {
+  it("keeps a note moved to the trash while open on screen as last shown, gone from the sidebar", () => {
     const open = row("trashed", "Draft plan");
     let { state, shown } = openOnPage(open, "personal");
 
@@ -150,7 +105,7 @@ describe("open note deleted or unshared", () => {
     );
     expect(state.notes.notes[open.id].isDeleted).toBe(true);
     expect(sidebar(state, "personal")).toEqual(["other"]);
-    expect(sidebar(state, "trash")).toEqual([open.id]);
+    expect(state.notesTree.nodes[open.id]).toBeUndefined();
     const view = viewRoutedNote(state.notes.notes, open.id, false, shown);
     expect(view.lost).toBe(true);
     expect(view.note).toBe(shown);
@@ -178,6 +133,8 @@ describe("open note deleted or unshared", () => {
     const open = row("left", "Old plan");
     let { state, shown } = openOnPage(open, "personal");
     state = reducer(state, removeNote(open.id));
+    // Navigating to another note loads it, as the route does.
+    state = reducer(state, fetchNote.fulfilled(other, "fetch-other", other.id));
 
     expect(viewRoutedNote(state.notes.notes, "other", false, shown)).toEqual({
       note: state.notes.notes.other,

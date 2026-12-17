@@ -95,8 +95,6 @@ export function useToggleBookmark() {
       // so a single star tap on a deep list costs one request per page. Write the
       // known outcome instead and only refetch the list when an item was added.
       queryClient.setQueryData(["bookmark-check", organizationId, urn], response.isBookmarked);
-      // The notes list has a bookmarked-only filter, so its rows really do change.
-      queryClient.invalidateQueries({ queryKey: ["notes", organizationId] });
 
       if (response.isBookmarked) {
         queryClient.invalidateQueries({ queryKey: ["bookmark-items", organizationId] });

@@ -84,6 +84,119 @@ func (NodeType) EnumDescriptor() ([]byte, []int) {
 	return file_notes_v1_notes_proto_rawDescGZIP(), []int{0}
 }
 
+// Which notes sidebar section a listing covers, as the caller sees it. Organization defaults
+// resolve a note without its own access mode.
+type NoteSection int32
+
+const (
+	NoteSection_NOTE_SECTION_UNSPECIFIED NoteSection = 0
+	// Live, not open to the organization, owned by the caller.
+	NoteSection_NOTE_SECTION_PERSONAL NoteSection = 1
+	// Live, not open to the organization, owned by someone else.
+	NoteSection_NOTE_SECTION_SHARED NoteSection = 2
+	// Live and open to the organization.
+	NoteSection_NOTE_SECTION_ORGANIZATION NoteSection = 3
+	// Deleted, newest deletion first, one flat level.
+	NoteSection_NOTE_SECTION_TRASH NoteSection = 4
+)
+
+// Enum value maps for NoteSection.
+var (
+	NoteSection_name = map[int32]string{
+		0: "NOTE_SECTION_UNSPECIFIED",
+		1: "NOTE_SECTION_PERSONAL",
+		2: "NOTE_SECTION_SHARED",
+		3: "NOTE_SECTION_ORGANIZATION",
+		4: "NOTE_SECTION_TRASH",
+	}
+	NoteSection_value = map[string]int32{
+		"NOTE_SECTION_UNSPECIFIED":  0,
+		"NOTE_SECTION_PERSONAL":     1,
+		"NOTE_SECTION_SHARED":       2,
+		"NOTE_SECTION_ORGANIZATION": 3,
+		"NOTE_SECTION_TRASH":        4,
+	}
+)
+
+func (x NoteSection) Enum() *NoteSection {
+	p := new(NoteSection)
+	*p = x
+	return p
+}
+
+func (x NoteSection) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NoteSection) Descriptor() protoreflect.EnumDescriptor {
+	return file_notes_v1_notes_proto_enumTypes[1].Descriptor()
+}
+
+func (NoteSection) Type() protoreflect.EnumType {
+	return &file_notes_v1_notes_proto_enumTypes[1]
+}
+
+func (x NoteSection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NoteSection.Descriptor instead.
+func (NoteSection) EnumDescriptor() ([]byte, []int) {
+	return file_notes_v1_notes_proto_rawDescGZIP(), []int{1}
+}
+
+type NoteListOrder int32
+
+const (
+	// Same as NOTE_LIST_ORDER_TREE.
+	NoteListOrder_NOTE_LIST_ORDER_UNSPECIFIED NoteListOrder = 0
+	// Folders first, then title, case insensitive.
+	NoteListOrder_NOTE_LIST_ORDER_TREE NoteListOrder = 1
+	// Most recently updated first.
+	NoteListOrder_NOTE_LIST_ORDER_RECENT NoteListOrder = 2
+)
+
+// Enum value maps for NoteListOrder.
+var (
+	NoteListOrder_name = map[int32]string{
+		0: "NOTE_LIST_ORDER_UNSPECIFIED",
+		1: "NOTE_LIST_ORDER_TREE",
+		2: "NOTE_LIST_ORDER_RECENT",
+	}
+	NoteListOrder_value = map[string]int32{
+		"NOTE_LIST_ORDER_UNSPECIFIED": 0,
+		"NOTE_LIST_ORDER_TREE":        1,
+		"NOTE_LIST_ORDER_RECENT":      2,
+	}
+)
+
+func (x NoteListOrder) Enum() *NoteListOrder {
+	p := new(NoteListOrder)
+	*p = x
+	return p
+}
+
+func (x NoteListOrder) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NoteListOrder) Descriptor() protoreflect.EnumDescriptor {
+	return file_notes_v1_notes_proto_enumTypes[2].Descriptor()
+}
+
+func (NoteListOrder) Type() protoreflect.EnumType {
+	return &file_notes_v1_notes_proto_enumTypes[2]
+}
+
+func (x NoteListOrder) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NoteListOrder.Descriptor instead.
+func (NoteListOrder) EnumDescriptor() ([]byte, []int) {
+	return file_notes_v1_notes_proto_rawDescGZIP(), []int{2}
+}
+
 // Request to create a new note
 type CreateNoteRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -638,7 +751,10 @@ func (x *CreateNoteResponse) GetNote() *Note {
 type GetNoteResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The note data
-	Note          *Note `protobuf:"bytes,1,opt,name=note,proto3" json:"note,omitempty"`
+	Note *Note `protobuf:"bytes,1,opt,name=note,proto3" json:"note,omitempty"`
+	// Live ancestors the caller can see, root first, ending at the parent. The chain stops below
+	// the first ancestor that is deleted or hidden.
+	Ancestors     []*NoteReference `protobuf:"bytes,2,rep,name=ancestors,proto3" json:"ancestors,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -676,6 +792,13 @@ func (*GetNoteResponse) Descriptor() ([]byte, []int) {
 func (x *GetNoteResponse) GetNote() *Note {
 	if x != nil {
 		return x.Note
+	}
+	return nil
+}
+
+func (x *GetNoteResponse) GetAncestors() []*NoteReference {
+	if x != nil {
+		return x.Ancestors
 	}
 	return nil
 }
@@ -963,36 +1086,28 @@ func (x *GetNoteActivityResponse) GetCounts() []int32 {
 	return nil
 }
 
-// Request to list notes
 type ListNotesRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Organization ID
-	OrganizationId string `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
-	// Optional parent ID filter (null = root notes only)
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	// Children of this note. An empty string lists the roots of the scope: within a section, a
+	// note whose parent is not a live note of that section the caller can see. Unset lists
+	// every depth.
 	ParentId *string `protobuf:"bytes,2,opt,name=parent_id,json=parentId,proto3,oneof" json:"parent_id,omitempty"`
-	// Include deleted notes
-	IncludeDeleted bool `protobuf:"varint,3,opt,name=include_deleted,json=includeDeleted,proto3" json:"include_deleted,omitempty"`
-	// Pagination: page number (1-indexed)
-	Page int32 `protobuf:"varint,4,opt,name=page,proto3" json:"page,omitempty"`
-	// Pagination: page size (default: 50, max: 100)
-	PageSize int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	// Sort by field (created_at, updated_at, title)
-	SortBy string `protobuf:"bytes,6,opt,name=sort_by,json=sortBy,proto3" json:"sort_by,omitempty"`
-	// Sort order (asc, desc)
-	SortOrder string `protobuf:"bytes,7,opt,name=sort_order,json=sortOrder,proto3" json:"sort_order,omitempty"`
-	// Optional access mode filter
-	AccessMode *v1.AccessMode `protobuf:"varint,8,opt,name=access_mode,json=accessMode,proto3,enum=common.v1.AccessMode,oneof" json:"access_mode,omitempty"`
-	// Optional group ID filter (for group-scoped notes)
-	GroupId *string `protobuf:"bytes,9,opt,name=group_id,json=groupId,proto3,oneof" json:"group_id,omitempty"`
-	// Show only my personal notes
-	PersonalOnly bool `protobuf:"varint,10,opt,name=personal_only,json=personalOnly,proto3" json:"personal_only,omitempty"`
-	// Exclude content field from response (for tree/list views)
-	ExcludeContent bool `protobuf:"varint,11,opt,name=exclude_content,json=excludeContent,proto3" json:"exclude_content,omitempty"`
-	// Filter notes that carry every tag id in this list (logical AND).
-	// Empty = no tag filter.
-	TagIds        []string `protobuf:"bytes,12,rep,name=tag_ids,json=tagIds,proto3" json:"tag_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Unset lists live notes of every section.
+	Section NoteSection `protobuf:"varint,13,opt,name=section,proto3,enum=notes.v1.NoteSection" json:"section,omitempty"`
+	// Ignored for the trash, which lists newest deletion first.
+	Order NoteListOrder `protobuf:"varint,14,opt,name=order,proto3,enum=notes.v1.NoteListOrder" json:"order,omitempty"`
+	// Empty lists every node type. Also narrows which children `has_children` counts.
+	NodeTypes []NodeType `protobuf:"varint,15,rep,packed,name=node_types,json=nodeTypes,proto3,enum=notes.v1.NodeType" json:"node_types,omitempty"`
+	// Default 200, at most 500.
+	Limit  int32   `protobuf:"varint,16,opt,name=limit,proto3" json:"limit,omitempty"`
+	Cursor *string `protobuf:"bytes,17,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
+	// Fill `total_count` and `folder_count` for the whole listing.
+	IncludeCounts bool `protobuf:"varint,18,opt,name=include_counts,json=includeCounts,proto3" json:"include_counts,omitempty"`
+	// Fill `content`; a canvas sends its JSON.
+	IncludeContent bool `protobuf:"varint,19,opt,name=include_content,json=includeContent,proto3" json:"include_content,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListNotesRequest) Reset() {
@@ -1039,89 +1154,66 @@ func (x *ListNotesRequest) GetParentId() string {
 	return ""
 }
 
-func (x *ListNotesRequest) GetIncludeDeleted() bool {
+func (x *ListNotesRequest) GetSection() NoteSection {
 	if x != nil {
-		return x.IncludeDeleted
+		return x.Section
 	}
-	return false
+	return NoteSection_NOTE_SECTION_UNSPECIFIED
 }
 
-func (x *ListNotesRequest) GetPage() int32 {
+func (x *ListNotesRequest) GetOrder() NoteListOrder {
 	if x != nil {
-		return x.Page
+		return x.Order
 	}
-	return 0
+	return NoteListOrder_NOTE_LIST_ORDER_UNSPECIFIED
 }
 
-func (x *ListNotesRequest) GetPageSize() int32 {
+func (x *ListNotesRequest) GetNodeTypes() []NodeType {
 	if x != nil {
-		return x.PageSize
-	}
-	return 0
-}
-
-func (x *ListNotesRequest) GetSortBy() string {
-	if x != nil {
-		return x.SortBy
-	}
-	return ""
-}
-
-func (x *ListNotesRequest) GetSortOrder() string {
-	if x != nil {
-		return x.SortOrder
-	}
-	return ""
-}
-
-func (x *ListNotesRequest) GetAccessMode() v1.AccessMode {
-	if x != nil && x.AccessMode != nil {
-		return *x.AccessMode
-	}
-	return v1.AccessMode(0)
-}
-
-func (x *ListNotesRequest) GetGroupId() string {
-	if x != nil && x.GroupId != nil {
-		return *x.GroupId
-	}
-	return ""
-}
-
-func (x *ListNotesRequest) GetPersonalOnly() bool {
-	if x != nil {
-		return x.PersonalOnly
-	}
-	return false
-}
-
-func (x *ListNotesRequest) GetExcludeContent() bool {
-	if x != nil {
-		return x.ExcludeContent
-	}
-	return false
-}
-
-func (x *ListNotesRequest) GetTagIds() []string {
-	if x != nil {
-		return x.TagIds
+		return x.NodeTypes
 	}
 	return nil
 }
 
-// Response for listing notes
+func (x *ListNotesRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListNotesRequest) GetCursor() string {
+	if x != nil && x.Cursor != nil {
+		return *x.Cursor
+	}
+	return ""
+}
+
+func (x *ListNotesRequest) GetIncludeCounts() bool {
+	if x != nil {
+		return x.IncludeCounts
+	}
+	return false
+}
+
+func (x *ListNotesRequest) GetIncludeContent() bool {
+	if x != nil {
+		return x.IncludeContent
+	}
+	return false
+}
+
 type ListNotesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// List of notes
-	Notes []*Note `protobuf:"bytes,1,rep,name=notes,proto3" json:"notes,omitempty"`
-	// Total count of notes matching filters
+	Notes []*Note                `protobuf:"bytes,1,rep,name=notes,proto3" json:"notes,omitempty"`
+	// Set with `include_counts`, at most 10,000.
 	TotalCount int32 `protobuf:"varint,2,opt,name=total_count,json=totalCount,proto3" json:"total_count,omitempty"`
-	// Current page
-	Page int32 `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
-	// Page size
-	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	// Total pages
-	TotalPages    int32 `protobuf:"varint,5,opt,name=total_pages,json=totalPages,proto3" json:"total_pages,omitempty"`
+	// Folders among `total_count`.
+	FolderCount int32 `protobuf:"varint,6,opt,name=folder_count,json=folderCount,proto3" json:"folder_count,omitempty"`
+	// The count stopped at its cap: more notes match.
+	CountsCapped bool `protobuf:"varint,7,opt,name=counts_capped,json=countsCapped,proto3" json:"counts_capped,omitempty"`
+	// Absent on the last page.
+	NextCursor    *string `protobuf:"bytes,8,opt,name=next_cursor,json=nextCursor,proto3,oneof" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1170,25 +1262,25 @@ func (x *ListNotesResponse) GetTotalCount() int32 {
 	return 0
 }
 
-func (x *ListNotesResponse) GetPage() int32 {
+func (x *ListNotesResponse) GetFolderCount() int32 {
 	if x != nil {
-		return x.Page
+		return x.FolderCount
 	}
 	return 0
 }
 
-func (x *ListNotesResponse) GetPageSize() int32 {
+func (x *ListNotesResponse) GetCountsCapped() bool {
 	if x != nil {
-		return x.PageSize
+		return x.CountsCapped
 	}
-	return 0
+	return false
 }
 
-func (x *ListNotesResponse) GetTotalPages() int32 {
-	if x != nil {
-		return x.TotalPages
+func (x *ListNotesResponse) GetNextCursor() string {
+	if x != nil && x.NextCursor != nil {
+		return *x.NextCursor
 	}
-	return 0
+	return ""
 }
 
 // Request to get backlinks
@@ -1569,7 +1661,10 @@ type Note struct {
 	// Baseline role granted by access mode (when applicable)
 	BaselineRole *v1.ContentRole `protobuf:"varint,22,opt,name=baseline_role,json=baselineRole,proto3,enum=common.v1.ContentRole,oneof" json:"baseline_role,omitempty"`
 	// Unified tags assigned to this note (manual + inline sources hydrated server-side).
-	Tags          []*v11.Tag `protobuf:"bytes,23,rep,name=tags,proto3" json:"tags,omitempty"`
+	Tags []*v11.Tag `protobuf:"bytes,23,rep,name=tags,proto3" json:"tags,omitempty"`
+	// Set by ListNotes: a live child the caller can see exists, within the listing's section and
+	// node types.
+	HasChildren   bool `protobuf:"varint,24,opt,name=has_children,json=hasChildren,proto3" json:"has_children,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1765,6 +1860,13 @@ func (x *Note) GetTags() []*v11.Tag {
 	return nil
 }
 
+func (x *Note) GetHasChildren() bool {
+	if x != nil {
+		return x.HasChildren
+	}
+	return false
+}
+
 // Note reference (lightweight representation for backlinks)
 type NoteReference struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1784,6 +1886,7 @@ type NoteReference struct {
 	NodeType NodeType `protobuf:"varint,7,opt,name=node_type,json=nodeType,proto3,enum=notes.v1.NodeType" json:"node_type,omitempty"`
 	// Baseline role granted by access mode (when applicable)
 	BaselineRole  *v1.ContentRole `protobuf:"varint,8,opt,name=baseline_role,json=baselineRole,proto3,enum=common.v1.ContentRole,oneof" json:"baseline_role,omitempty"`
+	Icon          *NoteIcon       `protobuf:"bytes,9,opt,name=icon,proto3,oneof" json:"icon,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1872,6 +1975,13 @@ func (x *NoteReference) GetBaselineRole() v1.ContentRole {
 		return *x.BaselineRole
 	}
 	return v1.ContentRole(0)
+}
+
+func (x *NoteReference) GetIcon() *NoteIcon {
+	if x != nil {
+		return x.Icon
+	}
+	return nil
 }
 
 // Request to move note between spaces
@@ -2274,9 +2384,10 @@ const file_notes_v1_notes_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"8\n" +
 	"\x12CreateNoteResponse\x12\"\n" +
-	"\x04note\x18\x01 \x01(\v2\x0e.notes.v1.NoteR\x04note\"5\n" +
+	"\x04note\x18\x01 \x01(\v2\x0e.notes.v1.NoteR\x04note\"l\n" +
 	"\x0fGetNoteResponse\x12\"\n" +
-	"\x04note\x18\x01 \x01(\v2\x0e.notes.v1.NoteR\x04note\"8\n" +
+	"\x04note\x18\x01 \x01(\v2\x0e.notes.v1.NoteR\x04note\x125\n" +
+	"\tancestors\x18\x02 \x03(\v2\x17.notes.v1.NoteReferenceR\tancestors\"8\n" +
 	"\x12UpdateNoteResponse\x12\"\n" +
 	"\x04note\x18\x01 \x01(\v2\x0e.notes.v1.NoteR\x04note\"9\n" +
 	"\x13RestoreNoteResponse\x12\"\n" +
@@ -2290,35 +2401,31 @@ const file_notes_v1_notes_proto_rawDesc = "" +
 	"\n" +
 	"day_starts\x18\x02 \x03(\v2\x1a.google.protobuf.TimestampR\tdayStarts\"1\n" +
 	"\x17GetNoteActivityResponse\x12\x16\n" +
-	"\x06counts\x18\x01 \x03(\x05R\x06counts\"\xde\x03\n" +
+	"\x06counts\x18\x01 \x03(\x05R\x06counts\"\x89\x04\n" +
 	"\x10ListNotesRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12 \n" +
-	"\tparent_id\x18\x02 \x01(\tH\x00R\bparentId\x88\x01\x01\x12'\n" +
-	"\x0finclude_deleted\x18\x03 \x01(\bR\x0eincludeDeleted\x12\x12\n" +
-	"\x04page\x18\x04 \x01(\x05R\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x17\n" +
-	"\asort_by\x18\x06 \x01(\tR\x06sortBy\x12\x1d\n" +
+	"\tparent_id\x18\x02 \x01(\tH\x00R\bparentId\x88\x01\x01\x12/\n" +
+	"\asection\x18\r \x01(\x0e2\x15.notes.v1.NoteSectionR\asection\x12-\n" +
+	"\x05order\x18\x0e \x01(\x0e2\x17.notes.v1.NoteListOrderR\x05order\x121\n" +
 	"\n" +
-	"sort_order\x18\a \x01(\tR\tsortOrder\x12;\n" +
-	"\vaccess_mode\x18\b \x01(\x0e2\x15.common.v1.AccessModeH\x01R\n" +
-	"accessMode\x88\x01\x01\x12\x1e\n" +
-	"\bgroup_id\x18\t \x01(\tH\x02R\agroupId\x88\x01\x01\x12#\n" +
-	"\rpersonal_only\x18\n" +
-	" \x01(\bR\fpersonalOnly\x12'\n" +
-	"\x0fexclude_content\x18\v \x01(\bR\x0eexcludeContent\x12\x17\n" +
-	"\atag_ids\x18\f \x03(\tR\x06tagIdsB\f\n" +
+	"node_types\x18\x0f \x03(\x0e2\x12.notes.v1.NodeTypeR\tnodeTypes\x12\x14\n" +
+	"\x05limit\x18\x10 \x01(\x05R\x05limit\x12\x1b\n" +
+	"\x06cursor\x18\x11 \x01(\tH\x01R\x06cursor\x88\x01\x01\x12%\n" +
+	"\x0einclude_counts\x18\x12 \x01(\bR\rincludeCounts\x12'\n" +
+	"\x0finclude_content\x18\x13 \x01(\bR\x0eincludeContentB\f\n" +
 	"\n" +
-	"_parent_idB\x0e\n" +
-	"\f_access_modeB\v\n" +
-	"\t_group_id\"\xac\x01\n" +
+	"_parent_idB\t\n" +
+	"\a_cursorJ\x04\b\x03\x10\rR\x0finclude_deletedR\x04pageR\tpage_sizeR\asort_byR\n" +
+	"sort_orderR\vaccess_modeR\bgroup_idR\rpersonal_onlyR\x0fexclude_contentR\atag_ids\"\xfc\x01\n" +
 	"\x11ListNotesResponse\x12$\n" +
 	"\x05notes\x18\x01 \x03(\v2\x0e.notes.v1.NoteR\x05notes\x12\x1f\n" +
 	"\vtotal_count\x18\x02 \x01(\x05R\n" +
-	"totalCount\x12\x12\n" +
-	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1f\n" +
-	"\vtotal_pages\x18\x05 \x01(\x05R\n" +
-	"totalPages\"W\n" +
+	"totalCount\x12!\n" +
+	"\ffolder_count\x18\x06 \x01(\x05R\vfolderCount\x12#\n" +
+	"\rcounts_capped\x18\a \x01(\bR\fcountsCapped\x12$\n" +
+	"\vnext_cursor\x18\b \x01(\tH\x00R\n" +
+	"nextCursor\x88\x01\x01B\x0e\n" +
+	"\f_next_cursorJ\x04\b\x03\x10\x06R\x04pageR\tpage_sizeR\vtotal_pages\"W\n" +
 	"\x13GetBacklinksRequest\x12\x17\n" +
 	"\anote_id\x18\x01 \x01(\tR\x06noteId\x12'\n" +
 	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"n\n" +
@@ -2337,7 +2444,7 @@ const file_notes_v1_notes_proto_rawDesc = "" +
 	"\amessage\x18\x03 \x01(\tR\amessage\"=\n" +
 	"\bNoteIcon\x12\x1b\n" +
 	"\ticon_type\x18\x01 \x01(\tR\biconType\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\xdf\b\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\x82\t\n" +
 	"\x04Note\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
 	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x19\n" +
@@ -2369,7 +2476,8 @@ const file_notes_v1_notes_proto_rawDesc = "" +
 	"\vshared_with\x18\x15 \x03(\v2\x19.notes.v1.NoteShareTargetR\n" +
 	"sharedWith\x12@\n" +
 	"\rbaseline_role\x18\x16 \x01(\x0e2\x16.common.v1.ContentRoleH\x04R\fbaselineRole\x88\x01\x01\x12 \n" +
-	"\x04tags\x18\x17 \x03(\v2\f.tags.v1.TagR\x04tags\x1a;\n" +
+	"\x04tags\x18\x17 \x03(\v2\f.tags.v1.TagR\x04tags\x12!\n" +
+	"\fhas_children\x18\x18 \x01(\bR\vhasChildren\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\f\n" +
@@ -2378,7 +2486,7 @@ const file_notes_v1_notes_proto_rawDesc = "" +
 	"\v_deleted_atB\a\n" +
 	"\x05_iconB\r\n" +
 	"\v_owner_infoB\x10\n" +
-	"\x0e_baseline_role\"\xdc\x02\n" +
+	"\x0e_baseline_role\"\x92\x03\n" +
 	"\rNoteReference\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
@@ -2389,8 +2497,10 @@ const file_notes_v1_notes_proto_rawDesc = "" +
 	"\vaccess_mode\x18\x06 \x01(\x0e2\x15.common.v1.AccessModeR\n" +
 	"accessMode\x12/\n" +
 	"\tnode_type\x18\a \x01(\x0e2\x12.notes.v1.NodeTypeR\bnodeType\x12@\n" +
-	"\rbaseline_role\x18\b \x01(\x0e2\x16.common.v1.ContentRoleH\x00R\fbaselineRole\x88\x01\x01B\x10\n" +
-	"\x0e_baseline_role\"\xaa\x02\n" +
+	"\rbaseline_role\x18\b \x01(\x0e2\x16.common.v1.ContentRoleH\x00R\fbaselineRole\x88\x01\x01\x12+\n" +
+	"\x04icon\x18\t \x01(\v2\x12.notes.v1.NoteIconH\x01R\x04icon\x88\x01\x01B\x10\n" +
+	"\x0e_baseline_roleB\a\n" +
+	"\x05_icon\"\xaa\x02\n" +
 	"\x0fMoveNoteRequest\x12\x17\n" +
 	"\anote_id\x18\x01 \x01(\tR\x06noteId\x12'\n" +
 	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12C\n" +
@@ -2423,7 +2533,17 @@ const file_notes_v1_notes_proto_rawDesc = "" +
 	"\x0eNODE_TYPE_NOTE\x10\x01\x12\x14\n" +
 	"\x10NODE_TYPE_FOLDER\x10\x02\x12\x16\n" +
 	"\x12NODE_TYPE_TEMPLATE\x10\x03\x12\x14\n" +
-	"\x10NODE_TYPE_CANVAS\x10\x042\xc7\x06\n" +
+	"\x10NODE_TYPE_CANVAS\x10\x04*\x96\x01\n" +
+	"\vNoteSection\x12\x1c\n" +
+	"\x18NOTE_SECTION_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15NOTE_SECTION_PERSONAL\x10\x01\x12\x17\n" +
+	"\x13NOTE_SECTION_SHARED\x10\x02\x12\x1d\n" +
+	"\x19NOTE_SECTION_ORGANIZATION\x10\x03\x12\x16\n" +
+	"\x12NOTE_SECTION_TRASH\x10\x04*f\n" +
+	"\rNoteListOrder\x12\x1f\n" +
+	"\x1bNOTE_LIST_ORDER_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14NOTE_LIST_ORDER_TREE\x10\x01\x12\x1a\n" +
+	"\x16NOTE_LIST_ORDER_RECENT\x10\x022\xc7\x06\n" +
 	"\fNotesService\x12I\n" +
 	"\n" +
 	"CreateNote\x12\x1b.notes.v1.CreateNoteRequest\x1a\x1c.notes.v1.CreateNoteResponse\"\x00\x12@\n" +
@@ -2453,113 +2573,119 @@ func file_notes_v1_notes_proto_rawDescGZIP() []byte {
 	return file_notes_v1_notes_proto_rawDescData
 }
 
-var file_notes_v1_notes_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_notes_v1_notes_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_notes_v1_notes_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_notes_v1_notes_proto_goTypes = []any{
 	(NodeType)(0),                   // 0: notes.v1.NodeType
-	(*CreateNoteRequest)(nil),       // 1: notes.v1.CreateNoteRequest
-	(*GetNoteRequest)(nil),          // 2: notes.v1.GetNoteRequest
-	(*UpdateNoteRequest)(nil),       // 3: notes.v1.UpdateNoteRequest
-	(*NoteTagIds)(nil),              // 4: notes.v1.NoteTagIds
-	(*DeleteNoteRequest)(nil),       // 5: notes.v1.DeleteNoteRequest
-	(*DeleteNoteResponse)(nil),      // 6: notes.v1.DeleteNoteResponse
-	(*CreateNoteResponse)(nil),      // 7: notes.v1.CreateNoteResponse
-	(*GetNoteResponse)(nil),         // 8: notes.v1.GetNoteResponse
-	(*UpdateNoteResponse)(nil),      // 9: notes.v1.UpdateNoteResponse
-	(*RestoreNoteResponse)(nil),     // 10: notes.v1.RestoreNoteResponse
-	(*MoveNoteResponse)(nil),        // 11: notes.v1.MoveNoteResponse
-	(*CopyNoteResponse)(nil),        // 12: notes.v1.CopyNoteResponse
-	(*GetNoteActivityRequest)(nil),  // 13: notes.v1.GetNoteActivityRequest
-	(*GetNoteActivityResponse)(nil), // 14: notes.v1.GetNoteActivityResponse
-	(*ListNotesRequest)(nil),        // 15: notes.v1.ListNotesRequest
-	(*ListNotesResponse)(nil),       // 16: notes.v1.ListNotesResponse
-	(*GetBacklinksRequest)(nil),     // 17: notes.v1.GetBacklinksRequest
-	(*GetBacklinksResponse)(nil),    // 18: notes.v1.GetBacklinksResponse
-	(*RestoreNoteRequest)(nil),      // 19: notes.v1.RestoreNoteRequest
-	(*EmptyTrashRequest)(nil),       // 20: notes.v1.EmptyTrashRequest
-	(*EmptyTrashResponse)(nil),      // 21: notes.v1.EmptyTrashResponse
-	(*NoteIcon)(nil),                // 22: notes.v1.NoteIcon
-	(*Note)(nil),                    // 23: notes.v1.Note
-	(*NoteReference)(nil),           // 24: notes.v1.NoteReference
-	(*MoveNoteRequest)(nil),         // 25: notes.v1.MoveNoteRequest
-	(*CopyNoteRequest)(nil),         // 26: notes.v1.CopyNoteRequest
-	(*NoteOwner)(nil),               // 27: notes.v1.NoteOwner
-	(*NoteShareTarget)(nil),         // 28: notes.v1.NoteShareTarget
-	nil,                             // 29: notes.v1.CreateNoteRequest.MetadataEntry
-	nil,                             // 30: notes.v1.UpdateNoteRequest.MetadataEntry
-	nil,                             // 31: notes.v1.Note.MetadataEntry
-	(v1.AccessMode)(0),              // 32: common.v1.AccessMode
-	(v1.ContentRole)(0),             // 33: common.v1.ContentRole
-	(*timestamppb.Timestamp)(nil),   // 34: google.protobuf.Timestamp
-	(*v11.Tag)(nil),                 // 35: tags.v1.Tag
+	(NoteSection)(0),                // 1: notes.v1.NoteSection
+	(NoteListOrder)(0),              // 2: notes.v1.NoteListOrder
+	(*CreateNoteRequest)(nil),       // 3: notes.v1.CreateNoteRequest
+	(*GetNoteRequest)(nil),          // 4: notes.v1.GetNoteRequest
+	(*UpdateNoteRequest)(nil),       // 5: notes.v1.UpdateNoteRequest
+	(*NoteTagIds)(nil),              // 6: notes.v1.NoteTagIds
+	(*DeleteNoteRequest)(nil),       // 7: notes.v1.DeleteNoteRequest
+	(*DeleteNoteResponse)(nil),      // 8: notes.v1.DeleteNoteResponse
+	(*CreateNoteResponse)(nil),      // 9: notes.v1.CreateNoteResponse
+	(*GetNoteResponse)(nil),         // 10: notes.v1.GetNoteResponse
+	(*UpdateNoteResponse)(nil),      // 11: notes.v1.UpdateNoteResponse
+	(*RestoreNoteResponse)(nil),     // 12: notes.v1.RestoreNoteResponse
+	(*MoveNoteResponse)(nil),        // 13: notes.v1.MoveNoteResponse
+	(*CopyNoteResponse)(nil),        // 14: notes.v1.CopyNoteResponse
+	(*GetNoteActivityRequest)(nil),  // 15: notes.v1.GetNoteActivityRequest
+	(*GetNoteActivityResponse)(nil), // 16: notes.v1.GetNoteActivityResponse
+	(*ListNotesRequest)(nil),        // 17: notes.v1.ListNotesRequest
+	(*ListNotesResponse)(nil),       // 18: notes.v1.ListNotesResponse
+	(*GetBacklinksRequest)(nil),     // 19: notes.v1.GetBacklinksRequest
+	(*GetBacklinksResponse)(nil),    // 20: notes.v1.GetBacklinksResponse
+	(*RestoreNoteRequest)(nil),      // 21: notes.v1.RestoreNoteRequest
+	(*EmptyTrashRequest)(nil),       // 22: notes.v1.EmptyTrashRequest
+	(*EmptyTrashResponse)(nil),      // 23: notes.v1.EmptyTrashResponse
+	(*NoteIcon)(nil),                // 24: notes.v1.NoteIcon
+	(*Note)(nil),                    // 25: notes.v1.Note
+	(*NoteReference)(nil),           // 26: notes.v1.NoteReference
+	(*MoveNoteRequest)(nil),         // 27: notes.v1.MoveNoteRequest
+	(*CopyNoteRequest)(nil),         // 28: notes.v1.CopyNoteRequest
+	(*NoteOwner)(nil),               // 29: notes.v1.NoteOwner
+	(*NoteShareTarget)(nil),         // 30: notes.v1.NoteShareTarget
+	nil,                             // 31: notes.v1.CreateNoteRequest.MetadataEntry
+	nil,                             // 32: notes.v1.UpdateNoteRequest.MetadataEntry
+	nil,                             // 33: notes.v1.Note.MetadataEntry
+	(v1.AccessMode)(0),              // 34: common.v1.AccessMode
+	(v1.ContentRole)(0),             // 35: common.v1.ContentRole
+	(*timestamppb.Timestamp)(nil),   // 36: google.protobuf.Timestamp
+	(*v11.Tag)(nil),                 // 37: tags.v1.Tag
 }
 var file_notes_v1_notes_proto_depIdxs = []int32{
-	29, // 0: notes.v1.CreateNoteRequest.metadata:type_name -> notes.v1.CreateNoteRequest.MetadataEntry
-	32, // 1: notes.v1.CreateNoteRequest.access_mode:type_name -> common.v1.AccessMode
+	31, // 0: notes.v1.CreateNoteRequest.metadata:type_name -> notes.v1.CreateNoteRequest.MetadataEntry
+	34, // 1: notes.v1.CreateNoteRequest.access_mode:type_name -> common.v1.AccessMode
 	0,  // 2: notes.v1.CreateNoteRequest.node_type:type_name -> notes.v1.NodeType
-	22, // 3: notes.v1.CreateNoteRequest.icon:type_name -> notes.v1.NoteIcon
-	33, // 4: notes.v1.CreateNoteRequest.baseline_role:type_name -> common.v1.ContentRole
-	30, // 5: notes.v1.UpdateNoteRequest.metadata:type_name -> notes.v1.UpdateNoteRequest.MetadataEntry
-	22, // 6: notes.v1.UpdateNoteRequest.icon:type_name -> notes.v1.NoteIcon
-	4,  // 7: notes.v1.UpdateNoteRequest.tag_ids:type_name -> notes.v1.NoteTagIds
-	23, // 8: notes.v1.CreateNoteResponse.note:type_name -> notes.v1.Note
-	23, // 9: notes.v1.GetNoteResponse.note:type_name -> notes.v1.Note
-	23, // 10: notes.v1.UpdateNoteResponse.note:type_name -> notes.v1.Note
-	23, // 11: notes.v1.RestoreNoteResponse.note:type_name -> notes.v1.Note
-	23, // 12: notes.v1.MoveNoteResponse.note:type_name -> notes.v1.Note
-	23, // 13: notes.v1.CopyNoteResponse.note:type_name -> notes.v1.Note
-	34, // 14: notes.v1.GetNoteActivityRequest.day_starts:type_name -> google.protobuf.Timestamp
-	32, // 15: notes.v1.ListNotesRequest.access_mode:type_name -> common.v1.AccessMode
-	23, // 16: notes.v1.ListNotesResponse.notes:type_name -> notes.v1.Note
-	24, // 17: notes.v1.GetBacklinksResponse.backlinks:type_name -> notes.v1.NoteReference
-	32, // 18: notes.v1.Note.access_mode:type_name -> common.v1.AccessMode
-	0,  // 19: notes.v1.Note.node_type:type_name -> notes.v1.NodeType
-	31, // 20: notes.v1.Note.metadata:type_name -> notes.v1.Note.MetadataEntry
-	34, // 21: notes.v1.Note.created_at:type_name -> google.protobuf.Timestamp
-	34, // 22: notes.v1.Note.updated_at:type_name -> google.protobuf.Timestamp
-	34, // 23: notes.v1.Note.deleted_at:type_name -> google.protobuf.Timestamp
-	33, // 24: notes.v1.Note.user_role:type_name -> common.v1.ContentRole
-	22, // 25: notes.v1.Note.icon:type_name -> notes.v1.NoteIcon
-	27, // 26: notes.v1.Note.owner_info:type_name -> notes.v1.NoteOwner
-	28, // 27: notes.v1.Note.shared_with:type_name -> notes.v1.NoteShareTarget
-	33, // 28: notes.v1.Note.baseline_role:type_name -> common.v1.ContentRole
-	35, // 29: notes.v1.Note.tags:type_name -> tags.v1.Tag
-	34, // 30: notes.v1.NoteReference.updated_at:type_name -> google.protobuf.Timestamp
-	32, // 31: notes.v1.NoteReference.access_mode:type_name -> common.v1.AccessMode
-	0,  // 32: notes.v1.NoteReference.node_type:type_name -> notes.v1.NodeType
-	33, // 33: notes.v1.NoteReference.baseline_role:type_name -> common.v1.ContentRole
-	32, // 34: notes.v1.MoveNoteRequest.target_access_mode:type_name -> common.v1.AccessMode
-	33, // 35: notes.v1.MoveNoteRequest.target_baseline_role:type_name -> common.v1.ContentRole
-	32, // 36: notes.v1.CopyNoteRequest.target_access_mode:type_name -> common.v1.AccessMode
-	33, // 37: notes.v1.CopyNoteRequest.target_baseline_role:type_name -> common.v1.ContentRole
-	33, // 38: notes.v1.NoteShareTarget.role:type_name -> common.v1.ContentRole
-	1,  // 39: notes.v1.NotesService.CreateNote:input_type -> notes.v1.CreateNoteRequest
-	2,  // 40: notes.v1.NotesService.GetNote:input_type -> notes.v1.GetNoteRequest
-	3,  // 41: notes.v1.NotesService.UpdateNote:input_type -> notes.v1.UpdateNoteRequest
-	5,  // 42: notes.v1.NotesService.DeleteNote:input_type -> notes.v1.DeleteNoteRequest
-	15, // 43: notes.v1.NotesService.ListNotes:input_type -> notes.v1.ListNotesRequest
-	17, // 44: notes.v1.NotesService.GetBacklinks:input_type -> notes.v1.GetBacklinksRequest
-	19, // 45: notes.v1.NotesService.RestoreNote:input_type -> notes.v1.RestoreNoteRequest
-	20, // 46: notes.v1.NotesService.EmptyTrash:input_type -> notes.v1.EmptyTrashRequest
-	25, // 47: notes.v1.NotesService.MoveNote:input_type -> notes.v1.MoveNoteRequest
-	26, // 48: notes.v1.NotesService.CopyNote:input_type -> notes.v1.CopyNoteRequest
-	13, // 49: notes.v1.NotesService.GetNoteActivity:input_type -> notes.v1.GetNoteActivityRequest
-	7,  // 50: notes.v1.NotesService.CreateNote:output_type -> notes.v1.CreateNoteResponse
-	8,  // 51: notes.v1.NotesService.GetNote:output_type -> notes.v1.GetNoteResponse
-	9,  // 52: notes.v1.NotesService.UpdateNote:output_type -> notes.v1.UpdateNoteResponse
-	6,  // 53: notes.v1.NotesService.DeleteNote:output_type -> notes.v1.DeleteNoteResponse
-	16, // 54: notes.v1.NotesService.ListNotes:output_type -> notes.v1.ListNotesResponse
-	18, // 55: notes.v1.NotesService.GetBacklinks:output_type -> notes.v1.GetBacklinksResponse
-	10, // 56: notes.v1.NotesService.RestoreNote:output_type -> notes.v1.RestoreNoteResponse
-	21, // 57: notes.v1.NotesService.EmptyTrash:output_type -> notes.v1.EmptyTrashResponse
-	11, // 58: notes.v1.NotesService.MoveNote:output_type -> notes.v1.MoveNoteResponse
-	12, // 59: notes.v1.NotesService.CopyNote:output_type -> notes.v1.CopyNoteResponse
-	14, // 60: notes.v1.NotesService.GetNoteActivity:output_type -> notes.v1.GetNoteActivityResponse
-	50, // [50:61] is the sub-list for method output_type
-	39, // [39:50] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	24, // 3: notes.v1.CreateNoteRequest.icon:type_name -> notes.v1.NoteIcon
+	35, // 4: notes.v1.CreateNoteRequest.baseline_role:type_name -> common.v1.ContentRole
+	32, // 5: notes.v1.UpdateNoteRequest.metadata:type_name -> notes.v1.UpdateNoteRequest.MetadataEntry
+	24, // 6: notes.v1.UpdateNoteRequest.icon:type_name -> notes.v1.NoteIcon
+	6,  // 7: notes.v1.UpdateNoteRequest.tag_ids:type_name -> notes.v1.NoteTagIds
+	25, // 8: notes.v1.CreateNoteResponse.note:type_name -> notes.v1.Note
+	25, // 9: notes.v1.GetNoteResponse.note:type_name -> notes.v1.Note
+	26, // 10: notes.v1.GetNoteResponse.ancestors:type_name -> notes.v1.NoteReference
+	25, // 11: notes.v1.UpdateNoteResponse.note:type_name -> notes.v1.Note
+	25, // 12: notes.v1.RestoreNoteResponse.note:type_name -> notes.v1.Note
+	25, // 13: notes.v1.MoveNoteResponse.note:type_name -> notes.v1.Note
+	25, // 14: notes.v1.CopyNoteResponse.note:type_name -> notes.v1.Note
+	36, // 15: notes.v1.GetNoteActivityRequest.day_starts:type_name -> google.protobuf.Timestamp
+	1,  // 16: notes.v1.ListNotesRequest.section:type_name -> notes.v1.NoteSection
+	2,  // 17: notes.v1.ListNotesRequest.order:type_name -> notes.v1.NoteListOrder
+	0,  // 18: notes.v1.ListNotesRequest.node_types:type_name -> notes.v1.NodeType
+	25, // 19: notes.v1.ListNotesResponse.notes:type_name -> notes.v1.Note
+	26, // 20: notes.v1.GetBacklinksResponse.backlinks:type_name -> notes.v1.NoteReference
+	34, // 21: notes.v1.Note.access_mode:type_name -> common.v1.AccessMode
+	0,  // 22: notes.v1.Note.node_type:type_name -> notes.v1.NodeType
+	33, // 23: notes.v1.Note.metadata:type_name -> notes.v1.Note.MetadataEntry
+	36, // 24: notes.v1.Note.created_at:type_name -> google.protobuf.Timestamp
+	36, // 25: notes.v1.Note.updated_at:type_name -> google.protobuf.Timestamp
+	36, // 26: notes.v1.Note.deleted_at:type_name -> google.protobuf.Timestamp
+	35, // 27: notes.v1.Note.user_role:type_name -> common.v1.ContentRole
+	24, // 28: notes.v1.Note.icon:type_name -> notes.v1.NoteIcon
+	29, // 29: notes.v1.Note.owner_info:type_name -> notes.v1.NoteOwner
+	30, // 30: notes.v1.Note.shared_with:type_name -> notes.v1.NoteShareTarget
+	35, // 31: notes.v1.Note.baseline_role:type_name -> common.v1.ContentRole
+	37, // 32: notes.v1.Note.tags:type_name -> tags.v1.Tag
+	36, // 33: notes.v1.NoteReference.updated_at:type_name -> google.protobuf.Timestamp
+	34, // 34: notes.v1.NoteReference.access_mode:type_name -> common.v1.AccessMode
+	0,  // 35: notes.v1.NoteReference.node_type:type_name -> notes.v1.NodeType
+	35, // 36: notes.v1.NoteReference.baseline_role:type_name -> common.v1.ContentRole
+	24, // 37: notes.v1.NoteReference.icon:type_name -> notes.v1.NoteIcon
+	34, // 38: notes.v1.MoveNoteRequest.target_access_mode:type_name -> common.v1.AccessMode
+	35, // 39: notes.v1.MoveNoteRequest.target_baseline_role:type_name -> common.v1.ContentRole
+	34, // 40: notes.v1.CopyNoteRequest.target_access_mode:type_name -> common.v1.AccessMode
+	35, // 41: notes.v1.CopyNoteRequest.target_baseline_role:type_name -> common.v1.ContentRole
+	35, // 42: notes.v1.NoteShareTarget.role:type_name -> common.v1.ContentRole
+	3,  // 43: notes.v1.NotesService.CreateNote:input_type -> notes.v1.CreateNoteRequest
+	4,  // 44: notes.v1.NotesService.GetNote:input_type -> notes.v1.GetNoteRequest
+	5,  // 45: notes.v1.NotesService.UpdateNote:input_type -> notes.v1.UpdateNoteRequest
+	7,  // 46: notes.v1.NotesService.DeleteNote:input_type -> notes.v1.DeleteNoteRequest
+	17, // 47: notes.v1.NotesService.ListNotes:input_type -> notes.v1.ListNotesRequest
+	19, // 48: notes.v1.NotesService.GetBacklinks:input_type -> notes.v1.GetBacklinksRequest
+	21, // 49: notes.v1.NotesService.RestoreNote:input_type -> notes.v1.RestoreNoteRequest
+	22, // 50: notes.v1.NotesService.EmptyTrash:input_type -> notes.v1.EmptyTrashRequest
+	27, // 51: notes.v1.NotesService.MoveNote:input_type -> notes.v1.MoveNoteRequest
+	28, // 52: notes.v1.NotesService.CopyNote:input_type -> notes.v1.CopyNoteRequest
+	15, // 53: notes.v1.NotesService.GetNoteActivity:input_type -> notes.v1.GetNoteActivityRequest
+	9,  // 54: notes.v1.NotesService.CreateNote:output_type -> notes.v1.CreateNoteResponse
+	10, // 55: notes.v1.NotesService.GetNote:output_type -> notes.v1.GetNoteResponse
+	11, // 56: notes.v1.NotesService.UpdateNote:output_type -> notes.v1.UpdateNoteResponse
+	8,  // 57: notes.v1.NotesService.DeleteNote:output_type -> notes.v1.DeleteNoteResponse
+	18, // 58: notes.v1.NotesService.ListNotes:output_type -> notes.v1.ListNotesResponse
+	20, // 59: notes.v1.NotesService.GetBacklinks:output_type -> notes.v1.GetBacklinksResponse
+	12, // 60: notes.v1.NotesService.RestoreNote:output_type -> notes.v1.RestoreNoteResponse
+	23, // 61: notes.v1.NotesService.EmptyTrash:output_type -> notes.v1.EmptyTrashResponse
+	13, // 62: notes.v1.NotesService.MoveNote:output_type -> notes.v1.MoveNoteResponse
+	14, // 63: notes.v1.NotesService.CopyNote:output_type -> notes.v1.CopyNoteResponse
+	16, // 64: notes.v1.NotesService.GetNoteActivity:output_type -> notes.v1.GetNoteActivityResponse
+	54, // [54:65] is the sub-list for method output_type
+	43, // [43:54] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_notes_v1_notes_proto_init() }
@@ -2570,6 +2696,7 @@ func file_notes_v1_notes_proto_init() {
 	file_notes_v1_notes_proto_msgTypes[0].OneofWrappers = []any{}
 	file_notes_v1_notes_proto_msgTypes[2].OneofWrappers = []any{}
 	file_notes_v1_notes_proto_msgTypes[14].OneofWrappers = []any{}
+	file_notes_v1_notes_proto_msgTypes[15].OneofWrappers = []any{}
 	file_notes_v1_notes_proto_msgTypes[22].OneofWrappers = []any{}
 	file_notes_v1_notes_proto_msgTypes[23].OneofWrappers = []any{}
 	file_notes_v1_notes_proto_msgTypes[24].OneofWrappers = []any{}
@@ -2579,7 +2706,7 @@ func file_notes_v1_notes_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_notes_v1_notes_proto_rawDesc), len(file_notes_v1_notes_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      3,
 			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,

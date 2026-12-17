@@ -1,17 +1,16 @@
 """Regression guard: org and domain admins get NO bypass when listing notes.
 
-`list_notes` powers the personal notes sidebar. The bug this guards against was
-a silent admin bypass that returned every org note unfiltered, which surfaced as
-other people's private notes under "Shared With Me". The only honest way to
-check that is to put a private note in the database and confirm the admin's
-list does not contain it.
+`list_notes` serves the agent note tools; the sidebar listing has its own guard in
+`test_notes_tree_listing.py`. The bug this guards against was a silent admin bypass
+that returned every org note unfiltered. The only honest way to check that is to
+put a private note in the database and confirm the admin's list does not contain it.
 """
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from uniffy.core.types import AccessMode, generate_id
+from uniffy.core.types import generate_id
 from uniffy.domains.notes.reader import NoteReader
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -73,25 +72,7 @@ class TestGrantsAndBlocks:
             assert access.org_note_id in await _ids(session, user_id, access.org_id)
 
 
-class TestScoping:
-    async def test_personal_only_narrows_to_owned_rows(self, session, access) -> None:
-        listed = await _ids(session, access.member_id, access.org_id, personal_only=True)
-        assert listed == {
-            access.private_note_id,
-            access.shared_note_id,
-            access.org_note_id,
-            access.blocked_note_id,
-            access.group_note_id,
-        }
-
-    async def test_personal_only_excludes_granted_rows(self, session, access) -> None:
-        """A grant is not ownership; personal_only must drop it."""
-        assert await _ids(session, access.peer_id, access.org_id, personal_only=True) == set()
-
-    async def test_personal_only_gives_an_admin_nothing_extra(self, session, access) -> None:
-        listed = await _ids(session, access.admin_id, access.org_id, personal_only=True)
-        assert listed == {access.admin_note_id}
-
+class TestMembership:
     async def test_a_deactivated_member_reaches_nothing(self, session, access) -> None:
         """Membership is a precondition; even OPEN_TO_ORG stops."""
         assert await _ids(session, access.ghost_id, access.org_id) == set()
@@ -104,19 +85,6 @@ class TestScoping:
 
     async def test_unknown_org_lists_nothing(self, session, access) -> None:
         assert await _ids(session, access.member_id, generate_id()) == set()
-
-
-class TestFilters:
-    async def test_access_mode_filter_narrows_within_the_permitted_set(
-        self, session, access
-    ) -> None:
-        listed = await _ids(
-            session,
-            access.member_id,
-            access.org_id,
-            access_mode=AccessMode.OWNER_ONLY,
-        )
-        assert listed == {access.private_note_id}
 
 
 def _recent_days() -> list[datetime]:

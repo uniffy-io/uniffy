@@ -20,7 +20,7 @@ import { useEventsInRange } from "@features/calendar/useCalendar";
 import { NoteGlyph } from "@features/notes/components/NoteGlyph";
 import { eventDisplayState } from "@features/calendar/eventDisplay";
 import type { SerializedEvent } from "@features/calendar/calendarSerializer";
-import { useNotesList } from "@features/notes/useNotes";
+import { useRecentNotes } from "@features/notes/useNotes";
 import { useProjectsList } from "@features/projects/useProjects";
 import { useChannels } from "@features/chat/useChat";
 import { useUnreadNotificationCount } from "@features/notifications/useNotifications";
@@ -43,6 +43,8 @@ const GLYPH_COL = 22;
 const DAY_INSET = ROW_PAD_X + DAY_COL + ROW_GAP;
 const GLYPH_INSET = ROW_PAD_X + GLYPH_COL + ROW_GAP;
 const TODAY_BADGE = 20;
+// The home card lists this many notes; each carries its body for a snippet.
+const HOME_RECENT_NOTES = 5;
 
 interface UpcomingRow {
   event: SerializedEvent;
@@ -67,7 +69,7 @@ export function HomeScreen() {
   }, []);
 
   const eventsQuery = useEventsInRange(startIso, endIso);
-  const notesQuery = useNotesList("Recent");
+  const notesQuery = useRecentNotes(HOME_RECENT_NOTES);
   const projectsQuery = useProjectsList();
   const { channels } = useChannels();
   const unreadNotifications = useUnreadNotificationCount().data ?? 0;
@@ -103,7 +105,7 @@ export function HomeScreen() {
     return rows;
   }, [eventsQuery.data]);
 
-  const notes = notesQuery.data?.slice(0, 5) ?? [];
+  const notes = notesQuery.data ?? [];
   const projects = projectsQuery.data?.slice(0, 4) ?? [];
   const unreadChannels = channels.filter((c) => c.unreadCount > 0).slice(0, 4);
 

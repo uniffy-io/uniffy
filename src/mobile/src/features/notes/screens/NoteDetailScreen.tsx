@@ -27,7 +27,8 @@ import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import { useNote, useNoteBacklinks } from "@features/notes/useNotes";
 import { useDeleteNote, useUpdateNote } from "@features/notes/useNoteMutations";
-import { useNoteBreadcrumb } from "@features/notes/useNotesTree";
+import { breadcrumbHref, useNoteBreadcrumb } from "@features/notes/useNotesTree";
+import { placementOf } from "@features/notes/noteTree";
 import { MoveNoteSheet } from "@features/notes/components/MoveNoteSheet";
 import type { MoveTarget } from "@features/notes/components/MoveNoteSheet";
 import { NoteIconSheet } from "@features/notes/components/NoteIconSheet";
@@ -228,7 +229,7 @@ export function NoteDetailScreen() {
               <React.Fragment key={crumb.id}>
                 {i > 0 && <CaretRight size={11} color={T.textDim} weight="bold" />}
                 <TouchableOpacity
-                  onPress={() => router.push(`/notes/folder/${crumb.id}` as any)}
+                  onPress={() => router.push(breadcrumbHref(crumb) as any)}
                   activeOpacity={0.7}
                 >
                   <Text style={[styles.breadcrumb, { color: T.textDim }]} numberOfLines={1}>
@@ -392,12 +393,7 @@ export function NoteDetailScreen() {
             label: "Move to...",
             onPress: () => {
               setSheetOpen(false);
-              setMoveTarget({
-                noteId: note.id,
-                noteTitle: note.title,
-                currentAccessMode: note.accessMode,
-                currentParentId: note.parentId ?? null,
-              });
+              setMoveTarget({ note: placementOf(note), noteTitle: note.title });
             },
           },
           {
@@ -413,7 +409,7 @@ export function NoteDetailScreen() {
             label: "Delete note",
             isDanger: true,
             onPress: () => {
-              deleteNote.mutate(note.id);
+              deleteNote.mutate(placementOf(note));
               setSheetOpen(false);
               router.back();
             },

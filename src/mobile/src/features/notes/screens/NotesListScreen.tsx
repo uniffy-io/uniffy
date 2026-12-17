@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -36,8 +36,10 @@ import { FONT } from "@theme/typography";
 import { useDeleteNote } from "@features/notes/useNoteMutations";
 import { NoteGlyph } from "@features/notes/components/NoteGlyph";
 import { FolderRow, NoteRow } from "@features/notes/components/NoteTreeRows";
-import { useNotesTree } from "@features/notes/useNotesTree";
-import type { TreeNode, TreeSection } from "@features/notes/useNotesTree";
+import { useMergedSectionRoots } from "@features/notes/useNotesTree";
+import { placementOf } from "@features/notes/noteTree";
+import type { NotePlacement, TreeNode, TreeOrder } from "@features/notes/noteTree";
+import type { ContentBucket } from "@features/notes/noteSerializer";
 import { MoveNoteSheet } from "@features/notes/components/MoveNoteSheet";
 import type { MoveTarget } from "@features/notes/components/MoveNoteSheet";
 import { CreateNoteSheet } from "@features/notes/components/CreateNoteSheet";
@@ -54,33 +56,20 @@ import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookm
 
 type FilterKey = "all" | "personal" | "shared" | "organization";
 
-type SheetNote = {
-  id: string;
+type SheetNote = NotePlacement & {
   title: string;
   isCanvas: boolean;
-  accessMode: number;
-  parentId: string | null;
 };
 
 function toSheetNote(node: TreeNode): SheetNote {
-  return {
-    id: node.id,
-    title: node.title,
-    isCanvas: node.isCanvas,
-    accessMode: node.accessMode,
-    parentId: node.parentId ?? null,
-  };
+  return { ...placementOf(node), title: node.title, isCanvas: node.isCanvas };
 }
 
 function toFolderTarget(node: TreeNode): FolderTarget {
-  return {
-    id: node.id,
-    title: node.title,
-    accessMode: node.accessMode,
-    parentId: node.parentId ?? null,
-    childCount: node.children?.length ?? 0,
-  };
+  return { ...placementOf(node), title: node.title, hasChildren: node.hasChildren };
 }
+
+const SECTIONS: ContentBucket[] = ["personal", "shared", "organization"];
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All" },
@@ -89,37 +78,14 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "organization", label: "Organization" },
 ];
 
-function getRootFolders(nodes: TreeNode[]): TreeNode[] {
-  return nodes.filter((n) => n.type === "folder");
-}
+// The server pages each section in one of these orders, so the list offers exactly those. By
+// name keeps folders first, the same ordering the files domain uses.
+const SORT_LABELS: Record<TreeOrder, string> = { recent: "Last edited", tree: "Name" };
 
-// Notes nested in folders live behind their folder row; listing them here too
-// would render every foldered note twice.
-function getRootNotes(nodes: TreeNode[]): TreeNode[] {
-  return nodes.filter((n) => n.type === "note");
-}
-
-type SortKey = "name" | "updated";
-type SortDir = "asc" | "desc";
-
-const SORT_LABELS: Record<SortKey, string> = { name: "Name", updated: "Last edited" };
-
-const SORT_OPTIONS: { key: SortKey; dir: SortDir; label: string }[] = [
-  { key: "updated", dir: "desc", label: "Last edited (newest)" },
-  { key: "updated", dir: "asc", label: "Last edited (oldest)" },
-  { key: "name", dir: "asc", label: "Name (A-Z)" },
-  { key: "name", dir: "desc", label: "Name (Z-A)" },
+const SORT_OPTIONS: { key: TreeOrder; label: string }[] = [
+  { key: "recent", label: "Last edited (newest)" },
+  { key: "tree", label: "Name (A-Z), folders first" },
 ];
-
-function sortNodes(nodes: TreeNode[], key: SortKey, dir: SortDir): TreeNode[] {
-  const factor = dir === "asc" ? 1 : -1;
-  return [...nodes].sort((a, b) => {
-    if (key === "name") {
-      return factor * a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
-    }
-    return factor * ((a.updatedAt?.seconds ?? 0) - (b.updatedAt?.seconds ?? 0));
-  });
-}
 
 export function NotesListScreen() {
   return (
@@ -134,7 +100,6 @@ function NotesListBody() {
   const insets = useSafeAreaInsets();
   const bottomPad =
     Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
-  const notesTree = useNotesTree();
   const deleteNote = useDeleteNote();
   const { setListRef, onListScroll } = useNoteDragList();
   const [sheetNote, setSheetNote] = useState<SheetNote | null>(null);
@@ -144,8 +109,7 @@ function NotesListBody() {
   const [createOpen, setCreateOpen] = useState(false);
   const [filter, setFilter] = useState<FilterKey>("all");
   const [gridMode, setGridMode] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey>("updated");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [sortKey, setSortKey] = useState<TreeOrder>("recent");
   const [sortSheetOpen, setSortSheetOpen] = useState(false);
 
   // Creating while a space is filtered should land in that space, the way web
@@ -157,21 +121,9 @@ function NotesListBody() {
   const sheetBookmarked = useIsBookmarked(sheetUrn).data ?? false;
   const toggleBookmark = useToggleBookmark();
 
-  // Folders first, then notes - the same ordering the files domain uses, so a
-  // folder never gets buried under a long note list.
-  const items = useMemo(() => {
-    const sections: TreeSection[] = notesTree.data ?? [];
-    const scoped = filter === "all" ? sections : sections.filter((s) => s.id === filter);
-
-    const folders: TreeNode[] = [];
-    const notes: TreeNode[] = [];
-    for (const s of scoped) {
-      folders.push(...getRootFolders(s.nodes));
-      notes.push(...getRootNotes(s.nodes));
-    }
-
-    return [...sortNodes(folders, sortKey, sortDir), ...sortNodes(notes, sortKey, sortDir)];
-  }, [notesTree.data, filter, sortKey, sortDir]);
+  const shown = filter === "all" ? SECTIONS : [filter];
+  const roots = useMergedSectionRoots(shown, sortKey);
+  const items = roots.items;
 
   const renderItem = useCallback(
     ({ item }: { item: TreeNode }) => {
@@ -180,7 +132,7 @@ function NotesListBody() {
         return (
           <DraggableNote note={toDragNote(item)} style={gridMode ? styles.gridItemWrap : undefined}>
             <FolderDropTarget
-              folder={{ id: item.id, accessMode: item.accessMode }}
+              folder={{ id: item.id, accessMode: item.accessMode, parentId: item.parentId ?? null }}
               style={gridMode ? styles.gridItemWrap : undefined}
             >
               {(active) =>
@@ -231,7 +183,7 @@ function NotesListBody() {
     [T, gridMode],
   );
 
-  const listEmpty = notesTree.isLoading ? null : <EmptyNotes filter={filter} />;
+  const listEmpty = roots.isLoading ? null : <EmptyNotes filter={filter} />;
 
   return (
     <View style={[styles.container, { backgroundColor: T.pageBg }]}>
@@ -296,7 +248,7 @@ function NotesListBody() {
           onPress={() => setSortSheetOpen(true)}
         >
           <Text style={[styles.sortText, { color: T.textDim }]}>{SORT_LABELS[sortKey]}</Text>
-          {sortDir === "asc" ? (
+          {sortKey === "tree" ? (
             <SortAscending size={14} color={T.textDim} weight="duotone" />
           ) : (
             <SortDescending size={14} color={T.textDim} weight="duotone" />
@@ -314,7 +266,7 @@ function NotesListBody() {
         </TouchableOpacity>
       </View>
 
-      {notesTree.isLoading && !notesTree.data ? (
+      {roots.isLoading ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={T.accent} />
         </View>
@@ -340,10 +292,17 @@ function NotesListBody() {
                 : styles.listContent,
             { paddingBottom: bottomPad },
           ]}
+          onEndReached={roots.loadMore}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            roots.isFetchingMore ? (
+              <ActivityIndicator style={styles.footer} color={T.accent} />
+            ) : null
+          }
           refreshControl={
             <RefreshControl
-              refreshing={notesTree.isFetching && !notesTree.isLoading}
-              onRefresh={() => notesTree.refetch()}
+              refreshing={roots.isRefreshing}
+              onRefresh={roots.refresh}
               tintColor={T.accent}
               colors={[T.accent]}
             />
@@ -392,12 +351,7 @@ function NotesListBody() {
             label: "Move to...",
             onPress: () => {
               if (sheetNote) {
-                setMoveTarget({
-                  noteId: sheetNote.id,
-                  noteTitle: sheetNote.title,
-                  currentAccessMode: sheetNote.accessMode,
-                  currentParentId: sheetNote.parentId,
-                });
+                setMoveTarget({ note: placementOf(sheetNote), noteTitle: sheetNote.title });
               }
               setSheetNote(null);
             },
@@ -416,7 +370,7 @@ function NotesListBody() {
             isDanger: true,
             onPress: () => {
               if (sheetNote) {
-                deleteNote.mutate(sheetNote.id);
+                deleteNote.mutate(placementOf(sheetNote));
                 setSheetNote(null);
               }
             },
@@ -435,14 +389,7 @@ function NotesListBody() {
       <FolderActionSheet
         target={folderTarget}
         onClose={() => setFolderTarget(null)}
-        onMove={(folder) =>
-          setMoveTarget({
-            noteId: folder.id,
-            noteTitle: folder.title,
-            currentAccessMode: folder.accessMode,
-            currentParentId: folder.parentId,
-          })
-        }
+        onMove={(folder) => setMoveTarget({ note: placementOf(folder), noteTitle: folder.title })}
         onShare={setShareNoteId}
       />
 
@@ -461,12 +408,11 @@ function NotesListBody() {
         icon="notes"
         iconColor={T.accent}
         actions={SORT_OPTIONS.map((option) => ({
-          icon: option.dir === "asc" ? "sort-asc" : "sort-desc",
+          icon: option.key === "tree" ? "sort-asc" : "sort-desc",
           label: option.label,
-          color: sortKey === option.key && sortDir === option.dir ? T.accent : undefined,
+          color: sortKey === option.key ? T.accent : undefined,
           onPress: () => {
             setSortKey(option.key);
-            setSortDir(option.dir);
             setSortSheetOpen(false);
           },
         }))}
@@ -488,7 +434,6 @@ function FolderCard({
   onPress: () => void;
   onDots: () => void;
 }) {
-  const childCount = node.children?.length ?? 0;
   return (
     <TouchableOpacity
       style={[
@@ -508,9 +453,9 @@ function FolderCard({
       <Text style={[styles.gridCardName, { color: T.textBright }]} numberOfLines={2}>
         {node.title || "Untitled"}
       </Text>
-      <Text style={[styles.gridCardMeta, { color: T.textDim }]}>
-        {childCount} {childCount === 1 ? "item" : "items"}
-      </Text>
+      {node.editedAt ? (
+        <Text style={[styles.gridCardMeta, { color: T.textDim }]}>{node.editedAt}</Text>
+      ) : null}
     </TouchableOpacity>
   );
 }
@@ -662,4 +607,5 @@ const styles = StyleSheet.create({
   },
   emptyCtaText: { fontSize: 14, fontFamily: FONT.semibold, color: "#fff" },
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60 },
+  footer: { paddingVertical: 16 },
 });

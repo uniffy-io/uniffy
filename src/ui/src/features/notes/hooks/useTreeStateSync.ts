@@ -1,8 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { loadExpandedNodes, saveExpandedNodes } from "@/features/notes/utils/treeStateStorage";
-
-const SET_EXPANDED_NODES_FROM_STORAGE = "notesTree/setExpandedNodesFromStorage";
+import { setExpandedNodesFromStorage } from "@/features/notes/store/notesTreeSlice";
 
 export function useTreeStateSync() {
   const dispatch = useAppDispatch();
@@ -20,10 +19,7 @@ export function useTreeStateSync() {
 
     const savedNodes = loadExpandedNodes(organizationId, userId);
     if (savedNodes && savedNodes.length > 0) {
-      dispatch({
-        type: SET_EXPANDED_NODES_FROM_STORAGE,
-        payload: savedNodes,
-      });
+      dispatch(setExpandedNodesFromStorage(savedNodes));
     }
 
     hasLoadedRef.current = true;
@@ -48,7 +44,3 @@ export function useTreeStateSync() {
     return () => clearTimeout(timeoutId);
   }, [expandedNodes, organizationId, userId]);
 }
-
-export const TREE_STATE_ACTIONS = {
-  SET_EXPANDED_NODES_FROM_STORAGE,
-};

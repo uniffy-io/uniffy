@@ -9,6 +9,8 @@ export interface TreeNodeActions {
 
 export interface TreeNodeDragState {
   draggedNodeId: string | null;
+  /** False for the dragged row itself and every folder below it. */
+  canDropOn: (targetNodeId: string) => boolean;
   onDrop: (targetNodeId: string, droppedNodeId: string) => void;
   onDragStart: (nodeId: string) => void;
   onDragEnd: () => void;

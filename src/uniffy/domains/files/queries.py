@@ -6,14 +6,12 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, or_, select, union_all
+from sqlalchemy import Select, func, or_, select, union_all
 from sqlalchemy.orm import selectinload
 
 from uniffy.core.activity import count_updates_by_day
 from uniffy.core.models.files.file import File
 from uniffy.core.models.files.folder import Folder
-from uniffy.core.models.login.group import Group
-from uniffy.core.models.login.group_member import GroupMember
 from uniffy.core.models.permissions.content_member import ContentMember
 from uniffy.core.pagination import KeysetCursor, decode_keyset_cursor, encode_keyset_cursor
 from uniffy.core.types import (
@@ -192,7 +190,7 @@ class FileQueryOperations:
             listing.view_scope,
             user_id,
             default_mode,
-            self._explicit_grant_subquery(user_id, organization_id),
+            self.access_query.explicit_grant_subquery(user_id, organization_id, self.content_type),
         )
         if scope is not None:
             conditions.append(scope)
@@ -249,37 +247,9 @@ class FileQueryOperations:
             File.folder_id.is_(None),
             File.folder_id.in_(accessible_folders_query),
             File.owner_id == user_id,
-            File.id.in_(self._explicit_grant_subquery(user_id, organization_id)),
-        )
-
-    def _explicit_grant_subquery(self, user_id: UUID, organization_id: UUID):
-        """File ids carrying a live non-BLOCKED direct or group grant for the user."""
-        now = datetime.now(UTC)
-        user_groups_subq = (
-            select(GroupMember.group_id)
-            .join(Group, Group.id == GroupMember.group_id)
-            .where(
-                GroupMember.user_id == user_id,
-                GroupMember.is_active.is_(True),
-                Group.organization_id == organization_id,
-            )
-        )
-        return select(ContentMember.content_id).where(
-            ContentMember.organization_id == organization_id,
-            ContentMember.content_type == self.content_type,
-            ContentMember.role != ContentRole.BLOCKED,
-            or_(
-                ContentMember.expires_at.is_(None),
-                ContentMember.expires_at > now,
-            ),
-            or_(
-                and_(
-                    ContentMember.subject_type == SubjectType.USER,
-                    ContentMember.subject_id == user_id,
-                ),
-                and_(
-                    ContentMember.subject_type == SubjectType.GROUP,
-                    ContentMember.subject_id.in_(user_groups_subq),
-                ),
+            File.id.in_(
+                self.access_query.explicit_grant_subquery(
+                    user_id, organization_id, self.content_type
+                )
             ),
         )

@@ -25,41 +25,25 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { FONT } from "@theme/typography";
 import { useMoveNote } from "@features/notes/useNoteMutations";
 import { confirmOrgMove } from "@features/notes/orgMoveConfirm";
-import type { TreeNode } from "@features/notes/useNotesTree";
+import { placementOf } from "@features/notes/noteTree";
+import type { NotePlacement, TreeNode } from "@features/notes/noteTree";
 
-export type DragNote = {
-  id: string;
+export type DragNote = NotePlacement & {
   title: string;
-  parentId: string | null;
-  accessMode: number;
   isCanvas: boolean;
   isFolder: boolean;
   iconValue: string | null;
-  /** Folder drags carry their subtree so one can never drop into itself. */
-  descendantIds: string[];
 };
 
-export type DropFolder = { id: string; accessMode: number };
-
-function collectIds(nodes: TreeNode[] | undefined): string[] {
-  const out: string[] = [];
-  for (const node of nodes ?? []) {
-    out.push(node.id, ...collectIds(node.children));
-  }
-  return out;
-}
+export type DropFolder = { id: string; accessMode: number; parentId: string | null };
 
 export function toDragNote(node: TreeNode): DragNote {
-  const isFolder = node.type === "folder";
   return {
-    id: node.id,
+    ...placementOf(node),
     title: node.title,
-    parentId: node.parentId ?? null,
-    accessMode: node.accessMode,
     isCanvas: node.isCanvas,
-    isFolder,
+    isFolder: node.type === "folder",
     iconValue: node.icon?.value ?? null,
-    descendantIds: isFolder ? collectIds(node.children) : [],
   };
 }
 
@@ -70,16 +54,17 @@ const AUTO_SCROLL_EDGE = 170;
 const AUTO_SCROLL_STEP = 12;
 const AUTO_SCROLL_INTERVAL_MS = 16;
 
-// Which move a drop would perform, or null for the one pointless case (the
-// folder the note is already in). Mirrors the web sidebar's handleDrop: the
-// note adopts the target folder's access mode whenever the two differ, and
-// only going org-wide asks first.
+// Which move a drop would perform, or null when it cannot change anything (the
+// folder the note is already in) or would put a folder inside its own child.
+// Deeper cycles are refused by the server, which the move surfaces. Mirrors the
+// web sidebar's handleDrop: the note adopts the target folder's access mode
+// whenever the two differ, and only going org-wide asks first.
 function dropPlan(
   note: DragNote,
   folder: DropFolder,
 ): { targetAccessMode?: AccessMode; confirmOrg: boolean } | null {
   if (folder.id === note.id || folder.id === note.parentId) return null;
-  if (note.descendantIds.includes(folder.id)) return null;
+  if (folder.parentId === note.id) return null;
   if (folder.accessMode === note.accessMode) return { confirmOrg: false };
   return {
     targetAccessMode: folder.accessMode as AccessMode,
@@ -265,7 +250,7 @@ export function NoteDragProvider({ children }: { children: React.ReactNode }) {
       if (!plan) return;
       const doMove = () =>
         mutateMove({
-          noteId: note.id,
+          from: placementOf(note),
           targetAccessMode: plan.targetAccessMode,
           parentId: folder.id,
         });
@@ -436,8 +421,8 @@ export function FolderDropTarget({
   const ref = useRef<View | null>(null);
 
   const spec = useMemo(
-    () => ({ id: folder.id, accessMode: folder.accessMode }),
-    [folder.id, folder.accessMode],
+    () => ({ id: folder.id, accessMode: folder.accessMode, parentId: folder.parentId }),
+    [folder.id, folder.accessMode, folder.parentId],
   );
   useEffect(() => {
     registerTarget(spec.id, ref, spec);

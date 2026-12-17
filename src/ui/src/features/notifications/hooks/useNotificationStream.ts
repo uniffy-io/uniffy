@@ -9,7 +9,7 @@ import { fetchAgents } from "@/features/agents/store/agentsThunks";
 import { fetchFile, invalidateFileLists, removeFile } from "@/features/files/store/filesSlice";
 import { fetchFilesTree } from "@/features/files/store/filesTreeSlice";
 import { fetchActiveTimer } from "@/features/projects/store/timeThunks";
-import { initializeNotesData } from "@/features/notes/store/notesThunks";
+import { syncNotesAccess } from "@/features/notes/store/notesThunks";
 import { removeNote } from "@/features/notes/store/notesSlice";
 import {
   contentAccessUrn,
@@ -71,6 +71,7 @@ export function useNotificationStream() {
     const pendingFileUpdates = new Map<string, ReturnType<typeof setTimeout>>();
     const pendingAccessRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
     let pendingTreeRefresh: ReturnType<typeof setTimeout> | null = null;
+    const notesToSync = new Set<string>();
     let pendingFilesRefresh: ReturnType<typeof setTimeout> | null = null;
     let pendingAgentsRefresh: ReturnType<typeof setTimeout> | null = null;
     let pendingTimerRefresh: ReturnType<typeof setTimeout> | null = null;
@@ -351,12 +352,21 @@ export function useNotificationStream() {
                 void resolveUrnBatched(changedUrn, organizationId!, { force: true });
               }
               if (contentType === ContentType.NOTE) {
-                if (action === "revoked") dispatch(removeNote(contentId));
-                if (getState()?.notesTree.treeLoaded) {
+                if (action === "revoked") {
+                  dispatch(removeNote(contentId));
+                } else {
+                  // Coalesced: a share of many notes reads each once, not the whole set.
+                  notesToSync.add(contentId);
                   if (pendingTreeRefresh) clearTimeout(pendingTreeRefresh);
                   pendingTreeRefresh = setTimeout(() => {
                     pendingTreeRefresh = null;
-                    dispatch(initializeNotesData({ forceRefresh: true }));
+                    const state = getState();
+                    // Without a loaded tree only notes this tab holds need their access read.
+                    const noteIds = [...notesToSync].filter(
+                      (id) => state?.notesTree.viewerId || state?.notes.notes[id],
+                    );
+                    notesToSync.clear();
+                    if (noteIds.length > 0) void dispatch(syncNotesAccess(noteIds));
                   }, 500);
                 }
               }

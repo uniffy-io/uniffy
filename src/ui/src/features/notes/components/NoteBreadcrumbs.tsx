@@ -4,22 +4,18 @@ import { CaretRight, DotsThreeOutline } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { popoverShellClass } from "@/components/ui/popover";
 import { cn } from "@/shared/utils/cn";
-import { expandNode, setSelectedNode } from "@/features/notes/store/notesTreeSlice";
+import { setSelectedNode } from "@/features/notes/store/notesTreeSlice";
 import { setSidebarOpen } from "@/features/notes/store/editorSlice";
 import type { BreadcrumbItem } from "@/features/notes/utils/notesTreeUtils";
-import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 
 interface NoteBreadcrumbsProps {
   items: BreadcrumbItem[];
-  noteAccessMode?: number;
-  noteOwnerId?: string;
 }
 
-export function NoteBreadcrumbs({ items, noteAccessMode, noteOwnerId }: NoteBreadcrumbsProps) {
+export function NoteBreadcrumbs({ items }: NoteBreadcrumbsProps) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const isSidebarOpen = useAppSelector((state) => state.editor.isSidebarOpen);
-  const currentUserId = useAppSelector((s) => s.auth.user?.id ?? "");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -43,35 +39,13 @@ export function NoteBreadcrumbs({ items, noteAccessMode, noteOwnerId }: NoteBrea
       if (!isSidebarOpen) {
         dispatch(setSidebarOpen(true));
       }
-
-      const sectionId =
-        noteAccessMode === AccessMode.OPEN_TO_ORG
-          ? "organization"
-          : noteOwnerId !== currentUserId
-            ? "shared"
-            : "personal";
-      dispatch(expandNode(sectionId));
-
-      for (let i = 0; i <= itemIndex; i++) {
-        if (items[i].isFolder) {
-          dispatch(expandNode(items[i].id));
-        }
-      }
-
       dispatch(setSelectedNode(item.id));
 
-      // Folders open the folder screen, parent notes their editor; the route
-      // effect in NotesPage fetches the target.
+      // Folders open the folder screen, parent notes their editor. The route effect in NotesPage
+      // fetches the target and the sidebar reveals it from its ancestors.
       navigate(`/notes/${item.id}`);
-
-      setTimeout(() => {
-        const folderElement = document.querySelector(`[data-node-id="${item.id}"]`);
-        if (folderElement) {
-          folderElement.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-      }, 100);
     },
-    [dispatch, navigate, items, isSidebarOpen, noteAccessMode, noteOwnerId, currentUserId],
+    [dispatch, navigate, items, isSidebarOpen],
   );
 
   if (items.length <= 3) {

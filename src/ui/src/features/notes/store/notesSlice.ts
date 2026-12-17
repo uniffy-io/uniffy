@@ -1,8 +1,8 @@
 import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import {
-  fetchNotes,
-  fetchDeletedNotes,
+  fetchRecentNotes,
+  fetchFolderChildren,
   fetchNote,
   prefetchNote,
   createNote,
@@ -12,17 +12,21 @@ import {
   restoreNote,
   moveNote,
   copyNote,
-  initializeNotesData,
+  noteAncestorsLoaded,
+  syncNotesAccess,
+  type NoteAncestor,
   type SerializedNote,
 } from "@/features/notes/store/notesThunks";
 import { setContentAccessMode } from "@/features/permissions/store/permissionsThunks";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
 
 function normalizeNote(note: SerializedNote): SerializedNote {
   return note;
 }
 
-/** Preserve existing `content` when incoming note was fetched with `excludeContent: true`. */
+/** Preserve existing `content` when the incoming note came from a listing, which sends none. */
 function mergeNote(existing: SerializedNote | undefined, incoming: SerializedNote): SerializedNote {
   if (!existing || incoming.content) {
     return normalizeNote(incoming);
@@ -30,9 +34,23 @@ function mergeNote(existing: SerializedNote | undefined, incoming: SerializedNot
   return normalizeNote({ ...incoming, content: existing.content });
 }
 
+/** The loaded children of one folder, in every section, for the folder screen. */
+export interface FolderListing {
+  ids: string[];
+  nextCursor: string | null;
+  loading: boolean;
+  loaded: boolean;
+  totalCount: number | null;
+  folderCount: number | null;
+  countsCapped: boolean;
+}
+
 interface NotesState {
   notes: Record<string, SerializedNote>;
-  deletedNoteIds: string[];
+  /** Visible ancestors of opened notes, root first, keyed by `noteRecordKey`. */
+  ancestors: Record<string, NoteAncestor[]>;
+  /** Keyed by `noteRecordKey` of the folder. */
+  folderChildren: Record<string, FolderListing>;
   currentNoteId: string | null;
   openTabs: string[];
   activeTabIndex: number;
@@ -41,24 +59,13 @@ interface NotesState {
   creatingNote: boolean;
   savingNote: boolean;
   error: string | null;
-  filters: {
-    searchQuery: string;
-    sortBy: "title" | "updated" | "created";
-    sortOrder: "asc" | "desc";
-    showDeleted: boolean;
-  };
-  pagination: {
-    page: number;
-    pageSize: number;
-    totalCount: number;
-    totalPages: number;
-  };
   backlinks: Record<string, Array<{ id: string; title: string; slug: string }>>;
 }
 
 const initialState: NotesState = {
   notes: {},
-  deletedNoteIds: [],
+  ancestors: {},
+  folderChildren: {},
   currentNoteId: null,
   openTabs: [],
   activeTabIndex: 0,
@@ -67,20 +74,77 @@ const initialState: NotesState = {
   creatingNote: false,
   savingNote: false,
   error: null,
-  filters: {
-    searchQuery: "",
-    sortBy: "updated",
-    sortOrder: "desc",
-    showDeleted: false,
-  },
-  pagination: {
-    page: 1,
-    pageSize: 100,
-    totalCount: 0,
-    totalPages: 0,
-  },
   backlinks: {},
 };
+
+function sortListing(state: NotesState, listing: FolderListing): void {
+  listing.ids = listing.ids
+    .filter((id) => state.notes[id])
+    .sort((a, b) => {
+      const first = state.notes[a];
+      const second = state.notes[b];
+      const firstFolder = first.nodeType === NodeType.FOLDER;
+      const secondFolder = second.nodeType === NodeType.FOLDER;
+      if (firstFolder !== secondFolder) return firstFolder ? -1 : 1;
+      return first.title.localeCompare(second.title, undefined, { sensitivity: "base" });
+    });
+}
+
+function adjustCounts(listing: FolderListing, note: SerializedNote, delta: number): void {
+  if (listing.countsCapped) return;
+  if (listing.totalCount !== null) listing.totalCount = Math.max(0, listing.totalCount + delta);
+  if (listing.folderCount !== null && note.nodeType === NodeType.FOLDER) {
+    listing.folderCount = Math.max(0, listing.folderCount + delta);
+  }
+}
+
+/** Drops a note from every folder listing that holds it. */
+function unlist(state: NotesState, noteId: string): void {
+  const note = state.notes[noteId];
+  for (const listing of Object.values(state.folderChildren)) {
+    if (!listing.ids.includes(noteId)) continue;
+    listing.ids = listing.ids.filter((id) => id !== noteId);
+    if (note) adjustCounts(listing, note, -1);
+  }
+}
+
+/** Lists a live note under its parent's loaded listing; the note must already be stored. */
+function list(state: NotesState, note: SerializedNote): void {
+  const listing = note.parentId ? state.folderChildren[noteRecordKey(note.parentId)] : undefined;
+  if (!listing?.loaded || note.isDeleted || listing.ids.includes(note.id)) return;
+  listing.ids.push(note.id);
+  adjustCounts(listing, note, 1);
+  sortListing(state, listing);
+}
+
+/** Moves a stored note to the listing its parent names now, or re-sorts it in place. */
+function relist(state: NotesState, note: SerializedNote): void {
+  const listedUnder = Object.entries(state.folderChildren).find(([, listing]) =>
+    listing.ids.includes(note.id),
+  );
+  if (
+    listedUnder &&
+    note.parentId &&
+    listedUnder[0] === noteRecordKey(note.parentId) &&
+    !note.isDeleted
+  ) {
+    sortListing(state, listedUnder[1]);
+    return;
+  }
+  unlist(state, note.id);
+  list(state, note);
+}
+
+function forget(state: NotesState, noteId: string): void {
+  unlist(state, noteId);
+  delete state.notes[noteId];
+  delete state.ancestors[noteRecordKey(noteId)];
+  if (state.currentNoteId === noteId) state.currentNoteId = null;
+  state.openTabs = state.openTabs.filter((id) => id !== noteId);
+  if (state.activeTabIndex >= state.openTabs.length) {
+    state.activeTabIndex = Math.max(0, state.openTabs.length - 1);
+  }
+}
 
 export const notesSlice = createSlice({
   name: "notes",
@@ -98,11 +162,7 @@ export const notesSlice = createSlice({
     },
 
     removeNote: (state, action: PayloadAction<string>) => {
-      delete state.notes[action.payload];
-      if (state.currentNoteId === action.payload) {
-        state.currentNoteId = null;
-      }
-      state.openTabs = state.openTabs.filter((id) => id !== action.payload);
+      forget(state, action.payload);
     },
 
     setCurrentNote: (state, action: PayloadAction<string | null>) => {
@@ -142,29 +202,10 @@ export const notesSlice = createSlice({
       state.error = action.payload;
     },
 
-    setSearchQuery: (state, action: PayloadAction<string>) => {
-      state.filters.searchQuery = action.payload;
-    },
-
-    setSortBy: (state, action: PayloadAction<"title" | "updated" | "created">) => {
-      state.filters.sortBy = action.payload;
-    },
-
-    setSortOrder: (state, action: PayloadAction<"asc" | "desc">) => {
-      state.filters.sortOrder = action.payload;
-    },
-
-    setShowDeleted: (state, action: PayloadAction<boolean>) => {
-      state.filters.showDeleted = action.payload;
-    },
-
-    setPagination: (state, action: PayloadAction<Partial<NotesState["pagination"]>>) => {
-      state.pagination = { ...state.pagination, ...action.payload };
-    },
-
     clearNotes: (state) => {
       state.notes = {};
-      state.deletedNoteIds = [];
+      state.ancestors = {};
+      state.folderChildren = {};
       state.currentNoteId = null;
       state.openTabs = [];
       state.activeTabIndex = 0;
@@ -177,32 +218,62 @@ export const notesSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchNotes.pending, (state) => {
+      .addCase(fetchRecentNotes.pending, (state) => {
         state.loading = true;
         state.error = null;
       })
-      .addCase(fetchNotes.fulfilled, (state, action) => {
+      .addCase(fetchRecentNotes.fulfilled, (state, action) => {
         state.loading = false;
-        action.payload.notes.forEach((note) => {
+        for (const note of action.payload) {
           state.notes[note.id] = mergeNote(state.notes[note.id], note);
-        });
-        state.pagination = {
-          page: action.payload.page,
-          pageSize: action.payload.pageSize,
-          totalCount: action.payload.totalCount,
-          totalPages: action.payload.totalPages,
-        };
+        }
       })
-      .addCase(fetchNotes.rejected, (state, action) => {
+      .addCase(fetchRecentNotes.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload ?? "Failed to fetch notes";
       });
 
-    builder.addCase(fetchDeletedNotes.fulfilled, (state, action) => {
-      state.deletedNoteIds = action.payload.map((n) => n.id);
-      action.payload.forEach((note) => {
-        state.notes[note.id] = normalizeNote(note);
+    builder
+      .addCase(fetchFolderChildren.pending, (state, action) => {
+        const key = noteRecordKey(action.meta.arg.folderId);
+        state.folderChildren[key] ??= {
+          ids: [],
+          nextCursor: null,
+          loading: false,
+          loaded: false,
+          totalCount: null,
+          folderCount: null,
+          countsCapped: false,
+        };
+        state.folderChildren[key].loading = true;
+      })
+      .addCase(fetchFolderChildren.fulfilled, (state, action) => {
+        const page = action.payload;
+        const listing = state.folderChildren[noteRecordKey(page.folderId)];
+        if (!listing) return;
+        for (const note of page.notes) {
+          state.notes[note.id] = mergeNote(state.notes[note.id], note);
+        }
+        const pageIds = page.notes.map((note) => note.id);
+        listing.ids = page.firstPage
+          ? pageIds
+          : [...listing.ids, ...pageIds.filter((id) => !listing.ids.includes(id))];
+        listing.nextCursor = page.nextCursor;
+        listing.loading = false;
+        listing.loaded = true;
+        if (page.totalCount !== undefined) {
+          listing.totalCount = page.totalCount;
+          listing.folderCount = page.folderCount ?? 0;
+          listing.countsCapped = page.countsCapped ?? false;
+        }
+      })
+      .addCase(fetchFolderChildren.rejected, (state, action) => {
+        const listing = state.folderChildren[noteRecordKey(action.meta.arg.folderId)];
+        if (listing && !action.meta.condition) listing.loading = false;
       });
+
+    builder.addCase(noteAncestorsLoaded, (state, action) => {
+      state.ancestors[noteRecordKey(action.payload.noteId)] = action.payload.ancestors;
     });
 
     builder
@@ -234,6 +305,7 @@ export const notesSlice = createSlice({
         state.creatingNote = false;
         state.notes[action.payload.id] = normalizeNote(action.payload);
         state.currentNoteId = action.payload.id;
+        list(state, action.payload);
       })
       .addCase(createNote.rejected, (state, action) => {
         state.creatingNote = false;
@@ -246,7 +318,14 @@ export const notesSlice = createSlice({
       })
       .addCase(updateNote.fulfilled, (state, action) => {
         state.savingNote = false;
-        state.notes[action.payload.id] = normalizeNote(action.payload);
+        const note = action.payload;
+        state.notes[note.id] = normalizeNote(note);
+        relist(state, note);
+        // Breadcrumbs of notes below it show its new title.
+        for (const path of Object.values(state.ancestors)) {
+          const entry = path.find((ancestor) => ancestor.id === note.id);
+          if (entry) entry.title = note.title;
+        }
       })
       .addCase(updateNote.rejected, (state, action) => {
         state.savingNote = false;
@@ -268,14 +347,13 @@ export const notesSlice = createSlice({
 
     builder.addCase(deleteNote.fulfilled, (state, action) => {
       const { noteId, permanent } = action.payload;
+      unlist(state, noteId);
       if (permanent) {
         delete state.notes[noteId];
+        delete state.ancestors[noteRecordKey(noteId)];
       } else {
         const note = state.notes[noteId];
-        if (note) {
-          note.isDeleted = true;
-          state.deletedNoteIds.push(noteId);
-        }
+        if (note) note.isDeleted = true;
       }
       if (state.currentNoteId === noteId) {
         state.currentNoteId = null;
@@ -285,7 +363,7 @@ export const notesSlice = createSlice({
 
     builder.addCase(restoreNote.fulfilled, (state, action) => {
       state.notes[action.payload.id] = normalizeNote(action.payload);
-      state.deletedNoteIds = state.deletedNoteIds.filter((id) => id !== action.payload.id);
+      list(state, action.payload);
     });
 
     builder.addCase(moveNote.fulfilled, (state, action) => {
@@ -303,64 +381,21 @@ export const notesSlice = createSlice({
 
     builder.addCase(copyNote.fulfilled, (state, action) => {
       state.notes[action.payload.id] = normalizeNote(action.payload);
+      list(state, action.payload);
     });
 
-    builder
-      .addCase(initializeNotesData.pending, (state, action) => {
-        if (!action.meta.arg?.forceRefresh) {
-          const hasNotes = Object.keys(state.notes).length > 0;
-          if (!hasNotes) {
-            state.loading = true;
-          }
-        } else {
-          state.loading = true;
-        }
-        state.error = null;
-      })
-      .addCase(initializeNotesData.fulfilled, (state, action) => {
-        state.loading = false;
-        if (action.meta.arg?.forceRefresh) {
-          const accessibleIds = new Set(action.payload.notes.map((note) => note.id));
-          for (const noteId of Object.keys(state.notes)) {
-            if (!accessibleIds.has(noteId)) delete state.notes[noteId];
-          }
-          if (state.currentNoteId && !accessibleIds.has(state.currentNoteId)) {
-            state.currentNoteId = null;
-          }
-          state.openTabs = state.openTabs.filter((noteId) => accessibleIds.has(noteId));
-          if (state.activeTabIndex >= state.openTabs.length) {
-            state.activeTabIndex = Math.max(0, state.openTabs.length - 1);
-          }
-        }
-        action.payload.notes.forEach((note) => {
+    // A note whose access changed: a stored row takes the fresh policy, a lost one goes, the
+    // same way a revocation removes it.
+    builder.addCase(syncNotesAccess.fulfilled, (state, action) => {
+      for (const noteId of action.payload.lost) forget(state, noteId);
+      for (const { note, ancestors } of action.payload.placed) {
+        if (state.notes[note.id]) {
           state.notes[note.id] = mergeNote(state.notes[note.id], note);
-        });
-        state.pagination = {
-          page: 1,
-          pageSize: action.payload.notes.length,
-          totalCount: action.payload.totalCount,
-          totalPages: 1,
-        };
-      })
-      .addCase(initializeNotesData.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload ?? "Failed to initialize notes";
-      })
-      // Stale-while-revalidate background refresh.
-      .addMatcher(
-        (
-          action,
-        ): action is PayloadAction<{
-          notes: ReturnType<typeof normalizeNote>[];
-          totalCount: number;
-        }> => action.type === "notes/backgroundRefreshComplete",
-        (state, action) => {
-          action.payload.notes.forEach((note) => {
-            state.notes[note.id] = mergeNote(state.notes[note.id], note);
-          });
-          state.pagination.totalCount = action.payload.totalCount;
-        },
-      );
+        }
+        const key = noteRecordKey(note.id);
+        if (state.ancestors[key]) state.ancestors[key] = ancestors;
+      }
+    });
   },
 });
 
@@ -376,19 +411,12 @@ export const {
   setLoadingNoteId,
   setError,
   clearError,
-  setSearchQuery,
-  setSortBy,
-  setSortOrder,
-  setShowDeleted,
-  setPagination,
   clearNotes,
 } = notesSlice.actions;
 
 export const notesReducer = notesSlice.reducer;
 
 export {
-  fetchNotes,
-  fetchDeletedNotes,
   fetchNote,
   prefetchNote,
   createNote,
@@ -397,5 +425,4 @@ export {
   restoreNote,
   moveNote,
   copyNote,
-  initializeNotesData,
 } from "@/features/notes/store/notesThunks";

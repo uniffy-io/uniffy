@@ -1,190 +1,195 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { formatRelativeSeconds } from "@shared/lib/dateFormatting";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useAuth } from "@core/providers/AuthContext";
 import { notesApi } from "@features/notes/notesApi";
-import { noteToPlain, stripMarkdown, bucketForNote } from "@features/notes/noteSerializer";
-import type { SerializedNote } from "@features/notes/noteSerializer";
-import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
+import { noteToPlain } from "@features/notes/noteSerializer";
+import type { ContentBucket } from "@features/notes/noteSerializer";
+import { useNote } from "@features/notes/useNotes";
+import {
+  flattenTreePages,
+  mergeNoteStreams,
+  NOTE_LIST_ORDER_FOR,
+  NOTE_PAGE_SIZE,
+  NOTE_SECTION_FOR_BUCKET,
+  noteToTreeNode,
+  noteTreeKeys,
+} from "@features/notes/noteTree";
+import type { NoteStream, NoteTreePage, TreeOrder } from "@features/notes/noteTree";
+import { NodeType, NoteListOrder } from "@uniffy/proto/notes/v1/notes_pb";
+import type { ListNotesRequestSchema } from "@uniffy/proto/notes/v1/notes_pb";
 
-export interface TreeNode {
-  id: string;
-  title: string;
-  type: "note" | "folder";
-  /** Canvas boards are notes structurally, but their body is board JSON, so no
-   * surface may open them in the markdown editor. */
-  isCanvas: boolean;
-  icon?: { type: string; value: string };
-  children?: TreeNode[];
-  parentId?: string;
-  accessMode: number;
-  updatedAt?: { seconds: number; nanos: number };
-  ownerInfo?: { id: string; name: string; email: string };
-  isShared?: boolean;
-  // Card data (notes only)
-  snippet?: string;
-  editedAt?: string;
-  tags?: string[];
-  refCount?: number;
-}
-
-export interface TreeSection {
-  id: string;
-  label: string;
-  nodes: TreeNode[];
-}
-
-function noteToTreeNode(note: SerializedNote): TreeNode {
-  const isFolder = note.nodeType === NodeType.FOLDER;
-  const isCanvas = note.nodeType === NodeType.CANVAS;
+async function fetchNoteTreePage(
+  request: MessageInitShape<typeof ListNotesRequestSchema>,
+): Promise<NoteTreePage> {
+  const response = await notesApi.listNotes(request);
   return {
-    id: note.id,
-    title: note.title,
-    type: isFolder ? "folder" : "note",
-    isCanvas,
-    icon: note.icon,
-    parentId: note.parentId,
-    accessMode: note.accessMode,
-    updatedAt: note.updatedAt,
-    ownerInfo: note.ownerInfo,
-    isShared: note.sharedWith != null && note.sharedWith.length > 0,
-    snippet: isFolder || isCanvas ? undefined : stripMarkdown(note.content || "").slice(0, 120),
-    editedAt: note.updatedAt ? formatRelativeSeconds(note.updatedAt.seconds) : "just now",
-    tags: note.tags.length > 0 ? note.tags.map((t) => t.name) : undefined,
-    refCount: isFolder ? undefined : note.outgoingReferences.length,
+    nodes: response.notes.map((note) => noteToTreeNode(noteToPlain(note))),
+    nextCursor: response.nextCursor ?? null,
+    counts: request.includeCounts
+      ? {
+          total: response.totalCount,
+          folders: response.folderCount,
+          capped: response.countsCapped,
+        }
+      : undefined,
   };
 }
 
-function sortNodes(nodes: TreeNode[]): TreeNode[] {
-  return nodes.sort((a, b) => {
-    if (a.type === "folder" && b.type !== "folder") return -1;
-    if (a.type !== "folder" && b.type === "folder") return 1;
-    return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
-  });
-}
+const nextPageParam = (last: NoteTreePage) => last.nextCursor ?? undefined;
 
-function buildHierarchy(notes: SerializedNote[]): TreeNode[] {
-  const nodeMap = new Map<string, TreeNode>();
-  const roots: TreeNode[] = [];
-
-  for (const note of notes) {
-    nodeMap.set(note.id, noteToTreeNode(note));
-  }
-
-  for (const note of notes) {
-    const node = nodeMap.get(note.id)!;
-    if (note.parentId && nodeMap.has(note.parentId)) {
-      const parent = nodeMap.get(note.parentId)!;
-      if (!parent.children) parent.children = [];
-      parent.children.push(node);
-    } else {
-      roots.push(node);
-    }
-  }
-
-  sortNodes(roots);
-  const sortChildren = (node: TreeNode) => {
-    if (node.children?.length) {
-      sortNodes(node.children);
-      node.children.forEach(sortChildren);
-    }
-  };
-  roots.forEach(sortChildren);
-  return roots;
-}
-
-function organizeSections(notes: SerializedNote[], userId: string): TreeSection[] {
-  const personal: SerializedNote[] = [];
-  const shared: SerializedNote[] = [];
-  const organization: SerializedNote[] = [];
-
-  for (const note of notes) {
-    if (note.isDeleted) continue;
-
-    switch (bucketForNote(note.accessMode, note.ownerId, userId)) {
-      case "organization":
-        organization.push(note);
-        break;
-      case "shared":
-        shared.push(note);
-        break;
-      default:
-        personal.push(note);
-    }
-  }
-
-  const sections: TreeSection[] = [];
-
-  sections.push({
-    id: "personal",
-    label: "Personal Space",
-    nodes: buildHierarchy(personal),
-  });
-
-  if (shared.length > 0) {
-    sections.push({
-      id: "shared",
-      label: "Shared With Me",
-      nodes: buildHierarchy(shared),
-    });
-  }
-
-  if (organization.length > 0) {
-    sections.push({
-      id: "organization",
-      label: "Organization",
-      nodes: buildHierarchy(organization),
-    });
-  }
-
-  return sections;
-}
-
-export type Breadcrumb = { id: string; title: string };
-
-function findTrail(nodes: TreeNode[], targetId: string, trail: Breadcrumb[]): Breadcrumb[] | null {
-  for (const node of nodes) {
-    const next = [...trail, { id: node.id, title: node.title || "Untitled" }];
-    if (node.id === targetId) return next;
-    if (node.children?.length) {
-      const found = findTrail(node.children, targetId, next);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-// Ancestor folders of a note, nearest-root first, excluding the note itself.
-// Empty when the note sits at a section root or the tree has not loaded.
-export function useNoteBreadcrumb(noteId: string | undefined): Breadcrumb[] {
-  const { data } = useNotesTree();
-
-  return useMemo(() => {
-    if (!noteId || !data) return [];
-    for (const section of data) {
-      const trail = findTrail(section.nodes, noteId, []);
-      if (trail) return trail.slice(0, -1);
-    }
-    return [];
-  }, [data, noteId]);
-}
-
-export function useNotesTree() {
+/** Roots of one sidebar section: notes whose parent is not a live note of that section. */
+export function useNoteSectionRoots(section: ContentBucket, order: TreeOrder, enabled = true) {
   const { organizationId, user } = useAuth();
   const userId = user?.id;
 
-  return useQuery({
-    queryKey: ["notes-tree", organizationId],
-    queryFn: async () => {
-      const response = await notesApi.listNotes({
+  return useInfiniteQuery({
+    queryKey: noteTreeKeys.rootsInOrder(organizationId, userId, section, order),
+    enabled: enabled && !!organizationId && !!userId,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      fetchNoteTreePage({
         organizationId: organizationId!,
-        pageSize: 500,
-        sortBy: "title",
-        sortOrder: "asc",
-      });
-      const notes = response.notes.map((n) => noteToPlain(n));
-      return organizeSections(notes, userId!);
-    },
-    enabled: !!organizationId && !!userId,
+        section: NOTE_SECTION_FOR_BUCKET[section],
+        parentId: "",
+        order: NOTE_LIST_ORDER_FOR[order],
+        limit: NOTE_PAGE_SIZE,
+        cursor: pageParam,
+      }),
+    getNextPageParam: nextPageParam,
   });
+}
+
+type SectionRootsQuery = ReturnType<typeof useNoteSectionRoots>;
+
+function useSectionStream(query: SectionRootsQuery): NoteStream {
+  const { data, isPending, isError, hasNextPage } = query;
+  return useMemo(
+    () => ({
+      items: flattenTreePages(data?.pages),
+      // A section still loading holds the merge back; a failed one drops out of it.
+      hasMore: isPending ? !isError : hasNextPage,
+    }),
+    [data, isPending, isError, hasNextPage],
+  );
+}
+
+/** Roots of the shown sections as one list in `order`; each section pages on its own. */
+export function useMergedSectionRoots(shown: ContentBucket[], order: TreeOrder) {
+  const showsPersonal = shown.includes("personal");
+  const showsShared = shown.includes("shared");
+  const showsOrganization = shown.includes("organization");
+  const personal = useNoteSectionRoots("personal", order, showsPersonal);
+  const shared = useNoteSectionRoots("shared", order, showsShared);
+  const organization = useNoteSectionRoots("organization", order, showsOrganization);
+  const personalStream = useSectionStream(personal);
+  const sharedStream = useSectionStream(shared);
+  const organizationStream = useSectionStream(organization);
+
+  const merged = useMemo(() => {
+    const streams: NoteStream[] = [];
+    if (showsPersonal) streams.push(personalStream);
+    if (showsShared) streams.push(sharedStream);
+    if (showsOrganization) streams.push(organizationStream);
+    return mergeNoteStreams(streams, order);
+  }, [
+    order,
+    showsPersonal,
+    showsShared,
+    showsOrganization,
+    personalStream,
+    sharedStream,
+    organizationStream,
+  ]);
+
+  // Same order as the streams above, so a limiting index names its query.
+  const queries: SectionRootsQuery[] = [];
+  if (showsPersonal) queries.push(personal);
+  if (showsShared) queries.push(shared);
+  if (showsOrganization) queries.push(organization);
+  return {
+    items: merged.items,
+    isLoading: queries.some((q) => q.isPending && !q.isError) && merged.items.length === 0,
+    isFetchingMore: queries.some((q) => q.isFetchingNextPage),
+    isRefreshing: queries.some((q) => q.isFetching && !q.isPending && !q.isFetchingNextPage),
+    loadMore: () => {
+      for (const index of merged.limiting) {
+        const query = queries[index];
+        if (query?.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
+      }
+    },
+    refresh: () => {
+      for (const query of queries) void query.refetch();
+    },
+  };
+}
+
+/** Every live child of a note the viewer can see, whatever section each sits in. */
+export function useNoteFolderChildren(folderId: string | undefined) {
+  const { organizationId, user } = useAuth();
+  const userId = user?.id;
+
+  return useInfiniteQuery({
+    queryKey: noteTreeKeys.children(organizationId, userId, folderId ?? ""),
+    enabled: !!organizationId && !!userId && !!folderId,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      fetchNoteTreePage({
+        organizationId: organizationId!,
+        parentId: folderId!,
+        order: NoteListOrder.TREE,
+        limit: NOTE_PAGE_SIZE,
+        cursor: pageParam,
+        includeCounts: pageParam === undefined,
+      }),
+    getNextPageParam: nextPageParam,
+  });
+}
+
+/** Folders directly under `parentId` (section roots when null), for the move picker. */
+export function useFolderPickerBranch(
+  section: ContentBucket,
+  parentId: string | null,
+  enabled = true,
+) {
+  const { organizationId, user } = useAuth();
+  const userId = user?.id;
+
+  return useInfiniteQuery({
+    queryKey: noteTreeKeys.folderBranch(organizationId, userId, section, parentId),
+    enabled: enabled && !!organizationId && !!userId,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      fetchNoteTreePage({
+        organizationId: organizationId!,
+        section: NOTE_SECTION_FOR_BUCKET[section],
+        parentId: parentId ?? "",
+        nodeTypes: [NodeType.FOLDER],
+        order: NoteListOrder.TREE,
+        limit: NOTE_PAGE_SIZE,
+        cursor: pageParam,
+      }),
+    getNextPageParam: nextPageParam,
+  });
+}
+
+export type Breadcrumb = { id: string; title: string; isFolder: boolean };
+
+/** Visible live ancestors of a note, root first, without the note itself. */
+export function useNoteBreadcrumb(noteId: string | undefined): Breadcrumb[] {
+  const { data } = useNote(noteId);
+
+  return useMemo(
+    () =>
+      (data?.ancestors ?? []).map((ancestor) => ({
+        id: ancestor.id,
+        title: ancestor.title || "Untitled",
+        isFolder: ancestor.nodeType === NodeType.FOLDER,
+      })),
+    [data?.ancestors],
+  );
+}
+
+export function breadcrumbHref(crumb: Breadcrumb): string {
+  return crumb.isFolder ? `/notes/folder/${crumb.id}` : `/notes/${crumb.id}`;
 }

@@ -11,6 +11,7 @@ import {
   CaretDown,
 } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import type { SerializedNote } from "@/features/notes/store/notesThunks";
 import {
   setEditorMode,
@@ -25,7 +26,7 @@ import {
   type RealtimeStatus,
 } from "@/features/realtime";
 import type { Awareness } from "y-protocols/awareness";
-import { buildBreadcrumbPath } from "@/features/notes/utils/notesTreeUtils";
+import { buildBreadcrumbs } from "@/features/notes/utils/notesTreeUtils";
 import { NoteBreadcrumbs } from "@/features/notes/components/NoteBreadcrumbs";
 import type { EditorMode } from "@/features/notes/store/editorSlice";
 import { MarkdownModeBar } from "@/features/notes/components/editor/MarkdownModeBar";
@@ -70,7 +71,7 @@ export function EditorHeader({
 }: EditorHeaderProps) {
   const dispatch = useAppDispatch();
   const editorState = useAppSelector((state) => state.editor);
-  const allNotes = useAppSelector((state) => state.notes.notes);
+  const ancestors = useAppSelector((state) => state.notes.ancestors[noteRecordKey(note.id)]);
   const settings = editorState?.settings;
   const editorMode = settings?.editorMode || "crepe";
   const isMetadataPanelOpen = editorState?.isMetadataPanelOpen ?? false;
@@ -79,10 +80,7 @@ export function EditorHeader({
 
   const { openFor: openAccessDialog } = useAccessPolicyDialog();
 
-  const breadcrumb = useMemo(() => {
-    const notesArray = Object.values(allNotes);
-    return buildBreadcrumbPath(notesArray, note.id);
-  }, [allNotes, note.id]);
+  const breadcrumb = useMemo(() => buildBreadcrumbs(ancestors, note), [ancestors, note]);
 
   const handleShare = () => {
     openAccessDialog(ContentType.NOTE, note.id, note.title || "Untitled");
@@ -104,11 +102,7 @@ export function EditorHeader({
     <div className="border-b border-border-strong bg-surface">
       <div className="flex items-center justify-between px-4 py-2 border-b border-border/50">
         <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-          <NoteBreadcrumbs
-            items={breadcrumb}
-            noteAccessMode={note.accessMode}
-            noteOwnerId={note.ownerId}
-          />
+          <NoteBreadcrumbs items={breadcrumb} />
 
           <RealtimeSessionStatus
             status={realtimeStatus}
