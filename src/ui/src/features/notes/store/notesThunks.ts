@@ -3,6 +3,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Dispatch, UnknownAction } from "@reduxjs/toolkit";
 import { notesApi } from "@/features/notes/api/notesApi";
+import { noteIdOfRecordKey, noteRecordKey } from "@/features/notes/store/noteRecords";
 import type { RootState, AppDispatch } from "@/app/store";
 import type { Note, NoteReference } from "@uniffy/proto/notes/v1/notes_pb";
 import { NodeType, NoteListOrder, NoteSection } from "@uniffy/proto/notes/v1/notes_pb";
@@ -176,7 +177,9 @@ export const fetchFolderChildren = createAsyncThunk<
   async ({ folderId, more }, { getState, rejectWithValue }) => {
     try {
       const state = getState();
-      const cursor = more ? state.notes.folderChildren[folderId]?.nextCursor : undefined;
+      const cursor = more
+        ? state.notes.folderChildren[noteRecordKey(folderId)]?.nextCursor
+        : undefined;
       const response = await notesApi.listNotes({
         organizationId: getOrganizationId(state),
         parentId: folderId,
@@ -203,7 +206,7 @@ export const fetchFolderChildren = createAsyncThunk<
   },
   {
     condition: ({ folderId, more }, { getState }) => {
-      const listing = getState().notes.folderChildren[folderId];
+      const listing = getState().notes.folderChildren[noteRecordKey(folderId)];
       if (listing?.loading) return false;
       return !more || Boolean(listing?.nextCursor);
     },
@@ -474,7 +477,8 @@ export const updateNote = createAsyncThunk<
     if (params.parentId !== undefined) {
       // Breadcrumbs of the moved note, and of every open note below it, name the old path.
       const ancestors = getState().notes.ancestors;
-      for (const [noteId, path] of Object.entries(ancestors)) {
+      for (const [key, path] of Object.entries(ancestors)) {
+        const noteId = noteIdOfRecordKey(key);
         if (noteId === params.noteId || path.some((entry) => entry.id === params.noteId)) {
           void dispatch(fetchNoteAncestors(noteId));
         }

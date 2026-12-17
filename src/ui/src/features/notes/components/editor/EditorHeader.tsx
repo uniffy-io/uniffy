@@ -11,6 +11,7 @@ import {
   CaretDown,
 } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import type { SerializedNote } from "@/features/notes/store/notesThunks";
 import {
   setEditorMode,
@@ -70,7 +71,7 @@ export function EditorHeader({
 }: EditorHeaderProps) {
   const dispatch = useAppDispatch();
   const editorState = useAppSelector((state) => state.editor);
-  const ancestors = useAppSelector((state) => state.notes.ancestors[note.id]);
+  const ancestors = useAppSelector((state) => state.notes.ancestors[noteRecordKey(note.id)]);
   const settings = editorState?.settings;
   const editorMode = settings?.editorMode || "crepe";
   const isMetadataPanelOpen = editorState?.isMetadataPanelOpen ?? false;

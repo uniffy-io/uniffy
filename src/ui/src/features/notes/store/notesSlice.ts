@@ -18,7 +18,7 @@ import {
   type SerializedNote,
 } from "@/features/notes/store/notesThunks";
 import { setContentAccessMode } from "@/features/permissions/store/permissionsThunks";
-import { isSafeRecordKey } from "@/shared/utils/recordKeys";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
 
@@ -47,8 +47,9 @@ export interface FolderListing {
 
 interface NotesState {
   notes: Record<string, SerializedNote>;
-  /** Visible ancestors of opened notes, root first. */
+  /** Visible ancestors of opened notes, root first, keyed by `noteRecordKey`. */
   ancestors: Record<string, NoteAncestor[]>;
+  /** Keyed by `noteRecordKey` of the folder. */
   folderChildren: Record<string, FolderListing>;
   currentNoteId: string | null;
   openTabs: string[];
@@ -109,7 +110,7 @@ function unlist(state: NotesState, noteId: string): void {
 
 /** Lists a live note under its parent's loaded listing; the note must already be stored. */
 function list(state: NotesState, note: SerializedNote): void {
-  const listing = note.parentId ? state.folderChildren[note.parentId] : undefined;
+  const listing = note.parentId ? state.folderChildren[noteRecordKey(note.parentId)] : undefined;
   if (!listing?.loaded || note.isDeleted || listing.ids.includes(note.id)) return;
   listing.ids.push(note.id);
   adjustCounts(listing, note, 1);
@@ -121,7 +122,12 @@ function relist(state: NotesState, note: SerializedNote): void {
   const listedUnder = Object.entries(state.folderChildren).find(([, listing]) =>
     listing.ids.includes(note.id),
   );
-  if (listedUnder && listedUnder[0] === note.parentId && !note.isDeleted) {
+  if (
+    listedUnder &&
+    note.parentId &&
+    listedUnder[0] === noteRecordKey(note.parentId) &&
+    !note.isDeleted
+  ) {
     sortListing(state, listedUnder[1]);
     return;
   }
@@ -132,7 +138,7 @@ function relist(state: NotesState, note: SerializedNote): void {
 function forget(state: NotesState, noteId: string): void {
   unlist(state, noteId);
   delete state.notes[noteId];
-  delete state.ancestors[noteId];
+  delete state.ancestors[noteRecordKey(noteId)];
   if (state.currentNoteId === noteId) state.currentNoteId = null;
   state.openTabs = state.openTabs.filter((id) => id !== noteId);
   if (state.activeTabIndex >= state.openTabs.length) {
@@ -229,10 +235,8 @@ export const notesSlice = createSlice({
 
     builder
       .addCase(fetchFolderChildren.pending, (state, action) => {
-        const { folderId } = action.meta.arg;
-        // The folder id comes from the URL.
-        if (!isSafeRecordKey(folderId)) return;
-        state.folderChildren[folderId] ??= {
+        const key = noteRecordKey(action.meta.arg.folderId);
+        state.folderChildren[key] ??= {
           ids: [],
           nextCursor: null,
           loading: false,
@@ -241,12 +245,11 @@ export const notesSlice = createSlice({
           folderCount: null,
           countsCapped: false,
         };
-        state.folderChildren[folderId].loading = true;
+        state.folderChildren[key].loading = true;
       })
       .addCase(fetchFolderChildren.fulfilled, (state, action) => {
         const page = action.payload;
-        if (!isSafeRecordKey(page.folderId)) return;
-        const listing = state.folderChildren[page.folderId];
+        const listing = state.folderChildren[noteRecordKey(page.folderId)];
         if (!listing) return;
         for (const note of page.notes) {
           state.notes[note.id] = mergeNote(state.notes[note.id], note);
@@ -265,16 +268,12 @@ export const notesSlice = createSlice({
         }
       })
       .addCase(fetchFolderChildren.rejected, (state, action) => {
-        const { folderId } = action.meta.arg;
-        if (!isSafeRecordKey(folderId)) return;
-        const listing = state.folderChildren[folderId];
+        const listing = state.folderChildren[noteRecordKey(action.meta.arg.folderId)];
         if (listing && !action.meta.condition) listing.loading = false;
       });
 
     builder.addCase(noteAncestorsLoaded, (state, action) => {
-      const { noteId, ancestors } = action.payload;
-      if (!isSafeRecordKey(noteId)) return;
-      state.ancestors[noteId] = ancestors;
+      state.ancestors[noteRecordKey(action.payload.noteId)] = action.payload.ancestors;
     });
 
     builder
@@ -351,7 +350,7 @@ export const notesSlice = createSlice({
       unlist(state, noteId);
       if (permanent) {
         delete state.notes[noteId];
-        delete state.ancestors[noteId];
+        delete state.ancestors[noteRecordKey(noteId)];
       } else {
         const note = state.notes[noteId];
         if (note) note.isDeleted = true;
@@ -393,7 +392,8 @@ export const notesSlice = createSlice({
         if (state.notes[note.id]) {
           state.notes[note.id] = mergeNote(state.notes[note.id], note);
         }
-        if (state.ancestors[note.id]) state.ancestors[note.id] = ancestors;
+        const key = noteRecordKey(note.id);
+        if (state.ancestors[key]) state.ancestors[key] = ancestors;
       }
     });
   },

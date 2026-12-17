@@ -11,6 +11,7 @@ import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { NoteBreadcrumbs } from "@/features/notes/components/NoteBreadcrumbs";
 import { buildBreadcrumbs } from "@/features/notes/utils/notesTreeUtils";
 import { renderNoteIcon } from "@/features/notes/utils/noteIcons";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import { createNote, fetchFolderChildren } from "@/features/notes/store/notesThunks";
 import type { SerializedNote } from "@/features/notes/store/notesThunks";
 import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
@@ -48,10 +49,10 @@ export function NoteFolderView() {
   const role = useMyContentRole(ContentType.NOTE, currentNoteId ?? "", note?.userRole);
   const canEdit = role === null ? true : roleCanEdit(role);
   const listing = useAppSelector((state) =>
-    currentNoteId ? state.notes.folderChildren[currentNoteId] : undefined,
+    currentNoteId ? state.notes.folderChildren[noteRecordKey(currentNoteId)] : undefined,
   );
   const ancestors = useAppSelector((state) =>
-    currentNoteId ? state.notes.ancestors[currentNoteId] : undefined,
+    currentNoteId ? state.notes.ancestors[noteRecordKey(currentNoteId)] : undefined,
   );
 
   // Every open reads the first page again, so children added elsewhere show up.

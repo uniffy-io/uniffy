@@ -21,6 +21,7 @@ import {
   moveNote,
   copyNote,
 } from "@/features/notes/store/notesSlice";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import {
   toggleNodeExpanded,
   expandNode,
@@ -107,7 +108,7 @@ function NotesSidebarInner() {
     currentNoteId ? state.notes.notes[currentNoteId] : undefined,
   );
   const currentAncestors = useAppSelector((state) =>
-    currentNoteId ? state.notes.ancestors[currentNoteId] : undefined,
+    currentNoteId ? state.notes.ancestors[noteRecordKey(currentNoteId)] : undefined,
   );
 
   useNotesTreeLoader();

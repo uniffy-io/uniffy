@@ -16,6 +16,7 @@ import {
   type SerializedNote,
 } from "@/features/notes/store/notesThunks";
 import type { TreeRow } from "@/features/notes/store/notesTreeModel";
+import { noteRecordKey } from "@/features/notes/store/noteRecords";
 import { setContentAccessMode } from "@/features/permissions/store/permissionsThunks";
 
 const VIEWER = "alice";
@@ -228,7 +229,7 @@ describe("folder listings", () => {
       reducer(undefined, { type: "init" }),
       fetchFolderChildren.pending("list", arg),
     );
-    expect(Object.keys(state.notes.folderChildren)).toEqual([]);
+    expect(Object.keys(state.notes.folderChildren)).toEqual([noteRecordKey("__proto__")]);
     expect(Object.prototype).not.toHaveProperty("loading");
   });
 
@@ -238,8 +239,8 @@ describe("folder listings", () => {
       state,
       createNote.fulfilled(note("m", { parentId: "F" }), "create", { title: "m" }),
     );
-    expect(state.notes.folderChildren.F.ids).toEqual(["sub", "m", "n"]);
-    expect(state.notes.folderChildren.F.totalCount).toBe(3);
+    expect(state.notes.folderChildren[noteRecordKey("F")].ids).toEqual(["sub", "m", "n"]);
+    expect(state.notes.folderChildren[noteRecordKey("F")].totalCount).toBe(3);
   });
 
   it("unlists a trashed child and moves a re-parented one", () => {
@@ -248,11 +249,17 @@ describe("folder listings", () => {
       state,
       deleteNote.fulfilled({ noteId: "sub", permanent: false }, "delete", { noteId: "sub" }),
     );
-    expect(state.notes.folderChildren.F).toMatchObject({ ids: ["n"], folderCount: 0 });
+    expect(state.notes.folderChildren[noteRecordKey("F")]).toMatchObject({
+      ids: ["n"],
+      folderCount: 0,
+    });
     state = reducer(
       state,
       updateNote.fulfilled(note("n", { parentId: "" }), "move", { noteId: "n", parentId: "" }),
     );
-    expect(state.notes.folderChildren.F).toMatchObject({ ids: [], totalCount: 0 });
+    expect(state.notes.folderChildren[noteRecordKey("F")]).toMatchObject({
+      ids: [],
+      totalCount: 0,
+    });
   });
 });
