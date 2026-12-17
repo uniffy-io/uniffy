@@ -244,6 +244,7 @@ function AppHeaderInner() {
   const userId = useAppSelector((state) => state.auth.user?.id);
   const organizationsStatus = useAppSelector(selectOrganizationsStatus);
   const invitationsStatus = useAppSelector(selectPendingInvitationsStatus);
+  const chatChannelsLoaded = useAppSelector((state) => state.chatChannels.channelsLoaded);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const visibleNavItems = useVisibleNavItems();
   const lastOpenedChannelId =
@@ -275,6 +276,9 @@ function AppHeaderInner() {
     const preload = () => {
       if (document.visibilityState !== "visible") return;
       preloadChatPage();
+      // The chat stream's connect snapshot brings the channel list; warming waits for it
+      // instead of asking for the same list.
+      if (!chatChannelsLoaded) return;
       void import("@/features/chat/store/chatThunks")
         .then(({ prefetchChat }) => {
           if (!cancelled) void dispatch(prefetchChat());
@@ -294,7 +298,7 @@ function AppHeaderInner() {
         window.clearTimeout(handle);
       }
     };
-  }, [dispatch, location.pathname, organizationId, userId]);
+  }, [chatChannelsLoaded, dispatch, location.pathname, organizationId, userId]);
 
   return (
     <>

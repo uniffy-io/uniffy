@@ -233,12 +233,10 @@ class ChatReadStateOperations:
             return {}
         cursor_map = await self._channel_cursors(user_id, channel_ids)
 
-        # One query: chat_messages joined with unnest(channel_ids, last_read_ats); mention
-        # FILTER hits the partial GIN ix_chat_messages_mentioned_urns. No cursor -> epoch.
-        # Team mentions are matched at read time, so joining or leaving a team
-        # moves the badge for history the user already has. SYSTEM rows are
-        # excluded from the mention count only: the urn in "X added Y to the
-        # channel" is copy, not a ping, but the row is still unread.
+        # No cursor reads from the epoch. Team mentions are matched at read time, so
+        # joining or leaving a team moves the badge for history the user already has.
+        # SYSTEM rows are excluded from the mention count only: the urn in "X added Y
+        # to the channel" is copy, not a ping, but the row is still unread.
         # Broadcast mentions (@channel/@here) badge every member,
         # @here included: presence only narrowed who was *notified* at send.
         mention_urns = [f"urn:uniffy:content:USER:{user_id}", *BROADCAST_URNS]
@@ -255,28 +253,53 @@ class ChatReadStateOperations:
             last_read_ats.append(cur.read_at if cur else _EPOCH)
             last_read_msg_ids[cid] = cur.message_id if cur else None
 
-        # Own messages never count as unread, regardless of cursor position -
-        # another session of the same user must not see a badge for its own send.
+        # Own messages never count as unread, regardless of cursor position. Another
+        # session of the same user must not see a badge for its own send.
+        # The badge shows 100 at most, so each channel's scan stops at 101 rows: a member
+        # with no cursor in a large channel reads 101 index entries, not its history.
+        # Mentions are counted on those rows. Only a channel past the cap counts the rest
+        # through the mention index, so the mention count stays exact.
         unread_query = text(
             """
             SELECT
                 c.channel_id AS channel_id,
-                LEAST(COUNT(*), 100)
-                    AS unread,
-                COUNT(*) FILTER (
-                    WHERE m.sender_type <> 'SYSTEM'
-                      AND m.mentioned_urns && CAST(:mention_urns AS text[])
-                ) AS unread_mentions
+                LEAST(head.unread, 100) AS unread,
+                CASE WHEN head.unread > 100 THEN tail.mentions ELSE head.mentions END
+                    AS unread_mentions
             FROM unnest(
                 CAST(:channel_ids AS UUID[]),
                 CAST(:read_ats AS TIMESTAMP WITH TIME ZONE[]),
                 CAST(:read_ids AS UUID[])
             ) AS c(channel_id, last_read_at, last_read_message_id)
-            JOIN chat_messages m ON c.channel_id = m.channel_id
-            WHERE m.is_deleted = false AND m.root_id IS NULL
-              AND m.sender_id != :user_id
-              AND (m.created_at, m.id) > (c.last_read_at, c.last_read_message_id)
-            GROUP BY c.channel_id
+            CROSS JOIN LATERAL (
+                SELECT
+                    COUNT(*) AS unread,
+                    COUNT(*) FILTER (
+                        WHERE h.sender_type <> 'SYSTEM'
+                          AND h.mentioned_urns && CAST(:mention_urns AS text[])
+                    ) AS mentions
+                FROM (
+                    SELECT m.sender_type, m.mentioned_urns
+                    FROM chat_messages m
+                    WHERE m.channel_id = c.channel_id
+                      AND m.is_deleted = false AND m.root_id IS NULL
+                      AND m.sender_id != :user_id
+                      AND (m.created_at, m.id) > (c.last_read_at, c.last_read_message_id)
+                    LIMIT 101
+                ) h
+            ) head
+            CROSS JOIN LATERAL (
+                SELECT COUNT(*) AS mentions
+                FROM chat_messages m
+                WHERE head.unread > 100
+                  AND m.channel_id = c.channel_id
+                  AND m.is_deleted = false AND m.root_id IS NULL
+                  AND m.sender_id != :user_id
+                  AND (m.created_at, m.id) > (c.last_read_at, c.last_read_message_id)
+                  AND m.sender_type <> 'SYSTEM'
+                  AND m.mentioned_urns && CAST(:mention_urns AS text[])
+            ) tail
+            WHERE head.unread > 0
             """
         )
 
@@ -356,18 +379,26 @@ class ChatReadStateOperations:
         return {row[0]: row[1] for row in result.all()}
 
     async def _latest_message_ids(self, channel_ids: list[UUID]) -> dict[UUID, UUID]:
-        """Newest root message per channel, one batched backward scan of the roots index."""
+        """Newest root message per channel, one backward step of the roots index per channel.
+
+        A DISTINCT ON over the channel set would read and sort every root message instead.
+        """
         if not channel_ids:
             return {}
 
         result = await self.session.execute(
             text(
                 """
-                SELECT DISTINCT ON (m.channel_id) m.channel_id, m.id
-                FROM chat_messages m
-                WHERE m.channel_id = ANY(CAST(:channel_ids AS UUID[]))
-                  AND m.is_deleted = false AND m.root_id IS NULL
-                ORDER BY m.channel_id, m.created_at DESC, m.id DESC
+                SELECT c.channel_id, latest.id
+                FROM unnest(CAST(:channel_ids AS UUID[])) AS c(channel_id)
+                CROSS JOIN LATERAL (
+                    SELECT m.id
+                    FROM chat_messages m
+                    WHERE m.channel_id = c.channel_id
+                      AND m.is_deleted = false AND m.root_id IS NULL
+                    ORDER BY m.created_at DESC, m.id DESC
+                    LIMIT 1
+                ) latest
                 """
             ),
             {"channel_ids": channel_ids},

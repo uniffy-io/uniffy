@@ -55,6 +55,13 @@ async def cursor_db():
                     "sender_type text, mentioned_urns text[])"
                 )
             )
+            # The production roots index, so plans read the stand-in the way they read the table.
+            await connection.execute(
+                text(
+                    "CREATE INDEX ON chat_messages (channel_id, created_at, id) "
+                    "WHERE root_id IS NULL AND is_deleted = false"
+                )
+            )
             # The flush joins cursors to their parents; temp stand-ins keep the suite off real rows.
             await connection.execute(text("CREATE TEMP TABLE login_users (id uuid PRIMARY KEY)"))
             await connection.execute(text("CREATE TEMP TABLE chat_channels (id uuid PRIMARY KEY)"))
@@ -180,6 +187,119 @@ async def test_first_unread_remains_exact_beyond_badge_cap(cursor_db, cursor_cac
         result = (await ops.get_unread_counts(user, org, [channel]))[channel]
         assert result["unread_count"] == 100
         assert result["first_unread_message_id"] == ids[1]
+
+
+async def test_mention_count_remains_exact_beyond_badge_cap(cursor_db, cursor_cache, monkeypatch):
+    _, _, key = cursor_cache
+    user, sender, channel, org = [generate_id() for _ in range(4)]
+    ids = sorted(generate_id() for _ in range(150))
+    mentioned = {ids[0], ids[120], ids[130], ids[140], ids[149]}
+    key(user, channel)
+    async with AsyncSession(bind=cursor_db) as session:
+        for index, message_id in enumerate(ids):
+            await session.execute(
+                text(
+                    "INSERT INTO chat_messages VALUES "
+                    "(:id, :channel, :at, false, NULL, :sender, :type, :mentions)"
+                ),
+                {
+                    "id": message_id,
+                    "channel": channel,
+                    "at": AT,
+                    # The member's own mention and a SYSTEM row past the cap count for neither.
+                    "sender": user if index == 140 else sender,
+                    "type": "SYSTEM" if index == 130 else "USER",
+                    "mentions": [f"urn:uniffy:content:USER:{user}"]
+                    if message_id in mentioned
+                    else None,
+                },
+            )
+        monkeypatch.setattr(operations, "user_team_ids", AsyncMock(return_value=[]))
+        result = (await ChatReadStateOperations(session).get_unread_counts(user, org, [channel]))[
+            channel
+        ]
+        assert result["unread_count"] == 100
+        assert result["mention_count"] == 3
+        assert result["first_unread_message_id"] == ids[0]
+
+
+async def test_latest_message_reads_one_root_per_channel(cursor_db, cursor_cache, monkeypatch):
+    _, _, key = cursor_cache
+    user, sender, busy, quiet, org = [generate_id() for _ in range(5)]
+    ids = sorted(generate_id() for _ in range(3_000))
+    older_tie, newest, deleted, reply = ids[-4], ids[-3], ids[-2], ids[-1]
+    key(user, busy)
+    key(user, quiet)
+    async with AsyncSession(bind=cursor_db) as session:
+        await session.execute(
+            text(
+                "INSERT INTO chat_messages "
+                "SELECT id, :channel, CAST(:at AS timestamptz) + make_interval(secs => ord), false, "
+                "NULL, :sender, 'USER', NULL "
+                "FROM unnest(CAST(:ids AS uuid[])) WITH ORDINALITY AS m(id, ord)"
+            ),
+            {"channel": busy, "at": AT, "sender": sender, "ids": ids[:-4]},
+        )
+        last = AT.replace(hour=23)
+        # The newest root ties on time with an older id; a deleted root and a reply are newer.
+        await session.execute(
+            text(
+                "INSERT INTO chat_messages VALUES "
+                "(:newest, :busy, :last, false, NULL, :sender, 'USER', NULL), "
+                "(:older_tie, :busy, :last, false, NULL, :sender, 'USER', NULL), "
+                "(:deleted, :busy, :later, true, NULL, :sender, 'USER', NULL), "
+                "(:reply, :busy, :later, false, :newest, :sender, 'USER', NULL), "
+                "(:quiet_reply, :quiet, :later, false, :newest, :sender, 'USER', NULL)"
+            ),
+            {
+                "newest": newest,
+                "older_tie": older_tie,
+                "deleted": deleted,
+                "reply": reply,
+                "quiet_reply": generate_id(),
+                "busy": busy,
+                "quiet": quiet,
+                "sender": sender,
+                "last": last,
+                "later": last.replace(minute=30),
+            },
+        )
+        await session.execute(text("ANALYZE chat_messages"))
+        monkeypatch.setattr(operations, "user_team_ids", AsyncMock(return_value=[]))
+        ops = ChatReadStateOperations(session)
+        statements = []
+        execute = session.execute
+
+        async def recording(statement, params=None, *args, **kwargs):
+            statements.append((statement, params))
+            return await execute(statement, params, *args, **kwargs)
+
+        monkeypatch.setattr(session, "execute", recording)
+        counts = await ops.get_unread_counts(user, org, [busy, quiet])
+        monkeypatch.setattr(session, "execute", execute)
+
+        assert counts[busy]["latest_message_id"] == newest
+        assert counts[quiet]["latest_message_id"] is None
+        (statement, params), *_ = [
+            (statement, params)
+            for statement, params in statements
+            if "ORDER BY m.created_at DESC" in str(statement)
+        ]
+        plan = (
+            await session.execute(
+                text(f"EXPLAIN (ANALYZE, FORMAT JSON) {statement}"),
+                params,
+            )
+        ).scalar_one()
+        assert max(_rows_read(plan[0]["Plan"], "chat_messages")) <= 1
+
+
+def _rows_read(node, relation):
+    """Rows per loop of every node scanning the relation, so a full channel read shows up."""
+    if node.get("Relation Name") == relation:
+        yield node["Actual Rows"]
+    for child in node.get("Plans", ()):
+        yield from _rows_read(child, relation)
 
 
 async def test_rewind_during_captured_flush_remains_dirty_and_survives_cache_miss(
