@@ -165,7 +165,8 @@ postgres:
   storageClass: fast-ssd
   parameters:                   # passed through to postgresql.conf
     max_connections: "1000"     # size with the connection budget formula
-    shared_buffers: 2GB
+    shared_buffers: 2GB         # tuning guide in Configure Uniffy
+    pg_stat_statements.max: "10000"   # turns on query statistics
   # external:
   #   host: pg.internal
   #   database: uniffy
