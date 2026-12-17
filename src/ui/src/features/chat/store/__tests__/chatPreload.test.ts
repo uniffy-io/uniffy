@@ -3,6 +3,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatChannelSchema, ChatMessageSchema } from "@uniffy/proto/chat/v1/chat_pb";
 import type { RootState } from "@/app/store";
+import { channelToPlain } from "@/features/chat/api/chatConverters";
 
 const api = vi.hoisted(() => ({
   listChannels: vi.fn(),
@@ -251,6 +252,22 @@ describe("chat preloading", () => {
     expect(api.listAgentFolders).toHaveBeenCalledTimes(1);
     pending.resolve({ channels: [channel] });
     await Promise.all([warm, open]);
+  });
+
+  it("reuses a channel list the chat stream already loaded", async () => {
+    const store = makeStore();
+    store.dispatch(chatChannelsSlice.actions.setChannels([channelToPlain(channel)]));
+    await prefetchChat()(store.dispatch, store.getState as () => RootState, undefined);
+    expect(api.listChannels).not.toHaveBeenCalled();
+    expect(api.listCategories).toHaveBeenCalledTimes(1);
+    expect(api.getMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists channels again when Chat opens", async () => {
+    const store = makeStore();
+    store.dispatch(chatChannelsSlice.actions.setChannels([channelToPlain(channel)]));
+    await initializeChat()(store.dispatch, store.getState as () => RootState, undefined);
+    expect(api.listChannels).toHaveBeenCalledTimes(1);
   });
 
   it("does not fetch history in a workspace with no channels", async () => {

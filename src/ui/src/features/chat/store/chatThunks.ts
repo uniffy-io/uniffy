@@ -149,7 +149,7 @@ export const removeChannelLocally = (
   dispatch(removeChannel(channelId));
 };
 
-const hydrateChannelTags = (
+export const hydrateChannelTags = (
   dispatch: Dispatch<UnknownAction>,
   channels: ProtoChatChannel[],
 ): void => {
@@ -2133,10 +2133,13 @@ export const updateMemberRoleThunk = createAsyncThunk<
 function loadChatSidebar(
   getState: () => RootState,
   dispatch: Dispatch<UnknownAction>,
+  { reuseChannels = false } = {},
 ): Promise<void> {
   const scope = getState().auth;
   return loadChatInitialization(scope, async () => {
     const index = async () => {
+      // The chat stream's connect snapshot loads the list and keeps it live.
+      if (reuseChannels && getState().chatChannels.channelsLoaded) return;
       try {
         await loadChannels(getState, dispatch);
       } catch (error) {
@@ -2192,7 +2195,7 @@ export const prefetchChat = createAsyncThunk<void, void, { state: RootState }>(
     const scope = getState().auth;
     if (!scope.isAuthenticated || !scope.currentOrganizationId || !scope.user) return;
     try {
-      await loadChatSidebar(getState, dispatch);
+      await loadChatSidebar(getState, dispatch, { reuseChannels: true });
       if (!isChatSessionCurrent(scope, getState().auth)) return;
       const state = getState();
       const channelId = chooseChatLanding(

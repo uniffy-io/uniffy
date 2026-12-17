@@ -11,6 +11,7 @@ import {
   chatChannelsReducer,
   setChannels,
   setActiveChannel,
+  updateUnreadCounts,
 } from "@/features/chat/store/chatChannelsSlice";
 import {
   chatMessagesReducer,
@@ -24,6 +25,8 @@ import {
 } from "@/features/chat/store/chatThreadsSlice";
 import { chatDraftsReducer } from "@/features/chat/store/chatDraftsSlice";
 import { callsReducer } from "@/features/calls/store/callsSlice";
+import { tagsReducer } from "@/features/tags";
+import { TagSchema } from "@uniffy/proto/tags/v1/tags_pb";
 import { channelToPlain, messageToPlain } from "@/features/chat/api/chatConverters";
 import type { AppDispatch, RootState } from "@/app/store";
 
@@ -55,7 +58,7 @@ import { createChatRecovery } from "@/features/chat/store/chatRecovery";
 const channel = create(ChatChannelSchema, { id: "ch", name: "Chat" });
 const proto = (id: string, content = id) =>
   create(ChatMessageSchema, { id, channelId: "ch", senderId: "sender", content });
-function setup() {
+function setup({ loaded = true } = {}) {
   const store = configureStore({
     reducer: {
       auth: () => ({ user: { id: "user" }, currentOrganizationId: "org", isAuthenticated: true }),
@@ -64,10 +67,13 @@ function setup() {
       chatThreads: chatThreadsReducer,
       chatDrafts: chatDraftsReducer,
       calls: callsReducer,
+      tags: tagsReducer,
     },
   });
-  store.dispatch(setChannels([channelToPlain(channel)]));
-  store.dispatch(setActiveChannel("ch"));
+  if (loaded) {
+    store.dispatch(setChannels([channelToPlain(channel)]));
+    store.dispatch(setActiveChannel("ch"));
+  }
   const recovery = createChatRecovery(
     () => store.getState() as RootState,
     store.dispatch as AppDispatch,
@@ -249,4 +255,73 @@ it("keeps an open thread root when bounded channel recovery trims older history"
   await vi.advanceTimersByTimeAsync(4000);
   expect(store.getState().chatMessages.byId.root).toBeDefined();
   expect(store.getState().chatThreads.threadMessages.root[0].id).toBe("reply");
+});
+
+describe("unread snapshot", () => {
+  const deferred = (method: string) => {
+    let finish!: (value: unknown) => void;
+    api[method].mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    return (value: unknown) => finish(value);
+  };
+  it("hydrates the tags of the recovered channel list", async () => {
+    const { store, recovery } = setup({ loaded: false });
+    cleanups.push(recovery.stop);
+    const tag = create(TagSchema, { id: "tag", name: "infra", slug: "infra" });
+    api.listChannels.mockResolvedValueOnce({
+      channels: [create(ChatChannelSchema, { id: "ch", name: "Chat", tags: [tag] })],
+      nextCursor: "",
+    });
+    recovery.recover();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(store.getState().chatChannels.byId.ch.tagIds).toEqual(["tag"]);
+    expect(store.getState().tags.byId.tag.name).toBe("infra");
+  });
+  it("lands on a cold boot when the counts are ready before the channel list", async () => {
+    const { store, recovery } = setup({ loaded: false });
+    cleanups.push(recovery.stop);
+    const finishChannels = deferred("listChannels");
+    recovery.recover();
+    await vi.advanceTimersByTimeAsync(50);
+    finishChannels({ channels: [channel], nextCursor: "" });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(store.getState().chatChannels.byId.ch.unreadCount).toBe(3);
+    expect(store.getState().chatChannels.unreadCountsLoaded).toBe(true);
+    expect(api.getUnreadCounts).toHaveBeenCalledTimes(1);
+  });
+  it("survives a channel row refresh without asking again", async () => {
+    const { store, recovery } = setup();
+    cleanups.push(recovery.stop);
+    const finishCounts = deferred("getUnreadCounts");
+    recovery.recover();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.getUnreadCounts).toHaveBeenCalledTimes(1);
+    store.dispatch(setChannels([{ ...channelToPlain(channel), name: "Renamed" }]));
+    finishCounts({ channels: [{ channelId: "ch", unreadCount: 3, mentionCount: 1 }] });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(store.getState().chatChannels.byId.ch.unreadCount).toBe(3);
+    expect(api.getUnreadCounts).toHaveBeenCalledTimes(1);
+  });
+  it("asks again when a badge changes while the counts are in flight", async () => {
+    const { store, recovery } = setup();
+    cleanups.push(recovery.stop);
+    store.dispatch(updateUnreadCounts([{ channelId: "ch", unreadCount: 5, mentionCount: 0 }]));
+    const finishCounts = deferred("getUnreadCounts");
+    recovery.recover();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.getUnreadCounts).toHaveBeenCalledTimes(1);
+    // Marking the channel read publishes no stream event; only the store shows it.
+    store.dispatch(updateUnreadCounts([{ channelId: "ch", unreadCount: 0, mentionCount: 0 }]));
+    finishCounts({ channels: [{ channelId: "ch", unreadCount: 5, mentionCount: 0 }] });
+    api.getUnreadCounts.mockResolvedValue({
+      channels: [{ channelId: "ch", unreadCount: 0, mentionCount: 0 }],
+    });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(store.getState().chatChannels.byId.ch.unreadCount).toBe(0);
+    expect(api.getUnreadCounts).toHaveBeenCalledTimes(2);
+  });
 });

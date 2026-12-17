@@ -12,6 +12,7 @@ import {
   loadMessagePage,
   removeChannelLocally,
   fetchChannelPendingApprovals,
+  hydrateChannelTags,
 } from "@/features/chat/store/chatThunks";
 import {
   setMessages,
@@ -43,6 +44,7 @@ import { RecoveryQueue } from "@/features/chat/utils/recoveryQueue";
 import { callsApi } from "@/features/calls/api/callsApi";
 import { callToPlain } from "@/features/calls/api/callsConverters";
 import { activeCallsSynced } from "@/features/calls/store/callsSlice";
+import type { ChatChannel as ProtoChatChannel } from "@uniffy/proto/chat/v1/chat_pb";
 import type { StreamUserChatEventsResponse } from "@uniffy/proto/chat/v1/chat_stream_pb";
 import { ChatEventType } from "@uniffy/proto/chat/v1/chat_stream_pb";
 
@@ -51,6 +53,22 @@ function denied(error: unknown) {
     error instanceof ConnectError &&
     [Code.PermissionDenied, Code.NotFound, Code.Unauthenticated].includes(error.code)
   );
+}
+
+type ChannelsById = RootState["chatChannels"]["byId"];
+
+// A channel row refresh carries unread state forward, so only a badge write voids a snapshot.
+function badgesChanged(before: ChannelsById, after: ChannelsById): boolean {
+  if (before === after) return false;
+  return Object.entries(after).some(([id, channel]) => {
+    const earlier = before[id];
+    return (
+      channel.unreadCount !== earlier?.unreadCount ||
+      channel.mentionCount !== earlier?.mentionCount ||
+      channel.lastReadMessageId !== earlier?.lastReadMessageId ||
+      channel.firstUnreadMessageId !== earlier?.firstUnreadMessageId
+    );
+  });
 }
 
 export function createChatRecovery(getState: () => RootState, dispatch: AppDispatch) {
@@ -123,6 +141,17 @@ export function createChatRecovery(getState: () => RootState, dispatch: AppDispa
       }
     });
   }
+  function recoverUnread() {
+    queue.request("unread", async () => {
+      const before = getState().chatChannels.byId;
+      const response = await chatApi.getUnreadCounts({ organizationId }, options);
+      return () => {
+        if (badgesChanged(before, getState().chatChannels.byId)) return false;
+        dispatch(updateUnreadCounts(response.channels));
+        dispatch(markUnreadCountsLoaded());
+      };
+    });
+  }
   function recover() {
     revoked.clear();
     const state = getState();
@@ -145,30 +174,25 @@ export function createChatRecovery(getState: () => RootState, dispatch: AppDispa
     dispatch(invalidateArchivedChannels({ clear: true }));
     queue.request("channels", async () => {
       const before = getState().chatChannels.byId;
-      const channels: ReturnType<typeof channelToPlain>[] = [];
+      const listed: ProtoChatChannel[] = [];
       let cursor: string | undefined;
       do {
         const page = await chatApi.listChannels({ organizationId, cursor }, options);
-        channels.push(...page.channels.map(channelToPlain));
+        listed.push(...page.channels);
         cursor = page.nextCursor || undefined;
       } while (cursor);
+      const channels = listed.map(channelToPlain);
       return () => {
         const current = getState();
         if (current.chatChannels.byId !== before) return false;
+        hydrateChannelTags(dispatch, listed);
         const visible = channels.map((channel) => channel.id);
         const retained = [...active]
           .filter((id) => !visible.includes(id))
           .flatMap((id) => (current.chatChannels.byId[id] ? [current.chatChannels.byId[id]] : []));
         dispatch(setChannels([...channels, ...retained]));
-      };
-    });
-    queue.request("unread", async () => {
-      const before = getState().chatChannels.byId;
-      const response = await chatApi.getUnreadCounts({ organizationId }, options);
-      return () => {
-        if (getState().chatChannels.byId !== before) return false;
-        dispatch(updateUnreadCounts(response.channels));
-        dispatch(markUnreadCountsLoaded());
+        // Unread counts only land on channels in the store, so they follow the list.
+        recoverUnread();
       };
     });
     queue.request("drafts", async () => {
