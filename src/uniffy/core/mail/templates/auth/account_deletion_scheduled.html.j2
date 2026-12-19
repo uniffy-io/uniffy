@@ -1,0 +1,11 @@
+{% extends "base.html.j2" %}
+{% block title %}Your account is scheduled for deletion{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px 0;font-size:16px;font-weight:600;">Your Uniffy account is scheduled for deletion.</p>
+<p style="margin:0 0 16px 0;">{% if by_operator %}A platform operator scheduled the deletion of this account.{% else %}You asked us to delete your account.{% endif %} The account is locked now and every session has been signed out.</p>
+<p style="margin:0 0 16px 0;">{% if restorable %}The account and its data will be erased on {{ scheduled_for }}. Until then you can keep the account by signing in and choosing to restore it.{% elif grace_days %}The account and its data will be erased on {{ scheduled_for }}.{% else %}The account and its data are being erased now. This cannot be undone.{% endif %}</p>
+{% if deleted_organizations %}
+<p style="margin:0 0 16px 0;">These organizations had no other member and are deleted with your account: {{ deleted_organizations }}.</p>
+{% endif %}
+<p style="margin:0;font-size:13px;color:#6b7280;">{% if restorable %}If you did not ask for this, sign in and restore the account, then change your password.{% else %}If this is a mistake, write to the people who run this Uniffy server.{% endif %}</p>
+{% endblock %}

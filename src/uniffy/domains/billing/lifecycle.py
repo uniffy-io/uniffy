@@ -20,6 +20,19 @@ from uniffy.domains.billing.overview import checkout_open, has_subscription
 logger = logger.bind(component="billing.lifecycle")
 
 
+async def billing_stop_pending(session: AsyncSession, organization_id: UUID) -> bool:
+    """True while a deleted organization still has a subscription or checkout to end.
+
+    The billing account is the only record of what to cancel, so it must outlive that work.
+    """
+    if not billing_enabled():
+        return False
+    account = await get_billing_account(session, organization_id)
+    return account is not None and (
+        has_subscription(account) or checkout_open(account, datetime.now(UTC))
+    )
+
+
 async def queue_deleted_organization_cancel(session: AsyncSession, organization_id: UUID) -> None:
     """Runs after the deletion commits. The job ends a live subscription and expires an open
     checkout; the reconcile sweep retries one that was not queued.

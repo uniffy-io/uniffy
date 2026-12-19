@@ -22,6 +22,7 @@ import { OrganizationList } from "@/features/auth/components/OrganizationList";
 import { PendingInvitations } from "@/features/auth/components/PendingInvitations";
 import { useSignOut } from "@/features/auth/hooks/useSignOut";
 import { useSwitchOrganization } from "@/features/auth/hooks/useSwitchOrganization";
+import { DeleteAccountDialog } from "@/features/settings/components/account-deletion/DeleteAccountDialog";
 import { selectInvitationActingId } from "@/features/auth/store/invitationsSlice";
 import {
   selectCanCreateOrganization,
@@ -55,6 +56,7 @@ export function WelcomePage() {
   const { requestSwitch, confirmDialog } = useSwitchOrganization();
   const [confirmingUnsynced, setConfirmingUnsynced] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
   const orbitRef = useRef<HTMLDivElement>(null);
@@ -131,6 +133,9 @@ export function WelcomePage() {
       />
 
       {creating && <CreateOrganizationDialog onClose={() => setCreating(false)} />}
+      {deletingAccount && user?.email && (
+        <DeleteAccountDialog email={user.email} onClose={() => setDeletingAccount(false)} />
+      )}
 
       <OrbitPage
         scene={scene}
@@ -276,12 +281,27 @@ export function WelcomePage() {
             )}
           </div>
 
-          <p
-            className={cn("mt-8 text-xs text-subtle-foreground", footer.className)}
+          <div
+            className={cn(
+              "mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-subtle-foreground",
+              footer.className,
+            )}
             style={footer.style}
           >
-            Signed in as {user?.email || user?.username}
-          </p>
+            <span>Signed in as {user?.email || user?.username}</span>
+            {/* The only way to an account's deletion for someone no organization lets in. */}
+            {user?.email && (
+              <button
+                type="button"
+                onClick={() => setDeletingAccount(true)}
+                disabled={busy}
+                className="focus-ring -my-3 inline-flex min-h-11 items-center rounded-sm underline-offset-2 hover:text-destructive hover:underline disabled:opacity-50"
+                data-testid="welcome-delete-account"
+              >
+                Delete account
+              </button>
+            )}
+          </div>
         </div>
       </OrbitPage>
     </>

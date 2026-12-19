@@ -176,6 +176,15 @@ async def ensure_default_calendar(
 ) -> Calendar:
     if await get_active_membership(session, owner_id, organization_id) is None:
         raise PermissionDeniedError("create", "calendar")
+    return await provide_default_calendar(session, organization_id, owner_id)
+
+
+async def provide_default_calendar(
+    session: AsyncSession,
+    organization_id: UUID,
+    owner_id: UUID,
+) -> Calendar:
+    """Ungated, and commits: the caller has established that ``owner_id`` belongs here."""
     calendar = await get_default_calendar(session, organization_id, owner_id)
     if calendar:
         return calendar

@@ -120,6 +120,12 @@ def user_summary_to_proto(summary: PlatformUserSummary) -> PlatformUserSummaryPr
     created_at = _to_timestamp(summary.created_at)
     if created_at is not None:
         msg.created_at = created_at
+    deletion_scheduled_for = _to_timestamp(summary.deletion_scheduled_for)
+    if deletion_scheduled_for is not None:
+        msg.deletion_scheduled_for = deletion_scheduled_for
+    erased_at = _to_timestamp(summary.erased_at)
+    if erased_at is not None:
+        msg.erased_at = erased_at
     return msg
 
 

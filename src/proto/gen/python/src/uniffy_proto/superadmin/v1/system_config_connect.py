@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import system_config_pb
-from .system_config_pb import GetMfaPolicyRequest, GetMfaPolicyResponse, GetRealtimeBufferStatusRequest, GetRealtimeBufferStatusResponse, GetSystemConfigRequest, GetSystemConfigResponse, SetMfaPolicyRequest, SetMfaPolicyResponse, SetOrgCreationPolicyRequest, SetOrgCreationPolicyResponse, SetPublicRegistrationRequest, SetPublicRegistrationResponse
+from .system_config_pb import GetMfaPolicyRequest, GetMfaPolicyResponse, GetRealtimeBufferStatusRequest, GetRealtimeBufferStatusResponse, GetSystemConfigRequest, GetSystemConfigResponse, SetAccountDeletionGraceDaysRequest, SetAccountDeletionGraceDaysResponse, SetMfaPolicyRequest, SetMfaPolicyResponse, SetOrgCreationPolicyRequest, SetOrgCreationPolicyResponse, SetPublicRegistrationRequest, SetPublicRegistrationResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -57,6 +57,13 @@ class SystemConfigService(Protocol):
     async def set_org_creation_policy(self, request: SetOrgCreationPolicyRequest, ctx: RequestContext[SetOrgCreationPolicyRequest, SetOrgCreationPolicyResponse], /) -> SetOrgCreationPolicyResponse:
         """
         Set who may create organizations through the tenant surface.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def set_account_deletion_grace_days(self, request: SetAccountDeletionGraceDaysRequest, ctx: RequestContext[SetAccountDeletionGraceDaysRequest, SetAccountDeletionGraceDaysResponse], /) -> SetAccountDeletionGraceDaysResponse:
+        """
+        Set how many days a deleted account stays restorable before it is erased.
+        Applies to deletions requested from then on; ones already scheduled keep their date.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -198,6 +205,30 @@ class SystemConfigServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def set_account_deletion_grace_days(
+        self,
+        request: SetAccountDeletionGraceDaysRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> SetAccountDeletionGraceDaysResponse:
+        """
+        Set how many days a deleted account stays restorable before it is erased.
+        Applies to deletions requested from then on; ones already scheduled keep their date.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SetAccountDeletionGraceDays",
+                service_name="superadmin.v1.SystemConfigService",
+                input=SetAccountDeletionGraceDaysRequest,
+                output=SetAccountDeletionGraceDaysResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
     async def get_mfa_policy(
         self,
         request: GetMfaPolicyRequest,
@@ -301,6 +332,13 @@ class SystemConfigServiceSync(Protocol):
     def set_org_creation_policy(self, request: SetOrgCreationPolicyRequest, ctx: RequestContext[SetOrgCreationPolicyRequest, SetOrgCreationPolicyResponse], /) -> SetOrgCreationPolicyResponse:
         """
         Set who may create organizations through the tenant surface.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def set_account_deletion_grace_days(self, request: SetAccountDeletionGraceDaysRequest, ctx: RequestContext[SetAccountDeletionGraceDaysRequest, SetAccountDeletionGraceDaysResponse], /) -> SetAccountDeletionGraceDaysResponse:
+        """
+        Set how many days a deleted account stays restorable before it is erased.
+        Applies to deletions requested from then on; ones already scheduled keep their date.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -430,6 +468,30 @@ class SystemConfigServiceClientSync(ConnectClientSync):
                 service_name="superadmin.v1.SystemConfigService",
                 input=SetOrgCreationPolicyRequest,
                 output=SetOrgCreationPolicyResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def set_account_deletion_grace_days(
+        self,
+        request: SetAccountDeletionGraceDaysRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> SetAccountDeletionGraceDaysResponse:
+        """
+        Set how many days a deleted account stays restorable before it is erased.
+        Applies to deletions requested from then on; ones already scheduled keep their date.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SetAccountDeletionGraceDays",
+                service_name="superadmin.v1.SystemConfigService",
+                input=SetAccountDeletionGraceDaysRequest,
+                output=SetAccountDeletionGraceDaysResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

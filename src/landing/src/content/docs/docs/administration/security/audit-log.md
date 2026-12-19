@@ -55,6 +55,8 @@ Forever. Nothing is deleted on a schedule and there is no retention setting to c
 
 That is the right default for an audit trail, and it does mean the log only grows. If you run a large organization, mention it to whoever sizes your storage.
 
+There is one edit the log accepts. When an account is erased, its entries stay but lose what identified the person: the mail address, the name, the IP address, and the device details. You still see that a member signed in, shared a file, or left. You no longer see who they were.
+
 ## Every event we record
 
 These are the groupings you see under **Filter by action**. A handful of the events below are recorded but do not yet appear in that dropdown. They still show up in the log and in exports, and they are marked here.
@@ -112,7 +114,9 @@ These are the groupings you see under **Filter by action**. A handful of the eve
 | Deactivated | An account is switched off everywhere |
 | Email changed | An account's address changes |
 | Avatar changed | An account picture changes |
-| Deleted | A user account is deleted |
+| Deletion scheduled | An account is locked and scheduled for erasure, by its owner or by an operator |
+| Deletion cancelled | A scheduled erasure is cancelled and the account restored |
+| Deleted | The grace period ended and the account was erased |
 | Force logout | Every session for an account is killed |
 | System admin granted | Operator rights are given |
 | System admin revoked | Operator rights are taken away |
@@ -250,6 +254,8 @@ Credentials appear as a hint, never as the value.
 | Permission defaults changed | The defaults for new content change |
 | Encryption key rotated | Your organization's encryption key is rotated |
 | Public registration changed | The deployment turns open sign up on or off |
+| Organization creation changed | The operator changes who may create organizations |
+| Account deletion grace period changed | The operator changes how long a deleted account stays restorable |
 | Deployment encryption rotated | The deployment master key is rotated |
 
 ### Support sessions

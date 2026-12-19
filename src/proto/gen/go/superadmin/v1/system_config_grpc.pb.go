@@ -19,12 +19,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SystemConfigService_GetSystemConfig_FullMethodName         = "/superadmin.v1.SystemConfigService/GetSystemConfig"
-	SystemConfigService_SetPublicRegistration_FullMethodName   = "/superadmin.v1.SystemConfigService/SetPublicRegistration"
-	SystemConfigService_SetOrgCreationPolicy_FullMethodName    = "/superadmin.v1.SystemConfigService/SetOrgCreationPolicy"
-	SystemConfigService_GetMfaPolicy_FullMethodName            = "/superadmin.v1.SystemConfigService/GetMfaPolicy"
-	SystemConfigService_SetMfaPolicy_FullMethodName            = "/superadmin.v1.SystemConfigService/SetMfaPolicy"
-	SystemConfigService_GetRealtimeBufferStatus_FullMethodName = "/superadmin.v1.SystemConfigService/GetRealtimeBufferStatus"
+	SystemConfigService_GetSystemConfig_FullMethodName             = "/superadmin.v1.SystemConfigService/GetSystemConfig"
+	SystemConfigService_SetPublicRegistration_FullMethodName       = "/superadmin.v1.SystemConfigService/SetPublicRegistration"
+	SystemConfigService_SetOrgCreationPolicy_FullMethodName        = "/superadmin.v1.SystemConfigService/SetOrgCreationPolicy"
+	SystemConfigService_SetAccountDeletionGraceDays_FullMethodName = "/superadmin.v1.SystemConfigService/SetAccountDeletionGraceDays"
+	SystemConfigService_GetMfaPolicy_FullMethodName                = "/superadmin.v1.SystemConfigService/GetMfaPolicy"
+	SystemConfigService_SetMfaPolicy_FullMethodName                = "/superadmin.v1.SystemConfigService/SetMfaPolicy"
+	SystemConfigService_GetRealtimeBufferStatus_FullMethodName     = "/superadmin.v1.SystemConfigService/GetRealtimeBufferStatus"
 )
 
 // SystemConfigServiceClient is the client API for SystemConfigService service.
@@ -47,6 +48,9 @@ type SystemConfigServiceClient interface {
 	SetPublicRegistration(ctx context.Context, in *SetPublicRegistrationRequest, opts ...grpc.CallOption) (*SetPublicRegistrationResponse, error)
 	// Set who may create organizations through the tenant surface.
 	SetOrgCreationPolicy(ctx context.Context, in *SetOrgCreationPolicyRequest, opts ...grpc.CallOption) (*SetOrgCreationPolicyResponse, error)
+	// Set how many days a deleted account stays restorable before it is erased.
+	// Applies to deletions requested from then on; ones already scheduled keep their date.
+	SetAccountDeletionGraceDays(ctx context.Context, in *SetAccountDeletionGraceDaysRequest, opts ...grpc.CallOption) (*SetAccountDeletionGraceDaysResponse, error)
 	// Read the deployment-wide MFA policy: whether platform admins must
 	// have MFA enabled, and the day / login caps on the per-user grace
 	// window before the requirement becomes hard.
@@ -93,6 +97,16 @@ func (c *systemConfigServiceClient) SetOrgCreationPolicy(ctx context.Context, in
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SetOrgCreationPolicyResponse)
 	err := c.cc.Invoke(ctx, SystemConfigService_SetOrgCreationPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *systemConfigServiceClient) SetAccountDeletionGraceDays(ctx context.Context, in *SetAccountDeletionGraceDaysRequest, opts ...grpc.CallOption) (*SetAccountDeletionGraceDaysResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetAccountDeletionGraceDaysResponse)
+	err := c.cc.Invoke(ctx, SystemConfigService_SetAccountDeletionGraceDays_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +163,9 @@ type SystemConfigServiceServer interface {
 	SetPublicRegistration(context.Context, *SetPublicRegistrationRequest) (*SetPublicRegistrationResponse, error)
 	// Set who may create organizations through the tenant surface.
 	SetOrgCreationPolicy(context.Context, *SetOrgCreationPolicyRequest) (*SetOrgCreationPolicyResponse, error)
+	// Set how many days a deleted account stays restorable before it is erased.
+	// Applies to deletions requested from then on; ones already scheduled keep their date.
+	SetAccountDeletionGraceDays(context.Context, *SetAccountDeletionGraceDaysRequest) (*SetAccountDeletionGraceDaysResponse, error)
 	// Read the deployment-wide MFA policy: whether platform admins must
 	// have MFA enabled, and the day / login caps on the per-user grace
 	// window before the requirement becomes hard.
@@ -179,6 +196,9 @@ func (UnimplementedSystemConfigServiceServer) SetPublicRegistration(context.Cont
 }
 func (UnimplementedSystemConfigServiceServer) SetOrgCreationPolicy(context.Context, *SetOrgCreationPolicyRequest) (*SetOrgCreationPolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetOrgCreationPolicy not implemented")
+}
+func (UnimplementedSystemConfigServiceServer) SetAccountDeletionGraceDays(context.Context, *SetAccountDeletionGraceDaysRequest) (*SetAccountDeletionGraceDaysResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetAccountDeletionGraceDays not implemented")
 }
 func (UnimplementedSystemConfigServiceServer) GetMfaPolicy(context.Context, *GetMfaPolicyRequest) (*GetMfaPolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetMfaPolicy not implemented")
@@ -264,6 +284,24 @@ func _SystemConfigService_SetOrgCreationPolicy_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SystemConfigService_SetAccountDeletionGraceDays_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetAccountDeletionGraceDaysRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SystemConfigServiceServer).SetAccountDeletionGraceDays(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SystemConfigService_SetAccountDeletionGraceDays_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SystemConfigServiceServer).SetAccountDeletionGraceDays(ctx, req.(*SetAccountDeletionGraceDaysRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SystemConfigService_GetMfaPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetMfaPolicyRequest)
 	if err := dec(in); err != nil {
@@ -336,6 +374,10 @@ var SystemConfigService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetOrgCreationPolicy",
 			Handler:    _SystemConfigService_SetOrgCreationPolicy_Handler,
+		},
+		{
+			MethodName: "SetAccountDeletionGraceDays",
+			Handler:    _SystemConfigService_SetAccountDeletionGraceDays_Handler,
 		},
 		{
 			MethodName: "GetMfaPolicy",

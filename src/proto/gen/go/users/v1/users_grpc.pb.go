@@ -19,10 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	UsersService_GetMyProfile_FullMethodName    = "/users.v1.UsersService/GetMyProfile"
-	UsersService_UpdateMyProfile_FullMethodName = "/users.v1.UsersService/UpdateMyProfile"
-	UsersService_UploadAvatar_FullMethodName    = "/users.v1.UsersService/UploadAvatar"
-	UsersService_DeleteAvatar_FullMethodName    = "/users.v1.UsersService/DeleteAvatar"
+	UsersService_GetMyProfile_FullMethodName              = "/users.v1.UsersService/GetMyProfile"
+	UsersService_UpdateMyProfile_FullMethodName           = "/users.v1.UsersService/UpdateMyProfile"
+	UsersService_UploadAvatar_FullMethodName              = "/users.v1.UsersService/UploadAvatar"
+	UsersService_DeleteAvatar_FullMethodName              = "/users.v1.UsersService/DeleteAvatar"
+	UsersService_GetAccountDeletionPreview_FullMethodName = "/users.v1.UsersService/GetAccountDeletionPreview"
+	UsersService_DeleteMyAccount_FullMethodName           = "/users.v1.UsersService/DeleteMyAccount"
 )
 
 // UsersServiceClient is the client API for UsersService service.
@@ -33,6 +35,15 @@ type UsersServiceClient interface {
 	UpdateMyProfile(ctx context.Context, in *UpdateMyProfileRequest, opts ...grpc.CallOption) (*UpdateMyProfileResponse, error)
 	UploadAvatar(ctx context.Context, in *UploadAvatarRequest, opts ...grpc.CallOption) (*UploadAvatarResponse, error)
 	DeleteAvatar(ctx context.Context, in *DeleteAvatarRequest, opts ...grpc.CallOption) (*DeleteAvatarResponse, error)
+	// What deleting the caller's account would do right now: the outcome for each
+	// organization they belong to, the erasure date, and what the request needs.
+	GetAccountDeletionPreview(ctx context.Context, in *GetAccountDeletionPreviewRequest, opts ...grpc.CallOption) (*GetAccountDeletionPreviewResponse, error)
+	// Schedule the caller's account for erasure. The account is locked and every
+	// session ends at once; signing in before the scheduled date offers to restore
+	// it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+	// principal. A wrong password or second factor answers PERMISSION_DENIED with
+	// reason "reauth_failed" and leaves the session intact.
+	DeleteMyAccount(ctx context.Context, in *DeleteMyAccountRequest, opts ...grpc.CallOption) (*DeleteMyAccountResponse, error)
 }
 
 type usersServiceClient struct {
@@ -83,6 +94,26 @@ func (c *usersServiceClient) DeleteAvatar(ctx context.Context, in *DeleteAvatarR
 	return out, nil
 }
 
+func (c *usersServiceClient) GetAccountDeletionPreview(ctx context.Context, in *GetAccountDeletionPreviewRequest, opts ...grpc.CallOption) (*GetAccountDeletionPreviewResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetAccountDeletionPreviewResponse)
+	err := c.cc.Invoke(ctx, UsersService_GetAccountDeletionPreview_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *usersServiceClient) DeleteMyAccount(ctx context.Context, in *DeleteMyAccountRequest, opts ...grpc.CallOption) (*DeleteMyAccountResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteMyAccountResponse)
+	err := c.cc.Invoke(ctx, UsersService_DeleteMyAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UsersServiceServer is the server API for UsersService service.
 // All implementations must embed UnimplementedUsersServiceServer
 // for forward compatibility.
@@ -91,6 +122,15 @@ type UsersServiceServer interface {
 	UpdateMyProfile(context.Context, *UpdateMyProfileRequest) (*UpdateMyProfileResponse, error)
 	UploadAvatar(context.Context, *UploadAvatarRequest) (*UploadAvatarResponse, error)
 	DeleteAvatar(context.Context, *DeleteAvatarRequest) (*DeleteAvatarResponse, error)
+	// What deleting the caller's account would do right now: the outcome for each
+	// organization they belong to, the erasure date, and what the request needs.
+	GetAccountDeletionPreview(context.Context, *GetAccountDeletionPreviewRequest) (*GetAccountDeletionPreviewResponse, error)
+	// Schedule the caller's account for erasure. The account is locked and every
+	// session ends at once; signing in before the scheduled date offers to restore
+	// it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+	// principal. A wrong password or second factor answers PERMISSION_DENIED with
+	// reason "reauth_failed" and leaves the session intact.
+	DeleteMyAccount(context.Context, *DeleteMyAccountRequest) (*DeleteMyAccountResponse, error)
 	mustEmbedUnimplementedUsersServiceServer()
 }
 
@@ -112,6 +152,12 @@ func (UnimplementedUsersServiceServer) UploadAvatar(context.Context, *UploadAvat
 }
 func (UnimplementedUsersServiceServer) DeleteAvatar(context.Context, *DeleteAvatarRequest) (*DeleteAvatarResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteAvatar not implemented")
+}
+func (UnimplementedUsersServiceServer) GetAccountDeletionPreview(context.Context, *GetAccountDeletionPreviewRequest) (*GetAccountDeletionPreviewResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAccountDeletionPreview not implemented")
+}
+func (UnimplementedUsersServiceServer) DeleteMyAccount(context.Context, *DeleteMyAccountRequest) (*DeleteMyAccountResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteMyAccount not implemented")
 }
 func (UnimplementedUsersServiceServer) mustEmbedUnimplementedUsersServiceServer() {}
 func (UnimplementedUsersServiceServer) testEmbeddedByValue()                      {}
@@ -206,6 +252,42 @@ func _UsersService_DeleteAvatar_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UsersService_GetAccountDeletionPreview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAccountDeletionPreviewRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UsersServiceServer).GetAccountDeletionPreview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UsersService_GetAccountDeletionPreview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UsersServiceServer).GetAccountDeletionPreview(ctx, req.(*GetAccountDeletionPreviewRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UsersService_DeleteMyAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteMyAccountRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UsersServiceServer).DeleteMyAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UsersService_DeleteMyAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UsersServiceServer).DeleteMyAccount(ctx, req.(*DeleteMyAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UsersService_ServiceDesc is the grpc.ServiceDesc for UsersService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,6 +310,14 @@ var UsersService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteAvatar",
 			Handler:    _UsersService_DeleteAvatar_Handler,
+		},
+		{
+			MethodName: "GetAccountDeletionPreview",
+			Handler:    _UsersService_GetAccountDeletionPreview_Handler,
+		},
+		{
+			MethodName: "DeleteMyAccount",
+			Handler:    _UsersService_DeleteMyAccount_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

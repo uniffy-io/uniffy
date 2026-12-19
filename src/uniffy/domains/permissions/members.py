@@ -1259,8 +1259,8 @@ class ContentMembersOperations:
             await self.search_indexer.update_access_policy(
                 urn=build_content_urn(content_type, content_id),
                 organization_id=organization_id,
-                access_mode=effective_mode.value,
-                baseline_role=(effective_baseline.value if effective_baseline is not None else None),
+                access_mode=effective_mode,
+                baseline_role=effective_baseline,
                 owner_id=owner_id,
             )
         except Exception:

@@ -5,12 +5,17 @@ from typing import Any
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
-from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
+from uniffy.core.errors import (
+    FailedPreconditionError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from uniffy.core.jobs import enqueue_job
 from uniffy.core.json_codec import dumps_str
 from uniffy.core.models.audit.event import AuditResourceType
@@ -20,7 +25,10 @@ from uniffy.core.models.login.organization_member import OrganizationMember, Org
 from uniffy.core.models.login.user import User
 from uniffy.core.realtime.publisher import publish_membership_revoke_safe
 from uniffy.core.search import SearchIndexer
-from uniffy.domains.billing.lifecycle import queue_deleted_organization_cancel
+from uniffy.domains.billing.lifecycle import (
+    queue_deleted_organization_cancel,
+    stage_restored_organization_caps,
+)
 from uniffy.domains.calls.lifecycle import CallRevocationLifecycle
 from uniffy.domains.mail.jobs.contracts import SEND_EMAIL
 from uniffy.domains.organizations.operations import OrganizationOperations
@@ -172,6 +180,60 @@ async def transfer_ownership(
     return new_owner, previous_owner
 
 
+async def stage_ownership_succession(
+    session: AsyncSession, *, org_id: UUID, departing_owner_id: UUID, reason: str
+) -> UUID | None:
+    """Pass an organization on when its owner's account goes without having named a new owner.
+
+    An account that can act today comes before one that is locked but may return, and an
+    admin before a member. None when nobody is left who could ever come back to it.
+    """
+    rows = (
+        await session.execute(
+            select(OrganizationMember, User.is_active)
+            .join(User, User.id == OrganizationMember.user_id)
+            .where(
+                OrganizationMember.organization_id == org_id,
+                OrganizationMember.is_active.is_(True),
+                or_(OrganizationMember.user_id == departing_owner_id, User.erased_at.is_(None)),
+            )
+            .order_by(OrganizationMember.joined_at, OrganizationMember.id)
+            .with_for_update(of=OrganizationMember, key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    departing = next((m for m, _ in rows if m.user_id == departing_owner_id), None)
+    if departing is None or departing.role != OrganizationRole.OWNER:
+        return None
+    candidates = sorted(
+        ((member, active) for member, active in rows if member.user_id != departing_owner_id),
+        key=lambda row: (not row[1], row[0].role != OrganizationRole.ADMIN),
+    )
+    if not candidates:
+        return None
+    successor = candidates[0][0]
+    await write_audit_event(
+        session,
+        organization_id=org_id,
+        actor_user_id=departing_owner_id,
+        action=Action.ORGANIZATION_OWNERSHIP_TRANSFERRED,
+        resource_type=AuditResourceType.ORGANIZATION,
+        resource_id=org_id,
+        details={
+            "previous_owner_user_id": str(departing_owner_id),
+            "new_owner_user_id": str(successor.user_id),
+            "reason": reason,
+        },
+    )
+    now = datetime.now(UTC)
+    successor.role = OrganizationRole.OWNER
+    successor.updated_at = now
+    departing.role = OrganizationRole.ADMIN
+    departing.updated_at = now
+    await session.flush()
+    return successor.user_id
+
+
 async def active_member_ids(session: AsyncSession, org_id: UUID) -> list[UUID]:
     rows = (
         await session.execute(
@@ -230,6 +292,34 @@ async def finish_organization_deletion_after_commit(
         await publish_membership_revoke_safe(member_id, org.id)
     await enqueue_org_deleted_emails(session, org, reason, deleted_by_owner=deleted_by_owner)
     await queue_deleted_organization_cancel(session, org.id)
+
+
+async def stage_organization_restore(
+    session: AsyncSession,
+    org: Organization,
+    *,
+    actor_user_id: UUID,
+    reason: str,
+) -> None:
+    if org.purge_started_at is not None:
+        raise FailedPreconditionError(
+            "The organization is being removed permanently and can no longer be restored"
+        )
+    org.deleted_at = None
+    org.deleted_by_user_id = None
+    org.deletion_reason = None
+    org.purge_warning_sent_at = None
+    session.add(org)
+    await stage_restored_organization_caps(session, org.id)
+    await write_audit_event(
+        session,
+        organization_id=org.id,
+        actor_user_id=actor_user_id,
+        action=Action.ORGANIZATION_RESTORED,
+        resource_type=AuditResourceType.ORGANIZATION,
+        resource_id=org.id,
+        details={"reason": reason},
+    )
 
 
 async def enqueue_org_deleted_emails(

@@ -6,6 +6,8 @@ from uniffy_proto.superadmin.v1.system_config_pb import (
     GetRealtimeBufferStatusResponse,
     GetSystemConfigRequest,
     GetSystemConfigResponse,
+    SetAccountDeletionGraceDaysRequest,
+    SetAccountDeletionGraceDaysResponse,
     SetMfaPolicyRequest,
     SetMfaPolicyResponse,
     SetOrgCreationPolicyRequest,
@@ -42,6 +44,13 @@ class SystemConfigServiceImpl:
         ctx: RequestContext,
     ) -> SetOrgCreationPolicyResponse:
         return await self._handlers.set_org_creation_policy(request, ctx)
+
+    async def set_account_deletion_grace_days(
+        self,
+        request: SetAccountDeletionGraceDaysRequest,
+        ctx: RequestContext,
+    ) -> SetAccountDeletionGraceDaysResponse:
+        return await self._handlers.set_account_deletion_grace_days(request, ctx)
 
     async def get_mfa_policy(
         self,

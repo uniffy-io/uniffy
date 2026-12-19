@@ -204,8 +204,21 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
         # content bypass: the task carries its prompt and runs as its execution
         # user, so touching one also needs an editor role on the task itself.
         # Without this an edit doubles as a read of an OWNER_ONLY prompt, and
-        # a schedule or enabled flip never passes the identity guard below.
+        # a schedule flip never passes the identity guards below.
         await self._require_edit(user_id, organization_id, task)
+
+        rewrites_prompt = prompt is not None and prompt != task.prompt
+        # Switching a task on is a deferred run, so like a run on demand it
+        # belongs to the identity it runs under. After a handover that person
+        # never wrote the prompt, and someone else's edit grant must not start
+        # it in their name.
+        if (
+            is_enabled
+            and not task.is_enabled
+            and task.execution_user_id != user_id
+            and not rewrites_prompt
+        ):
+            raise PermissionDeniedError("enable", "Only the task's execution user can switch it on")
 
         if name is not None:
             task.name = name.strip()
@@ -216,7 +229,7 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
             # rewrites the prompt owns the identity it runs under. Without this
             # a builder could make someone else's task run attacker-authored
             # instructions as that person.
-            if prompt != task.prompt and task.execution_user_id != user_id:
+            if rewrites_prompt and task.execution_user_id != user_id:
                 task.execution_user_id = user_id
                 task.owner_id = user_id
             task.prompt = prompt
@@ -609,10 +622,15 @@ async def _repoint_execution_identity(
     new_owner_id: UUID,
 ) -> None:
     """A cron run executes with ``execution_user_id``'s permissions, so it must
-    move with owner_id in the same transaction on every transfer path."""
+    move with owner_id in the same transaction on every transfer path.
+
+    The task also stops: its new owner did not write the prompt, so it runs in
+    their name only once they switch it on themselves.
+    """
     task = await _load_cron_task(session, organization_id, content_id)
     if task is not None:
         task.execution_user_id = new_owner_id
+        task.is_enabled = False
         task.updated_at = datetime.now(UTC)
 
 

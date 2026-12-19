@@ -34,6 +34,7 @@ PUBLIC_METHODS: frozenset[str] = frozenset({
     "auth.v1.AuthService/SendPasswordReset",
     "auth.v1.AuthService/VerifyPasswordResetToken",
     "auth.v1.AuthService/ResetPassword",
+    "auth.v1.AuthService/RestoreAccount",
     "auth.v1.MfaService/BeginEnrollment",
     "auth.v1.MfaService/ConfirmEnrollment",
     "auth.v1.MfaService/GetMfaStatus",

@@ -2,12 +2,12 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -24,7 +24,9 @@ async def test_generation_upgrade_preserves_drafts_and_downgrade_settles_open_at
     try:
         async with AsyncSession(engine) as session:
             org_id = await _insert_organization(session, name="Drafts", slug="drafts")
-            session.add(User(id=user_id, username="builder", email="builder@example.test"))
+            await _insert_user(
+                session, username="builder", email="builder@example.test", user_id=user_id
+            )
             await session.commit()
     finally:
         await engine.dispose()

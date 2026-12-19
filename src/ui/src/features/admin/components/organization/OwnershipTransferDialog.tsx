@@ -1,15 +1,13 @@
 import { useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { X } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { SubjectAvatar, SubjectPicker, type Subject } from "@/components/subject";
+import type { Subject } from "@/components/subject";
 import { Button } from "@/components/ui/button";
-import { controlShellClass } from "@/components/ui/input";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { friendlyErrorMessage } from "@/config";
+import { NewOwnerField } from "@/features/admin/components/organization/NewOwnerField";
 import { transferOrganizationOwnership } from "@/features/admin/store/organizationThunks";
-import { cn } from "@/shared/utils/cn";
 
 /** A refusal that names its reason, such as a new owner whose account is inactive. */
 function refusalMessage(error: unknown): string | null {
@@ -90,46 +88,7 @@ export function OwnershipTransferDialog({
         </ModalBody>
       ) : (
         <ModalBody>
-          <div>
-            <label className="mb-1 block text-sm text-muted-foreground">New owner</label>
-            {selected ? (
-              <div
-                className={cn(
-                  controlShellClass,
-                  "hover:border-border flex items-center gap-2.5 px-3 py-2",
-                )}
-              >
-                <SubjectAvatar subject={selected} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-foreground">{selected.name}</p>
-                  {selected.email && (
-                    <p className="truncate text-xs text-muted-foreground">{selected.email}</p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => pick(null)}
-                  className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  aria-label="Pick another member"
-                >
-                  <X size={14} weight="bold" />
-                </button>
-              </div>
-            ) : (
-              // The picker's results float below its search box; the height keeps them in view.
-              <div className="min-h-64">
-                <SubjectPicker
-                  mode="single"
-                  subjectTypes="users"
-                  value={[]}
-                  excludeIds={excludeIds}
-                  onChange={(_ids, subjects) => pick(subjects[0] ?? null)}
-                  placeholder="Search members..."
-                  autoFocus
-                />
-              </div>
-            )}
-          </div>
+          <NewOwnerField selected={selected} onPick={pick} excludeIds={excludeIds} autoFocus />
           {refusalNotice}
         </ModalBody>
       )}

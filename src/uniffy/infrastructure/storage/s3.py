@@ -6,6 +6,7 @@ import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 
 import aioboto3
 from botocore.config import Config as BotocoreConfig
@@ -13,7 +14,7 @@ from botocore.exceptions import ClientError
 from loguru import logger
 from types_aiobotocore_s3.client import S3Client as S3ClientType
 
-from uniffy.core.storage import DEFAULT_CHUNK_SIZE, ObjectNotFoundError
+from uniffy.core.storage import DEFAULT_CHUNK_SIZE, ObjectDeletionError, ObjectNotFoundError
 from uniffy.infrastructure.storage.metrics import (
     S3_BYTES_TRANSFERRED,
     S3_OPERATION_DURATION,
@@ -25,6 +26,13 @@ logger = logger.bind(component="infrastructure.storage.s3")
 
 # S3 answers a GET of a missing key with NoSuchKey; some compatible stores send a bare 404.
 _MISSING_OBJECT_CODES = frozenset({"NoSuchKey", "404"})
+
+
+def _raise_for_refused_keys(response: dict[str, Any]) -> None:
+    """A bulk delete answers 200 even when single keys failed; those are named in the body."""
+    refused = response.get("Errors") or []
+    if refused:
+        raise ObjectDeletionError(len(refused))
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,10 +479,11 @@ class S3Storage:
         S3_OPERATIONS_TOTAL.labels(operation="delete_objects").inc()
         try:
             async with self._get_client() as client:
-                await client.delete_objects(
+                response = await client.delete_objects(
                     Bucket=self.config.bucket_name,
                     Delete={"Objects": [{"Key": k} for k in keys]},
                 )
+            _raise_for_refused_keys(response)
             S3_OPERATION_DURATION.labels(operation="delete_objects").observe(
                 time.perf_counter() - start
             )
@@ -482,6 +491,39 @@ class S3Storage:
         except Exception:
             S3_OPERATION_ERRORS_TOTAL.labels(operation="delete_objects").inc()
             raise
+
+    async def delete_prefix(self, prefix: str) -> int:
+        """Listing restarts from the top each round, because every round deletes what it listed."""
+        if not prefix.strip("/"):
+            raise ValueError("Refusing to delete an empty key prefix")
+
+        start = time.perf_counter()
+        S3_OPERATIONS_TOTAL.labels(operation="delete_prefix").inc()
+        deleted = 0
+        try:
+            async with self._get_client() as client:
+                while True:
+                    page = await client.list_objects_v2(
+                        Bucket=self.config.bucket_name, Prefix=prefix, MaxKeys=1000
+                    )
+                    keys = [item["Key"] for item in page.get("Contents", [])]
+                    if not keys:
+                        break
+                    response = await client.delete_objects(
+                        Bucket=self.config.bucket_name,
+                        Delete={"Objects": [{"Key": key} for key in keys]},
+                    )
+                    # A refused key is listed again next round, so going on would never end.
+                    _raise_for_refused_keys(response)
+                    deleted += len(keys)
+            S3_OPERATION_DURATION.labels(operation="delete_prefix").observe(
+                time.perf_counter() - start
+            )
+            logger.debug(f"Deleted {deleted} objects under {prefix}")
+        except Exception:
+            S3_OPERATION_ERRORS_TOTAL.labels(operation="delete_prefix").inc()
+            raise
+        return deleted
 
     async def object_exists(self, key: str) -> bool:
         start = time.perf_counter()

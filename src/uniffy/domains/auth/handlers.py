@@ -31,6 +31,8 @@ from uniffy_proto.auth.v1.auth_pb import (
     RegisterResponse,
     ResetPasswordRequest,
     ResetPasswordResponse,
+    RestoreAccountRequest,
+    RestoreAccountResponse,
     RevokeOtherSessionsRequest,
     RevokeOtherSessionsResponse,
     RevokeSessionRequest,
@@ -52,6 +54,9 @@ from uniffy_proto.auth.v1.auth_pb import (
 )
 from uniffy_proto.auth.v1.auth_pb import (
     MfaChallenge as MfaChallengeProto,
+)
+from uniffy_proto.auth.v1.auth_pb import (
+    PendingAccountDeletion as PendingAccountDeletionProto,
 )
 
 from uniffy.core.audit import audit_ip_var
@@ -94,7 +99,10 @@ from uniffy.domains.auth.passwords.reset import (
     PasswordResetTokenNotFoundError,
     PasswordResetTokenUsedError,
 )
+from uniffy.domains.auth.restore import decode_account_restore_token
 from uniffy.domains.auth.types import (
+    AccountDeletionPending,
+    AuthOutcome,
     AuthResult,
     MfaChallengeRequired,
     MfaEnrollmentRequired,
@@ -109,6 +117,7 @@ from uniffy.domains.organizations.invitations import (
     InvitationRevokedError,
 )
 from uniffy.domains.platform.setup import setup_deployment
+from uniffy.domains.users.deletion.operations import AccountDeletionOperations
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="auth.handlers")
@@ -176,10 +185,19 @@ def _clear_browser_cache(ctx: RequestContext) -> None:
     ctx.response_headers.add("clear-site-data", '"cache"')
 
 
-def _login_outcome_to_proto(
-    outcome: AuthResult | MfaChallengeRequired | MfaEnrollmentRequired,
-) -> LoginResponse:
+def _login_outcome_to_proto(outcome: AuthOutcome) -> LoginResponse:
     """Map the operations-layer union into the wire-level oneof."""
+    if isinstance(outcome, AccountDeletionPending):
+        return LoginResponse(
+            result=Oneof(
+                field="pending_deletion",
+                value=PendingAccountDeletionProto(
+                    restore_token=outcome.restore_token,
+                    scheduled_for=datetime_to_timestamp(outcome.scheduled_for),
+                    second_factor_required=outcome.second_factor_required,
+                ),
+            )
+        )
     if isinstance(outcome, AuthResult):
         return LoginResponse(result=Oneof(field="auth_result", value=_auth_result_to_proto(outcome)))
     if isinstance(outcome, MfaChallengeRequired):
@@ -743,3 +761,31 @@ class AuthHandlers:
         except Exception as e:
             logger.exception(f"Error resetting password: {e}")
             raise ConnectError(Code.INTERNAL, "Internal server error")
+
+    async def restore_account(
+        self,
+        request: RestoreAccountRequest,
+        ctx: RequestContext,
+    ) -> RestoreAccountResponse:
+        try:
+            payload = decode_account_restore_token(request.restore_token)
+            user_id = UUID(payload["sub"])
+            token_version = int(payload["tkv"])
+        except Exception:
+            raise ConnectError(
+                Code.UNAUTHENTICATED, "Sign in again to restore the account"
+            ) from None
+        async with open_session() as session:
+            await AccountDeletionOperations(session, self.call_lifecycle).restore_by_owner(
+                user_id,
+                token_version=token_version,
+                second_factor_code=(
+                    request.second_factor_code if request.has_field("second_factor_code") else None
+                ),
+                second_factor_method=(
+                    request.second_factor_method
+                    if request.has_field("second_factor_method")
+                    else None
+                ),
+            )
+        return RestoreAccountResponse()

@@ -5,6 +5,10 @@ from loguru import logger
 from uniffy_proto.users.v1.users_pb import (
     DeleteAvatarRequest,
     DeleteAvatarResponse,
+    DeleteMyAccountRequest,
+    DeleteMyAccountResponse,
+    GetAccountDeletionPreviewRequest,
+    GetAccountDeletionPreviewResponse,
     GetMyProfileRequest,
     GetMyProfileResponse,
     UpdateMyProfileRequest,
@@ -14,8 +18,10 @@ from uniffy_proto.users.v1.users_pb import (
 )
 
 from uniffy.core.auth.principal import current_user_id
+from uniffy.core.converters import datetime_to_timestamp
 from uniffy.core.errors import NotFoundError, ValidationError
-from uniffy.domains.users.converters import user_to_profile
+from uniffy.domains.users.converters import deletion_preview_to_proto, user_to_profile
+from uniffy.domains.users.deletion.operations import AccountDeletionOperations
 from uniffy.domains.users.operations import UserOperations
 from uniffy.infrastructure.database import open_session
 
@@ -113,3 +119,37 @@ class UsersHandlers:
         except Exception as e:
             logger.exception(f"Error deleting avatar: {e}")
             raise ConnectError(Code.INTERNAL, "Internal server error")
+
+    async def get_account_deletion_preview(
+        self,
+        request: GetAccountDeletionPreviewRequest,
+        ctx: RequestContext,
+    ) -> GetAccountDeletionPreviewResponse:
+        user_id = current_user_id()
+        async with open_session() as session:
+            preview = await AccountDeletionOperations(session, self.call_lifecycle).preview(user_id)
+        return deletion_preview_to_proto(preview)
+
+    async def delete_my_account(
+        self,
+        request: DeleteMyAccountRequest,
+        ctx: RequestContext,
+    ) -> DeleteMyAccountResponse:
+        user_id = current_user_id()
+        async with open_session() as session:
+            deletion = await AccountDeletionOperations(
+                session, self.call_lifecycle
+            ).request_own_deletion(
+                user_id,
+                password=request.password,
+                second_factor_code=(
+                    request.second_factor_code if request.has_field("second_factor_code") else None
+                ),
+                second_factor_method=(
+                    request.second_factor_method
+                    if request.has_field("second_factor_method")
+                    else None
+                ),
+                delete_authored_content=request.delete_authored_content,
+            )
+        return DeleteMyAccountResponse(scheduled_for=datetime_to_timestamp(deletion.scheduled_for))

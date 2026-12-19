@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from uniffy.core.errors import ValidationError
 from uniffy.core.models.agents.skill import AgentSkill, AgentSkillSource, AgentSkillStatus
-from uniffy.core.models.login.user import User
 from uniffy.core.models.settings.org_setting import OrgSetting
 from uniffy.core.types import generate_id
 from uniffy.domains.agents.skills import resolution
@@ -16,6 +15,7 @@ from uniffy.infrastructure.database.session import get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -28,8 +28,7 @@ async def test_skill_cutover_preserves_content_history_and_assignments(scratch_d
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
             org_id = await _insert_organization(session, name="Skills", slug="skills")
-            user = User(username="builder", email="builder@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="builder", email="builder@example.test")
             await session.flush()
             skill_id, version_id = generate_id(), generate_id()
             await session.execute(
@@ -59,14 +58,14 @@ async def test_skill_cutover_preserves_content_history_and_assignments(scratch_d
                     "(:id, :org, :owner, :skill, 'edit', 'Draft body', true, "
                     "'Draft guidance', '[\"session\"]')"
                 ),
-                {"id": generate_id(), "org": org_id, "owner": user.id, "skill": skill_id},
+                {"id": generate_id(), "org": org_id, "owner": user_id, "skill": skill_id},
             )
             await session.execute(
                 text(
                     "INSERT INTO agents_agents (id, organization_id, owner_id, name, enabled_skills) "
                     "VALUES (:id, :org, :owner, 'Assigned', jsonb_build_array(CAST(:skill AS text)))"
                 ),
-                {"id": generate_id(), "org": org_id, "owner": user.id, "skill": str(skill_id)},
+                {"id": generate_id(), "org": org_id, "owner": user_id, "skill": str(skill_id)},
             )
             session.add_all([
                 OrgSetting(organization_id=org_id, namespace=namespace, key=key, value=value)

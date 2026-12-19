@@ -334,6 +334,11 @@ class CalendarOperations(CalendarReader):
                     f"Failed to remove subscribed calendar {calendar_id} events from search"
                 )
 
+        await self.finish_calendar_removal(organization_id, calendar_id)
+        return CalendarDeletion(events_moved=moved, events_deleted=deleted)
+
+    async def finish_calendar_removal(self, organization_id: UUID, calendar_id: UUID) -> None:
+        """Search, mention and open-view effects of a removal that has committed."""
         urn = build_content_urn(self.content_type, calendar_id)
         try:
             await self.search_indexer.remove(urn, organization_id)
@@ -358,7 +363,6 @@ class CalendarOperations(CalendarReader):
             )
         except Exception:
             logger.opt(exception=True).warning("Failed to refresh deleted calendar views")
-        return CalendarDeletion(events_moved=moved, events_deleted=deleted)
 
     async def _hold_calendars(
         self, organization_id: UUID, calendar_id: UUID, target_calendar_id: UUID | None

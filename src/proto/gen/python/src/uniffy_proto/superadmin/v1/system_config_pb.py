@@ -92,7 +92,55 @@ class OrgCreationSetting(Message[_OrgCreationSettingFields]):
         policy: OrgCreationPolicy
         source: str
 
-_SystemConfigFields: TypeAlias = Literal["public_registration", "org_creation"]
+_AccountDeletionGraceSettingFields: TypeAlias = Literal["days", "source", "server_default_days"]
+
+class AccountDeletionGraceSetting(Message[_AccountDeletionGraceSettingFields]):
+    """
+    Days between an account deletion request and the erasure. 0 erases at the
+    next worker run; the maximum is 30.
+
+    ```proto
+    message superadmin.v1.AccountDeletionGraceSetting
+    ```
+
+    Attributes:
+        days:
+            ```proto
+            int32 days = 1;
+            ```
+        source:
+            'deployment' | 'env' | 'default'
+
+            ```proto
+            string source = 2;
+            ```
+        server_default_days:
+            What applies once the operator's own value is dropped: the environment
+            setting, or the built-in default without one.
+
+            ```proto
+            int32 server_default_days = 3;
+            ```
+    """
+
+    __slots__ = ("days", "source", "server_default_days")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            days: int = 0,
+            source: str = "",
+            server_default_days: int = 0,
+        ) -> None:
+            pass
+
+        days: int
+        source: str
+        server_default_days: int
+
+_SystemConfigFields: TypeAlias = Literal["public_registration", "org_creation", "account_deletion_grace"]
 
 class SystemConfig(Message[_SystemConfigFields]):
     """
@@ -111,9 +159,13 @@ class SystemConfig(Message[_SystemConfigFields]):
             ```proto
             optional superadmin.v1.OrgCreationSetting org_creation = 2;
             ```
+        account_deletion_grace:
+            ```proto
+            optional superadmin.v1.AccountDeletionGraceSetting account_deletion_grace = 3;
+            ```
     """
 
-    __slots__ = ("public_registration", "org_creation")
+    __slots__ = ("public_registration", "org_creation", "account_deletion_grace")
 
     if TYPE_CHECKING:
 
@@ -122,11 +174,81 @@ class SystemConfig(Message[_SystemConfigFields]):
             *,
             public_registration: SystemFlag | None = None,
             org_creation: OrgCreationSetting | None = None,
+            account_deletion_grace: AccountDeletionGraceSetting | None = None,
         ) -> None:
             pass
 
         public_registration: SystemFlag | None
         org_creation: OrgCreationSetting | None
+        account_deletion_grace: AccountDeletionGraceSetting | None
+
+_SetAccountDeletionGraceDaysRequestFields: TypeAlias = Literal["days", "use_server_default"]
+
+class SetAccountDeletionGraceDaysRequest(Message[_SetAccountDeletionGraceDaysRequestFields]):
+    """
+    ```proto
+    message superadmin.v1.SetAccountDeletionGraceDaysRequest
+    ```
+
+    Attributes:
+        days:
+            Zero is a real setting, so an unset field is never read as zero: a request
+            carries either ``days`` or ``use_server_default``, and one with neither or
+            both is refused.
+
+            ```proto
+            optional int32 days = 1;
+            ```
+        use_server_default:
+            Drop the operator's value, so the environment setting applies again.
+
+            ```proto
+            bool use_server_default = 2;
+            ```
+    """
+
+    __slots__ = ("days", "use_server_default")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            days: int | None = None,
+            use_server_default: bool = False,
+        ) -> None:
+            pass
+
+        days: int
+        use_server_default: bool
+
+_SetAccountDeletionGraceDaysResponseFields: TypeAlias = Literal["config"]
+
+class SetAccountDeletionGraceDaysResponse(Message[_SetAccountDeletionGraceDaysResponseFields]):
+    """
+    ```proto
+    message superadmin.v1.SetAccountDeletionGraceDaysResponse
+    ```
+
+    Attributes:
+        config:
+            ```proto
+            optional superadmin.v1.SystemConfig config = 1;
+            ```
+    """
+
+    __slots__ = ("config",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            config: SystemConfig | None = None,
+        ) -> None:
+            pass
+
+        config: SystemConfig | None
 
 _SetOrgCreationPolicyRequestFields: TypeAlias = Literal["policy"]
 
@@ -772,12 +894,15 @@ class RealtimeBufferVerdict(Enum):
 
 
 _DESC = file_desc(
-    b'\n!superadmin/v1/system_config.proto\x12\rsuperadmin.v1">\n\nSystemFlag\x12\x18\n\x07enabled\x18\x01 \x01(\x08R\x07enabled\x12\x16\n\x06source\x18\x02 \x01(\tR\x06source"f\n\x12OrgCreationSetting\x128\n\x06policy\x18\x01 \x01(\x0e2 .superadmin.v1.OrgCreationPolicyR\x06policy\x12\x16\n\x06source\x18\x02 \x01(\tR\x06source"\xa0\x01\n\x0cSystemConfig\x12J\n\x13public_registration\x18\x01 \x01(\x0b2\x19.superadmin.v1.SystemFlagR\x12publicRegistration\x12D\n\x0corg_creation\x18\x02 \x01(\x0b2!.superadmin.v1.OrgCreationSettingR\x0borgCreation"W\n\x1bSetOrgCreationPolicyRequest\x128\n\x06policy\x18\x01 \x01(\x0e2 .superadmin.v1.OrgCreationPolicyR\x06policy"S\n\x1cSetOrgCreationPolicyResponse\x123\n\x06config\x18\x01 \x01(\x0b2\x1b.superadmin.v1.SystemConfigR\x06config"\x18\n\x16GetSystemConfigRequest"N\n\x17GetSystemConfigResponse\x123\n\x06config\x18\x01 \x01(\x0b2\x1b.superadmin.v1.SystemConfigR\x06config"8\n\x1cSetPublicRegistrationRequest\x12\x18\n\x07enabled\x18\x01 \x01(\x08R\x07enabled"T\n\x1dSetPublicRegistrationResponse\x123\n\x06config\x18\x01 \x01(\x0b2\x1b.superadmin.v1.SystemConfigR\x06config"H\n\tMfaPolicy\x12;\n\x1arequired_for_system_admins\x18\x01 \x01(\x08R\x17requiredForSystemAdmins"\x15\n\x13GetMfaPolicyRequest"H\n\x14GetMfaPolicyResponse\x120\n\x06policy\x18\x01 \x01(\x0b2\x18.superadmin.v1.MfaPolicyR\x06policy"R\n\x13SetMfaPolicyRequest\x12;\n\x1arequired_for_system_admins\x18\x01 \x01(\x08R\x17requiredForSystemAdmins"H\n\x14SetMfaPolicyResponse\x120\n\x06policy\x18\x01 \x01(\x0b2\x18.superadmin.v1.MfaPolicyR\x06policy"\xda\x03\n\x17RealtimeBufferPreflight\x12,\n\x0feviction_policy\x18\x01 \x01(\tH\x00R\x0eevictionPolicy\x88\x01\x01\x12,\n\x0fmaxmemory_bytes\x18\x02 \x01(\x03H\x01R\x0emaxmemoryBytes\x88\x01\x01\x12$\n\x0baof_enabled\x18\x03 \x01(\x08H\x02R\naofEnabled\x88\x01\x01\x12=\n\x18rdb_snapshots_configured\x18\x04 \x01(\x08H\x03R\x16rdbSnapshotsConfigured\x88\x01\x01\x12\x1f\n\x0bloss_window\x18\x05 \x01(\tR\nlossWindow\x12%\n\x0evalkey_version\x18\x06 \x01(\tR\rvalkeyVersion\x12/\n\x14valkey_run_id_prefix\x18\x07 \x01(\tR\x11valkeyRunIdPrefix\x120\n\x14pending_budget_bytes\x18\x08 \x01(\x03R\x12pendingBudgetBytesB\x12\n\x10_eviction_policyB\x12\n\x10_maxmemory_bytesB\x0e\n\x0c_aof_enabledB\x1b\n\x19_rdb_snapshots_configured"\xc7\x01\n\x14RealtimeBufferTotals\x12#\n\rpending_bytes\x18\x01 \x01(\x03R\x0cpendingBytes\x12\'\n\x0fpending_records\x18\x02 \x01(\x03R\x0ependingRecords\x12+\n\x11pending_documents\x18\x03 \x01(\x03R\x10pendingDocuments\x124\n\x16oldest_pending_seconds\x18\x04 \x01(\x01R\x14oldestPendingSeconds"\x89\x05\n\x14RealtimeBufferStatus\x12>\n\x07verdict\x18\x01 \x01(\x0e2$.superadmin.v1.RealtimeBufferVerdictR\x07verdict\x12%\n\x0epreflight_mode\x18\x02 \x01(\tR\rpreflightMode\x125\n\x17pending_budget_from_env\x18\x03 \x01(\x08R\x14pendingBudgetFromEnv\x12D\n\tpreflight\x18\x04 \x01(\x0b2&.superadmin.v1.RealtimeBufferPreflightR\tpreflight\x12;\n\x06totals\x18\x05 \x01(\x0b2#.superadmin.v1.RealtimeBufferTotalsR\x06totals\x12W\n\x0cepoch_resets\x18\x06 \x03(\x0b24.superadmin.v1.RealtimeBufferStatus.EpochResetsEntryR\x0bepochResets\x12o\n\x14poisoned_checkpoints\x18\x07 \x03(\x0b2<.superadmin.v1.RealtimeBufferStatus.PoisonedCheckpointsEntryR\x13poisonedCheckpoints\x1a>\n\x10EpochResetsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1aF\n\x18PoisonedCheckpointsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01" \n\x1eGetRealtimeBufferStatusRequest"^\n\x1fGetRealtimeBufferStatusResponse\x12;\n\x06status\x18\x01 \x01(\x0b2#.superadmin.v1.RealtimeBufferStatusR\x06status*\xcf\x01\n\x11OrgCreationPolicy\x12#\n\x1fORG_CREATION_POLICY_UNSPECIFIED\x10\x00\x12&\n"ORG_CREATION_POLICY_OPERATORS_ONLY\x10\x01\x12,\n(ORG_CREATION_POLICY_OPERATORS_AND_OWNERS\x10\x02\x12\x1f\n\x1bORG_CREATION_POLICY_MEMBERS\x10\x03\x12\x1e\n\x1aORG_CREATION_POLICY_ANYONE\x10\x04*\xd5\x01\n\x15RealtimeBufferVerdict\x12\'\n#REALTIME_BUFFER_VERDICT_UNSPECIFIED\x10\x00\x12#\n\x1fREALTIME_BUFFER_VERDICT_NOT_RUN\x10\x01\x12#\n\x1fREALTIME_BUFFER_VERDICT_ENABLED\x10\x02\x12$\n REALTIME_BUFFER_VERDICT_DISABLED\x10\x03\x12#\n\x1fREALTIME_BUFFER_VERDICT_UNKNOWN\x10\x042\x94\x05\n\x13SystemConfigService\x12b\n\x0fGetSystemConfig\x12%.superadmin.v1.GetSystemConfigRequest\x1a&.superadmin.v1.GetSystemConfigResponse"\x00\x12t\n\x15SetPublicRegistration\x12+.superadmin.v1.SetPublicRegistrationRequest\x1a,.superadmin.v1.SetPublicRegistrationResponse"\x00\x12q\n\x14SetOrgCreationPolicy\x12*.superadmin.v1.SetOrgCreationPolicyRequest\x1a+.superadmin.v1.SetOrgCreationPolicyResponse"\x00\x12Y\n\x0cGetMfaPolicy\x12".superadmin.v1.GetMfaPolicyRequest\x1a#.superadmin.v1.GetMfaPolicyResponse"\x00\x12Y\n\x0cSetMfaPolicy\x12".superadmin.v1.SetMfaPolicyRequest\x1a#.superadmin.v1.SetMfaPolicyResponse"\x00\x12z\n\x17GetRealtimeBufferStatus\x12-.superadmin.v1.GetRealtimeBufferStatusRequest\x1a..superadmin.v1.GetRealtimeBufferStatusResponse"\x00BAZ?github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1b\x06proto3',
+    b'\n!superadmin/v1/system_config.proto\x12\rsuperadmin.v1">\n\nSystemFlag\x12\x18\n\x07enabled\x18\x01 \x01(\x08R\x07enabled\x12\x16\n\x06source\x18\x02 \x01(\tR\x06source"f\n\x12OrgCreationSetting\x128\n\x06policy\x18\x01 \x01(\x0e2 .superadmin.v1.OrgCreationPolicyR\x06policy\x12\x16\n\x06source\x18\x02 \x01(\tR\x06source"y\n\x1bAccountDeletionGraceSetting\x12\x12\n\x04days\x18\x01 \x01(\x05R\x04days\x12\x16\n\x06source\x18\x02 \x01(\tR\x06source\x12.\n\x13server_default_days\x18\x03 \x01(\x05R\x11serverDefaultDays"\x82\x02\n\x0cSystemConfig\x12J\n\x13public_registration\x18\x01 \x01(\x0b2\x19.superadmin.v1.SystemFlagR\x12publicRegistration\x12D\n\x0corg_creation\x18\x02 \x01(\x0b2!.superadmin.v1.OrgCreationSettingR\x0borgCreation\x12`\n\x16account_deletion_grace\x18\x03 \x01(\x0b2*.superadmin.v1.AccountDeletionGraceSettingR\x14accountDeletionGrace"t\n"SetAccountDeletionGraceDaysRequest\x12\x17\n\x04days\x18\x01 \x01(\x05H\x00R\x04days\x88\x01\x01\x12,\n\x12use_server_default\x18\x02 \x01(\x08R\x10useServerDefaultB\x07\n\x05_days"Z\n#SetAccountDeletionGraceDaysResponse\x123\n\x06config\x18\x01 \x01(\x0b2\x1b.superadmin.v1.SystemConfigR\x06config"W\n\x1bSetOrgCreationPolicyRequest\x128\n\x06policy\x18\x01 \x01(\x0e2 .superadmin.v1.OrgCreationPolicyR\x06policy"S\n\x1cSetOrgCreationPolicyResponse\x123\n\x06config\x18\x01 \x01(\x0b2\x1b.superadmin.v1.SystemConfigR\x06config"\x18\n\x16GetSystemConfigRequest"N\n\x17GetSystemConfigResponse\x123\n\x06config\x18\x01 \x01(\x0b2\x1b.superadmin.v1.SystemConfigR\x06config"8\n\x1cSetPublicRegistrationRequest\x12\x18\n\x07enabled\x18\x01 \x01(\x08R\x07enabled"T\n\x1dSetPublicRegistrationResponse\x123\n\x06config\x18\x01 \x01(\x0b2\x1b.superadmin.v1.SystemConfigR\x06config"H\n\tMfaPolicy\x12;\n\x1arequired_for_system_admins\x18\x01 \x01(\x08R\x17requiredForSystemAdmins"\x15\n\x13GetMfaPolicyRequest"H\n\x14GetMfaPolicyResponse\x120\n\x06policy\x18\x01 \x01(\x0b2\x18.superadmin.v1.MfaPolicyR\x06policy"R\n\x13SetMfaPolicyRequest\x12;\n\x1arequired_for_system_admins\x18\x01 \x01(\x08R\x17requiredForSystemAdmins"H\n\x14SetMfaPolicyResponse\x120\n\x06policy\x18\x01 \x01(\x0b2\x18.superadmin.v1.MfaPolicyR\x06policy"\xda\x03\n\x17RealtimeBufferPreflight\x12,\n\x0feviction_policy\x18\x01 \x01(\tH\x00R\x0eevictionPolicy\x88\x01\x01\x12,\n\x0fmaxmemory_bytes\x18\x02 \x01(\x03H\x01R\x0emaxmemoryBytes\x88\x01\x01\x12$\n\x0baof_enabled\x18\x03 \x01(\x08H\x02R\naofEnabled\x88\x01\x01\x12=\n\x18rdb_snapshots_configured\x18\x04 \x01(\x08H\x03R\x16rdbSnapshotsConfigured\x88\x01\x01\x12\x1f\n\x0bloss_window\x18\x05 \x01(\tR\nlossWindow\x12%\n\x0evalkey_version\x18\x06 \x01(\tR\rvalkeyVersion\x12/\n\x14valkey_run_id_prefix\x18\x07 \x01(\tR\x11valkeyRunIdPrefix\x120\n\x14pending_budget_bytes\x18\x08 \x01(\x03R\x12pendingBudgetBytesB\x12\n\x10_eviction_policyB\x12\n\x10_maxmemory_bytesB\x0e\n\x0c_aof_enabledB\x1b\n\x19_rdb_snapshots_configured"\xc7\x01\n\x14RealtimeBufferTotals\x12#\n\rpending_bytes\x18\x01 \x01(\x03R\x0cpendingBytes\x12\'\n\x0fpending_records\x18\x02 \x01(\x03R\x0ependingRecords\x12+\n\x11pending_documents\x18\x03 \x01(\x03R\x10pendingDocuments\x124\n\x16oldest_pending_seconds\x18\x04 \x01(\x01R\x14oldestPendingSeconds"\x89\x05\n\x14RealtimeBufferStatus\x12>\n\x07verdict\x18\x01 \x01(\x0e2$.superadmin.v1.RealtimeBufferVerdictR\x07verdict\x12%\n\x0epreflight_mode\x18\x02 \x01(\tR\rpreflightMode\x125\n\x17pending_budget_from_env\x18\x03 \x01(\x08R\x14pendingBudgetFromEnv\x12D\n\tpreflight\x18\x04 \x01(\x0b2&.superadmin.v1.RealtimeBufferPreflightR\tpreflight\x12;\n\x06totals\x18\x05 \x01(\x0b2#.superadmin.v1.RealtimeBufferTotalsR\x06totals\x12W\n\x0cepoch_resets\x18\x06 \x03(\x0b24.superadmin.v1.RealtimeBufferStatus.EpochResetsEntryR\x0bepochResets\x12o\n\x14poisoned_checkpoints\x18\x07 \x03(\x0b2<.superadmin.v1.RealtimeBufferStatus.PoisonedCheckpointsEntryR\x13poisonedCheckpoints\x1a>\n\x10EpochResetsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1aF\n\x18PoisonedCheckpointsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01" \n\x1eGetRealtimeBufferStatusRequest"^\n\x1fGetRealtimeBufferStatusResponse\x12;\n\x06status\x18\x01 \x01(\x0b2#.superadmin.v1.RealtimeBufferStatusR\x06status*\xcf\x01\n\x11OrgCreationPolicy\x12#\n\x1fORG_CREATION_POLICY_UNSPECIFIED\x10\x00\x12&\n"ORG_CREATION_POLICY_OPERATORS_ONLY\x10\x01\x12,\n(ORG_CREATION_POLICY_OPERATORS_AND_OWNERS\x10\x02\x12\x1f\n\x1bORG_CREATION_POLICY_MEMBERS\x10\x03\x12\x1e\n\x1aORG_CREATION_POLICY_ANYONE\x10\x04*\xd5\x01\n\x15RealtimeBufferVerdict\x12\'\n#REALTIME_BUFFER_VERDICT_UNSPECIFIED\x10\x00\x12#\n\x1fREALTIME_BUFFER_VERDICT_NOT_RUN\x10\x01\x12#\n\x1fREALTIME_BUFFER_VERDICT_ENABLED\x10\x02\x12$\n REALTIME_BUFFER_VERDICT_DISABLED\x10\x03\x12#\n\x1fREALTIME_BUFFER_VERDICT_UNKNOWN\x10\x042\x9d\x06\n\x13SystemConfigService\x12b\n\x0fGetSystemConfig\x12%.superadmin.v1.GetSystemConfigRequest\x1a&.superadmin.v1.GetSystemConfigResponse"\x00\x12t\n\x15SetPublicRegistration\x12+.superadmin.v1.SetPublicRegistrationRequest\x1a,.superadmin.v1.SetPublicRegistrationResponse"\x00\x12q\n\x14SetOrgCreationPolicy\x12*.superadmin.v1.SetOrgCreationPolicyRequest\x1a+.superadmin.v1.SetOrgCreationPolicyResponse"\x00\x12\x86\x01\n\x1bSetAccountDeletionGraceDays\x121.superadmin.v1.SetAccountDeletionGraceDaysRequest\x1a2.superadmin.v1.SetAccountDeletionGraceDaysResponse"\x00\x12Y\n\x0cGetMfaPolicy\x12".superadmin.v1.GetMfaPolicyRequest\x1a#.superadmin.v1.GetMfaPolicyResponse"\x00\x12Y\n\x0cSetMfaPolicy\x12".superadmin.v1.SetMfaPolicyRequest\x1a#.superadmin.v1.SetMfaPolicyResponse"\x00\x12z\n\x17GetRealtimeBufferStatus\x12-.superadmin.v1.GetRealtimeBufferStatusRequest\x1a..superadmin.v1.GetRealtimeBufferStatusResponse"\x00BAZ?github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1b\x06proto3',
     [],
     {
         "SystemFlag": SystemFlag,
         "OrgCreationSetting": OrgCreationSetting,
+        "AccountDeletionGraceSetting": AccountDeletionGraceSetting,
         "SystemConfig": SystemConfig,
+        "SetAccountDeletionGraceDaysRequest": SetAccountDeletionGraceDaysRequest,
+        "SetAccountDeletionGraceDaysResponse": SetAccountDeletionGraceDaysResponse,
         "SetOrgCreationPolicyRequest": SetOrgCreationPolicyRequest,
         "SetOrgCreationPolicyResponse": SetOrgCreationPolicyResponse,
         "GetSystemConfigRequest": GetSystemConfigRequest,

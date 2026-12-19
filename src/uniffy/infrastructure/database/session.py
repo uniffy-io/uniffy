@@ -295,3 +295,12 @@ async def close_db() -> None:
         _engine = None
         _async_session_maker = None
         logger.info("Database connection closed")
+
+
+async def allow_long_statements(session: AsyncSession) -> None:
+    """Lift the statement timeout for the rest of this transaction.
+
+    For maintenance that reads a whole table by design, in a worker whose own time budget
+    bounds it. Never on a request path.
+    """
+    await session.execute(text("SET LOCAL statement_timeout = 0"))

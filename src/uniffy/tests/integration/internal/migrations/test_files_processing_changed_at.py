@@ -8,11 +8,11 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -71,18 +71,19 @@ async def test_unfinished_files_take_their_update_time_and_status_indexes_go(
     engine = create_async_engine(get_database_url())
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            user = User(username="processor", email="processor@example.test")
-            session.add(user)
+            user_id = await _insert_user(
+                session, username="processor", email="processor@example.test"
+            )
             await session.flush()
             org_id = await _insert_organization(session, name="Files", slug="files")
             pending = await _insert_file(
-                session, organization_id=org_id, owner_id=user.id, thumbnail_status="PENDING"
+                session, organization_id=org_id, owner_id=user_id, thumbnail_status="PENDING"
             )
             processing = await _insert_file(
-                session, organization_id=org_id, owner_id=user.id, thumbnail_status="PROCESSING"
+                session, organization_id=org_id, owner_id=user_id, thumbnail_status="PROCESSING"
             )
             finished = await _insert_file(
-                session, organization_id=org_id, owner_id=user.id, thumbnail_status="COMPLETED"
+                session, organization_id=org_id, owner_id=user_id, thumbnail_status="COMPLETED"
             )
             await session.commit()
     finally:

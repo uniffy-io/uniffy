@@ -40,6 +40,18 @@ An account reads Inactive when a platform operator deactivates it. That is a dif
 
 Their row stays in the roster, so the audit trail stays intact. A removed member leaves the roster instead.
 
+## Deleted accounts
+
+A member can delete their own account. From that moment their row reads Inactive, exactly like a deactivated account, and they are gone from the people directory. You do not see why. A person's decision to leave is theirs to share.
+
+The account then waits out its **grace period**. If the person restores it, the row turns active again with everything they had.
+
+When the grace period ends the account is erased and the row leaves the roster. What they shared stays with your organization. Each item passes to someone who could already open it, and an item open to everyone passes to the organization owner. Their time records stay. Their messages and comments stay where they were and show **Deleted user** as the author, unless the person chose to have them erased when they confirmed.
+
+What was private to them is destroyed. Nobody could open it before, and nobody inherits it now.
+
+Automations they owned on shared agents pass on switched off. Turn one back on only after you have read what it does, because from then on it runs as you.
+
 ## Agent spend quotas
 
 Each member can carry a monthly cap on agent spend, counted across every agent in the organization rather than per agent.

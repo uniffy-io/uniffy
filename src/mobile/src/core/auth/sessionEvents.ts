@@ -39,6 +39,15 @@ export async function listUnsyncedOrganizations(userId: string): Promise<string[
   return [...new Set(results.flat())];
 }
 
+/** Null when every edit is saved. A check that failed names no organization but still asks, so
+ * it resolves an empty list. */
+export function findUnsyncedOrganizations(userId: string): Promise<readonly string[] | null> {
+  return listUnsyncedOrganizations(userId).then(
+    (ids) => (ids.length ? ids : null),
+    () => [],
+  );
+}
+
 // Fired when the refresh token is definitively rejected by the server. The
 // auth provider subscribes and drops the app back to the login screen; without
 // this signal an expired session would keep browsing dead screens.

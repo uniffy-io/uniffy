@@ -9,13 +9,13 @@ from sqlalchemy import select
 from uniffy.core.content.mentions import publish_mention_state
 from uniffy.core.errors import NotFoundError, PermissionDeniedError
 from uniffy.core.models.files.file import File
-from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.folder import Folder
 from uniffy.core.models.files.multipart_upload import MultipartUpload
 from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import (
     ContentType,
 )
+from uniffy.domains.files.purge import remove_stored_objects, stage_file_purges
 from uniffy.domains.files.search import FileSearchOperations
 from uniffy.domains.tags.operations import TagOperations
 
@@ -234,35 +234,19 @@ class FolderTrashOperations:
             await file_ops._require_delete(user_id, organization_id, file)
 
         # Safe to delete all files (ownership verified)
-        if permanent and files:
-            storage = self.folders.storage
-
-            # Break FK constraint: clear current_version_id before deleting versions
-            for file in files:
-                file.current_version_id = None
-            await self.session.flush()
-
-            # Delete all file versions and their S3 objects
-            for file in files:
-                versions_result = await self.session.execute(
-                    select(FileVersion).where(FileVersion.file_id == file.id)
-                )
-                for version in versions_result.scalars().all():
-                    await storage.delete_object(version.storage_key)
-                    await self.session.delete(version)
-            await self.session.flush()
-
         indexer = self.folders.search_indexer
         tag_ops = TagOperations(self.session, indexer)
-        for file in files:
+        file_ids = [file.id for file in files]
+        if permanent:
+            purges = await stage_file_purges(self.session, files)
+            await remove_stored_objects(self.folders.storage, purges)
+        for file_id, file in zip(file_ids, files, strict=True):
             if permanent:
-                await self.folders.storage.delete_object(file.storage_key)
                 await tag_ops.unassign_all_for_urn(
                     actor_id=user_id,
                     organization_id=organization_id,
-                    content_urn=build_content_urn(ContentType.FILE, file.id),
+                    content_urn=build_content_urn(ContentType.FILE, file_id),
                 )
-                await self.session.delete(file)
             else:
                 file.is_deleted = True
                 file.deleted_at = datetime.now(UTC)
@@ -270,13 +254,10 @@ class FolderTrashOperations:
             # permanent vs soft delete -- a soft-deleted file should
             # not show up in global search either.
             try:
-                await indexer.remove(build_content_urn(ContentType.FILE, file.id))
+                await indexer.remove(build_content_urn(ContentType.FILE, file_id))
             except Exception:
-                logger.warning(f"Search remove failed for file {file.id}")
+                logger.warning(f"Search remove failed for file {file_id}")
             files_deleted += 1
-
-        if permanent and files:
-            await self.session.flush()
 
         # Get child folders
         folders_result = await self.session.execute(

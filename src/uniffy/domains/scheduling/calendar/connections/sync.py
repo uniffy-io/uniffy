@@ -688,27 +688,11 @@ class _Round:
         self.outcome.deleted += 1
 
     async def _hand_over(self, event_id: UUID, heir: CalendarEventLink) -> None:
-        """The meeting moves to the calendar of the member whose copy now carries it."""
-        home = (
-            await self.session.execute(
-                select(ConnectedCalendar.calendar_id, CalendarConnection.owner_id)
-                .join(CalendarConnection, CalendarConnection.id == ConnectedCalendar.connection_id)
-                .where(ConnectedCalendar.id == heir.connected_calendar_id)
-            )
-        ).first()
-        if home is None or home.calendar_id is None:
+        if await stage_copy_takeover(self.session, self.people, event_id, heir) is None:
             return
-        await self.session.execute(
-            update(CalendarEvent)
-            .where(or_(CalendarEvent.id == event_id, CalendarEvent.recurrence_id == event_id))
-            .values(calendar_id=home.calendar_id, organizer_id=home.owner_id)
-        )
         # The departing owner removed it from their own calendar: they no longer attend.
         await self.people.ensure_attendee(
             event_id, self.target.owner_id, AttendeeStatus.DECLINED, AttendeeRole.REQUIRED
-        )
-        await self.people.ensure_attendee(
-            event_id, home.owner_id, AttendeeStatus.ACCEPTED, AttendeeRole.ORGANIZER
         )
 
     async def _delete_events(self, event_ids: list[UUID], *, with_occurrences: bool = False) -> None:
@@ -767,6 +751,30 @@ class _Round:
         for link in stale:
             if link.event_id in in_window:
                 await self._remove(link.provider_event_id)
+
+
+async def stage_copy_takeover(
+    session: AsyncSession, people: PeopleSync, event_id: UUID, heir: CalendarEventLink
+) -> UUID | None:
+    """The meeting moves to the calendar of the member whose copy now carries it."""
+    home = (
+        await session.execute(
+            select(ConnectedCalendar.calendar_id, CalendarConnection.owner_id)
+            .join(CalendarConnection, CalendarConnection.id == ConnectedCalendar.connection_id)
+            .where(ConnectedCalendar.id == heir.connected_calendar_id)
+        )
+    ).first()
+    if home is None or home.calendar_id is None:
+        return None
+    await session.execute(
+        update(CalendarEvent)
+        .where(or_(CalendarEvent.id == event_id, CalendarEvent.recurrence_id == event_id))
+        .values(calendar_id=home.calendar_id, organizer_id=home.owner_id)
+    )
+    await people.ensure_attendee(
+        event_id, home.owner_id, AttendeeStatus.ACCEPTED, AttendeeRole.ORGANIZER
+    )
+    return home.owner_id
 
 
 async def stage_provider_changes(

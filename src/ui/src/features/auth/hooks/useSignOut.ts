@@ -151,6 +151,8 @@ export interface SignOutOptions {
   discardUnsynced?: boolean;
   /** Where the tab lands signed out instead of `/auth`, in place of the current entry. */
   returnTo?: string;
+  /** The server already ended every session of the account, so no logout call goes out. */
+  sessionEnded?: boolean;
 }
 
 /**
@@ -168,7 +170,7 @@ export function useSignOut(): (options?: SignOutOptions) => Promise<boolean> {
     async (options?: SignOutOptions) => {
       if (!options?.discardUnsynced && (await scanUnsyncedEdits(userId))) return false;
       void dispatch(cancelRecording());
-      if (refreshToken) {
+      if (refreshToken && !options?.sessionEnded) {
         const client = createClient(AuthService, unaryTransport);
         client.logout({ refreshToken }).catch(() => {});
       }

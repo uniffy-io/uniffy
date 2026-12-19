@@ -268,7 +268,7 @@ class PlatformOrgOwner(Message[_PlatformOrgOwnerFields]):
         full_name: str
         joined_at: Timestamp | None
 
-_PlatformUserSummaryFields: TypeAlias = Literal["id", "email", "username", "full_name", "is_active", "is_system_admin", "email_verified", "mfa_enabled", "org_memberships_count", "last_login_at", "created_at"]
+_PlatformUserSummaryFields: TypeAlias = Literal["id", "email", "username", "full_name", "is_active", "is_system_admin", "email_verified", "mfa_enabled", "org_memberships_count", "last_login_at", "created_at", "deletion_scheduled_for", "erased_at"]
 
 class PlatformUserSummary(Message[_PlatformUserSummaryFields]):
     """
@@ -328,9 +328,21 @@ class PlatformUserSummary(Message[_PlatformUserSummaryFields]):
             ```proto
             optional google.protobuf.Timestamp created_at = 11;
             ```
+        deletion_scheduled_for:
+            Set while the account is locked awaiting erasure.
+
+            ```proto
+            optional google.protobuf.Timestamp deletion_scheduled_for = 12;
+            ```
+        erased_at:
+            Set once the account is erased; the row is an anonymous placeholder.
+
+            ```proto
+            optional google.protobuf.Timestamp erased_at = 13;
+            ```
     """
 
-    __slots__ = ("id", "email", "username", "full_name", "is_active", "is_system_admin", "email_verified", "mfa_enabled", "org_memberships_count", "last_login_at", "created_at")
+    __slots__ = ("id", "email", "username", "full_name", "is_active", "is_system_admin", "email_verified", "mfa_enabled", "org_memberships_count", "last_login_at", "created_at", "deletion_scheduled_for", "erased_at")
 
     if TYPE_CHECKING:
 
@@ -348,6 +360,8 @@ class PlatformUserSummary(Message[_PlatformUserSummaryFields]):
             org_memberships_count: int = 0,
             last_login_at: Timestamp | None = None,
             created_at: Timestamp | None = None,
+            deletion_scheduled_for: Timestamp | None = None,
+            erased_at: Timestamp | None = None,
         ) -> None:
             pass
 
@@ -362,6 +376,8 @@ class PlatformUserSummary(Message[_PlatformUserSummaryFields]):
         org_memberships_count: int
         last_login_at: Timestamp | None
         created_at: Timestamp | None
+        deletion_scheduled_for: Timestamp | None
+        erased_at: Timestamp | None
 
 _PlatformUserDetailFields: TypeAlias = Literal["summary", "memberships"]
 
@@ -1509,6 +1525,172 @@ class ForceLogoutUserResponse(Message[_ForceLogoutUserResponseFields]):
         ) -> None:
             pass
 
+_ScheduleUserDeletionRequestFields: TypeAlias = Literal["user_id", "reason", "skip_grace", "delete_authored_content", "password", "second_factor_code", "second_factor_method"]
+
+class ScheduleUserDeletionRequest(Message[_ScheduleUserDeletionRequestFields]):
+    """
+    ```proto
+    message superadmin.v1.ScheduleUserDeletionRequest
+    ```
+
+    Attributes:
+        user_id:
+            ```proto
+            string user_id = 1;
+            ```
+        reason:
+            ```proto
+            string reason = 2;
+            ```
+        skip_grace:
+            ```proto
+            bool skip_grace = 3;
+            ```
+        delete_authored_content:
+            Also destroy the person's own messages and comments in shared spaces.
+
+            ```proto
+            bool delete_authored_content = 4;
+            ```
+        password:
+            The operator's own password, required with ``skip_grace``: nothing undoes
+            that erasure, so a session alone does not authorize it. A wrong password
+            or code answers PERMISSION_DENIED with reason ``reauth_failed``.
+
+            ```proto
+            optional string password = 5;
+            ```
+        second_factor_code:
+            Required with ``skip_grace`` when the operator has two-factor
+            authentication on; a missing one answers FAILED_PRECONDITION with reason
+            ``second_factor_required``.
+
+            ```proto
+            optional string second_factor_code = 6;
+            ```
+        second_factor_method:
+            ``totp`` (default) or ``recovery_code``.
+
+            ```proto
+            optional string second_factor_method = 7;
+            ```
+    """
+
+    __slots__ = ("user_id", "reason", "skip_grace", "delete_authored_content", "password", "second_factor_code", "second_factor_method")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            user_id: str = "",
+            reason: str = "",
+            skip_grace: bool = False,
+            delete_authored_content: bool = False,
+            password: str | None = None,
+            second_factor_code: str | None = None,
+            second_factor_method: str | None = None,
+        ) -> None:
+            pass
+
+        user_id: str
+        reason: str
+        skip_grace: bool
+        delete_authored_content: bool
+        password: str
+        second_factor_code: str
+        second_factor_method: str
+
+_ScheduleUserDeletionResponseFields: TypeAlias = Literal["user"]
+
+class ScheduleUserDeletionResponse(Message[_ScheduleUserDeletionResponseFields]):
+    """
+    ```proto
+    message superadmin.v1.ScheduleUserDeletionResponse
+    ```
+
+    Attributes:
+        user:
+            ```proto
+            optional superadmin.v1.PlatformUserDetail user = 1;
+            ```
+    """
+
+    __slots__ = ("user",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            user: PlatformUserDetail | None = None,
+        ) -> None:
+            pass
+
+        user: PlatformUserDetail | None
+
+_CancelUserDeletionRequestFields: TypeAlias = Literal["user_id", "reason"]
+
+class CancelUserDeletionRequest(Message[_CancelUserDeletionRequestFields]):
+    """
+    ```proto
+    message superadmin.v1.CancelUserDeletionRequest
+    ```
+
+    Attributes:
+        user_id:
+            ```proto
+            string user_id = 1;
+            ```
+        reason:
+            ```proto
+            string reason = 2;
+            ```
+    """
+
+    __slots__ = ("user_id", "reason")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            user_id: str = "",
+            reason: str = "",
+        ) -> None:
+            pass
+
+        user_id: str
+        reason: str
+
+_CancelUserDeletionResponseFields: TypeAlias = Literal["user"]
+
+class CancelUserDeletionResponse(Message[_CancelUserDeletionResponseFields]):
+    """
+    ```proto
+    message superadmin.v1.CancelUserDeletionResponse
+    ```
+
+    Attributes:
+        user:
+            ```proto
+            optional superadmin.v1.PlatformUserDetail user = 1;
+            ```
+    """
+
+    __slots__ = ("user",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            user: PlatformUserDetail | None = None,
+        ) -> None:
+            pass
+
+        user: PlatformUserDetail | None
+
 _SetSystemAdminRequestFields: TypeAlias = Literal["user_id", "is_system_admin", "reason"]
 
 class SetSystemAdminRequest(Message[_SetSystemAdminRequestFields]):
@@ -1579,7 +1761,7 @@ class SetSystemAdminResponse(Message[_SetSystemAdminResponseFields]):
 
 
 _DESC = file_desc(
-    b'\n$superadmin/v1/system_directory.proto\x12\rsuperadmin.v1\x1a\x1fgoogle/protobuf/timestamp.proto"\x96\x05\n\x1bPlatformOrganizationSummary\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n\x04slug\x18\x03 \x01(\tR\x04slug\x12\x12\n\x04plan\x18\x04 \x01(\tR\x04plan\x12!\n\x0cmember_count\x18\x05 \x01(\x05R\x0bmemberCount\x12,\n\x12mail_config_source\x18\x06 \x01(\tR\x10mailConfigSource\x12-\n\x12encryption_version\x18\x07 \x01(\x05R\x11encryptionVersion\x12I\n\x10last_activity_at\x18\x08 \x01(\x0b2\x1a.google.protobuf.TimestampH\x00R\x0elastActivityAt\x88\x01\x01\x12C\n\rlast_login_at\x18\t \x01(\x0b2\x1a.google.protobuf.TimestampH\x01R\x0blastLoginAt\x88\x01\x01\x12!\n\x0cis_suspended\x18\n \x01(\x08R\x0bisSuspended\x12>\n\ndeleted_at\x18\x0b \x01(\x0b2\x1a.google.protobuf.TimestampH\x02R\tdeletedAt\x88\x01\x01\x12:\n\x08purge_at\x18\x0c \x01(\x0b2\x1a.google.protobuf.TimestampH\x03R\x07purgeAt\x88\x01\x01\x129\n\ncreated_at\x18\r \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAtB\x13\n\x11_last_activity_atB\x10\n\x0e_last_login_atB\r\n\x0b_deleted_atB\x0b\n\t_purge_at"\x8e\x03\n\x1aPlatformOrganizationDetail\x12D\n\x07summary\x18\x01 \x01(\x0b2*.superadmin.v1.PlatformOrganizationSummaryR\x07summary\x12\x16\n\x06domain\x18\x02 \x01(\tR\x06domain\x12\x19\n\x08logo_url\x18\x03 \x01(\tR\x07logoUrl\x127\n\x06owners\x18\x04 \x03(\x0b2\x1f.superadmin.v1.PlatformOrgOwnerR\x06owners\x120\n\x11suspension_reason\x18\x05 \x01(\tH\x00R\x10suspensionReason\x88\x01\x01\x12,\n\x0fdeletion_reason\x18\x06 \x01(\tH\x01R\x0edeletionReason\x88\x01\x01\x12$\n\x0bmax_members\x18\x07 \x01(\x05H\x02R\nmaxMembers\x88\x01\x01B\x14\n\x12_suspension_reasonB\x12\n\x10_deletion_reasonB\x0e\n\x0c_max_members"\xaa\x01\n\x10PlatformOrgOwner\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12 \n\tfull_name\x18\x03 \x01(\tH\x00R\x08fullName\x88\x01\x01\x127\n\tjoined_at\x18\x04 \x01(\x0b2\x1a.google.protobuf.TimestampR\x08joinedAtB\x0c\n\n_full_name"\xda\x03\n\x13PlatformUserSummary\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x03 \x01(\tR\x08username\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12\x1b\n\tis_active\x18\x05 \x01(\x08R\x08isActive\x12&\n\x0fis_system_admin\x18\x06 \x01(\x08R\risSystemAdmin\x12%\n\x0eemail_verified\x18\x07 \x01(\x08R\remailVerified\x12\x1f\n\x0bmfa_enabled\x18\x08 \x01(\x08R\nmfaEnabled\x122\n\x15org_memberships_count\x18\t \x01(\x05R\x13orgMembershipsCount\x12C\n\rlast_login_at\x18\n \x01(\x0b2\x1a.google.protobuf.TimestampH\x01R\x0blastLoginAt\x88\x01\x01\x129\n\ncreated_at\x18\x0b \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAtB\x0c\n\n_full_nameB\x10\n\x0e_last_login_at"\x9b\x01\n\x12PlatformUserDetail\x12<\n\x07summary\x18\x01 \x01(\x0b2".superadmin.v1.PlatformUserSummaryR\x07summary\x12G\n\x0bmemberships\x18\x02 \x03(\x0b2%.superadmin.v1.PlatformUserMembershipR\x0bmemberships"\xf7\x02\n\x16PlatformUserMembership\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12+\n\x11organization_name\x18\x02 \x01(\tR\x10organizationName\x12+\n\x11organization_slug\x18\x03 \x01(\tR\x10organizationSlug\x12\x12\n\x04role\x18\x04 \x01(\tR\x04role\x127\n\tjoined_at\x18\x05 \x01(\x0b2\x1a.google.protobuf.TimestampR\x08joinedAt\x12\x1b\n\tis_active\x18\x06 \x01(\x08R\x08isActive\x12!\n\x0cis_suspended\x18\x07 \x01(\x08R\x0bisSuspended\x12>\n\ndeleted_at\x18\x08 \x01(\x0b2\x1a.google.protobuf.TimestampH\x00R\tdeletedAt\x88\x01\x01B\r\n\x0b_deleted_at"\xb3\x01\n\x18ListOrganizationsRequest\x12\x12\n\x04page\x18\x01 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x02 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x03 \x01(\tR\x06search\x12\'\n\x0finclude_deleted\x18\x04 \x01(\x08R\x0eincludeDeleted\x12%\n\x0eonly_suspended\x18\x05 \x01(\x08R\ronlySuspended"\xbf\x01\n\x19ListOrganizationsResponse\x12P\n\rorganizations\x18\x01 \x03(\x0b2*.superadmin.v1.PlatformOrganizationSummaryR\rorganizations\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount\x12\x12\n\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize"A\n\x16GetOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId"h\n\x17GetOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\x90\x01\n\x19CreateOrganizationRequest\x12\x12\n\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n\x04slug\x18\x02 \x01(\tR\x04slug\x12\x1f\n\x0bowner_email\x18\x03 \x01(\tR\nownerEmail\x12\x16\n\x06domain\x18\x04 \x01(\tR\x06domain\x12\x12\n\x04plan\x18\x05 \x01(\tR\x04plan"k\n\x1aCreateOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\xa0\x02\n\x19UpdateOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x17\n\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x17\n\x04slug\x18\x03 \x01(\tH\x01R\x04slug\x88\x01\x01\x12\x1b\n\x06domain\x18\x04 \x01(\tH\x02R\x06domain\x88\x01\x01\x12\x17\n\x04plan\x18\x05 \x01(\tH\x03R\x04plan\x88\x01\x01\x12$\n\x0bmax_members\x18\x06 \x01(\x05H\x04R\nmaxMembers\x88\x01\x01\x12\x16\n\x06reason\x18\x07 \x01(\tR\x06reasonB\x07\n\x05_nameB\x07\n\x05_slugB\t\n\x07_domainB\x07\n\x05_planB\x0e\n\x0c_max_members"k\n\x1aUpdateOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"]\n\x1aSuspendOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"l\n\x1bSuspendOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"_\n\x1cUnsuspendOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"n\n\x1dUnsuspendOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\x7f\n\x19DeleteOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12!\n\x0cconfirm_slug\x18\x02 \x01(\tR\x0bconfirmSlug\x12\x16\n\x06reason\x18\x03 \x01(\tR\x06reason"k\n\x1aDeleteOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"]\n\x1aRestoreOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"l\n\x1bRestoreOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\xb4\x01\n\x10ListUsersRequest\x12\x12\n\x04page\x18\x01 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x02 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x03 \x01(\tR\x06search\x12)\n\x10include_inactive\x18\x04 \x01(\x08R\x0fincludeInactive\x12,\n\x12only_system_admins\x18\x05 \x01(\x08R\x10onlySystemAdmins"\x9f\x01\n\x11ListUsersResponse\x128\n\x05users\x18\x01 \x03(\x0b2".superadmin.v1.PlatformUserSummaryR\x05users\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount\x12\x12\n\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize"\xbb\x02\n\x11CreateUserRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x02 \x01(\tR\x08username\x12\x1b\n\tfull_name\x18\x03 \x01(\tR\x08fullName\x12\x1a\n\x08password\x18\x04 \x01(\tR\x08password\x12%\n\x0eemail_verified\x18\x05 \x01(\x08R\remailVerified\x12&\n\x0fis_system_admin\x18\x06 \x01(\x08R\risSystemAdmin\x12\'\n\x0forganization_id\x18\x07 \x01(\tR\x0eorganizationId\x12+\n\x11organization_role\x18\x08 \x01(\tR\x10organizationRole\x12\x16\n\x06reason\x18\t \x01(\tR\x06reason"K\n\x12CreateUserResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user"\xe4\x02\n\x11UpdateUserRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x19\n\x05email\x18\x02 \x01(\tH\x00R\x05email\x88\x01\x01\x12\x1f\n\x08username\x18\x03 \x01(\tH\x01R\x08username\x88\x01\x01\x12 \n\tfull_name\x18\x04 \x01(\tH\x02R\x08fullName\x88\x01\x01\x12 \n\tis_active\x18\x05 \x01(\x08H\x03R\x08isActive\x88\x01\x01\x12*\n\x0eemail_verified\x18\x06 \x01(\x08H\x04R\remailVerified\x88\x01\x01\x12\x1f\n\x08password\x18\x07 \x01(\tH\x05R\x08password\x88\x01\x01\x12\x16\n\x06reason\x18\x08 \x01(\tR\x06reasonB\x08\n\x06_emailB\x0b\n\t_usernameB\x0c\n\n_full_nameB\x0c\n\n_is_activeB\x11\n\x0f_email_verifiedB\x0b\n\t_password"K\n\x12UpdateUserResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user")\n\x0eGetUserRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId"H\n\x0fGetUserResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user"I\n\x16ForceLogoutUserRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"\x19\n\x17ForceLogoutUserResponse"p\n\x15SetSystemAdminRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12&\n\x0fis_system_admin\x18\x02 \x01(\x08R\risSystemAdmin\x12\x16\n\x06reason\x18\x03 \x01(\tR\x06reason"O\n\x16SetSystemAdminResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user2\x87\x07\n\x1aSystemOrganizationsService\x12h\n\x11ListOrganizations\x12\'.superadmin.v1.ListOrganizationsRequest\x1a(.superadmin.v1.ListOrganizationsResponse"\x00\x12b\n\x0fGetOrganization\x12%.superadmin.v1.GetOrganizationRequest\x1a&.superadmin.v1.GetOrganizationResponse"\x00\x12k\n\x12CreateOrganization\x12(.superadmin.v1.CreateOrganizationRequest\x1a).superadmin.v1.CreateOrganizationResponse"\x00\x12k\n\x12UpdateOrganization\x12(.superadmin.v1.UpdateOrganizationRequest\x1a).superadmin.v1.UpdateOrganizationResponse"\x00\x12n\n\x13SuspendOrganization\x12).superadmin.v1.SuspendOrganizationRequest\x1a*.superadmin.v1.SuspendOrganizationResponse"\x00\x12t\n\x15UnsuspendOrganization\x12+.superadmin.v1.UnsuspendOrganizationRequest\x1a,.superadmin.v1.UnsuspendOrganizationResponse"\x00\x12k\n\x12DeleteOrganization\x12(.superadmin.v1.DeleteOrganizationRequest\x1a).superadmin.v1.DeleteOrganizationResponse"\x00\x12n\n\x13RestoreOrganization\x12).superadmin.v1.RestoreOrganizationRequest\x1a*.superadmin.v1.RestoreOrganizationResponse"\x002\xa1\x04\n\x12SystemUsersService\x12P\n\tListUsers\x12\x1f.superadmin.v1.ListUsersRequest\x1a .superadmin.v1.ListUsersResponse"\x00\x12J\n\x07GetUser\x12\x1d.superadmin.v1.GetUserRequest\x1a\x1e.superadmin.v1.GetUserResponse"\x00\x12S\n\nCreateUser\x12 .superadmin.v1.CreateUserRequest\x1a!.superadmin.v1.CreateUserResponse"\x00\x12S\n\nUpdateUser\x12 .superadmin.v1.UpdateUserRequest\x1a!.superadmin.v1.UpdateUserResponse"\x00\x12b\n\x0fForceLogoutUser\x12%.superadmin.v1.ForceLogoutUserRequest\x1a&.superadmin.v1.ForceLogoutUserResponse"\x00\x12_\n\x0eSetSystemAdmin\x12$.superadmin.v1.SetSystemAdminRequest\x1a%.superadmin.v1.SetSystemAdminResponse"\x00BAZ?github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1b\x06proto3',
+    b'\n$superadmin/v1/system_directory.proto\x12\rsuperadmin.v1\x1a\x1fgoogle/protobuf/timestamp.proto"\x96\x05\n\x1bPlatformOrganizationSummary\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n\x04slug\x18\x03 \x01(\tR\x04slug\x12\x12\n\x04plan\x18\x04 \x01(\tR\x04plan\x12!\n\x0cmember_count\x18\x05 \x01(\x05R\x0bmemberCount\x12,\n\x12mail_config_source\x18\x06 \x01(\tR\x10mailConfigSource\x12-\n\x12encryption_version\x18\x07 \x01(\x05R\x11encryptionVersion\x12I\n\x10last_activity_at\x18\x08 \x01(\x0b2\x1a.google.protobuf.TimestampH\x00R\x0elastActivityAt\x88\x01\x01\x12C\n\rlast_login_at\x18\t \x01(\x0b2\x1a.google.protobuf.TimestampH\x01R\x0blastLoginAt\x88\x01\x01\x12!\n\x0cis_suspended\x18\n \x01(\x08R\x0bisSuspended\x12>\n\ndeleted_at\x18\x0b \x01(\x0b2\x1a.google.protobuf.TimestampH\x02R\tdeletedAt\x88\x01\x01\x12:\n\x08purge_at\x18\x0c \x01(\x0b2\x1a.google.protobuf.TimestampH\x03R\x07purgeAt\x88\x01\x01\x129\n\ncreated_at\x18\r \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAtB\x13\n\x11_last_activity_atB\x10\n\x0e_last_login_atB\r\n\x0b_deleted_atB\x0b\n\t_purge_at"\x8e\x03\n\x1aPlatformOrganizationDetail\x12D\n\x07summary\x18\x01 \x01(\x0b2*.superadmin.v1.PlatformOrganizationSummaryR\x07summary\x12\x16\n\x06domain\x18\x02 \x01(\tR\x06domain\x12\x19\n\x08logo_url\x18\x03 \x01(\tR\x07logoUrl\x127\n\x06owners\x18\x04 \x03(\x0b2\x1f.superadmin.v1.PlatformOrgOwnerR\x06owners\x120\n\x11suspension_reason\x18\x05 \x01(\tH\x00R\x10suspensionReason\x88\x01\x01\x12,\n\x0fdeletion_reason\x18\x06 \x01(\tH\x01R\x0edeletionReason\x88\x01\x01\x12$\n\x0bmax_members\x18\x07 \x01(\x05H\x02R\nmaxMembers\x88\x01\x01B\x14\n\x12_suspension_reasonB\x12\n\x10_deletion_reasonB\x0e\n\x0c_max_members"\xaa\x01\n\x10PlatformOrgOwner\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12 \n\tfull_name\x18\x03 \x01(\tH\x00R\x08fullName\x88\x01\x01\x127\n\tjoined_at\x18\x04 \x01(\x0b2\x1a.google.protobuf.TimestampR\x08joinedAtB\x0c\n\n_full_name"\x98\x05\n\x13PlatformUserSummary\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x03 \x01(\tR\x08username\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12\x1b\n\tis_active\x18\x05 \x01(\x08R\x08isActive\x12&\n\x0fis_system_admin\x18\x06 \x01(\x08R\risSystemAdmin\x12%\n\x0eemail_verified\x18\x07 \x01(\x08R\remailVerified\x12\x1f\n\x0bmfa_enabled\x18\x08 \x01(\x08R\nmfaEnabled\x122\n\x15org_memberships_count\x18\t \x01(\x05R\x13orgMembershipsCount\x12C\n\rlast_login_at\x18\n \x01(\x0b2\x1a.google.protobuf.TimestampH\x01R\x0blastLoginAt\x88\x01\x01\x129\n\ncreated_at\x18\x0b \x01(\x0b2\x1a.google.protobuf.TimestampR\tcreatedAt\x12U\n\x16deletion_scheduled_for\x18\x0c \x01(\x0b2\x1a.google.protobuf.TimestampH\x02R\x14deletionScheduledFor\x88\x01\x01\x12<\n\terased_at\x18\r \x01(\x0b2\x1a.google.protobuf.TimestampH\x03R\x08erasedAt\x88\x01\x01B\x0c\n\n_full_nameB\x10\n\x0e_last_login_atB\x19\n\x17_deletion_scheduled_forB\x0c\n\n_erased_at"\x9b\x01\n\x12PlatformUserDetail\x12<\n\x07summary\x18\x01 \x01(\x0b2".superadmin.v1.PlatformUserSummaryR\x07summary\x12G\n\x0bmemberships\x18\x02 \x03(\x0b2%.superadmin.v1.PlatformUserMembershipR\x0bmemberships"\xf7\x02\n\x16PlatformUserMembership\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12+\n\x11organization_name\x18\x02 \x01(\tR\x10organizationName\x12+\n\x11organization_slug\x18\x03 \x01(\tR\x10organizationSlug\x12\x12\n\x04role\x18\x04 \x01(\tR\x04role\x127\n\tjoined_at\x18\x05 \x01(\x0b2\x1a.google.protobuf.TimestampR\x08joinedAt\x12\x1b\n\tis_active\x18\x06 \x01(\x08R\x08isActive\x12!\n\x0cis_suspended\x18\x07 \x01(\x08R\x0bisSuspended\x12>\n\ndeleted_at\x18\x08 \x01(\x0b2\x1a.google.protobuf.TimestampH\x00R\tdeletedAt\x88\x01\x01B\r\n\x0b_deleted_at"\xb3\x01\n\x18ListOrganizationsRequest\x12\x12\n\x04page\x18\x01 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x02 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x03 \x01(\tR\x06search\x12\'\n\x0finclude_deleted\x18\x04 \x01(\x08R\x0eincludeDeleted\x12%\n\x0eonly_suspended\x18\x05 \x01(\x08R\ronlySuspended"\xbf\x01\n\x19ListOrganizationsResponse\x12P\n\rorganizations\x18\x01 \x03(\x0b2*.superadmin.v1.PlatformOrganizationSummaryR\rorganizations\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount\x12\x12\n\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize"A\n\x16GetOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId"h\n\x17GetOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\x90\x01\n\x19CreateOrganizationRequest\x12\x12\n\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n\x04slug\x18\x02 \x01(\tR\x04slug\x12\x1f\n\x0bowner_email\x18\x03 \x01(\tR\nownerEmail\x12\x16\n\x06domain\x18\x04 \x01(\tR\x06domain\x12\x12\n\x04plan\x18\x05 \x01(\tR\x04plan"k\n\x1aCreateOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\xa0\x02\n\x19UpdateOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x17\n\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x17\n\x04slug\x18\x03 \x01(\tH\x01R\x04slug\x88\x01\x01\x12\x1b\n\x06domain\x18\x04 \x01(\tH\x02R\x06domain\x88\x01\x01\x12\x17\n\x04plan\x18\x05 \x01(\tH\x03R\x04plan\x88\x01\x01\x12$\n\x0bmax_members\x18\x06 \x01(\x05H\x04R\nmaxMembers\x88\x01\x01\x12\x16\n\x06reason\x18\x07 \x01(\tR\x06reasonB\x07\n\x05_nameB\x07\n\x05_slugB\t\n\x07_domainB\x07\n\x05_planB\x0e\n\x0c_max_members"k\n\x1aUpdateOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"]\n\x1aSuspendOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"l\n\x1bSuspendOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"_\n\x1cUnsuspendOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"n\n\x1dUnsuspendOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\x7f\n\x19DeleteOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12!\n\x0cconfirm_slug\x18\x02 \x01(\tR\x0bconfirmSlug\x12\x16\n\x06reason\x18\x03 \x01(\tR\x06reason"k\n\x1aDeleteOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"]\n\x1aRestoreOrganizationRequest\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"l\n\x1bRestoreOrganizationResponse\x12M\n\x0corganization\x18\x01 \x01(\x0b2).superadmin.v1.PlatformOrganizationDetailR\x0corganization"\xb4\x01\n\x10ListUsersRequest\x12\x12\n\x04page\x18\x01 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x02 \x01(\x05R\x08pageSize\x12\x16\n\x06search\x18\x03 \x01(\tR\x06search\x12)\n\x10include_inactive\x18\x04 \x01(\x08R\x0fincludeInactive\x12,\n\x12only_system_admins\x18\x05 \x01(\x08R\x10onlySystemAdmins"\x9f\x01\n\x11ListUsersResponse\x128\n\x05users\x18\x01 \x03(\x0b2".superadmin.v1.PlatformUserSummaryR\x05users\x12\x1f\n\x0btotal_count\x18\x02 \x01(\x05R\ntotalCount\x12\x12\n\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n\tpage_size\x18\x04 \x01(\x05R\x08pageSize"\xbb\x02\n\x11CreateUserRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x02 \x01(\tR\x08username\x12\x1b\n\tfull_name\x18\x03 \x01(\tR\x08fullName\x12\x1a\n\x08password\x18\x04 \x01(\tR\x08password\x12%\n\x0eemail_verified\x18\x05 \x01(\x08R\remailVerified\x12&\n\x0fis_system_admin\x18\x06 \x01(\x08R\risSystemAdmin\x12\'\n\x0forganization_id\x18\x07 \x01(\tR\x0eorganizationId\x12+\n\x11organization_role\x18\x08 \x01(\tR\x10organizationRole\x12\x16\n\x06reason\x18\t \x01(\tR\x06reason"K\n\x12CreateUserResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user"\xe4\x02\n\x11UpdateUserRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x19\n\x05email\x18\x02 \x01(\tH\x00R\x05email\x88\x01\x01\x12\x1f\n\x08username\x18\x03 \x01(\tH\x01R\x08username\x88\x01\x01\x12 \n\tfull_name\x18\x04 \x01(\tH\x02R\x08fullName\x88\x01\x01\x12 \n\tis_active\x18\x05 \x01(\x08H\x03R\x08isActive\x88\x01\x01\x12*\n\x0eemail_verified\x18\x06 \x01(\x08H\x04R\remailVerified\x88\x01\x01\x12\x1f\n\x08password\x18\x07 \x01(\tH\x05R\x08password\x88\x01\x01\x12\x16\n\x06reason\x18\x08 \x01(\tR\x06reasonB\x08\n\x06_emailB\x0b\n\t_usernameB\x0c\n\n_full_nameB\x0c\n\n_is_activeB\x11\n\x0f_email_verifiedB\x0b\n\t_password"K\n\x12UpdateUserResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user")\n\x0eGetUserRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId"H\n\x0fGetUserResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user"I\n\x16ForceLogoutUserRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"\x19\n\x17ForceLogoutUserResponse"\xed\x02\n\x1bScheduleUserDeletionRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1d\n\nskip_grace\x18\x03 \x01(\x08R\tskipGrace\x126\n\x17delete_authored_content\x18\x04 \x01(\x08R\x15deleteAuthoredContent\x12\x1f\n\x08password\x18\x05 \x01(\tH\x00R\x08password\x88\x01\x01\x121\n\x12second_factor_code\x18\x06 \x01(\tH\x01R\x10secondFactorCode\x88\x01\x01\x125\n\x14second_factor_method\x18\x07 \x01(\tH\x02R\x12secondFactorMethod\x88\x01\x01B\x0b\n\t_passwordB\x15\n\x13_second_factor_codeB\x17\n\x15_second_factor_method"U\n\x1cScheduleUserDeletionResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user"L\n\x19CancelUserDeletionRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12\x16\n\x06reason\x18\x02 \x01(\tR\x06reason"S\n\x1aCancelUserDeletionResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user"p\n\x15SetSystemAdminRequest\x12\x17\n\x07user_id\x18\x01 \x01(\tR\x06userId\x12&\n\x0fis_system_admin\x18\x02 \x01(\x08R\risSystemAdmin\x12\x16\n\x06reason\x18\x03 \x01(\tR\x06reason"O\n\x16SetSystemAdminResponse\x125\n\x04user\x18\x01 \x01(\x0b2!.superadmin.v1.PlatformUserDetailR\x04user2\x87\x07\n\x1aSystemOrganizationsService\x12h\n\x11ListOrganizations\x12\'.superadmin.v1.ListOrganizationsRequest\x1a(.superadmin.v1.ListOrganizationsResponse"\x00\x12b\n\x0fGetOrganization\x12%.superadmin.v1.GetOrganizationRequest\x1a&.superadmin.v1.GetOrganizationResponse"\x00\x12k\n\x12CreateOrganization\x12(.superadmin.v1.CreateOrganizationRequest\x1a).superadmin.v1.CreateOrganizationResponse"\x00\x12k\n\x12UpdateOrganization\x12(.superadmin.v1.UpdateOrganizationRequest\x1a).superadmin.v1.UpdateOrganizationResponse"\x00\x12n\n\x13SuspendOrganization\x12).superadmin.v1.SuspendOrganizationRequest\x1a*.superadmin.v1.SuspendOrganizationResponse"\x00\x12t\n\x15UnsuspendOrganization\x12+.superadmin.v1.UnsuspendOrganizationRequest\x1a,.superadmin.v1.UnsuspendOrganizationResponse"\x00\x12k\n\x12DeleteOrganization\x12(.superadmin.v1.DeleteOrganizationRequest\x1a).superadmin.v1.DeleteOrganizationResponse"\x00\x12n\n\x13RestoreOrganization\x12).superadmin.v1.RestoreOrganizationRequest\x1a*.superadmin.v1.RestoreOrganizationResponse"\x002\x81\x06\n\x12SystemUsersService\x12P\n\tListUsers\x12\x1f.superadmin.v1.ListUsersRequest\x1a .superadmin.v1.ListUsersResponse"\x00\x12J\n\x07GetUser\x12\x1d.superadmin.v1.GetUserRequest\x1a\x1e.superadmin.v1.GetUserResponse"\x00\x12S\n\nCreateUser\x12 .superadmin.v1.CreateUserRequest\x1a!.superadmin.v1.CreateUserResponse"\x00\x12S\n\nUpdateUser\x12 .superadmin.v1.UpdateUserRequest\x1a!.superadmin.v1.UpdateUserResponse"\x00\x12b\n\x0fForceLogoutUser\x12%.superadmin.v1.ForceLogoutUserRequest\x1a&.superadmin.v1.ForceLogoutUserResponse"\x00\x12_\n\x0eSetSystemAdmin\x12$.superadmin.v1.SetSystemAdminRequest\x1a%.superadmin.v1.SetSystemAdminResponse"\x00\x12q\n\x14ScheduleUserDeletion\x12*.superadmin.v1.ScheduleUserDeletionRequest\x1a+.superadmin.v1.ScheduleUserDeletionResponse"\x00\x12k\n\x12CancelUserDeletion\x12(.superadmin.v1.CancelUserDeletionRequest\x1a).superadmin.v1.CancelUserDeletionResponse"\x00BAZ?github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1b\x06proto3',
     [
         timestamp_pb.desc(),
     ],
@@ -1616,6 +1798,10 @@ _DESC = file_desc(
         "GetUserResponse": GetUserResponse,
         "ForceLogoutUserRequest": ForceLogoutUserRequest,
         "ForceLogoutUserResponse": ForceLogoutUserResponse,
+        "ScheduleUserDeletionRequest": ScheduleUserDeletionRequest,
+        "ScheduleUserDeletionResponse": ScheduleUserDeletionResponse,
+        "CancelUserDeletionRequest": CancelUserDeletionRequest,
+        "CancelUserDeletionResponse": CancelUserDeletionResponse,
         "SetSystemAdminRequest": SetSystemAdminRequest,
         "SetSystemAdminResponse": SetSystemAdminResponse,
     },

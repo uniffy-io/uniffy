@@ -20,11 +20,17 @@ from uniffy.core.auth.passwords.crypto import hash_password
 from uniffy.core.auth.passwords.policy import validate_password
 from uniffy.core.auth.revocation import mark_sessions_revoked, mark_token_version_revoked
 from uniffy.core.auth.sessions import stage_revoke_user_sessions
-from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
+from uniffy.core.errors import (
+    FailedPreconditionError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from uniffy.core.mail.config import MAIL_FROM_ADDRESS_KEY, MAIL_NAMESPACE, MailConfig
 from uniffy.core.models.audit.event import AuditEvent, AuditResourceType
 from uniffy.core.models.calls import CallEndReason
 from uniffy.core.models.crypto.org_encryption_key import OrgEncryptionKey
+from uniffy.core.models.login.account_deletion import OPEN_DELETION_STATUSES, AccountDeletion
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import (
     OrganizationMember,
@@ -37,9 +43,10 @@ from uniffy.core.rate_limit import check_rate_limit
 from uniffy.core.realtime.publisher import publish_membership_revoke_safe, publish_token_revoke
 from uniffy.core.search import SearchIndexer
 from uniffy.core.users.cache import invalidate_user_profile
+from uniffy.core.users.deletion import open_account_deletion
+from uniffy.domains.auth.reauth import verify_reauthentication
 from uniffy.domains.billing.catalog import FREE_PLAN_ID
 from uniffy.domains.billing.entitlements import require_caps_not_billing_managed
-from uniffy.domains.billing.lifecycle import stage_restored_organization_caps
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
 from uniffy.domains.organizations.lifecycle import (
     active_member_ids,
@@ -47,6 +54,7 @@ from uniffy.domains.organizations.lifecycle import (
     lock_organization,
     purge_at_from,
     stage_organization_deletion,
+    stage_organization_restore,
 )
 from uniffy.domains.organizations.naming import (
     ensure_slug_available,
@@ -54,6 +62,7 @@ from uniffy.domains.organizations.naming import (
     normalize_slug,
 )
 from uniffy.domains.organizations.operations import OrganizationOperations
+from uniffy.domains.users.deletion.operations import AccountDeletionOperations
 from uniffy.domains.users.operations import UserOperations
 
 logger = logger.bind(component="platform.directory.operations")
@@ -140,6 +149,8 @@ class PlatformUserSummary(NamedTuple):
     org_memberships_count: int
     last_login_at: datetime | None
     created_at: datetime
+    deletion_scheduled_for: datetime | None = None
+    erased_at: datetime | None = None
 
 
 class PlatformUserMembership(NamedTuple):
@@ -630,22 +641,7 @@ class PlatformDirectoryOperations:
         if org.deleted_at is None:
             return await self.get_organization(user_id=user_id, organization_id=organization_id)
 
-        org.deleted_at = None
-        org.deleted_by_user_id = None
-        org.deletion_reason = None
-        org.purge_warning_sent_at = None
-        self._session.add(org)
-        await stage_restored_organization_caps(self._session, org.id)
-
-        await write_audit_event(
-            self._session,
-            organization_id=org.id,
-            actor_user_id=user_id,
-            action=Action.ORGANIZATION_RESTORED,
-            resource_type=AuditResourceType.ORGANIZATION,
-            resource_id=org.id,
-            details={"reason": reason},
-        )
+        await stage_organization_restore(self._session, org, actor_user_id=user_id, reason=reason)
         await self._session.commit()
 
         return await self.get_organization(user_id=user_id, organization_id=organization_id)
@@ -701,6 +697,7 @@ class PlatformDirectoryOperations:
         membership_counts = await self._fetch_membership_counts(user_ids)
         last_logins = await self._fetch_user_last_logins(user_ids)
         mfa_enabled_ids = await self._fetch_mfa_enabled(user_ids)
+        scheduled_deletions = await self._fetch_scheduled_deletions(user_ids)
 
         rows: list[PlatformUserSummary] = []
         for u in users:
@@ -717,6 +714,8 @@ class PlatformDirectoryOperations:
                     org_memberships_count=membership_counts.get(u.id, 0),
                     last_login_at=last_logins.get(u.id),
                     created_at=u.created_at,
+                    deletion_scheduled_for=scheduled_deletions.get(u.id),
+                    erased_at=u.erased_at,
                 )
             )
         return PlatformUserPage(rows=rows, total_count=int(total), page=page, page_size=page_size)
@@ -879,6 +878,10 @@ class PlatformDirectoryOperations:
             org_memberships_count=len(memberships),
             last_login_at=last_logins.get(target.id),
             created_at=target.created_at,
+            deletion_scheduled_for=(await self._fetch_scheduled_deletions([target.id])).get(
+                target.id
+            ),
+            erased_at=target.erased_at,
         )
         return PlatformUserDetail(summary=summary, memberships=memberships)
 
@@ -910,6 +913,14 @@ class PlatformDirectoryOperations:
             raise ValidationError("reason", "reason is required")
 
         target = await self._require_user(target_user_id)
+
+        if target.erased_at is not None:
+            raise FailedPreconditionError("An erased account cannot be changed")
+        open_deletion = await open_account_deletion(self._session, target.id)
+        if is_active is True and not target.is_active and open_deletion is not None:
+            raise FailedPreconditionError(
+                "The account is scheduled for deletion; cancel the deletion to reactivate it"
+            )
 
         # An operator who locks themselves out cannot unlock themselves, and
         # the last active operator locking out is an unrecoverable deployment.
@@ -977,6 +988,12 @@ class PlatformDirectoryOperations:
             activation_action = Action.USER_ACTIVATED if is_active else Action.USER_DEACTIVATED
             if not is_active:
                 revoke_tokens = True
+        elif is_active is False and open_deletion is not None and open_deletion.was_active:
+            # The account is locked already; what goes is its owner's way back by signing in.
+            open_deletion.was_active = False
+            self._session.add(open_deletion)
+            changed_keys.append("is_active")
+            activation_action = Action.USER_DEACTIVATED
 
         if not changed_keys:
             return await self.get_user(user_id=user_id, target_user_id=target_user_id)
@@ -1050,6 +1067,85 @@ class PlatformDirectoryOperations:
         await invalidate_user_profile(target.id)
 
         return await self.get_user(user_id=user_id, target_user_id=target_user_id)
+
+    async def schedule_user_deletion(
+        self,
+        *,
+        user_id: UUID,
+        target_user_id: UUID,
+        reason: str,
+        skip_grace: bool,
+        delete_authored_content: bool,
+        password: str | None = None,
+        second_factor_code: str | None = None,
+        second_factor_method: str | None = None,
+    ) -> PlatformUserDetail:
+        """For erasure requests that reach the operator outside the app."""
+        operator = await self._user_ops.require_system_admin(user_id)
+        await check_rate_limit(
+            key=_operator_mutation_key(user_id, "schedule_user_deletion"),
+            limit=_PLATFORM_MUTATION_LIMIT,
+            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            resource="platform account deletions",
+        )
+        reason = reason.strip()
+        if not reason:
+            raise ValidationError("reason", "reason is required")
+        # Self-deletion goes through the account settings, where it is re-authenticated.
+        if target_user_id == user_id:
+            raise PermissionDeniedError("Cannot schedule your own account for deletion here")
+        if skip_grace:
+            # Without a grace period nobody can take the erasure back, so a signed-in session
+            # alone does not authorize it: the operator proves the account again.
+            await verify_reauthentication(
+                self._session,
+                operator,
+                password=password or "",
+                second_factor_code=second_factor_code,
+                second_factor_method=second_factor_method,
+                call_lifecycle=self._call_lifecycle,
+            )
+
+        await AccountDeletionOperations(self._session, self._call_lifecycle).schedule_for_user(
+            target_user_id,
+            operator_user_id=user_id,
+            reason=reason,
+            skip_grace=skip_grace,
+            delete_authored_content=delete_authored_content,
+        )
+        return await self.get_user(user_id=user_id, target_user_id=target_user_id)
+
+    async def cancel_user_deletion(
+        self, *, user_id: UUID, target_user_id: UUID, reason: str
+    ) -> PlatformUserDetail:
+        await self._user_ops.require_system_admin(user_id)
+        await check_rate_limit(
+            key=_operator_mutation_key(user_id, "cancel_user_deletion"),
+            limit=_PLATFORM_MUTATION_LIMIT,
+            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            resource="platform account deletion cancellations",
+        )
+        reason = reason.strip()
+        if not reason:
+            raise ValidationError("reason", "reason is required")
+
+        await AccountDeletionOperations(self._session, self._call_lifecycle).cancel(
+            target_user_id, actor_user_id=user_id, by_operator=True, reason=reason
+        )
+        return await self.get_user(user_id=user_id, target_user_id=target_user_id)
+
+    async def _fetch_scheduled_deletions(self, user_ids: list[UUID]) -> dict[UUID, datetime]:
+        if not user_ids:
+            return {}
+        rows = (
+            await self._session.execute(
+                select(AccountDeletion.user_id, AccountDeletion.scheduled_for).where(
+                    AccountDeletion.user_id.in_(user_ids),
+                    AccountDeletion.status.in_(OPEN_DELETION_STATUSES),
+                )
+            )
+        ).all()
+        return {row[0]: row[1] for row in rows}
 
     async def _require_another_active_sysadmin(self, excluding_id: UUID) -> None:
         remaining = (
@@ -1130,6 +1226,14 @@ class PlatformDirectoryOperations:
         target = await self._require_user(target_user_id)
         if target.is_system_admin == is_system_admin:
             return await self.get_user(user_id=user_id, target_user_id=target_user_id)
+
+        if is_system_admin:
+            if target.erased_at is not None:
+                raise FailedPreconditionError("An erased account cannot hold the system admin role")
+            if await open_account_deletion(self._session, target.id) is not None:
+                raise FailedPreconditionError(
+                    "The account is scheduled for deletion; cancel the deletion first"
+                )
 
         if not is_system_admin and target.is_system_admin:
             other_admins = (

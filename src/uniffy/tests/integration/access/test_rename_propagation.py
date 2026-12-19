@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 import pytest_asyncio
 from prometheus_client import REGISTRY
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from uniffy.core.json_codec import loads
 from uniffy.core.models.notes.note import Note
@@ -219,6 +219,56 @@ async def pending_mention(buffer: UpdateBuffer, access: NS, urn: str, update: by
 
 def checkpoint_of(row: RealtimeYjsSnapshot) -> tuple:
     return (row.updates, row.revision, row.checkpoint_seq, row.buffer_epoch, row.generation)
+
+
+async def trash(*keys: DocKey) -> None:
+    async with open_session() as db:
+        await db.execute(
+            update(Note).where(Note.id.in_([key[1] for key in keys])).values(is_deleted=True)
+        )
+        await db.commit()
+
+
+async def test_a_trashed_document_keeps_its_label_unless_the_caller_asks_for_all_of_them(
+    access, valkey_namespace, org_snapshots
+) -> None:
+    urn = fresh_urn()
+    buffer = UpdateBuffer(namespace=valkey_namespace, pending_budget_bytes=BUDGET)
+    live = await mentioning_note(access, urn)
+    trashed = await mentioning_note(access, urn)
+    trashed_with_snapshot = await mentioning_note(access, urn, seeded=True)
+    await trash(trashed, trashed_with_snapshot)
+    stale, fresh = f"see {mention(urn, 'Old')}", f"see {mention(urn, 'Renamed')}"
+
+    jobs = Recorder()
+    async with open_session() as db:
+        renamed = await propagate_rename(
+            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=jobs
+        )
+
+    assert renamed == 1
+    assert await columns(live, trashed, trashed_with_snapshot) == {
+        live: (fresh, 2),
+        trashed: (stale, 1),
+        trashed_with_snapshot: (stale, 1),
+    }
+    assert text_of((await stored(trashed_with_snapshot)).updates) == stale
+
+    jobs = Recorder()
+    async with open_session() as db:
+        renamed = await propagate_rename(
+            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=jobs, include_trashed=True
+        )
+
+    assert renamed == 2
+    assert await columns(trashed, trashed_with_snapshot) == {
+        trashed: (fresh, 2),
+        trashed_with_snapshot: (fresh, 2),
+    }
+    # What a restore brings back is the snapshot, so it takes the label too.
+    assert text_of((await stored(trashed_with_snapshot)).updates) == fresh
+    # Search dropped both when they were trashed; indexing them again would list them.
+    assert reindexed(jobs) == []
 
 
 async def test_unreachable_buffer_still_renames_documents_without_live_state(

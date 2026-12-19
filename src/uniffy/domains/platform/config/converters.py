@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from uniffy_proto.superadmin.v1.system_config_pb import (
+    AccountDeletionGraceSetting as AccountDeletionGraceSettingProto,
+)
+from uniffy_proto.superadmin.v1.system_config_pb import (
     OrgCreationPolicy as OrgCreationPolicyProto,
 )
 from uniffy_proto.superadmin.v1.system_config_pb import (
@@ -25,6 +28,7 @@ from uniffy_proto.superadmin.v1.system_config_pb import (
     SystemFlag as SystemFlagProto,
 )
 
+from uniffy.core.config.account_deletion import AccountDeletionGrace
 from uniffy.core.config.org_creation import OrgCreationPolicy, OrgCreationState
 from uniffy.core.config.registration import PublicRegistrationState
 from uniffy.core.realtime.preflight import PreflightResult, PreflightVerdict
@@ -71,10 +75,21 @@ def org_creation_to_proto(state: OrgCreationState) -> OrgCreationSettingProto:
     )
 
 
+def account_deletion_grace_to_proto(
+    state: AccountDeletionGrace, server_default: AccountDeletionGrace
+) -> AccountDeletionGraceSettingProto:
+    return AccountDeletionGraceSettingProto(
+        days=state.days, source=state.source.value, server_default_days=server_default.days
+    )
+
+
 def config_to_proto(state: SystemConfigState) -> SystemConfigProto:
     return SystemConfigProto(
         public_registration=flag_to_proto(state.public_registration),
         org_creation=org_creation_to_proto(state.org_creation),
+        account_deletion_grace=account_deletion_grace_to_proto(
+            state.account_deletion_grace, state.account_deletion_grace_server_default
+        ),
     )
 
 

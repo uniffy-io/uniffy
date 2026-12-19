@@ -21,6 +21,7 @@ from uniffy.core.models.projects.view_config import ProjectViewVisibility
 from uniffy.core.models.realtime.yjs_snapshot import RealtimeYjsSnapshot
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.realtime.lifecycle import stage_hard_delete
+from uniffy.core.realtime.live import AfterCommit
 from uniffy.core.realtime.publisher import publish_perm_change
 from uniffy.core.realtime.storage import lock_document, lock_documents
 from uniffy.core.search.engine import SearchTerm, all_of
@@ -48,7 +49,11 @@ from uniffy.domains.projects.time.cleanup import (
     stage_delete_for_tasks as stage_delete_time_records,
 )
 from uniffy.domains.search.rename import propagate_rename
-from uniffy.domains.tags.operations import StagedManualTagReplacement, TagOperations
+from uniffy.domains.tags.operations import (
+    StagedManualTagReplacement,
+    StagedTagRemoval,
+    TagOperations,
+)
 
 logger = logger.bind(component="projects.projects")
 
@@ -60,6 +65,14 @@ class _StagedProjectCreate:
     project: Project
     members: tuple[StagedContentMemberAdd, ...]
     tags: StagedManualTagReplacement | None
+
+
+@dataclass(frozen=True)
+class StagedProjectDelete:
+    project_id: UUID
+    organization_id: UUID
+    retirements: tuple[AfterCommit, ...]
+    tags: tuple[StagedTagRemoval, ...]
 
 
 class ProjectOperations(BaseContentOperations[Project]):
@@ -363,6 +376,33 @@ class ProjectOperations(BaseContentOperations[Project]):
         project = await self.get_by_id(user_id, organization_id, project_id)
         await self._require_delete(user_id, organization_id, project)
 
+        staged = await self.stage_delete(
+            project, actor_id=user_id, permanent=permanent, buffer=buffer
+        )
+        await write_audit_event(
+            self.session,
+            organization_id=organization_id,
+            actor_user_id=user_id,
+            action=(Action.PROJECT_PERMANENTLY_DELETED if permanent else Action.PROJECT_DELETED),
+            resource_type=AuditResourceType.PROJECT,
+            resource_id=project_id,
+            details={"name": project.name},
+        )
+
+        await self.session.commit()
+        await self.finish_delete_after_commit(staged)
+        return True
+
+    async def stage_delete(
+        self,
+        project: Project,
+        *,
+        actor_id: UUID,
+        permanent: bool,
+        buffer: UpdateBuffer,
+    ) -> StagedProjectDelete:
+        """Checks no access: the caller authorizes, holds the project's document lock and audits."""
+        project_id, organization_id = project.id, project.organization_id
         task_ids_query = select(Task.id).where(
             Task.project_id == project_id, Task.organization_id == organization_id
         )
@@ -379,7 +419,7 @@ class ProjectOperations(BaseContentOperations[Project]):
             await stage_hard_delete(buffer, self.session, (ContentType.TASK, task_id))
             for task_id in described.all()
         ]
-        staged_tags = []
+        staged_tags: list[StagedTagRemoval] = []
         if permanent:
             # Refuses before any other effect while an entry sits in a locked period, and
             # clears the rows the raw task delete in the cascade would otherwise trip on.
@@ -388,7 +428,7 @@ class ProjectOperations(BaseContentOperations[Project]):
             project_urn = build_content_urn(self.content_type, project_id)
             staged_tags.append(
                 await tag_ops.stage_unassign_all_for_urn(
-                    actor_id=user_id,
+                    actor_id=actor_id,
                     organization_id=organization_id,
                     content_urn=project_urn,
                 )
@@ -400,7 +440,7 @@ class ProjectOperations(BaseContentOperations[Project]):
             for task_id in task_ids:
                 staged_tags.append(
                     await tag_ops.stage_unassign_all_for_urn(
-                        actor_id=user_id,
+                        actor_id=actor_id,
                         organization_id=organization_id,
                         content_urn=build_content_urn(ContentType.TASK, task_id),
                     )
@@ -428,34 +468,36 @@ class ProjectOperations(BaseContentOperations[Project]):
         else:
             project.is_deleted = True
             project.deleted_at = datetime.now(UTC)
-
-        await write_audit_event(
-            self.session,
+        return StagedProjectDelete(
+            project_id=project_id,
             organization_id=organization_id,
-            actor_user_id=user_id,
-            action=(Action.PROJECT_PERMANENTLY_DELETED if permanent else Action.PROJECT_DELETED),
-            resource_type=AuditResourceType.PROJECT,
-            resource_id=project_id,
-            details={"name": project.name},
+            retirements=tuple(retirements),
+            tags=tuple(staged_tags),
         )
 
-        await self.session.commit()
-        for retire in retirements:
+    async def finish_delete_after_commit(self, staged: StagedProjectDelete) -> None:
+        for retire in staged.retirements:
             await retire()
-        for staged in staged_tags:
-            await tag_ops.finish_unassign_all_after_commit(staged)
-        await publish_perm_change(ContentType.PROJECT, project_id, None, None)
+        tag_ops = TagOperations(self.session, self.search_indexer)
+        for removal in staged.tags:
+            # The rows are gone for good, so a failure here must not leave them searchable.
+            try:
+                await tag_ops.finish_unassign_all_after_commit(removal)
+            except Exception:
+                logger.opt(exception=True).warning(
+                    "Project deleted with stale tag projections", content_urn=removal.content_urn
+                )
+        await publish_perm_change(ContentType.PROJECT, staged.project_id, None, None)
         await self.search_indexer.remove(
-            build_content_urn(self.content_type, project_id), organization_id
+            build_content_urn(self.content_type, staged.project_id), staged.organization_id
         )
         # Drop tasks indexed under this project; ``metadata.project_id`` is filterable.
         await self.search_indexer.remove_by_filter(
             all_of(
                 SearchTerm("entity_type", "task"),
-                SearchTerm("metadata.project_id", str(project_id)),
+                SearchTerm("metadata.project_id", str(staged.project_id)),
             )
         )
-        return True
 
     async def list_projects(
         self,

@@ -306,7 +306,10 @@ class RoomOperations(BaseContentOperations[Room]):
         )
 
         await self.session.commit()
+        await self.finish_room_removal(organization_id, room_id)
 
+    async def finish_room_removal(self, organization_id: UUID, room_id: UUID) -> None:
+        """Search and mention effects of a removal that has committed."""
         try:
             await self.search_indexer.remove(
                 build_content_urn(self.content_type, room_id), organization_id

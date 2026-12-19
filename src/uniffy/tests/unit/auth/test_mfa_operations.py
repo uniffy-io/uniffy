@@ -554,6 +554,7 @@ class TestSessionRevocationReachesCalls:
         ops._load_user = AsyncMock(return_value=user)
         ops._load_mfa = AsyncMock(return_value=mfa)
         ops._verify_totp = AsyncMock(return_value=True)
+        ops.check_second_factor = AsyncMock(return_value=True)
         ops._bump_token_version = AsyncMock()
         ops._audit_mfa_self_event = AsyncMock()
         return ops, session, lifecycle
@@ -568,15 +569,14 @@ class TestSessionRevocationReachesCalls:
             patch.object(
                 mfa_ops, "stage_revoke_user_sessions", AsyncMock(return_value=revoked)
             ) as revoke,
-            patch.object(mfa_ops, "mark_sessions_revoked", AsyncMock()) as mark,
-            patch.object(mfa_ops, "mark_token_version_revoked", AsyncMock()),
-            patch.object(mfa_ops, "publish_token_revoke", AsyncMock()) as announce,
+            patch.object(mfa_ops, "finish_revoke_all_access_after_commit", AsyncMock()) as finish,
         ):
             await ops.disable_mfa(user.id, "123456")
 
         revoke.assert_awaited_once_with(session, user.id)
-        mark.assert_awaited_once_with(revoked)
-        announce.assert_awaited_once_with(user.id, user.token_version)
+        finish.assert_awaited_once_with(
+            mfa_ops.RevokedAccess(user.id, user.token_version, tuple(revoked))
+        )
         lifecycle.evict_user.assert_awaited_once_with(
             session, user.id, reason=mfa_ops.CallEvictionReason.SESSION_REVOKED
         )
@@ -598,16 +598,16 @@ class TestSessionRevocationReachesCalls:
             patch.object(
                 mfa_ops, "stage_revoke_user_sessions", AsyncMock(return_value=revoked)
             ) as revoke,
-            patch.object(mfa_ops, "mark_sessions_revoked", AsyncMock()),
-            patch.object(mfa_ops, "mark_token_version_revoked", AsyncMock()),
-            patch.object(mfa_ops, "publish_token_revoke", AsyncMock()) as announce,
+            patch.object(mfa_ops, "finish_revoke_all_access_after_commit", AsyncMock()) as finish,
         ):
             result = await ops.confirm_enrollment(
                 user.id, "123456", replaced_session_id=caller_session
             )
 
         revoke.assert_awaited_once_with(session, user.id, keep_session_id=result.session_id)
-        announce.assert_awaited_once_with(user.id, user.token_version)
+        finish.assert_awaited_once_with(
+            mfa_ops.RevokedAccess(user.id, user.token_version, tuple(revoked))
+        )
         lifecycle.stage_transfer_session.assert_awaited_once_with(
             session, caller_session, result.session_id
         )

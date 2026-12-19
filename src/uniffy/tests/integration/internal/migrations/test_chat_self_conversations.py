@@ -5,7 +5,6 @@ from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from uniffy.core.models.chat.channel import ChannelType
-from uniffy.core.models.login.user import User
 from uniffy.infrastructure.database.session import (
     ALEMBIC_INI_PATH,
     get_database_url,
@@ -14,6 +13,7 @@ from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _insert_chat_channel,
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -41,14 +41,13 @@ async def test_self_conversation_flag_defaults_existing_rows_and_enforces_one_li
     engine = create_async_engine(get_database_url())
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            owner = User(username="owner", email="owner@example.test")
-            session.add(owner)
+            owner_id = await _insert_user(session, username="owner", email="owner@example.test")
             org_id = await _insert_organization(session, name="Self", slug="self")
             await session.flush()
             await _insert_chat_channel(
                 session,
                 organization_id=org_id,
-                owner_id=owner.id,
+                owner_id=owner_id,
                 name="Existing",
                 channel_type=ChannelType.DIRECT,
             )
@@ -59,11 +58,11 @@ async def test_self_conversation_flag_defaults_existing_rows_and_enforces_one_li
     await _migrate_to("114")
     assert (await _query("SELECT name, is_self_dm FROM chat_channels")) == [("Existing", False)]
 
-    await _insert_self_dm(org_id, owner.id, "me-live")
+    await _insert_self_dm(org_id, owner_id, "me-live")
     with pytest.raises(asyncpg.UniqueViolationError):
-        await _insert_self_dm(org_id, owner.id, "me-second")
+        await _insert_self_dm(org_id, owner_id, "me-second")
     # A soft-deleted self conversation frees the slot for a fresh one.
-    await _insert_self_dm(org_id, owner.id, "me-retired", deleted=True)
+    await _insert_self_dm(org_id, owner_id, "me-retired", deleted=True)
     assert (await _query("SELECT count(*) FROM chat_channels WHERE is_self_dm")) == [(2,)]
 
     config = Config(str(ALEMBIC_INI_PATH))

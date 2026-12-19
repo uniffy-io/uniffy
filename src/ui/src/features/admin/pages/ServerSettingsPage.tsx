@@ -6,6 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { friendlyErrorMessage } from "@/config";
+import {
+  accountDeletionGraceOptions,
+  graceChoice,
+  type GraceChoice,
+  type GraceSetting,
+} from "@/features/platform/api/accountDeletionGrace";
 import { ORG_CREATION_POLICY_OPTIONS } from "@/features/platform/api/orgCreationPolicies";
 import { systemConfigApi } from "@/features/platform/api/systemConfigApi";
 import { OrgCreationPolicy } from "@uniffy/proto/superadmin/v1/system_config_pb";
@@ -14,6 +20,7 @@ import {
   HardDrives,
   ShieldCheck,
   UsersThree,
+  UserMinus,
   Bell,
   PaintBrush,
   Envelope,
@@ -105,6 +112,9 @@ export function ServerSettingsPage() {
   const [orgCreationSource, setOrgCreationSource] = useState<string>("default");
   const [orgCreationSaving, setOrgCreationSaving] = useState(false);
 
+  const [deletionGrace, setDeletionGrace] = useState<GraceSetting | undefined>(undefined);
+  const [deletionGraceSaving, setDeletionGraceSaving] = useState(false);
+
   // Visual-only placeholder toggles; not persisted.
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [emailNotifications, setEmailNotifications] = useState(true);
@@ -134,6 +144,14 @@ export function ServerSettingsPage() {
         if (!cancelled && orgCreation) {
           setOrgCreationPolicyState(orgCreation.policy);
           setOrgCreationSource(orgCreation.source || "default");
+        }
+        const loadedGrace = systemResponse.config?.accountDeletionGrace;
+        if (!cancelled && loadedGrace) {
+          setDeletionGrace({
+            days: loadedGrace.days,
+            source: loadedGrace.source || "default",
+            serverDefaultDays: loadedGrace.serverDefaultDays,
+          });
         }
         const policy = mfaResponse.policy;
         if (!cancelled && policy) {
@@ -225,6 +243,31 @@ export function ServerSettingsPage() {
       }
     },
     [orgCreationPolicy],
+  );
+
+  const handleDeletionGraceChange = useCallback(
+    async (choice: GraceChoice) => {
+      if (choice === graceChoice(deletionGrace)) return;
+      setDeletionGraceSaving(true);
+      try {
+        const response = await systemConfigApi.setAccountDeletionGrace(choice);
+        const saved = response.config?.accountDeletionGrace;
+        if (saved) {
+          setDeletionGrace({
+            days: saved.days,
+            source: saved.source || "default",
+            serverDefaultDays: saved.serverDefaultDays,
+          });
+        }
+        toast.success("Account deletion grace period updated");
+      } catch (err) {
+        const friendly = friendlyErrorMessage((err as Error).message);
+        if (friendly) toast.error(friendly);
+      } finally {
+        setDeletionGraceSaving(false);
+      }
+    },
+    [deletionGrace],
   );
 
   return (
@@ -331,6 +374,26 @@ export function ServerSettingsPage() {
                 triggerClassName="w-full sm:w-64"
                 menuMinWidth={256}
                 ariaLabel="Organization creation"
+              />
+            }
+          />
+          <SettingShell
+            icon={UserMinus}
+            title="Account deletion grace period"
+            description="How long a deleted account stays restorable before it is erased. Deletions already scheduled keep their date. Server default follows the server's environment setting."
+            badge={systemConfigLoading ? "Loading" : (deletionGrace?.source ?? "default")}
+            stackOnMobile
+            control={
+              <Select
+                value={graceChoice(deletionGrace)}
+                onChange={(value) => void handleDeletionGraceChange(value)}
+                options={accountDeletionGraceOptions(deletionGrace)}
+                placeholder={systemConfigLoading ? "Loading..." : "Choose a period"}
+                disabled={systemConfigLoading || deletionGraceSaving}
+                className="w-full shrink-0 sm:w-auto"
+                triggerClassName="w-full sm:w-64"
+                menuMinWidth={256}
+                ariaLabel="Account deletion grace period"
               />
             }
           />

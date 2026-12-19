@@ -1,0 +1,137 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { findUnsyncedOrganizations } from "@core/auth/sessionEvents";
+import { useAuth } from "@core/providers/AuthContext";
+import {
+  confirmDiscardUnsyncedEdits,
+  type UnsyncedEditsWording,
+} from "@features/auth/unsyncedEditsPrompt";
+import { MY_ORGANIZATIONS_QUERY_KEY } from "@features/auth/useMyOrganizations";
+import { accountDeletionApi } from "@features/you/accountDeletionApi";
+import {
+  deletionScheduledNotice,
+  describeDeletionRefusal,
+  toDeleteAccountRequest,
+  type DeletionForm,
+} from "@features/you/accountDeletionForm";
+import {
+  toAccountDeletionPreview,
+  toOwnerCandidates,
+  toScheduledDate,
+  type AccountDeletionPreview,
+} from "@features/you/accountDeletionSerializer";
+import { useDebouncedValue } from "@shared/hooks/useDebouncedValue";
+
+const PREVIEW_QUERY_KEY = ["account-deletion", "preview"];
+const OWNER_CANDIDATES_QUERY_KEY = ["account-deletion", "owner-candidates"];
+
+const DELETE_ACCOUNT_WORDING: UnsyncedEditsWording = {
+  consequence: "Deleting your account deletes them.",
+  alternative: "delete your account to discard them",
+  discardLabel: "Discard and continue",
+};
+
+export function useAccountDeletionPreview() {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: PREVIEW_QUERY_KEY,
+    queryFn: accountDeletionApi.getPreview,
+    select: toAccountDeletionPreview,
+    enabled: isAuthenticated,
+    // The outcome follows memberships and the erasure date follows the clock, so a cached
+    // preview is never shown as current.
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
+/** Members who can take over the organization the session is in. */
+export function useOwnerCandidates({
+  organizationId,
+  search,
+  enabled,
+}: {
+  organizationId: string | null;
+  search: string;
+  enabled: boolean;
+}) {
+  const { user } = useAuth();
+  const term = useDebouncedValue(search.trim(), 250);
+  return useQuery({
+    queryKey: [...OWNER_CANDIDATES_QUERY_KEY, organizationId, term],
+    queryFn: () =>
+      accountDeletionApi.listOwnerCandidates({ organizationId: organizationId!, search: term }),
+    select: (response) => toOwnerCandidates(response, user?.id),
+    enabled: enabled && !!organizationId,
+  });
+}
+
+export function useTransferOwnership() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: accountDeletionApi.transferOwnership,
+    // A refusal can mean the roster or the ownership changed, so both outcomes reload.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: PREVIEW_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: OWNER_CANDIDATES_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: MY_ORGANIZATIONS_QUERY_KEY });
+    },
+  });
+}
+
+/**
+ * Schedules the account for erasure, asking first when edits only this device holds would be
+ * lost, then clears this device the way sign-out does. A refusal leaves the session untouched.
+ */
+export function useDeleteAccount() {
+  const { user, organizationId, selectOrganization, logout, setSignInNotice } = useAuth();
+  const queryClient = useQueryClient();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (form: DeletionForm, preview: AccountDeletionPreview) => {
+    if (!user || submitting) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const unsynced = await findUnsyncedOrganizations(user.id);
+      if (unsynced) {
+        const discard = await confirmDiscardUnsyncedEdits({
+          organizationIds: unsynced,
+          currentOrganizationId: organizationId,
+          selectOrganization,
+          wording: DELETE_ACCOUNT_WORDING,
+        });
+        if (!discard) return;
+      }
+
+      let scheduledFor: Date | null;
+      try {
+        scheduledFor = toScheduledDate(
+          await accountDeletionApi.deleteMyAccount(toDeleteAccountRequest(form, preview)),
+        );
+      } catch (err) {
+        const refusal = describeDeletionRefusal(err, preview);
+        setError(refusal.message);
+        if (refusal.previewStale) {
+          void queryClient.invalidateQueries({ queryKey: PREVIEW_QUERY_KEY });
+        }
+        return;
+      }
+
+      // The server has already ended every session, so any request may route to the sign-in
+      // screen from here on. The notice is set first so that screen always has it.
+      setSignInNotice(deletionScheduledNotice(scheduledFor, preview.graceDays));
+      try {
+        await logout({ discardUnsynced: true });
+      } catch {
+        // The session is dead on the server either way; its next refused request signs this
+        // device out.
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return { submit, submitting, error, clearError: () => setError(null) };
+}

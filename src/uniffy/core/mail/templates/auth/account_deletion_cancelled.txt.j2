@@ -1,0 +1,8 @@
+{% extends "base.txt.j2" %}
+{% block content %}
+The deletion of your Uniffy account was cancelled.
+
+{% if by_operator %}A platform operator cancelled the scheduled deletion.{% else %}The account was restored by signing in.{% endif %} Nothing was erased{% if active %} and you can sign in as usual{% endif %}.
+
+If you did not restore the account yourself, change your password now.
+{% endblock %}

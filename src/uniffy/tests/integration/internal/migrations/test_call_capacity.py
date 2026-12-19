@@ -4,13 +4,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from uniffy.core.models.chat.channel import ChannelType
-from uniffy.core.models.login.user import User
 from uniffy.core.models.settings.org_setting import OrgSetting
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_chat_channel,
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -24,8 +24,7 @@ async def test_capacity_upgrade_preserves_calls_and_snapshots_policy(scratch_dat
     expected = {}
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            user = User(username="caller", email="caller@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="caller", email="caller@example.test")
             await session.flush()
             for capacity in (None, 1, 75):
                 org_id = await _insert_organization(
@@ -34,7 +33,7 @@ async def test_capacity_upgrade_preserves_calls_and_snapshots_policy(scratch_dat
                 channel_id = await _insert_chat_channel(
                     session,
                     organization_id=org_id,
-                    owner_id=user.id,
+                    owner_id=user_id,
                     name="Calls",
                     channel_type=ChannelType.PUBLIC,
                 )
@@ -60,7 +59,7 @@ async def test_capacity_upgrade_preserves_calls_and_snapshots_policy(scratch_dat
                         "id": call_id,
                         "org": org_id,
                         "channel": channel_id,
-                        "user": user.id,
+                        "user": user_id,
                         "room": str(call_id),
                     },
                 )

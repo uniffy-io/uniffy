@@ -35,6 +35,7 @@ async def build_org_chart_payload(session: AsyncSession, organization_id: UUID) 
         .where(
             OrganizationMember.organization_id == organization_id,
             OrganizationMember.is_active.is_(True),
+            User.is_active.is_(True),
         )
         .order_by(User.full_name, User.username)
     )

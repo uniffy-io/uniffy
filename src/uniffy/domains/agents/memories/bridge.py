@@ -66,4 +66,8 @@ async def set_personal_bridge(
             )
         )
     await session.commit()
+    await invalidate_personal_bridge(organization_id, user_id)
+
+
+async def invalidate_personal_bridge(organization_id: UUID, user_id: UUID) -> None:
     await cache_delete(_bridge_key(organization_id, user_id))

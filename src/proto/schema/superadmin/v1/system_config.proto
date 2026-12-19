@@ -23,6 +23,10 @@ service SystemConfigService {
   // Set who may create organizations through the tenant surface.
   rpc SetOrgCreationPolicy(SetOrgCreationPolicyRequest) returns (SetOrgCreationPolicyResponse) {}
 
+  // Set how many days a deleted account stays restorable before it is erased.
+  // Applies to deletions requested from then on; ones already scheduled keep their date.
+  rpc SetAccountDeletionGraceDays(SetAccountDeletionGraceDaysRequest) returns (SetAccountDeletionGraceDaysResponse) {}
+
   // Read the deployment-wide MFA policy: whether platform admins must
   // have MFA enabled, and the day / login caps on the per-user grace
   // window before the requirement becomes hard.
@@ -65,10 +69,35 @@ message OrgCreationSetting {
   string source = 2;
 }
 
+// Days between an account deletion request and the erasure. 0 erases at the
+// next worker run; the maximum is 30.
+message AccountDeletionGraceSetting {
+  int32 days = 1;
+  // 'deployment' | 'env' | 'default'
+  string source = 2;
+  // What applies once the operator's own value is dropped: the environment
+  // setting, or the built-in default without one.
+  int32 server_default_days = 3;
+}
+
 message SystemConfig {
   // Allow self-service Register RPC to create accounts without an invite.
   SystemFlag public_registration = 1;
   OrgCreationSetting org_creation = 2;
+  AccountDeletionGraceSetting account_deletion_grace = 3;
+}
+
+message SetAccountDeletionGraceDaysRequest {
+  // Zero is a real setting, so an unset field is never read as zero: a request
+  // carries either ``days`` or ``use_server_default``, and one with neither or
+  // both is refused.
+  optional int32 days = 1;
+  // Drop the operator's value, so the environment setting applies again.
+  bool use_server_default = 2;
+}
+
+message SetAccountDeletionGraceDaysResponse {
+  SystemConfig config = 1;
 }
 
 message SetOrgCreationPolicyRequest {

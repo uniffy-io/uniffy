@@ -24,12 +24,19 @@ import {
   IdentificationCard,
   ShieldCheck,
   Globe,
+  ClockCounterClockwise,
 } from "phosphor-react-native";
 import { BRAND } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import { useAuth } from "@core/providers/AuthContext";
 import { authApi } from "@core/auth/authApi";
-import { getServerUrl, setServerUrl } from "@core/config/serverUrl";
+import { getServerUrl, isHostedServer, setServerUrl } from "@core/config/serverUrl";
+import {
+  describeRestoreFailure,
+  pendingDeletionMessage,
+  type PendingDeletion,
+} from "@features/auth/accountRestore";
+import { PRIVACY_URL, TERMS_URL, openExternalLink } from "@shared/lib/externalLinks";
 
 type Mode = "login" | "register";
 
@@ -50,7 +57,15 @@ function parseAuthError(err: any): string {
 export function AuthScreen() {
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
-  const { login, verifyMfa, register, setHoldNavigation, setLoginSplashVisible } = useAuth();
+  const {
+    login,
+    verifyMfa,
+    register,
+    setHoldNavigation,
+    setLoginSplashVisible,
+    signInNotice,
+    setSignInNotice,
+  } = useAuth();
 
   const [mode, setMode] = useState<Mode>("login");
   const [server, setServer] = useState(getServerUrl());
@@ -63,6 +78,7 @@ export function AuthScreen() {
   const [mfaChallenge, setMfaChallenge] = useState<MfaChallengeState | null>(null);
   const [mfaCode, setMfaCode] = useState("");
   const [mfaMethod, setMfaMethod] = useState<"totp" | "recovery_code">("totp");
+  const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null);
   const [forgotMode, setForgotMode] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   // Animated pill indicator slides by measured pixels so it fills its half of
@@ -83,9 +99,42 @@ export function AuthScreen() {
     }).start();
   };
 
+  // Shared by the form and by a restore, which signs in again with the credentials just entered.
+  const signIn = async () => {
+    const result = await login(email.trim(), password);
+    if (result.status === "mfa") {
+      // Password accepted but a second factor is required - show the code
+      // step directly; the splash plays only after full auth success.
+      setMfaChallenge({ challengeToken: result.challengeToken, methods: result.methods });
+      setMfaMethod(result.methods.includes("totp") ? "totp" : "recovery_code");
+      setHoldNavigation(false);
+    } else if (result.status === "enroll") {
+      // Org mandates MFA and the user has not enrolled - drive forced
+      // enrollment. Navigation stays held; the enroll screen manages it
+      // until real tokens land.
+      router.push({
+        pathname: "/enroll-mfa",
+        params: { token: result.enrollmentToken },
+      } as any);
+    } else if (result.status === "pending_deletion") {
+      // The password was right but no session exists until the account is restored.
+      setMfaCode("");
+      setMfaMethod("totp");
+      setPendingDeletion({
+        restoreToken: result.restoreToken,
+        scheduledFor: result.scheduledFor,
+        secondFactorRequired: result.secondFactorRequired,
+      });
+      setHoldNavigation(false);
+    } else {
+      setLoginSplashVisible(true);
+    }
+  };
+
   const handleSubmit = async () => {
     Keyboard.dismiss();
     setError(null);
+    setSignInNotice(null);
     setLoading(true);
     // Hold navigation before the request - tokens may land mid-await and
     // AuthGate must not redirect until the splash has played.
@@ -95,24 +144,7 @@ export function AuthScreen() {
       // Point every transport at the chosen server before the auth request.
       await setServerUrl(server);
       if (mode === "login") {
-        const result = await login(email.trim(), password);
-        if (result.status === "mfa") {
-          // Password accepted but a second factor is required - show the code
-          // step directly; the splash plays only after full auth success.
-          setMfaChallenge({ challengeToken: result.challengeToken, methods: result.methods });
-          setMfaMethod(result.methods.includes("totp") ? "totp" : "recovery_code");
-          setHoldNavigation(false);
-        } else if (result.status === "enroll") {
-          // Org mandates MFA and the user has not enrolled - drive forced
-          // enrollment. Navigation stays held; the enroll screen manages it
-          // until real tokens land.
-          router.push({
-            pathname: "/enroll-mfa",
-            params: { token: result.enrollmentToken },
-          } as any);
-        } else {
-          setLoginSplashVisible(true);
-        }
+        await signIn();
       } else {
         await register(email.trim(), username.trim(), password, fullName.trim() || undefined);
         setLoginSplashVisible(true);
@@ -123,6 +155,49 @@ export function AuthScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const canRestore =
+    !loading && (!pendingDeletion?.secondFactorRequired || mfaCode.trim().length > 0);
+
+  const handleRestore = async () => {
+    if (!pendingDeletion || !canRestore) return;
+    setError(null);
+    setLoading(true);
+    setHoldNavigation(true);
+
+    try {
+      await authApi.restoreAccount(
+        pendingDeletion.restoreToken,
+        pendingDeletion.secondFactorRequired
+          ? { code: mfaCode.trim(), method: mfaMethod }
+          : undefined,
+      );
+    } catch (err) {
+      const failure = describeRestoreFailure(err);
+      if (failure.backToSignIn) setPendingDeletion(null);
+      setError(failure.message);
+      setHoldNavigation(false);
+      setLoading(false);
+      return;
+    }
+
+    // The account is active again, so signing in takes its usual path, second factor included.
+    setPendingDeletion(null);
+    setMfaCode("");
+    try {
+      await signIn();
+    } catch (err: any) {
+      setError(parseAuthError(err));
+      setHoldNavigation(false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const keepDeletionScheduled = () => {
+    setPendingDeletion(null);
+    setError(null);
   };
 
   const handleVerifyMfa = async () => {
@@ -241,7 +316,73 @@ export function AuthScreen() {
 
           {/* Form card */}
           <View style={styles.card}>
-            {mfaChallenge ? (
+            {pendingDeletion ? (
+              <>
+                <View style={styles.mfaHeader}>
+                  <ClockCounterClockwise size={28} color={LINK_VIOLET} weight="duotone" />
+                  <Text style={[styles.mfaTitle, styles.centeredText]}>
+                    {pendingDeletionMessage(pendingDeletion.scheduledFor)}
+                  </Text>
+                  <Text style={styles.mfaSubtitle}>
+                    Restore it to keep your account and sign in. If you keep it scheduled, it will
+                    be erased.
+                  </Text>
+                </View>
+
+                {error && (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.errorText}>{error}</Text>
+                  </View>
+                )}
+
+                {pendingDeletion.secondFactorRequired && (
+                  <>
+                    <AuthInput
+                      icon={<Lock size={18} color="rgba(238,238,238,0.4)" weight="duotone" />}
+                      placeholder={mfaMethod === "totp" ? "Authenticator code" : "Recovery code"}
+                      value={mfaCode}
+                      onChangeText={setMfaCode}
+                      keyboardType={mfaMethod === "totp" ? "number-pad" : "default"}
+                      autoCapitalize="none"
+                    />
+                    <TouchableOpacity
+                      onPress={() => {
+                        setMfaMethod((m) => (m === "totp" ? "recovery_code" : "totp"));
+                        setMfaCode("");
+                        setError(null);
+                      }}
+                      disabled={loading}
+                      activeOpacity={0.7}
+                      hitSlop={12}
+                    >
+                      <Text style={styles.mfaBack}>
+                        {mfaMethod === "totp"
+                          ? "Use a recovery code instead"
+                          : "Use authenticator code instead"}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
+                <TouchableOpacity
+                  style={[styles.submitButton, !canRestore && styles.submitDisabled]}
+                  onPress={handleRestore}
+                  disabled={!canRestore}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.submitText}>Restore account</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={keepDeletionScheduled}
+                  disabled={loading}
+                  activeOpacity={0.7}
+                  hitSlop={12}
+                >
+                  <Text style={styles.mfaBack}>Keep it scheduled</Text>
+                </TouchableOpacity>
+              </>
+            ) : mfaChallenge ? (
               <>
                 <View style={styles.mfaHeader}>
                   <ShieldCheck size={28} color={LINK_VIOLET} weight="duotone" />
@@ -383,6 +524,12 @@ export function AuthScreen() {
                   </TouchableOpacity>
                 </View>
 
+                {signInNotice && (
+                  <View style={styles.noticeBox}>
+                    <Text style={styles.noticeText}>{signInNotice}</Text>
+                  </View>
+                )}
+
                 {/* Error */}
                 {error && (
                   <View style={styles.errorBox}>
@@ -473,9 +620,27 @@ export function AuthScreen() {
                   <Text style={styles.linkText}>Have an invitation? Accept it</Text>
                 </TouchableOpacity>
 
-                <Text style={styles.footerText}>
-                  By continuing, you agree to the Terms of Service and Privacy Policy.
-                </Text>
+                {isHostedServer(server) && (
+                  <Text style={styles.footerText}>
+                    By continuing, you agree to the{" "}
+                    <Text
+                      style={styles.footerLink}
+                      accessibilityRole="link"
+                      onPress={() => openExternalLink(TERMS_URL)}
+                    >
+                      Terms of Service
+                    </Text>{" "}
+                    and{" "}
+                    <Text
+                      style={styles.footerLink}
+                      accessibilityRole="link"
+                      onPress={() => openExternalLink(PRIVACY_URL)}
+                    >
+                      Privacy Policy
+                    </Text>
+                    .
+                  </Text>
+                )}
               </>
             )}
           </View>
@@ -609,6 +774,20 @@ const styles = StyleSheet.create({
     fontFamily: FONT.medium,
     color: "#FA5252",
   },
+  noticeBox: {
+    backgroundColor: "rgba(155,133,255,0.12)",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(155,133,255,0.25)",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  noticeText: {
+    fontSize: 13,
+    fontFamily: FONT.medium,
+    color: BRAND.white,
+    lineHeight: 18,
+  },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -659,6 +838,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     marginTop: 2,
   },
+  footerLink: {
+    color: LINK_VIOLET,
+    textDecorationLine: "underline",
+  },
   mfaHeader: {
     alignItems: "center",
     gap: 6,
@@ -668,6 +851,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: FONT.semibold,
     color: BRAND.white,
+  },
+  centeredText: {
+    textAlign: "center",
   },
   mfaSubtitle: {
     fontSize: 13,

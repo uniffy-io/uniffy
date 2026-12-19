@@ -1,0 +1,14 @@
+{% extends "base.txt.j2" %}
+{% block content %}
+Your Uniffy account is scheduled for deletion.
+
+{% if by_operator %}A platform operator scheduled the deletion of this account.{% else %}You asked us to delete your account.{% endif %} The account is locked now and every session has been signed out.
+
+{% if restorable %}The account and its data will be erased on {{ scheduled_for }}. Until then you can keep the account by signing in and choosing to restore it.{% elif grace_days %}The account and its data will be erased on {{ scheduled_for }}.{% else %}The account and its data are being erased now. This cannot be undone.{% endif %}
+
+{% if deleted_organizations %}
+These organizations had no other member and are deleted with your account: {{ deleted_organizations }}.
+
+{% endif %}
+{% if restorable %}If you did not ask for this, sign in and restore the account, then change your password.{% else %}If this is a mistake, write to the people who run this Uniffy server.{% endif %}
+{% endblock %}

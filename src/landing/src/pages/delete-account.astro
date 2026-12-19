@@ -1,0 +1,139 @@
+---
+import LegalLayout from "@/layouts/LegalLayout.astro";
+
+const COMPANY = "Uniffy Labs";
+const CONTACT = "support@uniffy.io";
+const EFFECTIVE = "14 December 2026";
+---
+
+<LegalLayout
+  title="Delete your account"
+  description={`How to delete your Uniffy account and the data that goes with it, what stays with your organizations, and what ${COMPANY} keeps afterwards.`}
+  effectiveDate={EFFECTIVE}
+  intro={`You can delete your Uniffy account yourself, at any time, without writing to us. This page is published by ${COMPANY}, the developer of the Uniffy app, and explains how to do it and what happens to your data.`}
+>
+  <div class="legal-note">
+    <p>
+      <strong>The short version.</strong> Open your account settings, choose Delete account, and confirm with
+      your password. Your account locks at once. After a short grace period everything private to you is
+      erased for good. Until then you can change your mind by signing in.
+    </p>
+  </div>
+
+  <h2 id="how" data-toc-label="1. How to delete"><span class="legal-prose__num">01</span>How to delete your account</h2>
+  <p>
+    <strong>In the Uniffy app.</strong> Open the You tab, then Delete account. The whole process happens
+    inside the app.
+  </p>
+  <p>
+    <strong>On the web, without the app.</strong> Sign in at
+    {" "}<a href="https://cloud.uniffy.io/settings?section=profile"><code>cloud.uniffy.io</code></a>, open
+    Settings, then Account, and choose Delete account. You do not need the app installed.
+  </p>
+  <p>
+    <strong>If you are not in an organization.</strong> You do not see the You tab or Settings yet. The
+    screen that lists your organizations has its own Delete account link, in the app and on the web.
+  </p>
+  <p>
+    <strong>On a self hosted server.</strong> If your organization runs its own Uniffy, sign in to that
+    server's address and follow the same steps. The option is in the same place.
+  </p>
+  <p>
+    <strong>If you cannot sign in.</strong> Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from the
+    address your account uses and ask us to delete it. We will confirm it is you and schedule the deletion
+    for you. For a self hosted server, write to the people who run it. We cannot reach accounts on a server
+    we do not operate.
+  </p>
+
+  <h2 id="before" data-toc-label="2. Before you start"><span class="legal-prose__num">02</span>Before you start</h2>
+  <p>
+    We ask for your password before anything is deleted. If you use two factor authentication we ask for a
+    code as well. That is the only verification. There is no form to mail and no call to make. An account
+    that signs in without a password sets one first.
+  </p>
+  <p>
+    One thing can hold you up. If you own an organization that other people still work in, you choose a new
+    owner first. You do that in the same screen. An organization where you are the only member needs nothing
+    from you. It is deleted together with your account. If that organization is on a paid plan, the plan ends when
+    you confirm. Restoring the account brings the organization back, not the plan.
+  </p>
+
+  <h2 id="timeline" data-toc-label="3. What happens when"><span class="legal-prose__num">03</span>What happens, and when</h2>
+  <p>
+    <strong>Right away.</strong> Your account is locked. Every device is signed out. Your colleagues no longer
+    find you in the people directory, and nobody can sign in as you.
+  </p>
+  <p>
+    <strong>During the grace period.</strong> Nothing is erased yet. On <code>cloud.uniffy.io</code> the
+    <strong>grace period</strong> is 14 days. Sign in with your password during it and we offer to restore
+    the account. With two factor authentication on, restoring asks for a code, as deleting did. We tell
+    you the date when you confirm, and we send a reminder by mail three days before it.
+  </p>
+  <p>
+    <strong>After that.</strong> The account is erased. This cannot be undone, by you or by us. The mail
+    address becomes free, so you can register again later, but that would be a new and empty account.
+  </p>
+  <p>
+    A self hosted server can use a shorter or longer grace period, up to 30 days, or none at all. The
+    screen always shows the real date before you confirm.
+  </p>
+
+  <h2 id="deleted" data-toc-label="4. What is deleted"><span class="legal-prose__num">04</span>What we delete</h2>
+  <p>
+    Your sign in details go first: your password, your two factor setup, your recovery codes, and every
+    session. Then your profile: name, mail address, username, picture, job title, phone numbers, and
+    preferences.
+  </p>
+  <p>
+    Everything that was private to you is destroyed. That covers notes, files, and folders you never shared,
+    your direct conversations with AI assistants, your drafts, bookmarks, notifications, saved filters, and
+    calendar connections. When you connected a Google or Microsoft calendar we also withdraw the access you
+    gave us there.
+  </p>
+  <p>
+    Any organization where you were the only member is deleted completely, with everything in it.
+  </p>
+
+  <h2 id="stays" data-toc-label="5. What stays"><span class="legal-prose__num">05</span>What stays with your organizations</h2>
+  <p>
+    Uniffy is a shared workspace, and work you shared with colleagues belongs to the organization you did it
+    in. A project you created for your team does not vanish because you left. It passes to a colleague who
+    already had access to it. Nobody gains access to a note, file, or project they could not already open.
+    AI assistants are set up for the whole organization, so yours pass to a person who manages assistants
+    there.
+  </p>
+  <p>
+    Messages and comments you wrote in shared channels stay in place so conversations still make sense. Your
+    name is removed from them. They show as written by <strong>Deleted user</strong>, with no picture.
+  </p>
+  <p>
+    If you want those gone too, tick <em>Also delete my messages and comments in shared spaces</em> when you
+    confirm. We then
+    erase their text and attachments. Shared documents and projects are not affected by that choice, because
+    other people work in them.
+  </p>
+  <p>
+    If there is something specific you do not want to leave behind, delete it yourself before you delete the
+    account.
+  </p>
+
+  <h2 id="kept" data-toc-label="6. What we keep"><span class="legal-prose__num">06</span>What we keep, and for how long</h2>
+  <p>A few records outlive the account. We keep them because we have to, and we strip your identity from them where we can.</p>
+  <ul>
+    <li><strong>Security records.</strong> The audit log keeps the fact that an event happened, such as a sign in or a deletion. We remove your name, mail address, IP address, and device details from those entries.</li>
+    <li><strong>Billing records.</strong> Invoices for a paid organization are kept by that organization and by our payment provider for as long as tax law requires, up to ten years. They belong to the organization, not to your personal account.</li>
+    <li><strong>Mail delivery blocks.</strong> If mail to your address bounced or you reported it as unwanted, we keep the address on a block list so we never write to it again.</li>
+    <li><strong>A deletion record.</strong> We keep an internal identifier and the date, with nothing that identifies you, so that a restored backup can never bring your account back.</li>
+    <li><strong>Backups.</strong> Backups are replaced on a rolling schedule and are gone within 30 days. We do not restore deleted accounts from them.</li>
+  </ul>
+
+  <h2 id="questions" data-toc-label="7. Questions"><span class="legal-prose__num">07</span>Questions</h2>
+  <p>
+    Write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Our <a href="/privacy">Privacy Policy</a> covers
+    everything else we do with your data.
+  </p>
+  <p>
+    Leaving should take one screen and one password. If a service makes you send a letter to delete your
+    account, ask what else it makes hard.
+  </p>
+</LegalLayout>

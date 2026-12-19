@@ -3,6 +3,7 @@ import { transport } from "@/config/api";
 import {
   SystemOrganizationsService,
   SystemUsersService,
+  CancelUserDeletionRequestSchema,
   CreateOrganizationRequestSchema,
   CreateUserRequestSchema,
   DeleteOrganizationRequestSchema,
@@ -12,6 +13,7 @@ import {
   ListOrganizationsRequestSchema,
   ListUsersRequestSchema,
   RestoreOrganizationRequestSchema,
+  ScheduleUserDeletionRequestSchema,
   SetSystemAdminRequestSchema,
   SuspendOrganizationRequestSchema,
   UnsuspendOrganizationRequestSchema,
@@ -67,4 +69,11 @@ export const platformUsersApi = {
 
   setSystemAdmin: async (request: MessageInitShape<typeof SetSystemAdminRequestSchema>) =>
     usersClient.setSystemAdmin(request),
+
+  /** Locks the account and ends its sessions at once; refused for the caller's own account. */
+  scheduleDeletion: async (request: MessageInitShape<typeof ScheduleUserDeletionRequestSchema>) =>
+    usersClient.scheduleUserDeletion(request),
+
+  cancelDeletion: async (request: MessageInitShape<typeof CancelUserDeletionRequestSchema>) =>
+    usersClient.cancelUserDeletion(request),
 };
