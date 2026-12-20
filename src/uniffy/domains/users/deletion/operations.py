@@ -48,6 +48,7 @@ from uniffy.domains.organizations.lifecycle import (
 )
 from uniffy.domains.users.deletion.errors import (
     AccountDeletionNotCancellableError,
+    DirectoryManagedAccountError,
     LastSystemAdminError,
     OrganizationOwnershipBlocksDeletionError,
 )
@@ -133,19 +134,27 @@ class AccountDeletionOperations:
         second_factor_method: str | None,
         delete_authored_content: bool,
     ) -> AccountDeletion:
-        user = await self._lock_user(user_id)
-        existing = await self._open_deletion(user.id)
+        unlocked = await self._load_user(user_id)
+        # A repeated submit finds the request it already made, even with a spent recovery code.
+        existing = await self._open_deletion(unlocked.id)
         if existing is not None:
             return existing
-        await self._require_deletable(user)
+        # Re-authentication may commit (a spent recovery code), which would release the row lock
+        # and the operator count lock, so it runs before either is taken. That also keeps the
+        # password and recovery code hashing out of a held row lock.
         await verify_reauthentication(
             self._session,
-            user,
+            unlocked,
             password=password,
             second_factor_code=second_factor_code,
             second_factor_method=second_factor_method,
             call_lifecycle=self._call_lifecycle,
         )
+        user = await self._lock_user(user_id)
+        existing = await self._open_deletion(user.id)
+        if existing is not None:
+            return existing
+        await self._require_deletable(user)
         grace = await resolve_account_deletion_grace(self._session)
         return await self._schedule(
             user,
@@ -394,8 +403,8 @@ class AccountDeletionOperations:
         locked = [
             await lock_organization(self._session, item.organization_id) for item in candidates
         ]
-        # Someone may have joined while the request waited for the organization locks.
-        await self._require_no_ownership_block(user.id)
+        # Someone may have joined, or a directory taken over, while the request waited for the locks.
+        await self._require_no_organization_block(user.id)
 
         staged: list[tuple[Organization, list[UUID]]] = []
         for org in locked:
@@ -472,7 +481,7 @@ class AccountDeletionOperations:
             await invalidate_directory(organization_id)
 
     async def _require_deletable(self, user: User) -> None:
-        await self._require_no_ownership_block(user.id)
+        await self._require_no_organization_block(user.id)
         if user.is_system_admin:
             # Two operators leaving at the same moment would each count the other as staying.
             await self._session.execute(
@@ -481,10 +490,19 @@ class AccountDeletionOperations:
         if await is_last_active_system_admin(self._session, user):
             raise LastSystemAdminError
 
-    async def _require_no_ownership_block(self, user_id: UUID) -> None:
+    async def _require_no_organization_block(self, user_id: UUID) -> None:
+        """Operators are held to this as well: the tenant's directory, not the platform, decides."""
+        dispositions = await organization_dispositions(self._session, user_id)
+        managed = [
+            item.name
+            for item in dispositions
+            if item.outcome == OrganizationOutcome.DIRECTORY_MANAGED
+        ]
+        if managed:
+            raise DirectoryManagedAccountError(managed)
         blocked = [
             item.name
-            for item in await organization_dispositions(self._session, user_id)
+            for item in dispositions
             if item.outcome == OrganizationOutcome.TRANSFER_REQUIRED
         ]
         if blocked:

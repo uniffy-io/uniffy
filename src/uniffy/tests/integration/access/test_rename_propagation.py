@@ -133,7 +133,7 @@ async def test_rename_keeps_a_pending_tail_and_relabels_every_mentioning_documen
             db, access.org_id, urn, "Renamed", buffer=live_note.buffer, enqueue=live_note.jobs
         )
 
-    assert renamed == 3
+    assert renamed.renamed == 3
     row = await stored(live_note.key)
     assert text_of(row.updates) == f"base {mention(urn, 'Renamed')} human"
     assert (row.generation, row.buffer_epoch, row.checkpoint_seq) == (
@@ -201,7 +201,7 @@ async def test_rename_commits_batches_of_bounded_size_in_lock_order(
             enqueue=jobs,
         )
 
-    assert renamed == RENAME_BATCH_DOCUMENTS + 1
+    assert renamed.renamed == RENAME_BATCH_DOCUMENTS + 1
     ordered = sorted(str(key[1]) for key in keys)
     assert reindexed(jobs) == [ordered[:RENAME_BATCH_DOCUMENTS], ordered[RENAME_BATCH_DOCUMENTS:]]
     assert set((await columns(*keys)).values()) == {(f"see {mention(urn, 'Renamed')}", 2)}
@@ -246,7 +246,7 @@ async def test_a_trashed_document_keeps_its_label_unless_the_caller_asks_for_all
             db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=jobs
         )
 
-    assert renamed == 1
+    assert renamed.renamed == 1
     assert await columns(live, trashed, trashed_with_snapshot) == {
         live: (fresh, 2),
         trashed: (stale, 1),
@@ -260,7 +260,7 @@ async def test_a_trashed_document_keeps_its_label_unless_the_caller_asks_for_all
             db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=jobs, include_trashed=True
         )
 
-    assert renamed == 2
+    assert renamed.renamed == 2
     assert await columns(trashed, trashed_with_snapshot) == {
         trashed: (fresh, 2),
         trashed_with_snapshot: (fresh, 2),
@@ -293,7 +293,7 @@ async def test_unreachable_buffer_still_renames_documents_without_live_state(
         # A later commit by the caller must not persist any of the skipped document.
         await db.commit()
 
-    assert renamed == 1
+    assert (renamed.renamed, renamed.buffer_scanned, renamed.complete) == (1, False, False)
     assert (await columns(plain))[plain] == (f"see {mention(urn, 'Renamed')}", 2)
     assert await columns(pending) == before
     assert checkpoint_of(await stored(pending)) == checkpoint_of(snapshot)
@@ -328,7 +328,7 @@ async def test_one_unreadable_tail_is_skipped_while_the_rest_of_its_batch_is_ren
             await asyncio.wait_for(lock_document(other, poisoned, access.org_id), timeout=5)
         await db.commit()
 
-    assert renamed == 3
+    assert (renamed.renamed, renamed.skipped, renamed.complete) == (3, 1, False)
     relabelled = f"see {mention(urn, 'Renamed')}"
     assert await columns(plain, seeded, healthy, poisoned) == {
         plain: (relabelled, 2),

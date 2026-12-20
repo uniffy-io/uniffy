@@ -28,7 +28,7 @@ Once the date passes, signing in no longer restores the account. The erasure fol
 
 ## What is erased
 
-Your sign in details, your profile, and your preferences go. So does everything that was private to you: notes, files and folders you never shared, your conversations with AI assistants, drafts, bookmarks, notifications, and connected calendars.
+Your sign in details, your profile, and your preferences go. So does everything that was private to you: notes, files and folders you never shared, your direct conversations with AI assistants, drafts, bookmarks, notifications, and connected calendars.
 
 An organization where you were the only member is erased completely.
 
@@ -42,6 +42,8 @@ Your messages and comments stay in place so conversations still read. Your name 
 
 You can have those erased too. Tick the option to delete your own messages and comments when you confirm, and their text and attachments are destroyed. Shared documents and projects are not part of that choice.
 
+A conversation with an AI assistant that colleagues also wrote in is shared work as well. It stays, your turns in it included, and the option does not cover it.
+
 If something specific should not outlive you, delete it before you delete the account.
 
 ## When you own an organization
@@ -49,6 +51,12 @@ If something specific should not outlive you, delete it before you delete the ac
 An organization needs an owner. If other people work in one you own, you pick the new owner before you can delete your account, and you do it in the same screen.
 
 There is no shortcut that deletes a shared organization on your way out. If that is what you want, delete the organization first from its settings.
+
+## When a directory manages your account
+
+Some organizations manage their members through an external directory, such as their company sign in. The directory then decides who has an account in that organization, so you cannot delete yours from settings. Uniffy shows which organization holds it up.
+
+Ask an administrator of that organization to remove you from the directory. Once you are no longer a member, deleting works as described above.
 
 ## If you cannot sign in
 

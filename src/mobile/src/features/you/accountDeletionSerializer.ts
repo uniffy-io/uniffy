@@ -23,6 +23,10 @@ export type AccountDeletionPreview = {
   erased: DeletionOrganization[];
   /** Owned with other active members: each needs a new owner before the account can go. */
   transferRequired: DeletionOrganization[];
+  /** Its external directory manages the account, so an administrator removes the person there. */
+  directoryManaged: DeletionOrganization[];
+  /** An outcome this build does not know. The server may be newer, so it blocks the request. */
+  unrecognized: DeletionOrganization[];
   graceDays: number;
   scheduledFor: Date | null;
   secondFactorRequired: boolean;
@@ -50,6 +54,8 @@ export function toAccountDeletionPreview(
     leaving: [],
     erased: [],
     transferRequired: [],
+    directoryManaged: [],
+    unrecognized: [],
     graceDays: response.graceDays,
     scheduledFor: response.scheduledFor ? timestampDate(response.scheduledFor) : null,
     secondFactorRequired: response.secondFactorRequired,
@@ -64,14 +70,23 @@ export function toAccountDeletionPreview(
       roleLabel: roleLabel(item.role),
       otherActiveMemberCount: item.otherActiveMemberCount,
     };
-    if (item.outcome === AccountDeletionOrganizationOutcome.DELETED) {
-      preview.erased.push(organization);
-    } else if (item.outcome === AccountDeletionOrganizationOutcome.TRANSFER_REQUIRED) {
-      preview.transferRequired.push(organization);
-    } else {
-      // Every membership ends with the account, so an outcome this build does not know still
-      // reads as leaving; the server decides what else it means.
-      preview.leaving.push(organization);
+    switch (item.outcome) {
+      case AccountDeletionOrganizationOutcome.LEFT:
+        preview.leaving.push(organization);
+        break;
+      case AccountDeletionOrganizationOutcome.DELETED:
+        preview.erased.push(organization);
+        break;
+      case AccountDeletionOrganizationOutcome.TRANSFER_REQUIRED:
+        preview.transferRequired.push(organization);
+        break;
+      case AccountDeletionOrganizationOutcome.DIRECTORY_MANAGED:
+        preview.directoryManaged.push(organization);
+        break;
+      default:
+        // A self-hosted server may run a newer version, and this flow destroys data, so an
+        // outcome this build cannot explain stops it instead of passing as leaving.
+        preview.unrecognized.push(organization);
     }
   }
   return preview;
@@ -81,13 +96,16 @@ export function toScheduledDate(response: DeleteMyAccountResponse): Date | null 
   return response.scheduledFor ? timestampDate(response.scheduledFor) : null;
 }
 
-/** Active members other than the caller, admins first: an admin is the likeliest successor. */
+/**
+ * Members other than the caller who can take ownership now, admins first: an admin is the
+ * likeliest successor. A locked account keeps an active membership but cannot accept.
+ */
 export function toOwnerCandidates(
   response: ListMembersResponse,
   selfUserId: string | undefined,
 ): OwnerCandidate[] {
   return response.members
-    .filter((member) => member.isActive && member.userId !== selfUserId)
+    .filter((member) => member.isActive && member.accountActive && member.userId !== selfUserId)
     .sort(
       (a, b) =>
         Number(b.role === OrganizationRole.ADMIN) - Number(a.role === OrganizationRole.ADMIN) ||

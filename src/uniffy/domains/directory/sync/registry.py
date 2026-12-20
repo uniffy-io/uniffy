@@ -53,6 +53,10 @@ def capabilities_for(kind: IdentitySourceKind) -> SourceCapabilities:
     return capabilities
 
 
+def identity_managing_kinds() -> tuple[IdentitySourceKind, ...]:
+    return tuple(kind for kind, caps in _CAPABILITIES.items() if caps.manages_identity)
+
+
 def has_provider(kind: IdentitySourceKind) -> bool:
     return kind in PROVIDERS
 

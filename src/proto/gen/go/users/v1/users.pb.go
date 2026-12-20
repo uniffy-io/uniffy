@@ -32,6 +32,10 @@ const (
 	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED AccountDeletionOrganizationOutcome = 2
 	// The caller owns it and other members are active: a new owner must be chosen first.
 	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED AccountDeletionOrganizationOutcome = 3
+	// The organization's external directory manages the account, so it blocks the request: an
+	// administrator removes the caller there first. Clients treat any outcome they do not know as
+	// a blocker too.
+	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED AccountDeletionOrganizationOutcome = 4
 )
 
 // Enum value maps for AccountDeletionOrganizationOutcome.
@@ -41,12 +45,14 @@ var (
 		1: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT",
 		2: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED",
 		3: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED",
+		4: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED",
 	}
 	AccountDeletionOrganizationOutcome_value = map[string]int32{
 		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED":       0,
 		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT":              1,
 		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED":           2,
 		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED": 3,
+		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED": 4,
 	}
 )
 
@@ -980,12 +986,13 @@ const file_users_v1_users_proto_rawDesc = "" +
 	"\x13_second_factor_codeB\x17\n" +
 	"\x15_second_factor_method\"Z\n" +
 	"\x17DeleteMyAccountResponse\x12?\n" +
-	"\rscheduled_for\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\fscheduledFor*\xfb\x01\n" +
+	"\rscheduled_for\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\fscheduledFor*\xb8\x02\n" +
 	"\"AccountDeletionOrganizationOutcome\x125\n" +
 	"1ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED\x10\x00\x12.\n" +
 	"*ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT\x10\x01\x121\n" +
 	"-ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED\x10\x02\x12;\n" +
-	"7ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED\x10\x032\xa1\x04\n" +
+	"7ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED\x10\x03\x12;\n" +
+	"7ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED\x10\x042\xa1\x04\n" +
 	"\fUsersService\x12M\n" +
 	"\fGetMyProfile\x12\x1d.users.v1.GetMyProfileRequest\x1a\x1e.users.v1.GetMyProfileResponse\x12V\n" +
 	"\x0fUpdateMyProfile\x12 .users.v1.UpdateMyProfileRequest\x1a!.users.v1.UpdateMyProfileResponse\x12M\n" +

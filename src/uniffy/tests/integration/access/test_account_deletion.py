@@ -28,6 +28,8 @@ from uniffy.core.models.login.organization_member import OrganizationMember, Org
 from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_session import UserSession
+from uniffy.core.models.people.identity import IdentityLink, IdentitySource, IdentitySourceKind
+from uniffy.core.types import SubjectType
 from uniffy.domains.auth.errors import (
     AuthenticationError,
     ReauthenticationFailedError,
@@ -43,6 +45,7 @@ from uniffy.domains.organizations.lifecycle import transfer_ownership
 from uniffy.domains.platform.directory.operations import PlatformDirectoryOperations
 from uniffy.domains.users.deletion.errors import (
     AccountDeletionNotCancellableError,
+    DirectoryManagedAccountError,
     LastSystemAdminError,
     OrganizationOwnershipBlocksDeletionError,
 )
@@ -378,6 +381,212 @@ class TestOrganizationOwnership:
         )
 
         assert (await _organization(session, access.other_org_id)).deleted_at is not None
+
+
+async def _identity_source(
+    session, org_id: UUID, *, kind: IdentitySourceKind, active: bool, linked: list[UUID] = ()
+) -> UUID:
+    source = IdentitySource(organization_id=org_id, kind=kind, name=f"{kind.value} source", is_active=active)
+    session.add(source)
+    await session.flush()
+    for index, user_id in enumerate(linked):
+        session.add(
+            IdentityLink(
+                organization_id=org_id,
+                source_id=source.id,
+                subject_type=SubjectType.USER,
+                subject_id=user_id,
+                external_id=f"ext-{index}",
+            )
+        )
+    await session.commit()
+    return source.id
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def identity_sources(session, access) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        await session.rollback()
+        await session.execute(
+            delete(IdentitySource).where(IdentitySource.organization_id.in_(access.org_ids))
+        )
+        await session.commit()
+
+
+async def _outcomes(session, user_id: UUID) -> list[OrganizationOutcome]:
+    return [item.outcome for item in (await _ops(session).preview(user_id)).organizations]
+
+
+class TestDirectoryManagedAccounts:
+    async def test_a_live_directory_holds_every_member_even_one_it_never_linked(
+        self, session, access, accounts, identity_sources
+    ) -> None:
+        await _identity_source(session, access.org_id, kind=IdentitySourceKind.SCIM, active=True)
+
+        assert await _outcomes(session, access.member_id) == [OrganizationOutcome.DIRECTORY_MANAGED]
+        with pytest.raises(DirectoryManagedAccountError) as refused:
+            await _request(session, access.member_id)
+        await session.rollback()
+
+        assert refused.value.organization_names == [
+            (await _organization(session, access.org_id)).name
+        ]
+        assert (await _user(session, access.member_id)).is_active is True
+        assert await _deletions(session, access.member_id) == []
+
+    async def test_an_operator_cannot_schedule_around_the_directory(
+        self, session, access, accounts, identity_sources
+    ) -> None:
+        await _identity_source(session, access.org_id, kind=IdentitySourceKind.LDAP, active=True)
+        await _make_system_admin(session, access.admin_id)
+        platform = PlatformDirectoryOperations(session, CallsLifecycle(open_session))
+
+        with pytest.raises(DirectoryManagedAccountError):
+            await platform.schedule_user_deletion(
+                user_id=access.admin_id,
+                target_user_id=access.member_id,
+                reason=_OPERATOR_REASON,
+                skip_grace=False,
+                delete_authored_content=False,
+            )
+        await session.rollback()
+
+        assert await _deletions(session, access.member_id) == []
+
+    async def test_a_paused_directory_holds_only_the_people_it_linked(
+        self, session, access, accounts, identity_sources
+    ) -> None:
+        await _identity_source(
+            session,
+            access.org_id,
+            kind=IdentitySourceKind.OIDC,
+            active=False,
+            linked=[access.member_id],
+        )
+
+        assert await _outcomes(session, access.member_id) == [OrganizationOutcome.DIRECTORY_MANAGED]
+        assert await _outcomes(session, access.peer_id) == [OrganizationOutcome.LEFT]
+
+    async def test_a_draft_source_and_the_local_source_manage_no_one(
+        self, session, access, accounts, identity_sources
+    ) -> None:
+        await _identity_source(session, access.org_id, kind=IdentitySourceKind.SCIM, active=False)
+        await _identity_source(
+            session,
+            access.org_id,
+            kind=IdentitySourceKind.LOCAL,
+            active=True,
+            linked=[access.member_id],
+        )
+
+        assert await _outcomes(session, access.member_id) == [OrganizationOutcome.LEFT]
+        deletion = await _request(session, access.member_id)
+        assert deletion.status is AccountDeletionStatus.PENDING
+
+    async def test_the_gate_lifts_once_the_membership_ends(
+        self, session, access, accounts, identity_sources
+    ) -> None:
+        await _identity_source(session, access.org_id, kind=IdentitySourceKind.SCIM, active=True)
+        await session.execute(
+            update(OrganizationMember)
+            .where(
+                OrganizationMember.user_id == access.member_id,
+                OrganizationMember.organization_id == access.org_id,
+            )
+            .values(is_active=False)
+        )
+        await session.commit()
+        try:
+            assert await _outcomes(session, access.member_id) == []
+            deletion = await _request(session, access.member_id)
+            assert deletion.status is AccountDeletionStatus.PENDING
+        finally:
+            await session.rollback()
+            await session.execute(
+                update(OrganizationMember)
+                .where(
+                    OrganizationMember.user_id == access.member_id,
+                    OrganizationMember.organization_id == access.org_id,
+                )
+                .values(is_active=True)
+            )
+            await session.commit()
+
+    async def test_a_directory_in_another_organization_holds_nobody_here(
+        self, session, access, accounts, identity_sources
+    ) -> None:
+        await _identity_source(
+            session, access.other_org_id, kind=IdentitySourceKind.SCIM, active=True
+        )
+
+        assert await _outcomes(session, access.member_id) == [OrganizationOutcome.LEFT]
+        assert await _outcomes(session, access.outsider_id) == [
+            OrganizationOutcome.DIRECTORY_MANAGED
+        ]
+
+
+class TestCoOwners:
+    async def test_a_co_owner_leaves_without_naming_a_new_owner(
+        self, session, access, accounts
+    ) -> None:
+        await session.execute(
+            update(OrganizationMember)
+            .where(
+                OrganizationMember.user_id == access.admin_id,
+                OrganizationMember.organization_id == access.org_id,
+            )
+            .values(role=OrganizationRole.OWNER)
+        )
+        await session.commit()
+        try:
+            assert await _outcomes(session, access.owner_id) == [OrganizationOutcome.LEFT]
+            deletion = await _request(session, access.owner_id)
+            assert deletion.deleted_organization_ids == []
+        finally:
+            await session.rollback()
+            await session.execute(
+                update(OrganizationMember)
+                .where(
+                    OrganizationMember.user_id == access.admin_id,
+                    OrganizationMember.organization_id == access.org_id,
+                )
+                .values(role=OrganizationRole.ADMIN)
+            )
+            await session.commit()
+
+    async def test_a_locked_co_owner_does_not_count_as_staying(
+        self, session, access, accounts
+    ) -> None:
+        await session.execute(
+            update(OrganizationMember)
+            .where(
+                OrganizationMember.user_id == access.admin_id,
+                OrganizationMember.organization_id == access.org_id,
+            )
+            .values(role=OrganizationRole.OWNER)
+        )
+        await session.execute(update(User).where(User.id == access.admin_id).values(is_active=False))
+        await session.commit()
+        try:
+            assert await _outcomes(session, access.owner_id) == [
+                OrganizationOutcome.TRANSFER_REQUIRED
+            ]
+        finally:
+            await session.rollback()
+            await session.execute(
+                update(OrganizationMember)
+                .where(
+                    OrganizationMember.user_id == access.admin_id,
+                    OrganizationMember.organization_id == access.org_id,
+                )
+                .values(role=OrganizationRole.ADMIN)
+            )
+            await session.execute(
+                update(User).where(User.id == access.admin_id).values(is_active=True)
+            )
+            await session.commit()
 
 
 class TestSignInDuringTheGracePeriod:

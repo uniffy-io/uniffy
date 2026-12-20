@@ -26,6 +26,7 @@ from uniffy.domains.agents.providers.clients import (
     close_provider_invalidation_subscriber,
     init_provider_invalidation_subscriber,
 )
+from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.audit.jobs.jobs import provision_audit_partitions
 from uniffy.domains.calls.channels import CallsLifecycle
 from uniffy.domains.calls.lifecycle import CALL_LIFECYCLE_CTX_KEY
@@ -48,6 +49,7 @@ from uniffy.domains.projects.registration import register_project_content
 from uniffy.domains.scheduling.calendar.events.registration import register_calendar_content
 from uniffy.domains.scheduling.calendar.ical.feed import register_calendar_crypto
 from uniffy.domains.scheduling.calendar.realtime import register_event_realtime_adapter
+from uniffy.domains.scheduling.rooms.registration import register_room_content
 from uniffy.infrastructure.database import close_db, init_db, open_session
 from uniffy.infrastructure.search import MeiliSearchEngine
 from uniffy.infrastructure.storage import S3Storage
@@ -143,6 +145,8 @@ async def _on_startup_shared(
     register_file_content()
     register_note_content()
     register_project_content()
+    register_agent_content()
+    register_room_content()
     queue_name = profile.queue
     ctx["queue"] = queue_name
     logger.info(f"Worker starting up (queue={queue_name})...")

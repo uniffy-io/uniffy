@@ -36,7 +36,7 @@ const ICON = "user";
 
 const ERASED = [
   "Your profile and sign-in details",
-  "Your private notes and files, and your conversations with AI assistants",
+  "Your private notes and files, and your direct conversations with AI assistants",
   "Your settings",
 ];
 
@@ -136,7 +136,7 @@ export function DeleteAccountScreen() {
         <OrganizationCard
           T={T}
           label="ORGANIZATIONS YOU LEAVE"
-          note="Work you shared stays with the organization and shows Deleted user as its author."
+          note="Shared documents pass to a colleague. Your messages and comments stay and show Deleted user as their author."
           organizations={preview.leaving}
         />
         <OrganizationCard

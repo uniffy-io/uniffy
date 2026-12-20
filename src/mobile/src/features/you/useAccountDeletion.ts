@@ -10,6 +10,7 @@ import { MY_ORGANIZATIONS_QUERY_KEY } from "@features/auth/useMyOrganizations";
 import { accountDeletionApi } from "@features/you/accountDeletionApi";
 import {
   deletionScheduledNotice,
+  noticeShownUntil,
   describeDeletionRefusal,
   toDeleteAccountRequest,
   type DeletionForm,
@@ -121,7 +122,9 @@ export function useDeleteAccount() {
 
       // The server has already ended every session, so any request may route to the sign-in
       // screen from here on. The notice is set first so that screen always has it.
-      setSignInNotice(deletionScheduledNotice(scheduledFor, preview.graceDays));
+      setSignInNotice(deletionScheduledNotice(scheduledFor, preview.graceDays), {
+        until: noticeShownUntil(scheduledFor, preview.graceDays),
+      });
       try {
         await logout({ discardUnsynced: true });
       } catch {

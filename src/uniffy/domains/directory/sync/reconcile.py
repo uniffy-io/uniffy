@@ -29,6 +29,7 @@ from uniffy.domains.directory.projection import (
 from uniffy.domains.directory.sync.base import DirectorySyncProvider
 from uniffy.domains.directory.sync.records import (
     CHUNK_SIZE,
+    AccountBeingDeletedError,
     apply_group_membership,
     get_identity_link,
     resolve_manager,
@@ -248,6 +249,12 @@ async def run_full_sync(
         except MemberLimitReachedError:
             # The next run retries the record; departed members are still deprovisioned below.
             report.users_at_member_limit += 1
+            user_id = None
+        except AccountBeingDeletedError:
+            # Still listed, so not deprovisioned either.
+            report.users_skipped += 1
+            if record.active:
+                seen_active.add(record.external_id)
             user_id = None
         if user_id is not None:
             touched.add(user_id)

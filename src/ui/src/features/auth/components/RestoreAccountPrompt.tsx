@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ShieldCheck } from "@phosphor-icons/react";
-import { AuthInput } from "@/features/auth/components/AuthInput";
+import { AuthCodeInput } from "@/features/auth/components/AuthCodeInput";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import type { RestoreSecondFactor } from "@/features/auth/store/signInThunks";
 import { formatDateFull } from "@/shared/utils/dateFormatting";
@@ -61,14 +60,20 @@ export function RestoreAccountPrompt({
       >
         {secondFactorRequired && (
           <div className="space-y-2">
-            <AuthInput
+            <label
+              htmlFor="restore-second-factor"
+              className="block text-sm font-medium text-muted-foreground"
+            >
+              {usingRecoveryCode ? "Recovery code" : "Verification code"}
+            </label>
+            <AuthCodeInput
               id="restore-second-factor"
-              label={usingRecoveryCode ? "Recovery code" : "Verification code"}
+              method={method}
               value={code}
               onChange={setCode}
-              icon={ShieldCheck}
               disabled={restoring}
               autoFocus
+              data-testid="auth-input-restore-second-factor"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-muted-foreground">

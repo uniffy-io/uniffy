@@ -42,9 +42,11 @@ from uniffy.core.models.rooms.room import Room
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.search import SearchIndexer
 from uniffy.core.types import generate_id
+from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.files.registration import register_file_content
 from uniffy.domains.notes.registration import register_note_content
 from uniffy.domains.projects.registration import register_project_content
+from uniffy.domains.scheduling.rooms.registration import register_room_content
 from uniffy.domains.scheduling.calendar.realtime import register_event_realtime_adapter
 from uniffy.infrastructure.database import close_db, init_db, open_session
 from uniffy.infrastructure.database.session import get_database_url
@@ -61,6 +63,8 @@ async def database():
     register_file_content()
     register_note_content()
     register_project_content()
+    register_agent_content()
+    register_room_content()
     register_event_realtime_adapter(MagicMock())
     try:
         await init_db(skip_migrations=True)

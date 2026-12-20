@@ -11,6 +11,8 @@ export type SecondFactorMethod = "totp" | "recovery_code";
 
 export type DeletionBlocker =
   | { kind: "transfer_required"; organization: DeletionOrganization }
+  | { kind: "directory_managed"; organization: DeletionOrganization }
+  | { kind: "unrecognized"; organization: DeletionOrganization }
   | { kind: "last_system_admin" }
   | { kind: "password_required" };
 
@@ -43,10 +45,20 @@ const DELETE_FAILED_MESSAGE = "Could not delete your account. Try again.";
 
 /** Everything that must be resolved before the server accepts the request. */
 export function deletionBlockers(preview: AccountDeletionPreview): DeletionBlocker[] {
-  const blockers: DeletionBlocker[] = preview.transferRequired.map((organization) => ({
-    kind: "transfer_required",
-    organization,
-  }));
+  const blockers: DeletionBlocker[] = [
+    ...preview.directoryManaged.map((organization): DeletionBlocker => ({
+      kind: "directory_managed",
+      organization,
+    })),
+    ...preview.transferRequired.map((organization): DeletionBlocker => ({
+      kind: "transfer_required",
+      organization,
+    })),
+    ...preview.unrecognized.map((organization): DeletionBlocker => ({
+      kind: "unrecognized",
+      organization,
+    })),
+  ];
   if (preview.lastSystemAdmin) blockers.push({ kind: "last_system_admin" });
   if (!preview.passwordSet) blockers.push({ kind: "password_required" });
   return blockers;
@@ -105,9 +117,9 @@ export function toDeleteAccountRequest(form: DeletionForm, preview: AccountDelet
 /** Says when the account goes. Without a grace period there is nothing to restore. */
 export function erasureSummary(preview: AccountDeletionPreview): string {
   if (preview.graceDays <= 0 || !preview.scheduledFor) {
-    return "Your account will be erased right away. This cannot be undone.";
+    return "Your account will be erased within the hour. This cannot be undone.";
   }
-  return `Your account will be erased on ${formatDateLong(preview.scheduledFor)}. Until then, signing in restores it.`;
+  return `Your account will be erased on ${formatDateLong(preview.scheduledFor)}. Until then, you can sign in and restore it.`;
 }
 
 /** What the sign-in screen shows once the request went through and the session is gone. */
@@ -116,6 +128,18 @@ export function deletionScheduledNotice(scheduledFor: Date | null, graceDays: nu
     return "Your account is being deleted. This cannot be undone.";
   }
   return `Your account is scheduled for deletion on ${formatDateLong(scheduledFor)}. Sign in before then to restore it.`;
+}
+
+const IMMEDIATE_NOTICE_MS = 24 * 60 * 60 * 1000;
+
+/** The notice stays until the erasure date; a deletion without one is told for a day. */
+export function noticeShownUntil(
+  scheduledFor: Date | null,
+  graceDays: number,
+  now: Date = new Date(),
+): Date {
+  if (graceDays > 0 && scheduledFor && scheduledFor > now) return scheduledFor;
+  return new Date(now.getTime() + IMMEDIATE_NOTICE_MS);
 }
 
 export function describeDeletionRefusal(
@@ -140,6 +164,12 @@ export function describeDeletionRefusal(
     case "organization_ownership_blocks_deletion":
       return {
         message: "Choose a new owner for each organization you own before deleting your account.",
+        previewStale: true,
+      };
+    case "directory_managed_account":
+      return {
+        message:
+          "Your organization's directory manages this account. Ask an administrator to remove you there first.",
         previewStale: true,
       };
     case "last_system_admin":

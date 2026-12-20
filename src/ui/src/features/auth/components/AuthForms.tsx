@@ -27,6 +27,7 @@ import { AuthInput } from "@/features/auth/components/AuthInput";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import { RestoreAccountPrompt } from "@/features/auth/components/RestoreAccountPrompt";
 import { LoginMfaStep } from "@/features/mfa";
+import { isHostedService, PRIVACY_URL, TERMS_URL } from "@/shared/utils/hostedService";
 
 export function AuthForms() {
   useDocumentTitle("Login");
@@ -433,30 +434,32 @@ export function AuthForms() {
         </p>
       )}
 
-      <p
-        className="mt-8 text-center text-xs text-subtle-foreground opacity-0"
-        style={{ animation: "auth-slide-up 0.5s ease-out 0.5s forwards" }}
-      >
-        By continuing, you agree to the Uniffy{" "}
-        <a
-          href="https://uniffy.io/terms/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-foreground underline"
+      {isHostedService() && (
+        <p
+          className="mt-8 text-center text-xs text-subtle-foreground opacity-0"
+          style={{ animation: "auth-slide-up 0.5s ease-out 0.5s forwards" }}
         >
-          Terms of Service
-        </a>{" "}
-        and{" "}
-        <a
-          href="https://uniffy.io/privacy/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-foreground underline"
-        >
-          Privacy Policy
-        </a>
-        .
-      </p>
+          By continuing, you agree to the Uniffy{" "}
+          <a
+            href={TERMS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground underline"
+          >
+            Terms of Service
+          </a>{" "}
+          and{" "}
+          <a
+            href={PRIVACY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground underline"
+          >
+            Privacy Policy
+          </a>
+          .
+        </p>
+      )}
     </AuthShell>
   );
 }

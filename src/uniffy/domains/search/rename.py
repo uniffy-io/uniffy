@@ -1,5 +1,6 @@
 """Propagate current labels to stored mentions and live realtime documents."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, auto
 from uuid import UUID
@@ -31,6 +32,20 @@ logger = logger.bind(component="domains.search.rename")
 class _Renamed(Enum):
     LIVE = auto()
     TRASHED = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class RenameOutcome:
+    renamed: int
+    # Documents whose live edits could not be verified keep the old label.
+    skipped: int
+    # Without the buffer scan, documents whose only mention sits in unprojected edits were never
+    # candidates, so nothing proves they were renamed.
+    buffer_scanned: bool
+
+    @property
+    def complete(self) -> bool:
+        return self.skipped == 0 and self.buffer_scanned
 
 
 _MODELS = {
@@ -171,7 +186,8 @@ async def _reindex(organization_id: UUID, changed: list[DocKey], enqueue: Enqueu
         )
 
 
-async def _buffered(buffer: UpdateBuffer, organization_id: UUID) -> set[DocKey]:
+async def _buffered(buffer: UpdateBuffer, organization_id: UUID) -> set[DocKey] | None:
+    """None when the scan failed."""
     try:
         return await buffer.pending_documents(organization_id)
     except BufferUnavailable, RecoveryRequired:
@@ -180,7 +196,7 @@ async def _buffered(buffer: UpdateBuffer, organization_id: UUID) -> set[DocKey]:
         logger.opt(exception=True).warning(
             "Rename runs without buffered candidates", organization_id=str(organization_id)
         )
-        return set()
+        return None
 
 
 async def propagate_rename(
@@ -192,23 +208,25 @@ async def propagate_rename(
     buffer: UpdateBuffer,
     enqueue: Enqueue = enqueue_core,
     include_trashed: bool = False,
-) -> int:
+) -> RenameOutcome:
     """Rename ``target_urn`` labels in domain columns and live documents, one batch per commit.
 
     Live documents take the label together with their buffered tail. A document whose live state
     cannot be verified keeps its old label and is counted; every other document is renamed.
-    A trashed document keeps its stale label until it is restored, unless ``include_trashed``
-    says the old label must not come back with it.
+    An ordinary rename accepts that best effort; a caller that must not leave the old label
+    behind checks ``complete`` and runs again. A trashed document keeps its stale label until it
+    is restored, unless ``include_trashed`` says the old label must not come back with it.
     """
     buffered = await _buffered(buffer, organization_id)
     batches = rename_batches(
         await _candidates(
-            session, organization_id, target_urn, buffered, include_trashed=include_trashed
+            session, organization_id, target_urn, buffered or set(), include_trashed=include_trashed
         )
     )
     # Each batch locks and commits in a transaction of its own.
     await session.commit()
     renamed = 0
+    skipped_total = 0
     for batch in batches:
         # The savepoint keeps a failed batch out of the caller's later commits and leaves the
         # caller's loaded rows unexpired.
@@ -225,6 +243,7 @@ async def propagate_rename(
             )
         await session.commit()
         if skipped:
+            skipped_total += len(skipped)
             MENTION_RENAME_SKIPPED_TOTAL.labels(reason=RenameSkip.DOCUMENT).inc(len(skipped))
             logger.warning(
                 "Rename left documents with unverifiable live edits unrenamed",
@@ -240,4 +259,4 @@ async def propagate_rename(
         if live:
             await _reindex(organization_id, live, enqueue)
         renamed += len(changed)
-    return renamed
+    return RenameOutcome(renamed=renamed, skipped=skipped_total, buffer_scanned=buffered is not None)

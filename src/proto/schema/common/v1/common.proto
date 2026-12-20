@@ -172,8 +172,12 @@ message MemberInfo {
   optional string avatar_url = 4;
   OrganizationRole role = 5;
   google.protobuf.Timestamp joined_at = 6;
+  // The membership flag. Admin actions (remove, re-add, role edits) key on it.
   bool is_active = 7;
   bool has_avatar = 8;
+  // The account itself can sign in: false while it is locked, for example during the grace
+  // period of a scheduled deletion or after a platform operator deactivated it.
+  bool account_active = 9;
 }
 
 // GroupMemberInfo represents a user's membership in a group.

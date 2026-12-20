@@ -27,6 +27,10 @@ function transferRefusalMessage(error: unknown): string {
   return friendlyErrorMessage(raw) || "Could not transfer ownership. Try again.";
 }
 
+function organizationList(organizations: DeletionOrganization[]): string {
+  return organizations.map((organization) => organization.name).join(", ");
+}
+
 function otherMembersLabel(count: number): string {
   return count === 1 ? "1 other member" : `${count} other members`;
 }
@@ -155,6 +159,30 @@ export function DeletionBlockersStep({
           }
         >
           You confirm the deletion with your password, and this account has none yet.
+        </BillingNotice>
+      )}
+
+      {preview.directoryManaged.length > 0 && (
+        <BillingNotice
+          tone="warning"
+          title="Your organization's directory manages this account"
+          testId="account-deletion-directory-managed"
+        >
+          {organizationList(preview.directoryManaged)}{" "}
+          {preview.directoryManaged.length === 1 ? "manages" : "manage"} members through an external
+          directory. Ask an administrator to remove you there first. Once you are no longer a
+          member, you can delete your account here.
+        </BillingNotice>
+      )}
+
+      {preview.unrecognized.length > 0 && (
+        <BillingNotice
+          tone="warning"
+          title="Reload to continue"
+          testId="account-deletion-unrecognized"
+        >
+          This page cannot tell what deleting your account does to{" "}
+          {organizationList(preview.unrecognized)}. Reload the page and try again.
         </BillingNotice>
       )}
 

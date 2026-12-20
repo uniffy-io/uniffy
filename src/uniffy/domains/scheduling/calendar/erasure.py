@@ -28,7 +28,10 @@ from uniffy.domains.permissions.purge import stage_grant_purge
 from uniffy.domains.permissions.requests.purge import stage_access_request_purge
 from uniffy.domains.permissions.succession import OwnershipSuccession
 from uniffy.domains.scheduling.calendar.calendars.operations import CalendarOperations
-from uniffy.domains.scheduling.calendar.calendars.search import remove_event_documents
+from uniffy.domains.scheduling.calendar.calendars.search import (
+    remove_event_documents,
+    stage_event_document_removal,
+)
 from uniffy.domains.scheduling.calendar.connections.departure import ConnectionDeparture
 from uniffy.domains.scheduling.calendar.events.departure import EventDeparture
 from uniffy.domains.scheduling.calendar.ical.sync import stage_feed_purge
@@ -148,6 +151,7 @@ class _CalendarErasure:
         if mirrors_feed:
             purged = (await stage_feed_purge(self.session, calendar_id)).removed_ids
             await self.events.stage_dependent_purge(purged)
+            stage_event_document_removal(self.session, organization_id, purged)
         # Other people's bookmarks and access requests have nothing left to point at.
         for stage_purge in (stage_bookmark_purge, stage_access_request_purge, stage_grant_purge):
             await stage_purge(
@@ -168,7 +172,7 @@ class _CalendarErasure:
         )
         await self.session.commit()
         if purged:
-            # The calendar row is gone, so a later run cannot repeat what a failure here skips.
+            # The staged removal rows retry what a failure here skips.
             try:
                 await remove_event_documents(
                     self.search_indexer, organization_id, purged, tombstone=False

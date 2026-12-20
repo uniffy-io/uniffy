@@ -1,5 +1,6 @@
 """Leaving, ownership transfer and soft deletion of an organization."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -38,6 +39,7 @@ logger = logger.bind(component="organizations.lifecycle")
 PURGE_GRACE_DAYS = 30
 OWNER_DELETION_REASON = "Deleted by the organization owner"
 _ORG_DELETED_TEMPLATE = "platform/org_deleted"
+_OWNERSHIP_RECEIVED_TEMPLATE = "platform/org_ownership_received"
 _MAIL_DATE_FORMAT = "%B %d, %Y at %H:%M UTC"
 
 
@@ -45,6 +47,20 @@ def purge_at_from(deleted_at: datetime | None) -> datetime | None:
     if deleted_at is None:
         return None
     return deleted_at + timedelta(days=PURGE_GRACE_DAYS)
+
+
+@dataclass(frozen=True, slots=True)
+class OwnershipSuccession:
+    owner_user_id: UUID
+    # False when a remaining co-owner already held the organization.
+    promoted: bool
+
+
+_SUCCESSION_RANK = {
+    OrganizationRole.OWNER: 0,
+    OrganizationRole.ADMIN: 1,
+    OrganizationRole.MEMBER: 2,
+}
 
 
 def _purge_at(org: Organization) -> datetime:
@@ -182,11 +198,12 @@ async def transfer_ownership(
 
 async def stage_ownership_succession(
     session: AsyncSession, *, org_id: UUID, departing_owner_id: UUID, reason: str
-) -> UUID | None:
+) -> OwnershipSuccession | None:
     """Pass an organization on when its owner's account goes without having named a new owner.
 
-    An account that can act today comes before one that is locked but may return, and an
-    admin before a member. None when nobody is left who could ever come back to it.
+    An account that can act today comes before one that is locked but may return. Within each,
+    a remaining owner keeps the organization without anyone being promoted, then an admin comes
+    before a member. None when nobody is left who could ever come back to it.
     """
     rows = (
         await session.execute(
@@ -207,11 +224,17 @@ async def stage_ownership_succession(
         return None
     candidates = sorted(
         ((member, active) for member, active in rows if member.user_id != departing_owner_id),
-        key=lambda row: (not row[1], row[0].role != OrganizationRole.ADMIN),
+        key=lambda row: (not row[1], _SUCCESSION_RANK[row[0].role]),
     )
     if not candidates:
         return None
     successor = candidates[0][0]
+    now = datetime.now(UTC)
+    departing.role = OrganizationRole.ADMIN
+    departing.updated_at = now
+    if successor.role == OrganizationRole.OWNER:
+        await session.flush()
+        return OwnershipSuccession(owner_user_id=successor.user_id, promoted=False)
     await write_audit_event(
         session,
         organization_id=org_id,
@@ -225,13 +248,41 @@ async def stage_ownership_succession(
             "reason": reason,
         },
     )
-    now = datetime.now(UTC)
     successor.role = OrganizationRole.OWNER
     successor.updated_at = now
-    departing.role = OrganizationRole.ADMIN
-    departing.updated_at = now
     await session.flush()
-    return successor.user_id
+    return OwnershipSuccession(owner_user_id=successor.user_id, promoted=True)
+
+
+async def enqueue_ownership_received_email(
+    session: AsyncSession, *, org_id: UUID, new_owner_user_id: UUID
+) -> None:
+    """Nobody chose the new owner, so they learn it from us instead of from the admin pages."""
+    row = (
+        await session.execute(
+            select(Organization.name, User.email)
+            .select_from(Organization)
+            .join(User, User.id == new_owner_user_id)
+            .where(Organization.id == org_id)
+        )
+    ).one_or_none()
+    if row is None:
+        return
+    org_name, email = row
+    try:
+        await enqueue_job(
+            SEND_EMAIL,
+            email,
+            _OWNERSHIP_RECEIVED_TEMPLATE,
+            dumps_str({"org_name": org_name}),
+            organization_id=str(org_id),
+            idempotency_key=f"{_OWNERSHIP_RECEIVED_TEMPLATE}/{org_id}/{new_owner_user_id}",
+            user_id=str(new_owner_user_id),
+        )
+    except Exception:
+        logger.opt(exception=True).warning(
+            "ownership received email was not queued", org_id=str(org_id)
+        )
 
 
 async def active_member_ids(session: AsyncSession, org_id: UUID) -> list[UUID]:

@@ -35,13 +35,11 @@ from uniffy.core.users.erasure import (
     register_organization_eraser,
 )
 from uniffy.domains.agents.access import is_agents_builder
-from uniffy.domains.agents.agents.operations import AgentOperations
 from uniffy.domains.agents.cache import (
     invalidate_cached_agent,
     invalidate_cached_agent_skills,
     invalidate_memory_index,
 )
-from uniffy.domains.agents.cron.operations import CronTaskOperations
 from uniffy.domains.agents.memories.bridge import invalidate_personal_bridge
 from uniffy.domains.agents.memories.scope import MemoryScopeRef
 from uniffy.domains.agents.skills.erasure import SkillWorkErasure
@@ -55,10 +53,6 @@ logger = logger.bind(component="agents.erasure")
 
 _BATCH_SIZE = 100
 _RUN_LOG_BATCH_SIZE = 1000
-# Succession resolves agents and cron tasks through the content loaders and the
-# execution-identity hook these modules install when they are imported, and the worker
-# imports the cron module nowhere else.
-_CONTENT_OWNERS = (AgentOperations, CronTaskOperations)
 
 
 async def erase_agents_content(

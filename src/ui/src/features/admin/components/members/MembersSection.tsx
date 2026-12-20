@@ -113,6 +113,8 @@ function MemberRow({
 
   const isCurrentUser = member.userId === currentUserId;
   const isOwner = member.role === OrganizationRole.OWNER;
+  // A locked account keeps its membership, so the row reads from both flags.
+  const canSignIn = member.isActive && member.accountActive;
 
   const handleRoleChange = async (newRole: number) => {
     if (newRole === member.role) return;
@@ -205,9 +207,9 @@ function MemberRow({
         <TableCell align="center" className="hidden sm:table-cell">
           <span
             className="text-xs font-medium"
-            style={member.isActive ? { color: "var(--status-success)" } : undefined}
+            style={canSignIn ? { color: "var(--status-success)" } : undefined}
           >
-            {member.isActive ? "Active" : "Inactive"}
+            {canSignIn ? "Active" : "Inactive"}
           </span>
         </TableCell>
 

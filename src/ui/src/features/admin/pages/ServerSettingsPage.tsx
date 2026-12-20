@@ -104,6 +104,9 @@ export function ServerSettingsPage() {
   const [publicRegistration, setPublicRegistrationState] = useState(false);
   const [publicRegistrationSource, setPublicRegistrationSource] = useState<string>("default");
   const [systemConfigLoading, setSystemConfigLoading] = useState(true);
+  // A failed load leaves the controls showing placeholders, and saving one would overwrite a
+  // value the operator never saw.
+  const [systemConfigFailed, setSystemConfigFailed] = useState(false);
   const [publicRegistrationSaving, setPublicRegistrationSaving] = useState(false);
 
   const [orgCreationPolicy, setOrgCreationPolicyState] = useState<OrgCreationPolicy>(
@@ -125,11 +128,16 @@ export function ServerSettingsPage() {
   const [mfaPolicyLoading, setMfaPolicyLoading] = useState(true);
   const [mfaPolicySaving, setMfaPolicySaving] = useState(false);
 
+  const systemConfigUnavailable = systemConfigLoading || systemConfigFailed;
+  const systemConfigBadge = (loaded: string) =>
+    systemConfigLoading ? "Loading" : systemConfigFailed ? "Unavailable" : loaded;
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       setSystemConfigLoading(true);
       setMfaPolicyLoading(true);
+      setSystemConfigFailed(false);
       try {
         const [systemResponse, mfaResponse] = await Promise.all([
           systemConfigApi.getSystemConfig({}),
@@ -158,6 +166,7 @@ export function ServerSettingsPage() {
           setMfaRequiredForAdmins(policy.requiredForSystemAdmins);
         }
       } catch (err) {
+        if (!cancelled) setSystemConfigFailed(true);
         const friendly = friendlyErrorMessage((err as Error).message);
         if (friendly) toast.error(friendly);
       } finally {
@@ -350,14 +359,14 @@ export function ServerSettingsPage() {
             description="Allow new users to create accounts without an invite"
             enabled={publicRegistration}
             onChange={(value) => void handlePublicRegistrationChange(value)}
-            disabled={systemConfigLoading || publicRegistrationSaving}
-            badge={systemConfigLoading ? "Loading" : publicRegistrationSource}
+            disabled={systemConfigUnavailable || publicRegistrationSaving}
+            badge={systemConfigBadge(publicRegistrationSource)}
           />
           <SettingShell
             icon={Buildings}
             title="Organization creation"
             description="Who may create organizations from the app."
-            badge={systemConfigLoading ? "Loading" : orgCreationSource}
+            badge={systemConfigBadge(orgCreationSource)}
             stackOnMobile
             control={
               <Select
@@ -369,7 +378,7 @@ export function ServerSettingsPage() {
                 onChange={(value) => void handleOrgCreationPolicyChange(value)}
                 options={ORG_CREATION_POLICY_OPTIONS}
                 placeholder={systemConfigLoading ? "Loading..." : "Choose who may create"}
-                disabled={systemConfigLoading || orgCreationSaving}
+                disabled={systemConfigUnavailable || orgCreationSaving}
                 className="w-full shrink-0 sm:w-auto"
                 triggerClassName="w-full sm:w-64"
                 menuMinWidth={256}
@@ -381,7 +390,7 @@ export function ServerSettingsPage() {
             icon={UserMinus}
             title="Account deletion grace period"
             description="How long a deleted account stays restorable before it is erased. Deletions already scheduled keep their date. Server default follows the server's environment setting."
-            badge={systemConfigLoading ? "Loading" : (deletionGrace?.source ?? "default")}
+            badge={systemConfigBadge(deletionGrace?.source ?? "default")}
             stackOnMobile
             control={
               <Select
@@ -389,7 +398,7 @@ export function ServerSettingsPage() {
                 onChange={(value) => void handleDeletionGraceChange(value)}
                 options={accountDeletionGraceOptions(deletionGrace)}
                 placeholder={systemConfigLoading ? "Loading..." : "Choose a period"}
-                disabled={systemConfigLoading || deletionGraceSaving}
+                disabled={systemConfigUnavailable || !deletionGrace || deletionGraceSaving}
                 className="w-full shrink-0 sm:w-auto"
                 triggerClassName="w-full sm:w-64"
                 menuMinWidth={256}
@@ -403,8 +412,8 @@ export function ServerSettingsPage() {
             description="Every platform admin must enrol an authenticator app. Takes effect on the next sign in."
             enabled={mfaRequiredForAdmins}
             onChange={(value) => void updateMfaPolicy(value)}
-            disabled={mfaPolicyLoading || mfaPolicySaving}
-            badge={mfaPolicyLoading ? "Loading" : undefined}
+            disabled={mfaPolicyLoading || systemConfigFailed || mfaPolicySaving}
+            badge={mfaPolicyLoading ? "Loading" : systemConfigFailed ? "Unavailable" : undefined}
           />
         </div>
       </div>

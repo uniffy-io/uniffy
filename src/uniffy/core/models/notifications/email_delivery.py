@@ -58,6 +58,12 @@ class NotificationEmailDelivery(SQLModel, table=True):
             unique=True,
             postgresql_where=text("coalesce_key IS NOT NULL AND status = 'pending'"),
         ),
+        # Account erasure removes what a person caused.
+        Index(
+            "ix_notification_email_deliveries_actor_id",
+            "actor_id",
+            postgresql_where=text("actor_id IS NOT NULL"),
+        ),
     )
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)

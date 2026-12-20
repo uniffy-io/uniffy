@@ -113,6 +113,29 @@ describe("isDeletionBlocked", () => {
     ).toBe(true);
   });
 
+  it("blocks while an organization's directory manages the account", () => {
+    const summary = preview({
+      organizations: [
+        organization("acme", Outcome.LEFT, 4),
+        organization("corp", Outcome.DIRECTORY_MANAGED, 40),
+      ],
+    });
+
+    expect(summary.directoryManaged.map((entry) => entry.slug)).toEqual(["corp"]);
+    expect(summary.leaving.map((entry) => entry.slug)).toEqual(["acme"]);
+    expect(isDeletionBlocked(summary)).toBe(true);
+  });
+
+  it("blocks on an outcome this build does not know instead of reading it as leaving", () => {
+    const summary = preview({
+      organizations: [organization("future", 99 as Outcome, 2)],
+    });
+
+    expect(summary.leaving).toEqual([]);
+    expect(summary.unrecognized.map((entry) => entry.slug)).toEqual(["future"]);
+    expect(isDeletionBlocked(summary)).toBe(true);
+  });
+
   it("blocks the only platform operator and an account without a password", () => {
     expect(isDeletionBlocked(preview({ lastSystemAdmin: true }))).toBe(true);
     expect(isDeletionBlocked(preview({ passwordSet: false }))).toBe(true);
@@ -208,15 +231,17 @@ describe("deletionRefusal", () => {
     });
   });
 
-  it.each(["organization_ownership_blocks_deletion", "last_system_admin", "password_required"])(
-    "sends %s back to the blockers",
-    (reason) => {
-      expect(deletionRefusal(refusal(Code.FailedPrecondition, "blocked", reason), plain)).toEqual({
-        kind: "blocked",
-        message: null,
-      });
-    },
-  );
+  it.each([
+    "organization_ownership_blocks_deletion",
+    "directory_managed_account",
+    "last_system_admin",
+    "password_required",
+  ])("sends %s back to the blockers", (reason) => {
+    expect(deletionRefusal(refusal(Code.FailedPrecondition, "blocked", reason), plain)).toEqual({
+      kind: "blocked",
+      message: null,
+    });
+  });
 
   it("names throttling and stays quiet about a session that already ended", () => {
     expect(deletionRefusal(refusal(Code.ResourceExhausted, "slow down"), plain)).toEqual({

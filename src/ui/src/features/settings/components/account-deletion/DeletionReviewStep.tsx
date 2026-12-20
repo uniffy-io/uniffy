@@ -9,7 +9,7 @@ import { formatDateFull } from "@/shared/utils/dateFormatting";
 
 const ERASED = [
   "Your profile and sign-in details",
-  "Your private notes and files, and your conversations with AI assistants",
+  "Your private notes and files, and your direct conversations with AI assistants",
   "Your settings",
 ];
 
@@ -70,19 +70,24 @@ export function DeletionReviewStep({
   onDeleteAuthoredContentChange,
 }: DeletionReviewStepProps) {
   const hasOrganizations =
-    preview.leaving.length + preview.deleted.length + preview.transferRequired.length > 0;
+    preview.leaving.length +
+      preview.deleted.length +
+      preview.transferRequired.length +
+      preview.directoryManaged.length +
+      preview.unrecognized.length >
+    0;
 
   return (
     <>
       {preview.graceDays > 0 ? (
         <BillingNotice tone="warning" testId="account-deletion-schedule">
           {preview.scheduledFor
-            ? `Your account will be erased on ${formatDateFull(preview.scheduledFor)}. Until then, signing in restores it.`
-            : "Your account will be erased after a grace period. Until then, signing in restores it."}
+            ? `Your account will be erased on ${formatDateFull(preview.scheduledFor)}. Until then, you can sign in and choose to restore it.`
+            : "Your account will be erased after a grace period. Until then, you can sign in and choose to restore it."}
         </BillingNotice>
       ) : (
         <BillingNotice tone="danger" testId="account-deletion-schedule">
-          Your account is erased right away. This cannot be undone.
+          Your account is erased within the hour. This cannot be undone.
         </BillingNotice>
       )}
 
@@ -91,7 +96,7 @@ export function DeletionReviewStep({
           <p className="text-sm text-muted-foreground">Your organizations</p>
           <OrganizationGroup
             title="You leave"
-            description='Shared work stays with the organization and shows "Deleted user" as its author.'
+            description='Shared documents pass to a colleague. Your messages and comments stay and show "Deleted user" as their author.'
             organizations={preview.leaving}
             testId="account-deletion-leaving"
           />
@@ -106,6 +111,18 @@ export function DeletionReviewStep({
             description="Other people work here. You choose a new owner in the next step."
             organizations={preview.transferRequired}
             testId="account-deletion-transfer-required"
+          />
+          <OrganizationGroup
+            title="Managed by your organization's directory"
+            description="An administrator removes you from the directory first. Until then, the account stays."
+            organizations={preview.directoryManaged}
+            testId="account-deletion-directory-managed-review"
+          />
+          <OrganizationGroup
+            title="Needs a reload"
+            description="This page cannot tell what happens to these organizations. Reload and try again."
+            organizations={preview.unrecognized}
+            testId="account-deletion-unrecognized-review"
           />
         </div>
       )}

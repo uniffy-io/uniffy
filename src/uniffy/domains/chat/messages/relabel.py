@@ -55,7 +55,7 @@ async def relabel_mentions(
 async def relabel_revision_mentions(
     session: AsyncSession, organization_id: UUID, urn: str, label: str
 ) -> None:
-    """An edit history keeps the text as it was, the old label included."""
+    """An edit history quotes each earlier text, and the label in it would keep the old name."""
     last_id: UUID | None = None
     while True:
         query = (

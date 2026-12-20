@@ -142,6 +142,18 @@ export function DeletionBlockers({ blockers }: { blockers: DeletionBlocker[] }) 
             switch (blocker.kind) {
               case "transfer_required":
                 return renderTransfer(blocker.organization);
+              case "directory_managed":
+                return renderNotice(
+                  `${blocker.kind}:${blocker.organization.id}`,
+                  `${blocker.organization.name} manages your account`,
+                  `${blocker.organization.name} manages its members through an external directory. Ask an administrator to remove you there first. Once you are no longer a member, you can delete your account here.`,
+                );
+              case "unrecognized":
+                return renderNotice(
+                  `${blocker.kind}:${blocker.organization.id}`,
+                  "Update the app to continue",
+                  `This version of the app cannot tell what deleting your account does to ${blocker.organization.name}. Update the app, then try again.`,
+                );
               case "last_system_admin":
                 return renderNotice(
                   blocker.kind,

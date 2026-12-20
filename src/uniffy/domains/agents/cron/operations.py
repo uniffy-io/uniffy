@@ -10,10 +10,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.content.base_operations import BaseContentOperations
-from uniffy.core.content.registry import (
-    register_content_loader,
-    register_ownership_transfer_hook,
-)
 from uniffy.core.errors import (
     NotFoundError,
     PermissionDeniedError,
@@ -28,6 +24,7 @@ from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType
 from uniffy.domains.agents.access import require_agents_builder
 from uniffy.domains.agents.agents.operations import AgentOperations
 from uniffy.domains.agents.cron.jobs.contracts import EXECUTE_SINGLE_AGENT_CRON_TASK
+from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.permissions.members import (
     ContentMembersOperations,
     StagedContentMemberAdd,
@@ -50,6 +47,7 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
         session: AsyncSession,
         search_indexer: SearchIndexer | None = None,
     ) -> None:
+        register_agent_content()
         super().__init__(session, search_indexer)
 
     def _build_search_keywords(self, model: AgentCronTask) -> str:
@@ -599,40 +597,3 @@ def _compute_next_run(
     cron = croniter(cron_expression, base_local)
     next_local = cron.get_next(datetime)
     return next_local.astimezone(UTC)
-
-
-async def _load_cron_task(
-    session: AsyncSession,
-    organization_id: UUID,
-    content_id: UUID,
-) -> AgentCronTask | None:
-    result = await session.execute(
-        select(AgentCronTask).where(
-            AgentCronTask.id == content_id,
-            AgentCronTask.organization_id == organization_id,
-        )
-    )
-    return result.scalar_one_or_none()
-
-
-async def _repoint_execution_identity(
-    session: AsyncSession,
-    organization_id: UUID,
-    content_id: UUID,
-    new_owner_id: UUID,
-) -> None:
-    """A cron run executes with ``execution_user_id``'s permissions, so it must
-    move with owner_id in the same transaction on every transfer path.
-
-    The task also stops: its new owner did not write the prompt, so it runs in
-    their name only once they switch it on themselves.
-    """
-    task = await _load_cron_task(session, organization_id, content_id)
-    if task is not None:
-        task.execution_user_id = new_owner_id
-        task.is_enabled = False
-        task.updated_at = datetime.now(UTC)
-
-
-register_content_loader(ContentType.AGENT_CRON_TASK, _load_cron_task)
-register_ownership_transfer_hook(ContentType.AGENT_CRON_TASK, _repoint_execution_identity)

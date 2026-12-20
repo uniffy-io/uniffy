@@ -103,7 +103,7 @@ export function ScheduleUserDeletionDialog({ user, onClose, onDone }: UserDeleti
       title={`Schedule deletion of ${user.email}?`}
       description={
         skipGrace
-          ? "Locks the account and ends every session now. The account is erased at the next cleanup run and cannot be restored."
+          ? "Locks the account and ends every session now. The account is erased within the hour and cannot be restored. An organization where it is the only member goes with it, without the 30 day restore window."
           : "Locks the account and ends every session now. The account is erased after the grace period. Until then an account that was active can be restored by its owner signing in."
       }
       confirmSlug={{ slug: user.email }}
@@ -114,7 +114,7 @@ export function ScheduleUserDeletionDialog({ user, onClose, onDone }: UserDeleti
     >
       <Checkbox
         label="Skip the grace period"
-        description="Erase the account at the next cleanup run. Asks for your own password, because nothing undoes it."
+        description="Erase the account within the hour. Asks for your own password, because nothing undoes it."
         checked={skipGrace}
         onChange={(event) => toggleSkipGrace(event.target.checked)}
         disabled={submitting}

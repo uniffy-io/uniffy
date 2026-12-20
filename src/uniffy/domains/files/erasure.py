@@ -93,6 +93,16 @@ class _FilesErasure:
             )
             await self._destroy_orphaned_attachments()
         await self._settle_files()
+        if scope.organization_continues:
+            # A file is itself a parent: copies attached to a shared file the person owned
+            # could only follow it once the file above changed hands.
+            await hand_over_attachments(
+                self._session,
+                self._search_indexer,
+                organization_id=scope.organization_id,
+                departed_owner_id=scope.user_id,
+                content_types=[ContentType.FILE],
+            )
         await self._settle_folders()
         await self._settle_usage()
 
@@ -218,9 +228,11 @@ class _FilesErasure:
             )
         await self._session.commit()
 
+        # A retry cannot find these rows again, so their projections settle before storage,
+        # whose cleanup facts the rendition reaper collects if this run fails.
+        await self._finish_file_projections(purges, tag_removals)
         await finish_storage_cleanup(self._session, self._storage, purges)
         await self._session.commit()
-        await self._finish_file_projections(purges, tag_removals)
 
     async def _finish_file_projections(
         self, purges: list[StagedFilePurge], tag_removals: list[StagedTagRemoval]

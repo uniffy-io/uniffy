@@ -22,6 +22,10 @@ export interface AccountDeletionPreview {
   deleted: DeletionOrganization[];
   /** The user owns it and other people are active, so a new owner comes first. */
   transferRequired: DeletionOrganization[];
+  /** Its external directory manages the account, so an administrator removes the user there first. */
+  directoryManaged: DeletionOrganization[];
+  /** An outcome this build does not know. A destructive flow treats it as a blocker. */
+  unrecognized: DeletionOrganization[];
   graceDays: number;
   /** ISO time of the erasure if the request were made now. */
   scheduledFor: string | null;
@@ -37,6 +41,8 @@ export function summarizeDeletionPreview(
     leaving: [],
     deleted: [],
     transferRequired: [],
+    directoryManaged: [],
+    unrecognized: [],
     graceDays: response.graceDays,
     scheduledFor: response.scheduledFor ? timestampDate(response.scheduledFor).toISOString() : null,
     secondFactorRequired: response.secondFactorRequired,
@@ -50,12 +56,21 @@ export function summarizeDeletionPreview(
       slug: organization.slug,
       otherActiveMemberCount: organization.otherActiveMemberCount,
     };
-    if (organization.outcome === AccountDeletionOrganizationOutcome.DELETED) {
-      preview.deleted.push(entry);
-    } else if (organization.outcome === AccountDeletionOrganizationOutcome.TRANSFER_REQUIRED) {
-      preview.transferRequired.push(entry);
-    } else {
-      preview.leaving.push(entry);
+    switch (organization.outcome) {
+      case AccountDeletionOrganizationOutcome.LEFT:
+        preview.leaving.push(entry);
+        break;
+      case AccountDeletionOrganizationOutcome.DELETED:
+        preview.deleted.push(entry);
+        break;
+      case AccountDeletionOrganizationOutcome.TRANSFER_REQUIRED:
+        preview.transferRequired.push(entry);
+        break;
+      case AccountDeletionOrganizationOutcome.DIRECTORY_MANAGED:
+        preview.directoryManaged.push(entry);
+        break;
+      default:
+        preview.unrecognized.push(entry);
     }
   }
   return preview;
@@ -63,7 +78,13 @@ export function summarizeDeletionPreview(
 
 /** Anything the user has to sort out before the server accepts the request. */
 export function isDeletionBlocked(preview: AccountDeletionPreview): boolean {
-  return preview.transferRequired.length > 0 || preview.lastSystemAdmin || !preview.passwordSet;
+  return (
+    preview.transferRequired.length > 0 ||
+    preview.directoryManaged.length > 0 ||
+    preview.unrecognized.length > 0 ||
+    preview.lastSystemAdmin ||
+    !preview.passwordSet
+  );
 }
 
 /** The tab's organization first: its new owner is picked in place, the others need a switch. */
@@ -110,6 +131,7 @@ export interface DeletionRefusal {
 
 const BLOCKING_REASONS = new Set([
   "organization_ownership_blocks_deletion",
+  "directory_managed_account",
   "last_system_admin",
   "password_required",
 ]);

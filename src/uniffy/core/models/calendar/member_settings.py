@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Column, DateTime, ForeignKey
+from sqlalchemy import Column, DateTime, ForeignKey, Index
 from sqlmodel import Field, SQLModel
 
 
@@ -11,6 +11,8 @@ class CalendarMemberSettings(SQLModel, table=True):
     """Per-member choices about a calendar; the calendar's own row is shared by everyone."""
 
     __tablename__ = "calendar_member_settings"
+    # The key leads with the calendar; account erasure looks rows up by the person.
+    __table_args__ = (Index("ix_calendar_member_settings_user_id", "user_id"),)
 
     calendar_id: UUID = Field(
         sa_column=Column(

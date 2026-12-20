@@ -23,3 +23,24 @@ def test_an_owner_whose_only_colleagues_are_locked_leaves_it_to_them() -> None:
 
 def test_an_owner_who_is_alone_takes_the_organization_along() -> None:
     assert outcome_for(OrganizationRole.OWNER, 0, 0) is OrganizationOutcome.DELETED
+
+
+def test_a_co_owner_who_stays_keeps_the_organization_without_a_transfer() -> None:
+    assert outcome_for(OrganizationRole.OWNER, 3, 3, other_active_owner_count=1) is (
+        OrganizationOutcome.LEFT
+    )
+
+
+@pytest.mark.parametrize(
+    "role", [OrganizationRole.MEMBER, OrganizationRole.ADMIN, OrganizationRole.OWNER]
+)
+def test_a_directory_that_manages_the_membership_outranks_every_other_outcome(
+    role: OrganizationRole,
+) -> None:
+    """Whatever the person's role, the account in that organization is the directory's to end."""
+    assert outcome_for(role, 0, 0, directory_managed=True) is (
+        OrganizationOutcome.DIRECTORY_MANAGED
+    )
+    assert outcome_for(role, 5, 5, other_active_owner_count=1, directory_managed=True) is (
+        OrganizationOutcome.DIRECTORY_MANAGED
+    )

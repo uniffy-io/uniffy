@@ -6,6 +6,7 @@ import {
   canSubmitDeletion,
   deletionBlockers,
   deletionScheduledNotice,
+  noticeShownUntil,
   describeDeletionRefusal,
   describeTransferRefusal,
   emailDiverges,
@@ -37,6 +38,8 @@ function preview(overrides: Partial<AccountDeletionPreview> = {}): AccountDeleti
     leaving: [],
     erased: [],
     transferRequired: [],
+    directoryManaged: [],
+    unrecognized: [],
     graceDays: 30,
     scheduledFor: SCHEDULED_FOR,
     secondFactorRequired: false,
@@ -80,6 +83,20 @@ describe("deletionBlockers", () => {
       { kind: "transfer_required", organization: other },
       { kind: "last_system_admin" },
       { kind: "password_required" },
+    ]);
+  });
+
+  it("puts directory managed organizations first and blocks on outcomes it does not know", () => {
+    const corp = { ...TEAM, id: "org-c", name: "Corp" };
+    const newer = { ...TEAM, id: "org-n", name: "Newer" };
+    expect(
+      deletionBlockers(
+        preview({ transferRequired: [TEAM], directoryManaged: [corp], unrecognized: [newer] }),
+      ),
+    ).toEqual([
+      { kind: "directory_managed", organization: corp },
+      { kind: "transfer_required", organization: TEAM },
+      { kind: "unrecognized", organization: newer },
     ]);
   });
 
@@ -192,7 +209,7 @@ describe("toDeleteAccountRequest", () => {
 describe("erasure copy", () => {
   it("names the date while a grace period applies", () => {
     expect(erasureSummary(preview())).toBe(
-      `Your account will be erased on ${formatDateLong(SCHEDULED_FOR)}. Until then, signing in restores it.`,
+      `Your account will be erased on ${formatDateLong(SCHEDULED_FOR)}. Until then, you can sign in and restore it.`,
     );
     expect(deletionScheduledNotice(SCHEDULED_FOR, 30)).toBe(
       `Your account is scheduled for deletion on ${formatDateLong(SCHEDULED_FOR)}. Sign in before then to restore it.`,
@@ -201,7 +218,7 @@ describe("erasure copy", () => {
 
   it("promises no restore without a grace period", () => {
     expect(erasureSummary(preview({ graceDays: 0 }))).toBe(
-      "Your account will be erased right away. This cannot be undone.",
+      "Your account will be erased within the hour. This cannot be undone.",
     );
     expect(deletionScheduledNotice(SCHEDULED_FOR, 0)).toBe(
       "Your account is being deleted. This cannot be undone.",
@@ -233,6 +250,7 @@ describe("describeDeletionRefusal", () => {
       "second_factor_required",
       "password_required",
       "organization_ownership_blocks_deletion",
+      "directory_managed_account",
       "last_system_admin",
     ]) {
       const described = describeRefusal(refusal(Code.FailedPrecondition, reason));
@@ -273,5 +291,19 @@ describe("describeTransferRefusal", () => {
     expect(describeTransferRefusal(new Error("socket hang up"))).toBe(
       "Could not transfer ownership. Try again.",
     );
+  });
+});
+
+describe("noticeShownUntil", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+
+  it("keeps the notice until the erasure date", () => {
+    expect(noticeShownUntil(SCHEDULED_FOR, 30, now)).toEqual(SCHEDULED_FOR);
+  });
+
+  it("keeps a notice without a later date for a day", () => {
+    const tomorrow = new Date("2027-01-02T12:00:00Z");
+    expect(noticeShownUntil(null, 30, now)).toEqual(tomorrow);
+    expect(noticeShownUntil(SCHEDULED_FOR, 0, now)).toEqual(tomorrow);
   });
 });

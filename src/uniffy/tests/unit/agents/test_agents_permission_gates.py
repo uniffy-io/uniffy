@@ -11,6 +11,13 @@ from uniffy.core.models.agents.agent import Agent
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
 from uniffy.core.models.permissions.domain_admin import DomainAdmin
 from uniffy.core.types import AccessMode, DomainType, generate_id
+from uniffy.domains.agents.registration import register_agent_content
+
+
+@pytest.fixture(autouse=True)
+def _agent_content_registered() -> None:
+    """The process roots install these bindings; tests that skip the constructor do it here."""
+    register_agent_content()
 
 
 class _Reached(Exception):
@@ -678,7 +685,6 @@ class TestCronTransferOwnership:
         assert task.is_enabled is False
 
     def test_cron_hook_is_registered(self) -> None:
-        import uniffy.domains.agents.cron.operations  # noqa: F401  (registers the hook)
         from uniffy.core.content.registry import find_ownership_transfer_hook
         from uniffy.core.types import ContentType
 

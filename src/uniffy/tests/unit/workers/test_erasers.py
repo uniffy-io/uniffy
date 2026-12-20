@@ -7,13 +7,17 @@ import pytest
 
 from uniffy.core.types import ContentType
 from uniffy.core.users.erasure import organization_erasers
+from uniffy.domains.agents.registration import register_agent_content
+from uniffy.domains.scheduling.rooms.registration import register_room_content
 from uniffy.workers.erasers import register_account_erasers
 
 
 @pytest.fixture(scope="module")
 def content_registry() -> ModuleType:
-    """Read after the worker's own imports, so it holds what the job finds and nothing more."""
+    """What the worker's startup installs before the erasure job runs."""
     register_account_erasers()
+    register_agent_content()
+    register_room_content()
     return importlib.import_module("uniffy.core.content.registry")
 
 
@@ -33,12 +37,9 @@ def test_every_domain_eraser_is_installed_in_run_order(content_registry: ModuleT
 @pytest.mark.parametrize(
     "content_type", [ContentType.ROOM, ContentType.AGENT, ContentType.AGENT_CRON_TASK]
 )
-def test_content_with_no_registration_call_of_its_own_is_still_loadable(
+def test_succession_can_load_rooms_agents_and_cron_tasks(
     content_registry: ModuleType, content_type: ContentType
 ) -> None:
-    """Notes, files, projects and calendars are installed by the worker's startup; these three
-    install themselves when their module is imported, which only the erasers make certain.
-    """
     assert content_registry.find_content_loader(content_type) is not None
 
 

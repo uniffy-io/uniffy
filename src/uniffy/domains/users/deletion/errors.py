@@ -14,6 +14,20 @@ class OrganizationOwnershipBlocksDeletionError(FailedPreconditionError):
         super().__init__(f"Choose a new owner before deleting the account: {listed}")
 
 
+class DirectoryManagedAccountError(FailedPreconditionError):
+    """An organization hands this account to its external directory, so only it may end it."""
+
+    error_reason = "directory_managed_account"
+
+    def __init__(self, organization_names: list[str]) -> None:
+        self.organization_names = organization_names
+        listed = ", ".join(organization_names)
+        super().__init__(
+            f"An administrator must remove the account from the organization's directory first: "
+            f"{listed}"
+        )
+
+
 class LastSystemAdminError(FailedPreconditionError):
     """Erasing the only active platform operator would leave the deployment unmanageable."""
 

@@ -393,7 +393,12 @@ class _ChatErasure:
         )
         for message in messages:
             channel, member_ids = await self._audience(message.channel_id)
-            await self._messages.project_message_index(message, channel, member_ids, sender_name)
+            # The account row keeps the real name until the erasure finishes, so an empty name
+            # would resolve it for the person's own messages, for example one mentioning
+            # themselves.
+            own = message.sender_type == SenderType.USER and message.sender_id == self._user_id
+            name = ERASED_DISPLAY_NAME if own else sender_name
+            await self._messages.project_message_index(message, channel, member_ids, name)
 
     async def _reindex_conversation(self, channel: ChatChannel) -> None:
         """Every message's search document carries the conversation name it was sent under."""

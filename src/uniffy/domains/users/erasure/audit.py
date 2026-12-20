@@ -44,92 +44,144 @@ _EARLIER_ADDRESS_HASHES = text(
     """
 ).bindparams(bindparam("user_id", type_=Uuid()))
 
-_REDACTION = text(
-    """
-    UPDATE audit_events AS event
-    SET details = CASE
-            WHEN jsonb_typeof(event.details) = 'object' THEN (
-                SELECT coalesce(jsonb_object_agg(detail.key, detail.value), '{}'::jsonb)
-                FROM jsonb_each(event.details) AS detail(key, value)
-                WHERE NOT (
-                    (
-                        detail.key = ANY(CAST(:address_keys AS text[]))
-                        AND (
-                            (event.resource_type = :user_resource AND event.resource_id = :user_id)
-                            OR lower(detail.value #>> '{}') = :email
-                            OR (
-                                :has_earlier
-                                AND encode(
-                                    sha256(convert_to(lower(btrim(detail.value #>> '{}')), 'UTF8')),
-                                    'hex'
-                                ) = ANY(CAST(:email_hashes AS text[]))
-                            )
-                        )
-                    )
-                    OR (
-                        detail.key = ANY(CAST(:hash_keys AS text[]))
-                        AND (
-                            (event.resource_type = :user_resource AND event.resource_id = :user_id)
-                            OR detail.value #>> '{}' = ANY(CAST(:email_hashes AS text[]))
-                        )
-                    )
-                    OR (
-                        detail.key = ANY(CAST(:subject_name_keys AS text[]))
-                        AND event.resource_type = :user_resource
-                        AND event.resource_id = :user_id
-                    )
-                    OR (detail.key = :actor_name_key AND event.actor_user_id = :user_id)
-                    OR (
-                        detail.key = ANY(CAST(:free_text_keys AS text[]))
-                        AND position(:email IN lower(detail.value #>> '{}')) > 0
-                    )
-                )
-            )
-            ELSE event.details
-        END,
-        ip_address = CASE
-            WHEN event.actor_user_id = :user_id OR event.on_behalf_of_user_id = :user_id THEN NULL
-            ELSE event.ip_address
-        END,
-        user_agent = CASE
-            WHEN event.actor_user_id = :user_id OR event.on_behalf_of_user_id = :user_id THEN NULL
-            ELSE event.user_agent
-        END
-    WHERE event.actor_user_id = :user_id
-       OR event.on_behalf_of_user_id = :user_id
-       OR (event.resource_type = :user_resource AND event.resource_id = :user_id)
-       OR EXISTS (
-            SELECT 1
-            FROM jsonb_each_text(
-                CASE WHEN jsonb_typeof(event.details) = 'object' THEN event.details ELSE '{}' END
-            ) AS detail(key, value)
-            WHERE (
+_REDACTED_DETAILS = """
+    details = CASE
+        WHEN jsonb_typeof(event.details) = 'object' THEN (
+            SELECT coalesce(jsonb_object_agg(detail.key, detail.value), '{}'::jsonb)
+            FROM jsonb_each(event.details) AS detail(key, value)
+            WHERE NOT (
+                (
                     detail.key = ANY(CAST(:address_keys AS text[]))
                     AND (
-                        lower(detail.value) = :email
+                        (event.resource_type = :user_resource AND event.resource_id = :user_id)
+                        OR lower(detail.value #>> '{}') = :email
                         OR (
                             :has_earlier
                             AND encode(
-                                sha256(convert_to(lower(btrim(detail.value)), 'UTF8')), 'hex'
+                                sha256(convert_to(lower(btrim(detail.value #>> '{}')), 'UTF8')),
+                                'hex'
                             ) = ANY(CAST(:email_hashes AS text[]))
                         )
                     )
                 )
-               OR (
+                OR (
                     detail.key = ANY(CAST(:hash_keys AS text[]))
-                    AND detail.value = ANY(CAST(:email_hashes AS text[]))
+                    AND (
+                        (event.resource_type = :user_resource AND event.resource_id = :user_id)
+                        OR detail.value #>> '{}' = ANY(CAST(:email_hashes AS text[]))
+                    )
                 )
-       )
+                OR (
+                    detail.key = ANY(CAST(:subject_name_keys AS text[]))
+                    AND event.resource_type = :user_resource
+                    AND event.resource_id = :user_id
+                )
+                OR (detail.key = :actor_name_key AND event.actor_user_id = :user_id)
+                OR (
+                    detail.key = ANY(CAST(:free_text_keys AS text[]))
+                    AND position(:email IN lower(detail.value #>> '{}')) > 0
+                )
+            )
+        )
+        ELSE event.details
+    END,
+    ip_address = CASE
+        WHEN event.actor_user_id = :user_id OR event.on_behalf_of_user_id = :user_id THEN NULL
+        ELSE event.ip_address
+    END,
+    user_agent = CASE
+        WHEN event.actor_user_id = :user_id OR event.on_behalf_of_user_id = :user_id THEN NULL
+        ELSE event.user_agent
+    END
+"""
+
+# Events by, for or about the account, each found through an index.
+_SUBJECT_BATCH = text(
+    f"""
+    WITH batch AS (
+        SELECT id, created_at
+        FROM audit_events
+        WHERE id > :after
+          AND (
+              actor_user_id = :user_id
+              OR on_behalf_of_user_id = :user_id
+              OR (resource_type = :user_resource AND resource_id = :user_id)
+          )
+        ORDER BY id
+        LIMIT :batch
+    )
+    UPDATE audit_events AS event
+    SET {_REDACTED_DETAILS}
+    FROM batch
+    WHERE event.id = batch.id AND event.created_at = batch.created_at
+    RETURNING event.id
     """
-).bindparams(bindparam("user_id", type_=Uuid()))
+).bindparams(bindparam("user_id", type_=Uuid()), bindparam("after", type_=Uuid()))
+
+# PostgreSQL has no max() over uuid, so the window's last id is read by ordering.
+_WINDOW_END = text(
+    """
+    SELECT id FROM (
+        SELECT id FROM audit_events WHERE id > :after ORDER BY id LIMIT :window
+    ) AS window_rows
+    ORDER BY id DESC
+    LIMIT 1
+    """
+).bindparams(bindparam("after", type_=Uuid()))
+
+# Events that only quote the address can sit anywhere in the log, so it is read window by window.
+_ADDRESS_WINDOW = text(
+    f"""
+    UPDATE audit_events AS event
+    SET {_REDACTED_DETAILS}
+    WHERE event.id > :after
+      AND event.id <= :until
+      AND EXISTS (
+          SELECT 1
+          FROM jsonb_each_text(
+              CASE WHEN jsonb_typeof(event.details) = 'object' THEN event.details ELSE '{{}}' END
+          ) AS detail(key, value)
+          WHERE (
+                  detail.key = ANY(CAST(:address_keys AS text[]))
+                  AND (
+                      lower(detail.value) = :email
+                      OR (
+                          :has_earlier
+                          AND encode(
+                              sha256(convert_to(lower(btrim(detail.value)), 'UTF8')), 'hex'
+                          ) = ANY(CAST(:email_hashes AS text[]))
+                      )
+                  )
+              )
+             OR (
+                  detail.key = ANY(CAST(:hash_keys AS text[]))
+                  AND detail.value = ANY(CAST(:email_hashes AS text[]))
+              )
+      )
+    """
+).bindparams(
+    bindparam("user_id", type_=Uuid()),
+    bindparam("after", type_=Uuid()),
+    bindparam("until", type_=Uuid()),
+)
+
+_SMALLEST_ID = UUID(int=0)
+_SUBJECT_BATCH_SIZE = 1000
+_ADDRESS_WINDOW_SIZE = 20000
 
 
-async def stage_audit_redaction(session: AsyncSession, user_id: UUID, email: str) -> int:
+async def _maintenance_transaction(session: AsyncSession) -> None:
+    await allow_long_statements(session)
+    await session.execute(text("SET LOCAL uniffy.audit_maintenance = 'on'"))
+
+
+async def redact_audit_trail(session: AsyncSession, user_id: UUID, email: str) -> int:
     """The log is append-only by trigger; redaction is the one sanctioned edit, under its switch.
 
     Only what is about the erased person goes. Another person's address on an event the erased
     person performed stays, and so does the address a colleague acted from. An address the
-    account used before is found by its hash; free text that quotes one is not.
+    account used before is found by its hash; free text that quotes one is not. Each batch
+    commits on its own and a repeated run changes nothing new, so an interrupted run restarts.
     """
     address = email.strip().lower()
     scope = {"user_id": user_id, "user_resource": AuditResourceType.USER.value}
@@ -142,22 +194,47 @@ async def stage_audit_redaction(session: AsyncSession, user_id: UUID, email: str
         ).scalars()
     )
     current = email_hash(address)
-    # Rows that only name the address can sit in any partition, so every one is read.
-    await allow_long_statements(session)
-    await session.execute(text("SET LOCAL uniffy.audit_maintenance = 'on'"))
-    result = await session.execute(
-        _REDACTION,
-        {
-            **scope,
-            "email": address,
-            "email_hashes": sorted(earlier | {current}),
-            # Hashing every address in the log is only worth it for an account that changed its own.
-            "has_earlier": bool(earlier - {current}),
-            "address_keys": list(_ADDRESS_KEYS),
-            "hash_keys": list(_ADDRESS_HASH_KEYS),
-            "subject_name_keys": list(_SUBJECT_NAME_KEYS),
-            "actor_name_key": _ACTOR_NAME_KEY,
-            "free_text_keys": list(_FREE_TEXT_KEYS),
-        },
-    )
-    return int(result.rowcount or 0)
+    values = {
+        **scope,
+        "email": address,
+        "email_hashes": sorted(earlier | {current}),
+        # Hashing every address in the log is only worth it for an account that changed its own.
+        "has_earlier": bool(earlier - {current}),
+        "address_keys": list(_ADDRESS_KEYS),
+        "hash_keys": list(_ADDRESS_HASH_KEYS),
+        "subject_name_keys": list(_SUBJECT_NAME_KEYS),
+        "actor_name_key": _ACTOR_NAME_KEY,
+        "free_text_keys": list(_FREE_TEXT_KEYS),
+    }
+    redacted = 0
+    after = _SMALLEST_ID
+    while True:
+        await _maintenance_transaction(session)
+        ids = (
+            (
+                await session.execute(
+                    _SUBJECT_BATCH, {**values, "after": after, "batch": _SUBJECT_BATCH_SIZE}
+                )
+            )
+            .scalars()
+            .all()
+        )
+        await session.commit()
+        redacted += len(ids)
+        if len(ids) < _SUBJECT_BATCH_SIZE:
+            break
+        after = max(ids)
+
+    after = _SMALLEST_ID
+    while True:
+        until = (
+            await session.execute(_WINDOW_END, {"after": after, "window": _ADDRESS_WINDOW_SIZE})
+        ).scalar_one_or_none()
+        if until is None:
+            await session.commit()
+            return redacted
+        await _maintenance_transaction(session)
+        result = await session.execute(_ADDRESS_WINDOW, {**values, "after": after, "until": until})
+        await session.commit()
+        redacted += int(result.rowcount or 0)
+        after = until

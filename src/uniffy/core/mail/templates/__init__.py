@@ -101,6 +101,13 @@ TEMPLATES: dict[str, MailTemplate] = {
             "workspace is permanently purged. Final restore opportunity."
         ),
     ),
+    "platform/org_ownership_received": MailTemplate(
+        name="platform/org_ownership_received",
+        description=(
+            "Sent to the member who became owner of a workspace because its "
+            "owner's account was erased without naming one."
+        ),
+    ),
     "support/session_requested": MailTemplate(
         name="support/session_requested",
         description=(

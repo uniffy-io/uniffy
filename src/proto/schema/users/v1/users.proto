@@ -85,6 +85,10 @@ enum AccountDeletionOrganizationOutcome {
   ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED = 2;
   // The caller owns it and other members are active: a new owner must be chosen first.
   ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED = 3;
+  // The organization's external directory manages the account, so it blocks the request: an
+  // administrator removes the caller there first. Clients treat any outcome they do not know as
+  // a blocker too.
+  ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED = 4;
 }
 
 message AccountDeletionOrganization {

@@ -1,6 +1,6 @@
 """A record of erased accounts kept outside the database, so a restored backup cannot undo one.
 
-The ledger holds an opaque account id and a date per line and nothing that identifies a person.
+The ledger holds an opaque account id and a date per account and nothing that identifies a person.
 """
 
 from datetime import UTC, datetime
@@ -17,7 +17,7 @@ from uniffy.core.auth.sessions import (
     finish_revoke_all_access_after_commit,
     stage_revoke_all_access,
 )
-from uniffy.core.json_codec import JSONDecodeError, dumps_str, loads
+from uniffy.core.json_codec import JSONDecodeError, dumps_bytes, loads
 from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.login.account_deletion import (
     OPEN_DELETION_STATUSES,
@@ -30,62 +30,69 @@ from uniffy.core.storage import ObjectNotFoundError, ObjectStorage
 
 logger = logger.bind(component="users.erasure.ledger")
 
-ERASURE_LEDGER_KEY = "system/account-erasures.jsonl"
+# One object per erased account, so recording one never rewrites the others.
+ERASURE_LEDGER_PREFIX = "system/account-erasures/"
+_ENTRY_SUFFIX = ".json"
 REAPPLIED_REASON = "Erasure re-applied after the database was restored"
 _AUTHORED_KEY = "delete_authored_content"
 # The driver refuses a statement with more than 32767 bound values.
 _LOOKUP_BATCH = 5000
 
 
-async def _read_lines(storage: ObjectStorage) -> list[str]:
+def _entry_key(user_id: UUID) -> str:
+    return f"{ERASURE_LEDGER_PREFIX}{user_id}{_ENTRY_SUFFIX}"
+
+
+def _user_id_from_key(key: str) -> UUID | None:
+    name = key.removeprefix(ERASURE_LEDGER_PREFIX).removesuffix(_ENTRY_SUFFIX)
     try:
-        raw = await storage.download_bytes(ERASURE_LEDGER_KEY)
-    except ObjectNotFoundError:
-        return []
-    return [line for line in raw.decode().splitlines() if line.strip()]
-
-
-async def _recorded_erasures(storage: ObjectStorage) -> dict[UUID, bool]:
-    """Each erased account with the person's choice to have their own messages removed."""
-    recorded: dict[UUID, bool] = {}
-    for line in await _read_lines(storage):
-        try:
-            entry = loads(line)
-            recorded.setdefault(UUID(entry["user_id"]), bool(entry.get(_AUTHORED_KEY, False)))
-        except JSONDecodeError, AttributeError, KeyError, TypeError, ValueError:
-            logger.warning("unreadable line in the account erasure ledger")
-    return recorded
+        return UUID(name)
+    except ValueError:
+        logger.warning("unexpected object in the account erasure ledger", key=key)
+        return None
 
 
 async def erased_account_ids(storage: ObjectStorage) -> list[UUID]:
-    return list(await _recorded_erasures(storage))
+    """Read from the key names alone, so the hourly check costs one listing per thousand."""
+    erased: list[UUID] = []
+    async for key in storage.iter_keys(ERASURE_LEDGER_PREFIX):
+        user_id = _user_id_from_key(key)
+        if user_id is not None:
+            erased.append(user_id)
+    return erased
+
+
+async def _authored_content_choice(storage: ObjectStorage, user_id: UUID) -> bool:
+    """The person's choice to have their own messages removed, read only for an account that
+    came back, which a restored backup makes rare."""
+    try:
+        entry = loads(await storage.download_bytes(_entry_key(user_id)))
+        return bool(entry.get(_AUTHORED_KEY, False))
+    except ObjectNotFoundError:
+        return False
+    except JSONDecodeError, AttributeError, TypeError:
+        logger.warning("unreadable entry in the account erasure ledger", user_id=str(user_id))
+        return False
 
 
 async def record_erasure(
     storage: ObjectStorage, user_id: UUID, *, delete_authored_content: bool
 ) -> None:
-    """One writer at a time: the caller runs under the erasure job's lock."""
-    lines = await _read_lines(storage)
-    if any(str(user_id) in line for line in lines):
-        return
-    lines.append(
-        dumps_str({
+    """Writing the same entry again is harmless, so concurrent and repeated runs need no lock."""
+    await storage.upload_bytes(
+        _entry_key(user_id),
+        dumps_bytes({
             "user_id": str(user_id),
             "erased_at": datetime.now(UTC).isoformat(),
             _AUTHORED_KEY: delete_authored_content,
-        })
-    )
-    await storage.upload_bytes(
-        ERASURE_LEDGER_KEY,
-        ("\n".join(lines) + "\n").encode(),
-        content_type="application/x-ndjson",
+        }),
+        content_type="application/json",
     )
 
 
 async def reschedule_resurrected_accounts(session: AsyncSession, storage: ObjectStorage) -> int:
     """An account the ledger calls erased but the database holds intact came back with a backup."""
-    choices = await _recorded_erasures(storage)
-    recorded = list(choices)
+    recorded = await erased_account_ids(storage)
     if not recorded:
         return 0
     resurrected: list[User] = []
@@ -126,7 +133,7 @@ async def reschedule_resurrected_accounts(session: AsyncSession, storage: Object
                 origin=AccountDeletionOrigin.OPERATOR,
                 requested_by_user_id=user.id,
                 reason=REAPPLIED_REASON,
-                delete_authored_content=choices[user.id],
+                delete_authored_content=await _authored_content_choice(storage, user.id),
                 requested_at=now,
                 scheduled_for=now,
             )

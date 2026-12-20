@@ -33,6 +33,7 @@ import {
   findUnsyncedOrganizations,
 } from "@core/auth/sessionEvents";
 import { resetSessionScope } from "@core/auth/sessionScope";
+import { clearSignInNotice, readSignInNotice, storeSignInNotice } from "@core/auth/signInNotice";
 import { hydrateServerUrl } from "@core/config/serverUrl";
 
 type AuthTokens = {
@@ -154,7 +155,8 @@ interface AuthContextValue extends AuthState {
   setLoginSplashVisible: (v: boolean) => void;
   /** Shown on the sign-in screen once the session ended for a reason the person should read. */
   signInNotice: string | null;
-  setSignInNotice: (notice: string | null) => void;
+  /** A notice given `until` is also stored, so it still shows after the app restarts. */
+  setSignInNotice: (notice: string | null, options?: { until?: Date }) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -220,7 +222,22 @@ async function handleAuthResponse(
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [holdNavigation, setHoldNavigation] = useState(false);
   const [loginSplashVisible, setLoginSplashVisible] = useState(false);
-  const [signInNotice, setSignInNotice] = useState<string | null>(null);
+  const [signInNotice, setSignInNoticeState] = useState<string | null>(null);
+  const setSignInNotice = useCallback((notice: string | null, options?: { until?: Date }) => {
+    setSignInNoticeState(notice);
+    if (notice && options?.until) void storeSignInNotice(notice, options.until);
+    else void clearSignInNotice();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void readSignInNotice().then((stored) => {
+      if (!cancelled && stored) setSignInNoticeState((current) => current ?? stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [state, dispatch] = useReducer(authReducer, {
     user: null,
     organizationId: null,

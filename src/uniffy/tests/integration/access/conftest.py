@@ -59,6 +59,7 @@ from uniffy.core.models.tags.tag import Tag
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.realtime.storage import lock_documents
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType, generate_id
+from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.files.registration import register_file_content
 from uniffy.domains.notes.registration import register_note_content
 from uniffy.domains.projects.registration import register_project_content
@@ -89,6 +90,7 @@ UNREAD_QUEUE_DATABASE = 15
 _RACED_BY_WORKERS = {"40P01", "23503"}
 _TEARDOWN_ATTEMPTS = 3
 from uniffy.domains.scheduling.calendar.events.registration import register_calendar_content
+from uniffy.domains.scheduling.rooms.registration import register_room_content
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
@@ -97,6 +99,8 @@ async def database():
     register_file_content()
     register_note_content()
     register_project_content()
+    register_agent_content()
+    register_room_content()
     register_event_realtime_adapter(recording_indexer())
     register_calendar_content()
     try:

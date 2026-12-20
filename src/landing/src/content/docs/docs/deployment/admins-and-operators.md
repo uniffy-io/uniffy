@@ -26,6 +26,12 @@ On the hosted cloud, we hold this role. On your deployment, you do.
 
 That includes requests to be forgotten. Anyone can delete their own account from settings, but a person who cannot sign in will write to you instead. Schedule the deletion from the user list in the platform pages. It runs the same erasure, with the same grace period unless you skip it, and you can cancel it until the erasure starts. Skipping the grace period asks for your own password, and your verification code if you use two factor authentication, because nothing undoes that erasure.
 
+A deletion you schedule for an account that can still sign in works like one the person made. If they sign in during the grace period, they can restore it. When the deletion must be final, deactivate the account first.
+
+Skipping the grace period is final for organizations too. An organization where the person is the only member is erased with them within the hour. It does not get the 30 days of restore time that an organization deleted on its own keeps.
+
+An organization that manages its members through an external directory decides who has an account in it. While someone is an active member of one, neither they nor you can schedule their deletion. An administrator of that organization removes them in the directory first.
+
 ## The wall between them
 
 The platform operator has no access to tenant content, including notes, files, and chat. The only path in is a **support session**. The operator requests access to one organization and the org owner approves it. The session is time bound, every action under it is audit logged, and the owner can watch it live and revoke it.

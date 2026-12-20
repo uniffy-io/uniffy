@@ -333,6 +333,7 @@ def member_info_to_proto(
         joined_at=datetime_to_timestamp(membership.joined_at),
         is_active=membership.is_active,
         has_avatar=user.avatar_key is not None,
+        account_active=user.is_active,
     )
 
 

@@ -1,0 +1,10 @@
+{% extends "base.txt.j2" %}
+{% block content %}
+You are now the owner of {{ org_name }}.
+
+The previous owner's account was deleted without naming a new owner, so ownership of the workspace passed to you. As owner you manage its members, settings and billing.
+
+To hand ownership to someone else, open the workspace's organization settings and choose a new owner.
+
+This change is recorded in your workspace audit log.
+{% endblock %}

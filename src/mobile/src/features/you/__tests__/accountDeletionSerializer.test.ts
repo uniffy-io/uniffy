@@ -36,9 +36,9 @@ function member(
   userId: string,
   displayName: string,
   role: OrganizationRole,
-  { isActive = true, email = `${userId}@example.com` } = {},
+  { isActive = true, accountActive = true, email = `${userId}@example.com` } = {},
 ) {
-  return create(MemberInfoSchema, { userId, displayName, email, role, isActive });
+  return create(MemberInfoSchema, { userId, displayName, email, role, isActive, accountActive });
 }
 
 describe("toAccountDeletionPreview", () => {
@@ -78,7 +78,25 @@ describe("toAccountDeletionPreview", () => {
     ]);
   });
 
-  it("reads an outcome it does not know as leaving, never as erased or blocking", () => {
+  it("keeps a directory managed organization apart so it can block the request", () => {
+    const preview = toAccountDeletionPreview(
+      create(GetAccountDeletionPreviewResponseSchema, {
+        organizations: [
+          organization(
+            "org-d",
+            "Corp",
+            "MEMBER",
+            AccountDeletionOrganizationOutcome.DIRECTORY_MANAGED,
+            40,
+          ),
+        ],
+      }),
+    );
+    expect(preview.directoryManaged.map((item) => item.id)).toEqual(["org-d"]);
+    expect(preview.leaving).toEqual([]);
+  });
+
+  it("reads an outcome it does not know as unrecognized, never as leaving or erased", () => {
     const preview = toAccountDeletionPreview(
       create(GetAccountDeletionPreviewResponseSchema, {
         organizations: [
@@ -88,10 +106,12 @@ describe("toAccountDeletionPreview", () => {
             "MEMBER",
             AccountDeletionOrganizationOutcome.UNSPECIFIED,
           ),
+          organization("org-n", "Newer", "MEMBER", 99 as AccountDeletionOrganizationOutcome),
         ],
       }),
     );
-    expect(preview.leaving.map((item) => item.id)).toEqual(["org-u"]);
+    expect(preview.unrecognized.map((item) => item.id)).toEqual(["org-u", "org-n"]);
+    expect(preview.leaving).toEqual([]);
     expect(preview.erased).toEqual([]);
     expect(preview.transferRequired).toEqual([]);
   });
@@ -136,13 +156,14 @@ describe("toScheduledDate", () => {
 });
 
 describe("toOwnerCandidates", () => {
-  it("offers active members other than the caller, admins first", () => {
+  it("offers members other than the caller whose account can act, admins first", () => {
     const candidates = toOwnerCandidates(
       create(ListMembersResponseSchema, {
         members: [
           member("u-zed", "Zed", OrganizationRole.MEMBER),
           member("u-me", "Me", OrganizationRole.OWNER),
           member("u-gone", "Gone", OrganizationRole.ADMIN, { isActive: false }),
+          member("u-locked", "Locked", OrganizationRole.ADMIN, { accountActive: false }),
           member("u-amy", "Amy", OrganizationRole.MEMBER),
           member("u-bob", "Bob", OrganizationRole.ADMIN),
         ],

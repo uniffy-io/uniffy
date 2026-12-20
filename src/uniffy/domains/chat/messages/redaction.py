@@ -6,13 +6,15 @@ from sqlalchemy import ColumnElement, String, cast, delete, exists, func, or_, s
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 
+from uniffy.core.content.references import replace_mention_label
 from uniffy.core.models.chat.channel import ChatChannel
 from uniffy.core.models.chat.channel_member import ChatChannelMember
 from uniffy.core.models.chat.draft import ChatDraft
 from uniffy.core.models.chat.message import ChatMessage, ChatMessageMetadataKey, SenderType
 from uniffy.core.models.chat.reaction import ChatReaction
 from uniffy.core.models.chat.read_cursor import ChatReadCursor
-from uniffy.core.types import SubjectType
+from uniffy.core.search.indexer import build_content_urn
+from uniffy.core.types import ContentType, SubjectType
 from uniffy.domains.chat.access import PERSONAL_CHANNEL_TYPES
 from uniffy.domains.chat.messages.converters import get_thread_reply_metadata
 
@@ -94,8 +96,10 @@ async def scrub_forward_snapshots(
 ) -> None:
     """The copy a forward keeps of a message that is gone is emptied, whoever sent it; the copy
     of the person's surviving message only loses their name. A forward out of a conversation
-    also quotes its title, which is built from the participants' names.
+    also quotes its title, which is built from the participants' names, and a copy of anyone's
+    message that mentions the person keeps the mention with their name taken out.
     """
+    urn = build_content_urn(ContentType.USER, user_id)
     source_channel = aliased(ChatChannel)
     is_source = (
         source_channel.organization_id == organization_id,
@@ -122,6 +126,9 @@ async def scrub_forward_snapshots(
                 == str(user_id),
                 ~source_channel_exists,
                 from_their_conversation,
+                ChatMessage.message_metadata[(_FORWARD, _SNAPSHOT, "content")].astext.contains(
+                    urn, autoescape=True
+                ),
             ),
         )
         .order_by(ChatMessage.id)
@@ -143,8 +150,15 @@ async def scrub_forward_snapshots(
             scrubbed = {**context, **_source_title(context, source_names)}
             if _reference(context, "message_id") not in live_sources:
                 scrubbed[_SNAPSHOT] = {**snapshot, **_EMPTY_SNAPSHOT}
-            elif snapshot.get("sender_id") == str(user_id):
-                scrubbed[_SNAPSHOT] = {**snapshot, "sender_name": display_name}
+            else:
+                kept = dict(snapshot)
+                content = snapshot.get("content")
+                if isinstance(content, str):
+                    kept["content"] = replace_mention_label(content, urn, display_name)
+                if snapshot.get("sender_id") == str(user_id):
+                    kept["sender_name"] = display_name
+                if kept != snapshot:
+                    scrubbed[_SNAPSHOT] = kept
             if scrubbed != context:
                 forward.message_metadata = {**metadata, _FORWARD: scrubbed}
         await session.commit()

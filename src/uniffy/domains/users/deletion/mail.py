@@ -30,7 +30,8 @@ async def enqueue_account_mail(
     context: dict[str, Any],
     deletion_id: UUID,
     user_id: UUID,
-) -> None:
+) -> bool:
+    """False when the queue refused the mail; the request it reports is already committed."""
     try:
         await enqueue_job(
             SEND_EMAIL,
@@ -47,3 +48,5 @@ async def enqueue_account_mail(
             template=template,
             user_id=str(user_id),
         )
+        return False
+    return True

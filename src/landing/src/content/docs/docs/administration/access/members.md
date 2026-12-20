@@ -50,6 +50,10 @@ When the grace period ends the account is erased and the row leaves the roster. 
 
 What was private to them is destroyed. Nobody could open it before, and nobody inherits it now.
 
+If the person owned your organization and never named a new owner, a remaining owner keeps it. Without one, ownership passes to an admin, or to the longest standing member when there is no admin, and that person gets a mail telling them so.
+
+When your organization manages its members through an external directory, members cannot delete their own account. The directory decides who has an account here, so the person comes to you. Remove them in the directory first. Once their membership ends, they can delete the account themselves. A platform operator is held to the same rule, so on `cloud.uniffy.io` we cannot delete an account your directory still manages.
+
 Automations they owned on shared agents pass on switched off. Turn one back on only after you have read what it does, because from then on it runs as you.
 
 ## Agent spend quotas

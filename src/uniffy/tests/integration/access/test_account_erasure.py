@@ -35,10 +35,12 @@ from uniffy.domains.users.erasure.ledger import (
     erased_account_ids,
     reschedule_resurrected_accounts,
 )
+from uniffy.domains.users.erasure.labels import MentionScrubIncompleteError
 from uniffy.domains.users.erasure.pipeline import AccountErasure
 from uniffy.domains.users.erasure.tombstone import ERASED_EMAIL_DOMAIN
 from uniffy.infrastructure.database import open_session
 from uniffy.tests.integration.access.conftest import _note
+from uniffy.tests.integration.access.realtime_live import unreachable
 from uniffy.tests.integration.access.recording_search import recording_indexer
 from uniffy.tests.integration.access.recording_storage import RecordingStorage
 from uniffy.workers.erasers import register_account_erasers
@@ -55,7 +57,7 @@ def domain_erasers() -> None:
 _PASSWORD = "integration-test-password-1"
 _GRACE_ENV = "ACCOUNT_DELETION_GRACE_DAYS"
 _INVALID_CREDENTIALS = "Invalid email or password"
-_PERSONAL_ROWS_STEP = "personal_rows"
+_PERSONAL_ROWS_STEP = "rows:notifications.user_id"
 _OUTAGE = "storage is down"
 _MAIL_MARKER_PREFIX = "erasure-mail-"
 _MEMBER_ADDRESS = "203.0.113.7"
@@ -125,13 +127,15 @@ async def _mail_events(session, marker: str) -> list[AuditEvent]:
     )
 
 
-def _erasure(session, storage: RecordingStorage | None = None) -> AccountErasure:
+def _erasure(
+    session, storage: RecordingStorage | None = None, buffer: UpdateBuffer | None = None
+) -> AccountErasure:
     return AccountErasure(
         session,
         storage=storage or RecordingStorage(),
         search_indexer=recording_indexer(),
         call_lifecycle=CallsLifecycle(open_session),
-        buffer=UpdateBuffer(),
+        buffer=buffer or UpdateBuffer(),
     )
 
 
@@ -508,7 +512,7 @@ class TestErasure:
             calls += 1
             raise RuntimeError(_OUTAGE)
 
-        monkeypatch.setattr("uniffy.domains.users.erasure.pipeline.stage_audit_redaction", fail_once)
+        monkeypatch.setattr("uniffy.domains.users.erasure.pipeline.redact_audit_trail", fail_once)
         with pytest.raises(RuntimeError):
             await _erasure(session).run(deletion.id)
         interrupted = await _deletion(session, deletion.id)
@@ -592,6 +596,34 @@ class TestFrozenNames:
         ).one()
         assert content == f"Ask [[[{ERASED_DISPLAY_NAME}|{urn}]]] about it."
         assert still_trashed is True
+
+
+    async def test_names_left_behind_by_an_unreadable_buffer_keep_the_erasure_open(
+        self, session, access, accounts
+    ) -> None:
+        urn = f"urn:uniffy:content:USER:{access.member_id}"
+        mentioning = _note(
+            access.org_id, access.peer_id, "Peer note", access_mode=AccessMode.OWNER_ONLY
+        )
+        mentioning.content = f"Ask [[[Member Tester|{urn}]]] about it."
+        mentioning.outgoing_references = [urn]
+        session.add(mentioning)
+        await session.commit()
+        deletion = await _schedule(session, access.member_id)
+        labels_step = f"organization:{access.org_id}:mention_labels"
+
+        async with unreachable(f"erasure-{generate_id().hex}") as outage:
+            with pytest.raises(MentionScrubIncompleteError):
+                await _erasure(session, buffer=outage).run(deletion.id)
+
+        stalled = await _deletion(session, deletion.id)
+        assert stalled.status is AccountDeletionStatus.ERASING
+        assert labels_step not in stalled.progress
+        assert (await _user(session, access.member_id)).erased_at is None
+
+        assert await _erasure(session).run(deletion.id) is True
+
+        assert (await _user(session, access.member_id)).erased_at is not None
 
 
 class TestTiming:
@@ -756,7 +788,7 @@ class TestSoleMemberOrganization:
                 raise RuntimeError(_OUTAGE)
             return await purge_organization(*args, **kwargs)
 
-        monkeypatch.setattr("uniffy.domains.users.erasure.pipeline.purge_organization", interrupted)
+        monkeypatch.setattr("uniffy.domains.users.erasure.organizations.purge_organization", interrupted)
         with pytest.raises(RuntimeError):
             await _erasure(session).run(deletion.id)
 

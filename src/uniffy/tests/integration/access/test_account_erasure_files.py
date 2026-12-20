@@ -752,6 +752,24 @@ class TestAttachments:
         assert transfer.details["previous_owner_id"] == str(access.member_id)
         assert transfer.details["new_owner_id"] == str(access.admin_id)
 
+    async def test_an_attachment_on_a_shared_file_follows_the_file_to_its_new_owner(
+        self, session, access, departed
+    ) -> None:
+        """The file is itself the parent, and it only changes hands while files are settled."""
+        parent = await _file(
+            session, access.org_id, access.member_id, access_mode=AccessMode.EXPLICIT_MEMBERS
+        )
+        await _grant(session, access, ContentType.FILE, parent.id, access.peer_id)
+        copy = await _attach(session, access, ContentType.FILE, parent.id)
+        storage = RecordingStorage()
+
+        await _erase(session, _scope(access), storage)
+
+        assert await _owner(session, File, parent.id) == access.peer_id
+        assert await _owner(session, File, copy.id) == access.peer_id
+        assert await _count(session, Attachment, Attachment.file_id == copy.id) == 1
+        assert storage.deleted == []
+
     async def test_an_attachment_on_a_task_follows_the_project_owner(
         self, session, access, departed
     ) -> None:

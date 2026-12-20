@@ -525,6 +525,31 @@ class S3Storage:
             raise
         return deleted
 
+    async def iter_keys(self, prefix: str) -> AsyncIterator[str]:
+        if not prefix.strip("/"):
+            raise ValueError("Refusing to list an empty key prefix")
+
+        S3_OPERATIONS_TOTAL.labels(operation="iter_keys").inc()
+        token: str | None = None
+        try:
+            async with self._get_client() as client:
+                while True:
+                    arguments: dict[str, str] = {
+                        "Bucket": self.config.bucket_name,
+                        "Prefix": prefix,
+                    }
+                    if token is not None:
+                        arguments["ContinuationToken"] = token
+                    page = await client.list_objects_v2(**arguments, MaxKeys=1000)
+                    for item in page.get("Contents", []):
+                        yield item["Key"]
+                    if not page.get("IsTruncated"):
+                        return
+                    token = page.get("NextContinuationToken")
+        except Exception:
+            S3_OPERATION_ERRORS_TOTAL.labels(operation="iter_keys").inc()
+            raise
+
     async def object_exists(self, key: str) -> bool:
         start = time.perf_counter()
         S3_OPERATIONS_TOTAL.labels(operation="object_exists").inc()

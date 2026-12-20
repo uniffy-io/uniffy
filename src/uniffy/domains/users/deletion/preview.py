@@ -11,12 +11,14 @@ from sqlalchemy.orm import aliased
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
 from uniffy.core.models.login.user import User
+from uniffy.domains.directory.management import directory_managed_organization_ids
 
 
 class OrganizationOutcome(StrEnum):
     LEFT = "left"
     DELETED = "deleted"
     TRANSFER_REQUIRED = "transfer_required"
+    DIRECTORY_MANAGED = "directory_managed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,14 +35,21 @@ def outcome_for(
     role: OrganizationRole,
     other_active_member_count: int,
     other_returning_member_count: int = 0,
+    *,
+    other_active_owner_count: int = 0,
+    directory_managed: bool = False,
 ) -> OrganizationOutcome:
     """Only an owner decides an organization's fate; a member who happens to be alone just leaves.
 
-    A colleague whose account is locked cannot take ownership today but may come back, so the
-    organization is neither handed over by choice nor deleted: it passes on when the owner's
-    account is erased.
+    A directory that manages the membership outranks everything: the account in that
+    organization is the directory's to remove. A co-owner who stays keeps the organization, so
+    nobody has to be chosen. A colleague whose account is locked cannot take ownership today but
+    may come back, so the organization is neither handed over by choice nor deleted: it passes on
+    when the owner's account is erased.
     """
-    if role != OrganizationRole.OWNER:
+    if directory_managed:
+        return OrganizationOutcome.DIRECTORY_MANAGED
+    if role != OrganizationRole.OWNER or other_active_owner_count > 0:
         return OrganizationOutcome.LEFT
     if other_active_member_count > 0:
         return OrganizationOutcome.TRANSFER_REQUIRED
@@ -77,6 +86,10 @@ async def organization_dispositions(
                 OrganizationMember.role,
                 others(other_user.is_active.is_(True)),
                 others(other_user.erased_at.is_(None)),
+                others(
+                    other_user.is_active.is_(True),
+                    other_member.role == OrganizationRole.OWNER,
+                ),
             )
             .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
             .where(
@@ -87,16 +100,23 @@ async def organization_dispositions(
             .order_by(Organization.name, Organization.id)
         )
     ).all()
+    managed = await directory_managed_organization_ids(session, user_id) if rows else set()
     return [
         OrganizationDisposition(
             organization_id=org.id,
             name=org.name,
             slug=org.slug,
             role=role,
-            outcome=outcome_for(role, int(active or 0), int(returning or 0)),
+            outcome=outcome_for(
+                role,
+                int(active or 0),
+                int(returning or 0),
+                other_active_owner_count=int(owners or 0),
+                directory_managed=org.id in managed,
+            ),
             other_active_member_count=int(active or 0),
         )
-        for org, role, active, returning in rows
+        for org, role, active, returning, owners in rows
     ]
 
 

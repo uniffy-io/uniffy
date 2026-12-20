@@ -1,5 +1,7 @@
 """An in-memory object store that records what an erasure or a purge removed."""
 
+from collections.abc import AsyncIterator
+
 from uniffy.core.storage import ObjectNotFoundError
 
 
@@ -31,3 +33,8 @@ class RecordingStorage:
         if key not in self.objects:
             raise ObjectNotFoundError(key)
         return self.objects[key]
+
+    async def iter_keys(self, prefix: str) -> AsyncIterator[str]:
+        for key in sorted(self.objects):
+            if key.startswith(prefix):
+                yield key

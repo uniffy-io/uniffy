@@ -390,7 +390,8 @@ class MfaOperations:
     async def check_second_factor(self, mfa: UserMfa, code: str, method: str) -> bool:
         """Verify a code outside sign-in under the sign-in lockout and replay guard.
 
-        A consumed recovery code is only staged; it stays spent when the caller commits.
+        A recovery code check commits the session before hashing, so callers run this before
+        taking any lock they need to keep. The spent mark is staged and lands with their commit.
         """
         ip = client_ip_for_rate_limit()
         lock = await is_verify_locked(mfa.user_id, ip)

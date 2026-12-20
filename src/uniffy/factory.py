@@ -118,6 +118,7 @@ from uniffy.domains.agents.providers.clients import (
     init_provider_invalidation_subscriber,
 )
 from uniffy.domains.agents.providers.handlers import ProvidersHandlers
+from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.agents.rules.bundled import sync_bundled_rules
 from uniffy.domains.agents.rules.handlers import RulesHandlers
 from uniffy.domains.agents.runtime.service import RuntimeServiceImpl
@@ -190,6 +191,7 @@ from uniffy.domains.scheduling.calendar.service import (
     CalendarConnectionsServiceImpl,
     CalendarServiceImpl,
 )
+from uniffy.domains.scheduling.rooms.registration import register_room_content
 from uniffy.domains.scheduling.rooms.service import RoomsServiceImpl
 from uniffy.domains.search.service import SearchServiceImpl
 from uniffy.domains.settings.handlers import SettingsHandlers
@@ -450,6 +452,8 @@ def create_app(
     register_calendar_crypto()
     register_file_content()
     register_project_content()
+    register_agent_content()
+    register_room_content()
     _setup_logging()
 
     app = FastAPI(

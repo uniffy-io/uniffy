@@ -100,6 +100,10 @@ class ObjectStorage(Protocol):
         """Delete every object whose key starts with ``prefix`` and return how many went."""
         ...
 
+    def iter_keys(self, prefix: str) -> AsyncIterator[str]:
+        """Every key under ``prefix``, a page at a time, in the store's order."""
+        ...
+
     async def object_exists(self, key: str) -> bool: ...
 
 

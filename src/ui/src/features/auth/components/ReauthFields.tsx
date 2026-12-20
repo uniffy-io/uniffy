@@ -1,5 +1,8 @@
 import { Input } from "@/components/ui/input";
-import type { SecondFactorMethod } from "@/features/auth/utils/secondFactor";
+import {
+  normalizeSecondFactorCode,
+  type SecondFactorMethod,
+} from "@/features/auth/utils/secondFactor";
 
 const LABEL_CLASS = "mb-1 block text-sm text-muted-foreground";
 
@@ -64,9 +67,7 @@ export function ReauthFields({
             type="text"
             value={code}
             onChange={(event) =>
-              onCodeChange(
-                totp ? event.target.value.replace(/\D+/g, "").slice(0, 6) : event.target.value,
-              )
+              onCodeChange(normalizeSecondFactorCode(event.target.value, method))
             }
             placeholder={totp ? "123456" : "xxxx-xxxx-xxxx"}
             autoComplete="one-time-code"

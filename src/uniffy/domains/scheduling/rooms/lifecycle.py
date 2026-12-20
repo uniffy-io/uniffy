@@ -9,12 +9,11 @@ from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.content.base_operations import BaseContentOperations
 from uniffy.core.content.mentions import publish_mention_state
-from uniffy.core.content.registry import register_content_loader
 from uniffy.core.errors import ValidationError
 from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.rooms.booking import RoomBooking
 from uniffy.core.models.rooms.room import Room
-from uniffy.core.search.indexer import build_content_urn
+from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.types import (
     AccessMode,
     BookingStatus,
@@ -25,6 +24,7 @@ from uniffy.core.types import (
     SubjectType,
 )
 from uniffy.domains.permissions.members import ContentMembersOperations
+from uniffy.domains.scheduling.rooms.registration import register_room_content
 
 logger = logger.bind(component="scheduling.rooms.lifecycle")
 
@@ -32,6 +32,10 @@ logger = logger.bind(component="scheduling.rooms.lifecycle")
 class RoomOperations(BaseContentOperations[Room]):
     content_type = ContentType.ROOM
     model_class = Room
+
+    def __init__(self, session: AsyncSession, search_indexer: SearchIndexer | None = None) -> None:
+        register_room_content()
+        super().__init__(session, search_indexer)
 
     def _build_search_keywords(self, model: Room) -> str:
         parts = [model.name]
@@ -388,20 +392,3 @@ class RoomOperations(BaseContentOperations[Room]):
         rooms = list(result.scalars().all())
 
         return rooms, total
-
-
-async def _load_room(
-    session: AsyncSession,
-    organization_id: UUID,
-    content_id: UUID,
-) -> Room | None:
-    result = await session.execute(
-        select(Room).where(
-            Room.id == content_id,
-            Room.organization_id == organization_id,
-        )
-    )
-    return result.scalar_one_or_none()
-
-
-register_content_loader(ContentType.ROOM, _load_room)

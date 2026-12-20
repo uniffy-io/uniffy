@@ -15,6 +15,7 @@ _OUTCOME_TO_PROTO = {
     OrganizationOutcome.LEFT: AccountDeletionOrganizationOutcome.LEFT,
     OrganizationOutcome.DELETED: AccountDeletionOrganizationOutcome.DELETED,
     OrganizationOutcome.TRANSFER_REQUIRED: AccountDeletionOrganizationOutcome.TRANSFER_REQUIRED,
+    OrganizationOutcome.DIRECTORY_MANAGED: AccountDeletionOrganizationOutcome.DIRECTORY_MANAGED,
 }
 
 

@@ -637,7 +637,8 @@ class PlatformDirectoryOperations:
         if not reason:
             raise ValidationError("reason", "reason is required")
 
-        org = await self._require_org(organization_id)
+        # The purge sets its marker under this lock, so a restore waits for it and is refused.
+        org = await lock_organization(self._session, organization_id)
         if org.deleted_at is None:
             return await self.get_organization(user_id=user_id, organization_id=organization_id)
 

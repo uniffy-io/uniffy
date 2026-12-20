@@ -869,6 +869,67 @@ class TestMessages:
         ]["snapshot"]
         assert (snapshot["sender_name"], snapshot["content"]) == (ERASED_DISPLAY_NAME, "the plan")
 
+    async def test_a_message_that_mentions_its_own_sender_keeps_the_erased_name_in_search(
+        self, session, access, chat
+    ) -> None:
+        general = await _channel(
+            session,
+            access,
+            owner_id=access.owner_id,
+            members={access.owner_id: ChannelRole.OWNER, access.member_id: ChannelRole.MEMBER},
+            channel_type=ChannelType.PUBLIC,
+        )
+        urn = build_content_urn(ContentType.USER, access.member_id)
+        note_to_self = await _message(
+            session,
+            general,
+            access.member_id,
+            f"[[[{_MEMBER_NAME}|{urn}]]] owns this one",
+            mentioned_urns=[urn],
+        )
+        await _index(session, chat, general, note_to_self)
+
+        await _erase(session, access, chat)
+
+        assert _sender_name(chat, note_to_self) == ERASED_DISPLAY_NAME
+        assert _MEMBER_NAME not in chat.engine.indexed_text(
+            ContentType.CHAT_MESSAGE, note_to_self.id
+        )
+
+    async def test_a_forwarded_copy_of_a_colleagues_message_loses_the_mentioned_name(
+        self, session, access, chat
+    ) -> None:
+        general = await _channel(
+            session,
+            access,
+            owner_id=access.owner_id,
+            members={
+                access.owner_id: ChannelRole.OWNER,
+                access.member_id: ChannelRole.MEMBER,
+                access.peer_id: ChannelRole.MEMBER,
+            },
+            channel_type=ChannelType.PUBLIC,
+        )
+        urn = build_content_urn(ContentType.USER, access.member_id)
+        asked = await _message(
+            session,
+            general,
+            access.owner_id,
+            f"ask [[[{_MEMBER_NAME}|{urn}]]]",
+            mentioned_urns=[urn],
+        )
+        quoted = await _forward(session, general, access.peer_id, asked, "Owner Tester")
+
+        await _erase(session, access, chat)
+
+        snapshot = (await _row(session, ChatMessage, ChatMessage.id == quoted.id)).message_metadata[
+            _FORWARD
+        ]["snapshot"]
+        assert (snapshot["sender_name"], snapshot["content"]) == (
+            "Owner Tester",
+            f"ask [[[{ERASED_DISPLAY_NAME}|{urn}]]]",
+        )
+
     async def test_authored_content_is_destroyed_on_request(self, session, access, chat) -> None:
         general = await _channel(
             session,
