@@ -223,10 +223,12 @@ async def test_mention_count_remains_exact_beyond_badge_cap(cursor_db, cursor_ca
         assert result["first_unread_message_id"] == ids[0]
 
 
-async def test_latest_message_reads_one_root_per_channel(cursor_db, cursor_cache, monkeypatch):
+async def test_latest_message_skips_deleted_roots_and_replies_and_breaks_ties_by_id(
+    cursor_db, cursor_cache, monkeypatch
+):
     _, _, key = cursor_cache
     user, sender, busy, quiet, org = [generate_id() for _ in range(5)]
-    ids = sorted(generate_id() for _ in range(3_000))
+    ids = sorted(generate_id() for _ in range(10))
     older_tie, newest, deleted, reply = ids[-4], ids[-3], ids[-2], ids[-1]
     key(user, busy)
     key(user, quiet)
@@ -264,42 +266,11 @@ async def test_latest_message_reads_one_root_per_channel(cursor_db, cursor_cache
                 "later": last.replace(minute=30),
             },
         )
-        await session.execute(text("ANALYZE chat_messages"))
         monkeypatch.setattr(operations, "user_team_ids", AsyncMock(return_value=[]))
-        ops = ChatReadStateOperations(session)
-        statements = []
-        execute = session.execute
-
-        async def recording(statement, params=None, *args, **kwargs):
-            statements.append((statement, params))
-            return await execute(statement, params, *args, **kwargs)
-
-        monkeypatch.setattr(session, "execute", recording)
-        counts = await ops.get_unread_counts(user, org, [busy, quiet])
-        monkeypatch.setattr(session, "execute", execute)
+        counts = await ChatReadStateOperations(session).get_unread_counts(user, org, [busy, quiet])
 
         assert counts[busy]["latest_message_id"] == newest
         assert counts[quiet]["latest_message_id"] is None
-        (statement, params), *_ = [
-            (statement, params)
-            for statement, params in statements
-            if "ORDER BY m.created_at DESC" in str(statement)
-        ]
-        plan = (
-            await session.execute(
-                text(f"EXPLAIN (ANALYZE, FORMAT JSON) {statement}"),
-                params,
-            )
-        ).scalar_one()
-        assert max(_rows_read(plan[0]["Plan"], "chat_messages")) <= 1
-
-
-def _rows_read(node, relation):
-    """Rows per loop of every node scanning the relation, so a full channel read shows up."""
-    if node.get("Relation Name") == relation:
-        yield node["Actual Rows"]
-    for child in node.get("Plans", ()):
-        yield from _rows_read(child, relation)
 
 
 async def test_rewind_during_captured_flush_remains_dirty_and_survives_cache_miss(

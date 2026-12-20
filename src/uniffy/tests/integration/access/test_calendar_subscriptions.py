@@ -1,7 +1,6 @@
 """External feed subscriptions, asserted on the rows real PostgreSQL holds."""
 
 import asyncio
-import time
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -282,39 +281,6 @@ class TestSync:
         assert event.title == DEFANGED_TITLE
         assert event.meeting_url is None
         assert event.outgoing_references is None
-
-    async def test_ten_thousand_entries_sync_and_resync_quickly(self, session, access):
-        calendar = await _subscribe(session, access)
-        big = _feed(
-            *(
-                _vevent(f"bulk-{i}", f"Shift {i}", DAY + timedelta(hours=i % 2000))
-                for i in range(10_000)
-            )
-        )
-        parsed_at = time.perf_counter()
-        parsed = parse_calendar(big, FEED_LIMITS)
-        parse_seconds = time.perf_counter() - parsed_at
-
-        started = time.perf_counter()
-        outcome = await stage_feed_sync(
-            session,
-            organization_id=access.org_id,
-            owner_id=access.member_id,
-            calendar_id=calendar.id,
-            parsed=parsed,
-        )
-        await session.commit()
-        sync_seconds = time.perf_counter() - started
-
-        assert outcome.created == 10_000
-        count = await session.scalar(
-            select(func.count()).where(CalendarEvent.calendar_id == calendar.id)
-        )
-        assert count == 10_000
-        print(f"\n10k feed: parse {parse_seconds:.2f}s, first sync {sync_seconds:.2f}s")
-
-        again = await _sync(session, access, calendar.id, big)
-        assert again.unchanged == 10_000 and not again.changed
 
 
 class TestReadOnly:

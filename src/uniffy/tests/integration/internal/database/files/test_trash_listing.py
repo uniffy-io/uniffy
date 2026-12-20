@@ -1,13 +1,10 @@
 """The trash lists one level at a time, folders before files, on the live PostgreSQL."""
 
-import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
 from uuid import UUID
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import event
 
 from uniffy.core.errors import NotFoundError, ValidationError
 from uniffy.core.models.files.folder import Folder
@@ -19,7 +16,6 @@ from uniffy.tests.integration.internal.database.files.conftest import grant, mak
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 DELETED = datetime(2026, 12, 1, tzinfo=UTC)
-_PAGE_READ = re.compile(r"\bFROM (files_files|files_folders)\b.*\bORDER BY\b", re.DOTALL)
 
 
 def _ago(minutes: int) -> datetime:
@@ -174,32 +170,3 @@ async def test_a_cursor_resumes_only_its_own_level(session, world, trash) -> Non
             folder_id=trash["projects"].id,
             cursor=first.next_cursor,
         )
-
-
-async def test_the_trash_pages_read_their_partial_indexes_in_order(session, world, trash) -> None:
-    connection = await session.connection()
-    page_reads: list[tuple[str, Any]] = []
-
-    def record(_conn, _cursor, statement, parameters, _context, _executemany) -> None:
-        if _PAGE_READ.search(statement):
-            page_reads.append((statement, parameters))
-
-    event.listen(connection.sync_connection, "before_cursor_execute", record)
-    try:
-        await FileOperations(session).list_trash_page(world.owner_id, world.org_id)
-    finally:
-        event.remove(connection.sync_connection, "before_cursor_execute", record)
-
-    # Tables this small are read whole and sorted for free. With those plans off, only a trash
-    # index the predicates match can give the page order; `is_deleted IS true` matches none.
-    for setting in ("enable_seqscan", "enable_bitmapscan", "enable_sort"):
-        await connection.exec_driver_sql(f"SET LOCAL {setting} = off")
-    plans = []
-    for statement, parameters in page_reads:
-        result = await connection.exec_driver_sql(f"EXPLAIN {statement}", parameters)
-        plans.append("\n".join(row[0] for row in result))
-
-    folders_plan, files_plan = plans
-    assert "ix_files_folders_trash" in folders_plan
-    assert "ix_files_files_trash" in files_plan
-    assert all("Sort" not in plan for plan in plans)

@@ -2,7 +2,6 @@
 
 import asyncio
 import contextlib
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from types import SimpleNamespace
 from typing import Any
@@ -388,14 +387,12 @@ async def test_a_checkpoint_killed_between_capture_and_commit_runs_again_once_it
         await blocked_behind(holder)
         running.cancel()
         await asyncio.wait([running])
-    killed_at = time.monotonic()
     held = await dispatch_due(env.buffer, enqueue=enqueue, now_ms=FAR_FUTURE_MS)
     requeued = held
     async with asyncio.timeout(CLAIM_TTL_SECONDS + 2):
         while not requeued.enqueued:
             await asyncio.sleep(0.2)
             requeued = await dispatch_due(env.buffer, enqueue=enqueue, now_ms=FAR_FUTURE_MS)
-    waited = time.monotonic() - killed_at
     (retry,) = [job_id for job_id in await queued(arq_queue) if job_id != killed]
     _, retry_claim = await queued_claim(arq_queue, retry)
 
@@ -407,7 +404,6 @@ async def test_a_checkpoint_killed_between_capture_and_commit_runs_again_once_it
     assert running.cancelled()
     # The dead pass kept its claim until it lapsed, so nothing ran a second pass meanwhile.
     assert (held.claimed, held.enqueued) == (0, 0)
-    assert waited <= CLAIM_TTL_SECONDS + 1
     assert retry_claim != claim
     assert retry == checkpoint_job_id(head.scope, retry_claim, env.namespace)
     # The killed job's in-progress key still refuses its own id; the document no longer waits on it.

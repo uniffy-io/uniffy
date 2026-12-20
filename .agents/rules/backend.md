@@ -144,6 +144,15 @@ meaningful contract.
 - Transaction correctness is proven with behavior tests for rollback, concurrent mutation, and
   post-commit degradation. Commit-call counts may guide diagnosis but are not an architectural test.
 
+## Integration tests
+
+Integration tests assert behavior: the rows, responses, events and metric counts a flow produces.
+They never assert query plans or index names (`EXPLAIN`), wall-clock durations, latency budgets or
+throttle timing, and they never depend on how much data the database already holds. Planner
+statistics, autovacuum and runner speed flip those results without a bug. Seed the few rows a case
+needs. Measure performance with `tests/benchmarks/` and the scale lab (`uniffy.scripts.org_scale`).
+A timeout that only stops a hung test is fine.
+
 ## JSON serialization
 
 Backend JSON goes through `uniffy.core.json_codec`; never import the stdlib `json` module in active backend code. Ruff enforces this with `TID251` (historical migrations and vendored code remain excluded).
