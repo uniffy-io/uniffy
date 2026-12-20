@@ -71,8 +71,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     // Creating an organization is the other way out of having none.
     const inCreateOrg = currentSegment === "create-organization";
     // An account that no organization lets in can still delete itself.
-    const inDeleteAccount =
-      currentSegment === "you" && (segments[1] as string | undefined) === "delete-account";
+    // Read as plain strings: the generated route types differ between a checkout that has run
+    // the bundler and one that has not.
+    const [, secondSegment] = segments as readonly string[];
+    const inDeleteAccount = currentSegment === "you" && secondSegment === "delete-account";
     const organizationChanged =
       routedOrganizationId.current !== undefined && routedOrganizationId.current !== organizationId;
     routedOrganizationId.current = organizationId;

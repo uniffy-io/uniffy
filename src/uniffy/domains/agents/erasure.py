@@ -386,7 +386,9 @@ class _AgentsErasure:
         try:
             await effect
         except Exception:
-            logger.opt(exception=True).warning(failure, **fields)
+            logger.opt(exception=True).warning(
+                "Effect after an agent erasure failed", failure=failure, **fields
+            )
 
     async def _destroy_agents(self) -> None:
         scope = self._scope
