@@ -46,7 +46,7 @@ const EFFECTIVE = "14 December 2026";
     <li><strong>Cloud waitlist.</strong> If you leave your email address on our cloud page, we store it with Cloudflare, the provider that hosts this website, in an EU region. It exists for one purpose: a single announcement when the hosted service opens. Nothing else is ever sent to it.</li>
   </ul>
   <p>
-    We do not collect advertising identifiers, and the app does not include third-party advertising or
+    We do not collect advertising identifiers, and the app does not include third party advertising or
     analytics trackers.
   </p>
 
@@ -71,7 +71,7 @@ const EFFECTIVE = "14 December 2026";
   <p>
     When you use an AI assistant, the content you send is processed to generate a response by the model
     provider you choose or by a self hosted model. We do not use your content or prompts
-    to train AI models. If you route a request to a third-party model provider, that provider processes the
+    to train AI models. If you route a request to a third party model provider, that provider processes the
     request under its own terms, so choose providers you trust for sensitive content.
   </p>
 
@@ -117,15 +117,25 @@ const EFFECTIVE = "14 December 2026";
   <p>
     You can delete your account yourself from your account settings, in the app or on the web. The account
     locks at once and is erased after a grace period, 14 days on <code>cloud.uniffy.io</code>. During that
-    time you can sign in and restore it.
-    After it, your profile, your sign in details, and everything that was private to you are erased for good.
-    <a href="/delete-account">Delete your account</a> describes each step.
+    time you can sign in and restore it. After it, your profile, your sign in details, and everything that
+    was private to you are erased for good. <a href="/delete-account">Delete your account</a> describes each
+    step.
+  </p>
+  <p>
+    If you connected a Google or Microsoft calendar, we delete the access we hold. We also ask Google to
+    withdraw the permission you gave us, which can take some hours and can fail. Microsoft offers no such
+    request, so you remove the permission in your Microsoft account.
   </p>
   <p>
     Work you shared inside an organization stays with that organization, which is its controller. Shared
     documents and projects pass to a colleague who could already open them. Your messages and comments stay
     and show as written by a deleted user. You can choose to have your own messages and comments erased as
-    well.
+    well, unless the organization decided to keep what its members wrote.
+  </p>
+  <p>
+    An organization you had already left keeps everything you made there, without your name. No colleague can
+    open what you never shared. An organization you still belong to sees in its audit log that your deletion is
+    scheduled, for which date, whether your messages go too, and which service connections you set up there.
   </p>
   <p>
     An organization that manages its members through an external directory decides who has an account in
@@ -135,7 +145,12 @@ const EFFECTIVE = "14 December 2026";
     A few records outlive the account. Security audit entries are kept with your name, mail address, IP
     address, and device details removed. Billing records of a paid organization are kept for as long as tax
     law requires, up to ten years. An address that bounced or reported our mail stays on a block list so we
-    do not write to it again. Backups are replaced on a rolling schedule and are gone within 30 days.
+    do not write to it again. A record of the deletion itself holds internal identifiers and dates. Backups
+    are replaced on a rolling schedule and are gone within 30 days.
+  </p>
+  <p>
+    If the law requires us to preserve your data, for example because of a court case, the erasure waits
+    until that duty ends.
   </p>
   <p>
     The cloud waitlist is deleted after the launch announcement is sent. Write to us any time before that and
@@ -147,7 +162,7 @@ const EFFECTIVE = "14 December 2026";
     We use technical and organizational measures to protect your data, including encryption in transit,
     encryption of sensitive data at rest with keys scoped to your organization, and access controls that limit
     who can reach your content. Operators of our hosted service do not have a routine backdoor to your content;
-    access to tenant content requires a time-bound, audit-logged support session that your organization can see
+    access to tenant content requires a time bound, audit logged support session that your organization can see
     and revoke. No system is perfectly secure, and the beta may have weaknesses we have not yet found.
   </p>
 
@@ -155,8 +170,9 @@ const EFFECTIVE = "14 December 2026";
   <p>
     Depending on where you live, you may have the right to access, correct, delete, export, or restrict the
     processing of your personal data, to object to certain processing, and to withdraw consent. You can
-    delete your account yourself at any time, as described under <a href="#retention">retention</a>. To
-    exercise any other right, or if you cannot sign in, write to
+    delete your account yourself at any time, as described under <a href="#retention">retention</a>. If you
+    cannot sign in, <a href="/delete-account#cannot-sign-in">this section</a> says what to do. To exercise
+    any other right, write to
     {" "}<a href={`mailto:${CONTACT}`}>{CONTACT}</a>. We answer within one month. If your data sits in an organization's
     workspace, we may direct your request to that organization as the controller. If you are in the European
     Economic Area or the United Kingdom, you also have the right to complain to your local data protection
@@ -173,7 +189,7 @@ const EFFECTIVE = "14 December 2026";
   <h2 id="cookies" data-toc-label="14. Cookies"><span class="legal-prose__num">14</span>Cookies and this website</h2>
   <p>
     This marketing website uses only the cookies and local storage strictly needed to make it work. We do not
-    use advertising cookies or third-party tracking cookies on it.
+    use advertising cookies or third party tracking cookies on it.
   </p>
 
   <h2 id="self-hosted" data-toc-label="15. Self hosted"><span class="legal-prose__num">15</span>Self hosted deployments</h2>

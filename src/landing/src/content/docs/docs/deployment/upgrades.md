@@ -25,6 +25,18 @@ Both paths take a Postgres dump before touching anything, automatically. On the 
 
 If an upgrade goes wrong, this dump is how you roll back. It does not replace backups. Those come from continuous archiving to S3, covered in [Backups and Restore](/docs/deployment/backups/).
 
+### Old dumps hold old data
+
+A dump is a full copy of your database. On a VM the last two stay until two newer upgrades replace them, however long that takes. Skip upgrades for a year and an account erased in spring is still in a file from winter.
+
+So give dumps an age limit. Once an upgrade has proven itself, its dump has done its job. This removes everything older than 30 days. Run it daily from cron or a systemd timer, and pick the number that matches the retention of your other backups.
+
+```bash
+sudo find /var/backups/uniffy/ -type f -mtime +30 -delete
+```
+
+On a cluster, set the same limit wherever your chart values send the dump.
+
 ## Upgrading the VM install
 
 ```bash
@@ -81,7 +93,7 @@ Before ending the maintenance window, upload a video that needs conversion. Conf
 `helm rollback` restores the old pods, not the old database. After migrations have run, old code against a new schema is an unsupported state that can corrupt data quietly, which is worse than downtime. So:
 
 - First choice: fix forward. Patch releases exist for exactly this, and shipping one is fast.
-- Real rollback: restore. Roll the chart back and restore the pre upgrade dump. That is why the dump is automatic and why the upgrade output prints the restore command next to it.
+- Real rollback: restore. Roll the chart back and restore the pre upgrade dump. That is why the dump is automatic and why the upgrade output prints the restore command next to it. Read [Deleted accounts after a restore](/docs/deployment/backups/#deleted-accounts-after-a-restore) before you start the core worker again.
 
 This is also why the tooling refuses downgrades. It will not offer a button that leads to the unsupported state.
 

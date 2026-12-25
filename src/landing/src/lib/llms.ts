@@ -117,7 +117,7 @@ export async function collectSections(base: URL): Promise<LlmsSection[]> {
       { title: "Source code", url: "https://github.com/uniffy-io/uniffy", description: "The repository behind cloud.uniffy.io and every self hosted install." },
       { title: "Contact", url: absolute("/contact"), description: "Sales, support, and where to report bugs." },
       { title: "Privacy policy", url: absolute("/privacy"), description: "What the hosted service collects and why." },
-      { title: "Delete your account", url: absolute("/delete-account"), description: "How to delete an account, what is erased, and what stays." },
+      { title: "Delete your account", url: absolute("/delete-account"), description: "How to delete an account, what to do if you cannot sign in, what is erased, and what stays." },
       { title: "Terms of service", url: absolute("/terms"), description: "The terms for the app and the hosted service." },
     ],
   });

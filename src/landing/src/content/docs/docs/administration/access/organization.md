@@ -39,6 +39,8 @@ You lose the owner powers the moment you confirm. You can no longer delete the o
 
 With no other active member there is nobody to transfer to. Invite someone first, or delete the organization.
 
+An owner who can no longer sign in cannot do this. A platform operator can hand the organization to another active member instead. The new owner gets a mail about it, and the audit log entry says an operator did it and why.
+
 ## Delete the organization
 
 Only the owner can delete, and Uniffy asks you to type the slug to confirm.
@@ -60,7 +62,7 @@ An admin can leave from this page or from Settings. Both do the same thing. Acce
 | Action | When it fires |
 |--------|---------------|
 | `organization.settings_changed` | The name or slug changes. The row keeps the previous slug. |
-| `organization.ownership_transferred` | The owner hands the organization to another member |
+| `organization.ownership_transferred` | The owner, or a platform operator, hands the organization to another member |
 | `organization.member_left` | A member or admin leaves on their own |
 | `organization.deleted` | The owner deletes the organization |
 

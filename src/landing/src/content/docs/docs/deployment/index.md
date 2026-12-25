@@ -30,10 +30,10 @@ Uniffy never calls home, fetches nothing from third party CDNs at runtime, and k
 - [Install on Kubernetes](/docs/deployment/install-kubernetes/): the Helm chart on your cluster.
 - [Upgrades](/docs/deployment/upgrades/): pinsets, forward only migrations, and the honest rollback story.
 - [Verify a Release](/docs/deployment/verify/): check the signatures on the pinset, the images, and the SBOM before you trust them.
-- [Backups and Restore](/docs/deployment/backups/): continuous Postgres backups to S3, point in time recovery, the master key ritual.
+- [Backups and Restore](/docs/deployment/backups/): continuous Postgres backups to S3, point in time recovery, the master key ritual, and what a restore does to deleted accounts.
 - [Configure Uniffy](/docs/deployment/configure/): every environment variable.
 - [System Architecture](/docs/deployment/system-architecture/): services, data stores, scaling, and ports.
-- [Admins and Operators](/docs/deployment/admins-and-operators/): the two admin jobs, the wall between them, one account or two.
+- [Admins and Operators](/docs/deployment/admins-and-operators/): the two admin jobs, the wall between them, one account or two, and deleting an account on request.
 - [Harden the Edge](/docs/deployment/hardening/): lock the operator API to your private network.
 - [Behind an Edge](/docs/deployment/edges/): Cloudflare, CDNs, and corporate load balancers in front of Uniffy.
 - [Account Recovery](/docs/deployment/recovery/): the break glass command for a locked out admin, and [unsaved edits after a Valkey restart](/docs/deployment/recovery/#unsaved-edits-after-a-valkey-restart), including planned Valkey maintenance.

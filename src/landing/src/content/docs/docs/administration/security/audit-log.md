@@ -55,7 +55,13 @@ Forever. Nothing is deleted on a schedule and there is no retention setting to c
 
 That is the right default for an audit trail, and it does mean the log only grows. If you run a large organization, mention it to whoever sizes your storage.
 
-There is one edit the log accepts. When an account is erased, its entries stay but lose what identified the person: the mail address, the name, the IP address, and the device details. You still see that a member signed in, shared a file, or left. You no longer see who they were.
+There is one edit the log accepts, and it happens when an account is erased. The entries stay. They lose what identified the person: the mail address, the name, the username, the IP address, and the device details. You still see that a member signed in, shared a file, or left. You no longer see who they were.
+
+Some titles go with them. An item that was private to the person is destroyed, and its entries lose the title or file name. A direct or group conversation is named after the people in it, so its entries lose that name too. The event, the kind of item, its id and the date remain.
+
+Work that stays with your organization keeps its titles in the log. So does a meeting that was cancelled because its organizer left, since the guests were told about it.
+
+A file you exported earlier is out of our reach. It still names the person, so decide how long you keep exports.
 
 ## Every event we record
 
@@ -114,9 +120,10 @@ These are the groupings you see under **Filter by action**. A handful of the eve
 | Deactivated | An account is switched off everywhere |
 | Email changed | An account's address changes |
 | Avatar changed | An account picture changes |
-| Deletion scheduled | An account is locked and scheduled for erasure, by its owner or by an operator |
-| Deletion cancelled | A scheduled erasure is cancelled and the account restored |
-| Deleted | The grace period ended and the account was erased |
+| Deletion scheduled | A member's account is locked and scheduled for erasure, by its owner or by an operator. Shows the date, whether their messages and comments go too, and the integration connections they set up. Never the reason |
+| Deletion cancelled | That erasure is cancelled and the account is restored |
+| Deletion put on hold, Deletion hold released | An operator keeps the erasure from starting because of a legal duty, or lets it go on. Kept in the operator's log, not in yours |
+| Deleted | The grace period ended and the account was erased. Kept in the operator's log, not in yours. You see the member leave |
 | Force logout | Every session for an account is killed |
 | System admin granted | Operator rights are given |
 | System admin revoked | Operator rights are taken away |
@@ -277,6 +284,7 @@ Only relevant on cloud, where a Uniffy operator needs your approval to reach any
 
 | Event | Recorded when |
 |---|---|
+| Ownership transferred | The organization gets a new owner. When an operator did it, the entry says so and gives the operator's reason |
 | Suspended by platform | The operator suspends the organization |
 | Unsuspended by platform | The suspension is lifted |
 | Deleted, Deleted by platform | The organization is deleted |
@@ -287,4 +295,4 @@ Only relevant on cloud, where a Uniffy operator needs your approval to reach any
 ## See also
 
 - [Access and privacy](/docs/administration/security/access-model/): what an admin can and cannot see.
-- [Members](/docs/administration/access/members/): the membership actions that land here.
+- [Members](/docs/administration/access/members/): the membership actions that land here, and what [a deleted account](/docs/administration/access/members/#deleted-accounts) leaves behind.

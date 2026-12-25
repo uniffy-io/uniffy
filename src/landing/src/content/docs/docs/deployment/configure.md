@@ -39,9 +39,11 @@ The primary store. Uniffy targets PostgreSQL 18 and requires async (`asyncpg`).
 | `DB_POOL_PING_IDLE_SECONDS` | `30` | A pooled connection idle longer than this gets one ping on its next checkout. `0` skips it. Ignored when `DB_POOL_PRE_PING` is on. |
 | `DB_POOL_TIMEOUT` | `10` | Seconds to wait for a free connection before failing the request. |
 | `DB_STATEMENT_TIMEOUT_MS` | `30000` | Milliseconds. Applied per SQL statement via `SET statement_timeout`. |
-| `DB_COMMAND_TIMEOUT` | `30` | Seconds. `asyncpg` timeout per command. |
+| `DB_COMMAND_TIMEOUT` | `30` | Seconds. `asyncpg` timeout per command. Does not apply to the maintenance connections described below. |
 
 Total max connections per backend pod is `WORKERS * (DB_POOL_SIZE + DB_MAX_OVERFLOW)`. Include backend, core, egress, and media pods when sizing Postgres `max_connections`.
+
+Add three for account erasure. While the core worker erases accounts it opens up to three connections of its own, outside the pool. They show up in `pg_stat_activity` as `uniffy-maintenance`. Some of their statements read whole tables, so `DB_COMMAND_TIMEOUT` does not end them. `DB_STATEMENT_TIMEOUT_MS` still applies, except in the steps that lift it on purpose. The run has a time limit of its own.
 
 ### Tuning
 
@@ -242,7 +244,15 @@ If you route outbound traffic through `HTTPS_PROXY` or `HTTP_PROXY`, the proxy r
 
 Members can connect a Google account (Workspace or personal Gmail) or a Microsoft account (work, school or personal Outlook) and keep its calendars in step with Uniffy. Changes made on either side show up on the other. Organization admins control who can connect accounts and whether edits sync back on `/admin/calendar`. By default, all members may connect and sync edits back. Connecting requires a configured OAuth app and the member completing sign-in.
 
-All calendar provider requests run on the egress worker, including OAuth token exchange, account lookup and disconnect cleanup. Connecting an account needs a running egress worker; the API waits up to 65 seconds for its response. Callback codes travel encrypted through the queue. Disconnect takes effect locally before provider cleanup is queued. Remote cleanup is best effort and skips an account reconnected before the job starts.
+All calendar provider requests run on the egress worker, including OAuth token exchange, account lookup and disconnect cleanup. Connecting an account needs a running egress worker; the API waits up to 65 seconds for its response. Callback codes travel encrypted through the queue. Disconnect takes effect locally before provider cleanup is queued.
+
+Our copy of the tokens is gone at once. Withdrawing the permission at the provider is a second step, and it differs.
+
+For Google, the egress worker asks Google to revoke it. When Google does not answer, it tries up to seven times over about ten hours, then gives up. A queue that is down has the same effect. The member can always remove the app in their Google account settings. The permission stays on purpose while the same Google account is still connected through the same app somewhere else, for example in a second organization. It is withdrawn with the last connection.
+
+Microsoft has no revoke endpoint. The member removes the consent in their Microsoft account.
+
+Erasing an account disconnects its calendars the same way, in every organization it ever belonged to. It also removes the mirrored events of calendars that were still private.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -425,6 +435,30 @@ Granian forks `WORKERS` children. Without multiprocess mode, each child owns a p
 |---|---|---|
 | `PROMETHEUS_MULTIPROC_BASE_DIR` | `/tmp/uniffy_prom_metrics` | Base directory for the per component subdirs. Override only when the container needs a writable path elsewhere. |
 | `PROMETHEUS_MULTIPROC_DIR` | unset | Explicit override; bypasses the per component subdir. |
+
+### Account erasure
+
+The core worker reports on [account erasure](/docs/deployment/admins-and-operators/#when-an-erasure-does-not-finish) on `CORE_WORKER_METRICS_PORT`. No label names an account.
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `uniffy_account_erasures_overdue` | gauge | Accounts past their date that the last run left unfinished. Accounts under a legal hold do not count. |
+| `uniffy_account_erasure_oldest_overdue_age_seconds` | gauge | Time since the date of the longest overdue account. `0` when none is overdue. |
+| `uniffy_account_erasure_step_failures_total{step}` | counter | Steps that failed and wait for the next run. Waiting for billing to end is not a failure. |
+
+Both gauges change at the end of each hourly run. One failed run is no reason to wake anyone, because the next one retries. An account that stays overdue for hours needs a look. This is the alert we suggest.
+
+```yaml
+groups:
+  - name: uniffy-account-erasure
+    rules:
+      - alert: UniffyAccountErasureStuck
+        expr: max(uniffy_account_erasure_oldest_overdue_age_seconds) > 6 * 3600
+        annotations:
+          summary: An account erasure has been overdue for more than six hours
+```
+
+The gauges say nothing while the core worker is down, so alert on that separately.
 
 ## Email and SMTP (optional, system default)
 

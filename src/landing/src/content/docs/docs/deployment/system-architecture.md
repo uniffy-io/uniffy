@@ -124,6 +124,7 @@ max_connections >= n_backend_pods * 100
                  + n_core_worker_pods * 100
                  + n_egress_worker_pods * 100
                  + n_media_worker_pods * 100
+                 + 3 while the core worker erases accounts
                  + headroom for pgbouncer / psql
 ```
 
