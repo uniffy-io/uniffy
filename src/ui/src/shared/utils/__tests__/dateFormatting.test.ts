@@ -233,7 +233,7 @@ describe("formatRelativeTime", () => {
 
   it("falls back to date string for far future dates", () => {
     const result = formatRelativeTime(new Date(Date.now() + 90 * 86400000).toISOString());
-    expect(result).not.toMatch(/^in |Just now/);
+    expect(result).not.toMatch(/^(in |Just now)/);
     expect(result).toMatch(/\d/);
   });
 });

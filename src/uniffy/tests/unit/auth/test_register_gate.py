@@ -124,8 +124,9 @@ class TestRegistrationLog:
             logger.remove(sink)
 
     async def test_it_names_the_account_and_not_its_address(
-        self, gates: Gates, log: list[str]
+        self, gates: Gates, log: list[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
         ops, session = _ops()
         with (
             patch.object(ops, "_get_user_by_email", new=AsyncMock(return_value=None)),
