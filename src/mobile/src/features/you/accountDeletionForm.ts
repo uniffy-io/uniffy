@@ -1,11 +1,13 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { decodeErrorReason } from "@core/api/errorInfo";
+import { authoredContentChoice } from "@features/you/accountDeletionReview";
 import type {
   AccountDeletionPreview,
   DeletionOrganization,
+  OwnerCandidateList,
 } from "@features/you/accountDeletionSerializer";
-import { formatDateLong } from "@shared/lib/dateFormatting";
 import { userFacingError } from "@shared/lib/userFacingError";
+import { formatDeadline } from "@shared/lib/zonedTime";
 
 export type SecondFactorMethod = "totp" | "recovery_code";
 
@@ -110,7 +112,9 @@ export function toDeleteAccountRequest(form: DeletionForm, preview: AccountDelet
           secondFactorMethod: form.secondFactorMethod,
         }
       : {}),
-    deleteAuthoredContent: form.deleteAuthoredContent,
+    // The preview may have reloaded since the choice was made and no longer offer it.
+    deleteAuthoredContent:
+      form.deleteAuthoredContent && (authoredContentChoice(preview)?.offered ?? false),
   };
 }
 
@@ -119,7 +123,7 @@ export function erasureSummary(preview: AccountDeletionPreview): string {
   if (preview.graceDays <= 0 || !preview.scheduledFor) {
     return "Your account will be erased within the hour. This cannot be undone.";
   }
-  return `Your account will be erased on ${formatDateLong(preview.scheduledFor)}. Until then, you can sign in and restore it.`;
+  return `If you delete your account now, it will be erased on ${formatDeadline(preview.scheduledFor)}. Until then, you can sign in and restore it.`;
 }
 
 /** What the sign-in screen shows once the request went through and the session is gone. */
@@ -127,7 +131,7 @@ export function deletionScheduledNotice(scheduledFor: Date | null, graceDays: nu
   if (graceDays <= 0 || !scheduledFor) {
     return "Your account is being deleted. This cannot be undone.";
   }
-  return `Your account is scheduled for deletion on ${formatDateLong(scheduledFor)}. Sign in before then to restore it.`;
+  return `Your account is scheduled for deletion on ${formatDeadline(scheduledFor)}. Sign in before then to restore it.`;
 }
 
 const IMMEDIATE_NOTICE_MS = 24 * 60 * 60 * 1000;
@@ -142,6 +146,45 @@ export function noticeShownUntil(
   return new Date(now.getTime() + IMMEDIATE_NOTICE_MS);
 }
 
+export const DELETION_UNSUPPORTED_MESSAGE =
+  "This Uniffy server does not support deleting an account yet. Ask the people who run it to update it or to delete your account.";
+
+/** The server predates account deletion, so trying again cannot help. */
+export function deletionUnsupported(error: unknown): boolean {
+  return error instanceof ConnectError && error.code === Code.Unimplemented;
+}
+
+/** What the sign-in screen shows when the device cannot tell what became of the request. */
+export function deletionUnconfirmedNotice(graceDays: number): string {
+  const unknown =
+    "The request to delete your account may have gone through, but no answer arrived. Sign in to find out.";
+  return graceDays > 0
+    ? `${unknown} If the account is scheduled for deletion, you can restore it there.`
+    : `${unknown} If that no longer works, the account is being deleted.`;
+}
+
+/** Shown in place while the session still seems to work. */
+export const DELETION_UNCONFIRMED_MESSAGE =
+  "No answer arrived, so your account may already be scheduled for deletion. Sign out and sign in again to find out, or try again.";
+
+// A deadline, a dropped connection, or a gateway in front of the server.
+const UNANSWERED_CODES = new Set([
+  Code.Canceled,
+  Code.DeadlineExceeded,
+  Code.Unavailable,
+  Code.Unknown,
+]);
+
+/**
+ * True unless the answer proves that nothing changed. A dead session proves nothing: a deletion
+ * ends every session, so that is what a second try after a lost answer meets.
+ */
+export function deletionUnconfirmed(error: unknown): boolean {
+  if (!(error instanceof ConnectError)) return true;
+  if (decodeErrorReason(error) !== null) return false;
+  return UNANSWERED_CODES.has(error.code) || error.code === Code.Unauthenticated;
+}
+
 export function describeDeletionRefusal(
   error: unknown,
   { secondFactorRequired }: { secondFactorRequired: boolean },
@@ -150,7 +193,7 @@ export function describeDeletionRefusal(
     case "reauth_failed":
       return {
         message: secondFactorRequired
-          ? "The password or verification code is incorrect."
+          ? "The password or verification code is incorrect. Each code works only once."
           : "The password is incorrect.",
         previewStale: false,
       };
@@ -184,7 +227,29 @@ export function describeDeletionRefusal(
       previewStale: false,
     };
   }
+  if (deletionUnsupported(error)) {
+    return { message: DELETION_UNSUPPORTED_MESSAGE, previewStale: false };
+  }
   return { message: userFacingError(error, DELETE_FAILED_MESSAGE), previewStale: false };
+}
+
+/** What the picker says under its rows, or null when the rows speak for themselves. */
+export function ownerListNote(
+  { candidates, partial }: OwnerCandidateList,
+  { searching }: { searching: boolean },
+): string | null {
+  if (candidates.length > 0) {
+    if (!partial) return null;
+    return searching
+      ? "More people match. Type more of the name to narrow the search."
+      : "This list shows only some of the members. Search by name or email to find the others.";
+  }
+  if (partial) {
+    return searching
+      ? "None of the first matches can take over now. Type more of the name to narrow the search."
+      : "None of the members loaded so far can take over now. Search by name or email to find the others.";
+  }
+  return searching ? "Nobody who matches can take over now." : "No other member can take over now.";
 }
 
 const TRANSFER_FAILED_MESSAGE = "Could not transfer ownership. Try again.";

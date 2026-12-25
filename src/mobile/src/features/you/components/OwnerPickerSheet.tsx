@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import { ownerListNote } from "@features/you/accountDeletionForm";
 import type { DeletionOrganization, OwnerCandidate } from "@features/you/accountDeletionSerializer";
 import { useOwnerCandidates } from "@features/you/useAccountDeletion";
+import { AnnouncedText } from "@shared/components/AnnouncedText";
 import { Avatar } from "@shared/components/Avatar";
 import { BottomSheet } from "@shared/components/BottomSheet";
 import { SheetHeader } from "@shared/components/SheetHeader";
@@ -38,7 +40,10 @@ export function OwnerPickerSheet({
     search: query,
     enabled: visible,
   });
-  const rows = candidates.data ?? [];
+  const rows = candidates.data?.candidates ?? [];
+  const note = candidates.data
+    ? ownerListNote(candidates.data, { searching: query.trim().length > 0 })
+    : null;
   const organizationName = organization?.name ?? "the organization";
 
   const handleClose = () => {
@@ -66,7 +71,9 @@ export function OwnerPickerSheet({
           ? `${selected.name} becomes the owner of ${organizationName}. You stay on as an admin.`
           : `Pick the person who takes over ${organizationName}.`}
       </Text>
-      {error ? <Text style={[styles.error, { color: T.red }]}>{error}</Text> : null}
+      {error ? (
+        <AnnouncedText style={[styles.error, { color: T.red }]}>{error}</AnnouncedText>
+      ) : null}
 
       <SheetSearchBar
         value={query}
@@ -74,6 +81,10 @@ export function OwnerPickerSheet({
         placeholder="Search members"
         autoCapitalize="none"
       />
+
+      {note && rows.length > 0 ? (
+        <AnnouncedText style={[styles.intro, { color: T.textDim }]}>{note}</AnnouncedText>
+      ) : null}
 
       <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
         {rows.map((candidate) => (
@@ -92,13 +103,11 @@ export function OwnerPickerSheet({
             <ActivityIndicator size="small" color={T.accent} />
           </View>
         ) : candidates.isError ? (
-          <Text style={[styles.stateText, { color: T.textDim }]}>
+          <AnnouncedText style={[styles.stateText, { color: T.textDim }]}>
             The members could not be loaded. Close this and try again.
-          </Text>
-        ) : rows.length === 0 ? (
-          <Text style={[styles.stateText, { color: T.textDim }]}>
-            {query.trim() ? "No matches" : "No other active members"}
-          </Text>
+          </AnnouncedText>
+        ) : note && rows.length === 0 ? (
+          <AnnouncedText style={[styles.stateText, { color: T.textDim }]}>{note}</AnnouncedText>
         ) : null}
       </ScrollView>
     </BottomSheet>

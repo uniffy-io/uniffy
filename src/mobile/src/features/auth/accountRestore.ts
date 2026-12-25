@@ -1,13 +1,14 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { decodeErrorReason } from "@core/api/errorInfo";
-import { formatDateLong } from "@shared/lib/dateFormatting";
 import { userFacingError } from "@shared/lib/userFacingError";
+import { formatDeadline } from "@shared/lib/zonedTime";
 
 /** A sign-in the server answered with a restore token instead of a session. */
 export type PendingDeletion = {
   restoreToken: string;
   scheduledFor: Date | null;
   secondFactorRequired: boolean;
+  paidPlanEnded: boolean;
 };
 
 export type RestoreFailure = {
@@ -23,9 +24,15 @@ const CODE_REFUSALS: Record<string, string> = {
   second_factor_required: "Enter the code from your authenticator app.",
 };
 
+export const PAID_PLAN_ENDED_NOTE =
+  "A paid plan ended when the deletion was requested. Restoring brings the organization back, but not its plan.";
+export const FRESH_CODE_NOTE =
+  "Signing in afterwards asks for a new code. The one you enter here works only once.";
+export const ACCOUNT_RESTORED = "Your account is restored.";
+
 export function pendingDeletionMessage(scheduledFor: Date | null): string {
   return scheduledFor
-    ? `This account is scheduled for deletion on ${formatDateLong(scheduledFor)}.`
+    ? `This account is scheduled for deletion on ${formatDeadline(scheduledFor)}.`
     : "This account is scheduled for deletion.";
 }
 

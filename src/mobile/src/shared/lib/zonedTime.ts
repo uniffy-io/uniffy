@@ -63,6 +63,22 @@ export function zonedDayKey(
   return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
 }
 
+/**
+ * "January 22, 2027 at 2:30 PM GMT+2", for a moment the reader has to act before. It names the
+ * zone because mails give the same moment in UTC.
+ */
+export function formatDeadline(instant: Date, timeZone: string = getEffectiveTimeZone()): string {
+  return instant.toLocaleString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+    timeZoneName: "short",
+  });
+}
+
 /** "YYYY-MM-DD" of a calendar day token (a local Date naming a day, not an instant). */
 export function localDayKey(day: Date): string {
   return `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`;

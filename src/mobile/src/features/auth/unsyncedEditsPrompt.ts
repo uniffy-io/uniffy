@@ -8,6 +8,7 @@ import {
   type OrganizationSummary,
 } from "@features/auth/organizationSerializer";
 import { MY_ORGANIZATIONS_QUERY_KEY } from "@features/auth/useMyOrganizations";
+import { joinNames } from "@shared/lib/joinNames";
 import { userFacingError } from "@shared/lib/userFacingError";
 
 const SWITCH_FAILED_MESSAGE = "Could not switch to that organization. Try again.";
@@ -43,11 +44,6 @@ async function memberOrganizations(): Promise<OrganizationSummary[] | null> {
     timer = setTimeout(() => resolve(null), ORGANIZATION_NAMES_WAIT_MS);
   });
   return Promise.race([fetched, late]).finally(() => clearTimeout(timer));
-}
-
-function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /**

@@ -2,7 +2,7 @@ import { BinaryWriter, WireType } from "@bufbuild/protobuf/wire";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import { describeRestoreFailure, pendingDeletionMessage } from "@features/auth/accountRestore";
-import { formatDateLong } from "@shared/lib/dateFormatting";
+import { formatDeadline } from "@shared/lib/zonedTime";
 
 function withReason(error: ConnectError, reason: string): ConnectError {
   const value = new BinaryWriter()
@@ -16,10 +16,10 @@ function withReason(error: ConnectError, reason: string): ConnectError {
 }
 
 describe("pendingDeletionMessage", () => {
-  it("names the erasure date", () => {
+  it("names the moment of the erasure", () => {
     const scheduledFor = new Date(2027, 0, 13, 12);
     expect(pendingDeletionMessage(scheduledFor)).toBe(
-      `This account is scheduled for deletion on ${formatDateLong(scheduledFor)}.`,
+      `This account is scheduled for deletion on ${formatDeadline(scheduledFor)}.`,
     );
   });
 

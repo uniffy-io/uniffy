@@ -6,8 +6,10 @@ import { useMyOrganizations, useSelectOrganization } from "@features/auth/useMyO
 import { OwnerPickerSheet } from "@features/you/components/OwnerPickerSheet";
 import { describeTransferRefusal, type DeletionBlocker } from "@features/you/accountDeletionForm";
 import { resumeAccountDeletionIn } from "@features/you/accountDeletionResume";
+import { directoryNotice } from "@features/you/accountDeletionReview";
 import type { DeletionOrganization, OwnerCandidate } from "@features/you/accountDeletionSerializer";
 import { useTransferOwnership } from "@features/you/useAccountDeletion";
+import { AnnouncedText } from "@shared/components/AnnouncedText";
 import { useTheme } from "@shared/hooks/useTheme";
 import { FONT } from "@theme/typography";
 
@@ -87,7 +89,8 @@ export function DeletionBlockers({ blockers }: { blockers: DeletionBlocker[] }) 
         ) : suspended ? (
           <Text style={[styles.hint, { color: T.textDim }]}>
             This organization is suspended, so it cannot be opened to choose a new owner. Write to
-            the people who run this Uniffy server to lift the suspension first.
+            the people who run this Uniffy server. They can choose one for you or lift the
+            suspension.
           </Text>
         ) : (
           <>
@@ -136,7 +139,9 @@ export function DeletionBlockers({ blockers }: { blockers: DeletionBlocker[] }) 
         <View style={styles.section}>
           <Text style={[styles.sectionLabel, { color: T.textDim }]}>BEFORE YOU CAN DELETE</Text>
           {switchError ? (
-            <Text style={[styles.switchError, { color: T.red }]}>{switchError}</Text>
+            <AnnouncedText style={[styles.switchError, { color: T.red }]}>
+              {switchError}
+            </AnnouncedText>
           ) : null}
           {blockers.map((blocker) => {
             switch (blocker.kind) {
@@ -146,7 +151,7 @@ export function DeletionBlockers({ blockers }: { blockers: DeletionBlocker[] }) 
                 return renderNotice(
                   `${blocker.kind}:${blocker.organization.id}`,
                   `${blocker.organization.name} manages your account`,
-                  `${blocker.organization.name} manages its members through an external directory. Ask an administrator to remove you there first. Once you are no longer a member, you can delete your account here.`,
+                  directoryNotice(blocker.organization),
                 );
               case "unrecognized":
                 return renderNotice(

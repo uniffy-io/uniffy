@@ -13,37 +13,29 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@core/providers/AuthContext";
 import { DeletionBlockers } from "@features/you/components/DeletionBlockers";
+import { DeletionConsequences } from "@features/you/components/DeletionConsequences";
 import {
+  DELETION_UNSUPPORTED_MESSAGE,
   EMPTY_DELETION_FORM,
   canSubmitDeletion,
   deletionBlockers,
+  deletionUnsupported,
   emailDiverges,
   erasureSummary,
   type DeletionForm,
 } from "@features/you/accountDeletionForm";
-import type { DeletionOrganization } from "@features/you/accountDeletionSerializer";
+import { SAVE_FIRST_NOTE, authoredContentChoice } from "@features/you/accountDeletionReview";
 import { useAccountDeletionPreview, useDeleteAccount } from "@features/you/useAccountDeletion";
+import { AnnouncedText } from "@shared/components/AnnouncedText";
 import { DomainHeader } from "@shared/components/DomainHeader";
 import { ScreenError } from "@shared/components/ScreenError";
 import { ToggleRow } from "@shared/components/ToggleRow";
 import { useTheme } from "@shared/hooks/useTheme";
 import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import type { ThemeColors } from "@theme/theme";
 import { FONT } from "@theme/typography";
 
 const TITLE = "Delete account";
 const ICON = "user";
-
-const ERASED = [
-  "Your profile and sign-in details",
-  "Your private notes and files, and your direct conversations with AI assistants",
-  "Your settings",
-];
-
-const KEPT = [
-  "Content you shared with an organization. It stays there and shows Deleted user as its author.",
-  "Security records, without details that identify you",
-];
 
 export function DeleteAccountScreen() {
   const T = useTheme();
@@ -70,13 +62,18 @@ export function DeleteAccountScreen() {
   const accountEmail = user?.email ?? "";
 
   if (previewQuery.isError && !preview) {
+    const unsupported = deletionUnsupported(previewQuery.error);
     return (
       <ScreenError
         title={TITLE}
         icon={ICON}
         color={T.accent}
-        message="What deleting your account would do could not be loaded."
-        onRetry={() => void previewQuery.refetch()}
+        message={
+          unsupported
+            ? DELETION_UNSUPPORTED_MESSAGE
+            : "What deleting your account would do could not be loaded."
+        }
+        onRetry={unsupported ? undefined : () => void previewQuery.refetch()}
       />
     );
   }
@@ -93,6 +90,7 @@ export function DeleteAccountScreen() {
   }
 
   const blocked = deletionBlockers(preview);
+  const authoredContent = authoredContentChoice(preview);
   const canSubmit = canSubmitDeletion({ preview, accountEmail, form }) && !submitting;
   const update = (patch: Partial<DeletionForm>) => {
     clearError();
@@ -128,38 +126,30 @@ export function DeleteAccountScreen() {
           <Text style={[styles.summaryText, { color: T.textBright }]}>
             {erasureSummary(preview)}
           </Text>
+          <Text style={[styles.summaryNote, { color: T.text }]}>{SAVE_FIRST_NOTE}</Text>
         </View>
 
-        <BulletCard T={T} label="WHAT IS ERASED" items={ERASED} />
-        <BulletCard T={T} label="WHAT STAYS" items={KEPT} />
-
-        <OrganizationCard
-          T={T}
-          label="ORGANIZATIONS YOU LEAVE"
-          note="Shared documents pass to a colleague. Your messages and comments stay and show Deleted user as their author."
-          organizations={preview.leaving}
-        />
-        <OrganizationCard
-          T={T}
-          label="ORGANIZATIONS DELETED WITH YOUR ACCOUNT"
-          note="You are the only member, so these organizations and everything in them are erased with your account."
-          organizations={preview.erased}
-          danger
-        />
+        <DeletionConsequences preview={preview} />
 
         <DeletionBlockers blockers={blocked} />
 
-        <View style={styles.section}>
-          <Text style={[styles.sectionLabel, { color: T.textDim }]}>SHARED SPACES</Text>
-          <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
-            <ToggleRow
-              label="Also delete my messages and comments in shared spaces"
-              sub="Shared documents and projects stay, because other people work in them."
-              value={form.deleteAuthoredContent}
-              onValueChange={(deleteAuthoredContent) => update({ deleteAuthoredContent })}
-            />
+        {authoredContent ? (
+          <View style={styles.section}>
+            <Text style={[styles.sectionLabel, { color: T.textDim }]}>SHARED SPACES</Text>
+            <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
+              {authoredContent.offered ? (
+                <ToggleRow
+                  label="Also delete my messages and comments in shared spaces"
+                  sub={authoredContent.note}
+                  value={form.deleteAuthoredContent}
+                  onValueChange={(deleteAuthoredContent) => update({ deleteAuthoredContent })}
+                />
+              ) : (
+                <Text style={[styles.choiceNote, { color: T.text }]}>{authoredContent.note}</Text>
+              )}
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {blocked.length === 0 ? (
           <View style={styles.section}>
@@ -210,6 +200,7 @@ export function DeleteAccountScreen() {
                   }
                   disabled={submitting}
                   activeOpacity={0.7}
+                  style={styles.linkTarget}
                   accessibilityRole="button"
                 >
                   <Text style={[styles.link, { color: T.accent }]}>
@@ -239,9 +230,9 @@ export function DeleteAccountScreen() {
               {...focusProps}
             />
             {emailMismatch ? (
-              <Text style={[styles.hint, { color: T.red }]}>
+              <AnnouncedText style={[styles.hint, { color: T.red }]}>
                 This does not match the email address of your account.
-              </Text>
+              </AnnouncedText>
             ) : null}
           </View>
         ) : null}
@@ -250,7 +241,7 @@ export function DeleteAccountScreen() {
           <View
             style={[styles.errorBox, { backgroundColor: T.red + "1F", borderColor: T.red + "33" }]}
           >
-            <Text style={[styles.errorText, { color: T.red }]}>{error}</Text>
+            <AnnouncedText style={[styles.errorText, { color: T.red }]}>{error}</AnnouncedText>
           </View>
         ) : null}
 
@@ -285,99 +276,24 @@ export function DeleteAccountScreen() {
   );
 }
 
-function BulletCard({ T, label, items }: { T: ThemeColors; label: string; items: string[] }) {
-  return (
-    <View style={styles.section}>
-      <Text style={[styles.sectionLabel, { color: T.textDim }]}>{label}</Text>
-      <View
-        style={[styles.card, styles.padded, { backgroundColor: T.surface, borderColor: T.border }]}
-      >
-        {items.map((item) => (
-          <View key={item} style={styles.bulletRow}>
-            <View style={[styles.bullet, { backgroundColor: T.textDim }]} />
-            <Text style={[styles.bulletText, { color: T.text }]}>{item}</Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function OrganizationCard({
-  T,
-  label,
-  note,
-  organizations,
-  danger,
-}: {
-  T: ThemeColors;
-  label: string;
-  note: string;
-  organizations: DeletionOrganization[];
-  danger?: boolean;
-}) {
-  if (organizations.length === 0) return null;
-  return (
-    <View style={styles.section}>
-      <Text style={[styles.sectionLabel, { color: T.textDim }]}>{label}</Text>
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: T.surface, borderColor: danger ? T.red + "66" : T.border },
-        ]}
-      >
-        {organizations.map((organization) => (
-          <View
-            key={organization.id}
-            style={[
-              styles.organizationRow,
-              { borderBottomColor: T.border, borderBottomWidth: StyleSheet.hairlineWidth },
-            ]}
-          >
-            <Text style={[styles.organizationName, { color: T.textBright }]} numberOfLines={1}>
-              {organization.name}
-            </Text>
-            <Text style={[styles.organizationRole, { color: T.textDim }]}>
-              {organization.roleLabel}
-            </Text>
-          </View>
-        ))}
-        <Text style={[styles.note, { color: danger ? T.red : T.textDim }]}>{note}</Text>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: { padding: 20, gap: 22 },
-  summary: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12 },
+  summary: {
+    gap: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
   summaryText: { fontSize: 14, fontFamily: FONT.medium, lineHeight: 20 },
+  summaryNote: { fontSize: 13, fontFamily: FONT.regular, lineHeight: 19 },
   section: { gap: 10 },
   sectionLabel: { fontSize: 11, fontFamily: FONT.semibold, letterSpacing: 0.8 },
   confirmLabel: { marginTop: 12 },
   card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  padded: { padding: 14, gap: 10 },
-  bulletRow: { flexDirection: "row", gap: 10 },
-  bullet: { width: 5, height: 5, borderRadius: 3, marginTop: 7 },
-  bulletText: { flex: 1, fontSize: 13, fontFamily: FONT.regular, lineHeight: 19 },
-  organizationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  organizationName: { flex: 1, fontSize: 14, fontFamily: FONT.medium },
-  organizationRole: { fontSize: 12, fontFamily: FONT.regular },
-  note: {
-    fontSize: 12,
-    fontFamily: FONT.regular,
-    lineHeight: 17,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
+  choiceNote: { fontSize: 13, fontFamily: FONT.regular, lineHeight: 19, padding: 14 },
   input: {
     height: 48,
     paddingHorizontal: 14,
@@ -388,7 +304,8 @@ const styles = StyleSheet.create({
   },
   hint: { fontSize: 12, fontFamily: FONT.regular, lineHeight: 17 },
   centered: { textAlign: "center" },
-  link: { fontSize: 13, fontFamily: FONT.medium, paddingVertical: 2 },
+  linkTarget: { minHeight: 44, justifyContent: "center" },
+  link: { fontSize: 13, fontFamily: FONT.medium },
   errorBox: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
   errorText: { fontSize: 13, fontFamily: FONT.medium },
   submit: { height: 48, borderRadius: 12, alignItems: "center", justifyContent: "center" },

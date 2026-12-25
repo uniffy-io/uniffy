@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { WarningCircle } from "phosphor-react-native";
+import { AnnouncedText } from "@shared/components/AnnouncedText";
 import { DomainHeader } from "@shared/components/DomainHeader";
 import { useTheme } from "@shared/hooks/useTheme";
 import { FONT } from "@theme/typography";
@@ -31,12 +32,13 @@ export function ScreenError({
       <DomainHeader title={title} color={color} icon={icon} />
       <View style={styles.body}>
         <WarningCircle size={40} color={T.textDim} weight="duotone" />
-        <Text style={[styles.message, { color: T.textDim }]}>{message}</Text>
+        <AnnouncedText style={[styles.message, { color: T.textDim }]}>{message}</AnnouncedText>
         {onRetry && (
           <TouchableOpacity
             style={[styles.retry, { backgroundColor: color }]}
             onPress={onRetry}
             activeOpacity={0.8}
+            accessibilityRole="button"
           >
             <Text style={styles.retryText}>Try again</Text>
           </TouchableOpacity>
@@ -50,6 +52,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   body: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 14 },
   message: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center", lineHeight: 20 },
-  retry: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10 },
+  retry: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 10 },
   retryText: { fontSize: 14, fontFamily: FONT.semibold, color: "#fff" },
 });

@@ -5,6 +5,7 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  Alert,
   Animated,
   Image,
   KeyboardAvoidingView,
@@ -28,14 +29,18 @@ import {
 } from "phosphor-react-native";
 import { BRAND } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import { useAuth } from "@core/providers/AuthContext";
+import { useAuth, type LoginResult } from "@core/providers/AuthContext";
 import { authApi } from "@core/auth/authApi";
 import { getServerUrl, isHostedServer, setServerUrl } from "@core/config/serverUrl";
 import {
+  ACCOUNT_RESTORED,
+  FRESH_CODE_NOTE,
+  PAID_PLAN_ENDED_NOTE,
   describeRestoreFailure,
   pendingDeletionMessage,
   type PendingDeletion,
 } from "@features/auth/accountRestore";
+import { AnnouncedText } from "@shared/components/AnnouncedText";
 import { PRIVACY_URL, TERMS_URL, openExternalLink } from "@shared/lib/externalLinks";
 
 type Mode = "login" | "register";
@@ -79,6 +84,8 @@ export function AuthScreen() {
   const [mfaCode, setMfaCode] = useState("");
   const [mfaMethod, setMfaMethod] = useState<"totp" | "recovery_code">("totp");
   const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null);
+  // The restore went through, but the sign-in after it still waits for a code or another try.
+  const [restored, setRestored] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   // Animated pill indicator slides by measured pixels so it fills its half of
@@ -100,7 +107,7 @@ export function AuthScreen() {
   };
 
   // Shared by the form and by a restore, which signs in again with the credentials just entered.
-  const signIn = async () => {
+  const signIn = async (): Promise<LoginResult["status"]> => {
     const result = await login(email.trim(), password);
     if (result.status === "mfa") {
       // Password accepted but a second factor is required - show the code
@@ -124,17 +131,20 @@ export function AuthScreen() {
         restoreToken: result.restoreToken,
         scheduledFor: result.scheduledFor,
         secondFactorRequired: result.secondFactorRequired,
+        paidPlanEnded: result.paidPlanEnded,
       });
       setHoldNavigation(false);
     } else {
       setLoginSplashVisible(true);
     }
+    return result.status;
   };
 
   const handleSubmit = async () => {
     Keyboard.dismiss();
     setError(null);
     setSignInNotice(null);
+    setRestored(false);
     setLoading(true);
     // Hold navigation before the request - tokens may land mid-await and
     // AuthGate must not redirect until the splash has played.
@@ -186,8 +196,11 @@ export function AuthScreen() {
     setPendingDeletion(null);
     setMfaCode("");
     try {
-      await signIn();
+      // Every outcome but a pending code leaves this screen, so the confirmation must outlive it.
+      if ((await signIn()) === "mfa") setRestored(true);
+      else Alert.alert("Account restored", ACCOUNT_RESTORED);
     } catch (err: any) {
+      setRestored(true);
       setError(parseAuthError(err));
       setHoldNavigation(false);
     } finally {
@@ -329,11 +342,9 @@ export function AuthScreen() {
                   </Text>
                 </View>
 
-                {error && (
-                  <View style={styles.errorBox}>
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
-                )}
+                {pendingDeletion.paidPlanEnded && <Notice message={PAID_PLAN_ENDED_NOTE} />}
+
+                {error && <ErrorMessage message={error} />}
 
                 {pendingDeletion.secondFactorRequired && (
                   <>
@@ -345,6 +356,7 @@ export function AuthScreen() {
                       keyboardType={mfaMethod === "totp" ? "number-pad" : "default"}
                       autoCapitalize="none"
                     />
+                    <Text style={styles.mfaSubtitle}>{FRESH_CODE_NOTE}</Text>
                     <TouchableOpacity
                       onPress={() => {
                         setMfaMethod((m) => (m === "totp" ? "recovery_code" : "totp"));
@@ -353,7 +365,8 @@ export function AuthScreen() {
                       }}
                       disabled={loading}
                       activeOpacity={0.7}
-                      hitSlop={12}
+                      style={styles.textAction}
+                      accessibilityRole="button"
                     >
                       <Text style={styles.mfaBack}>
                         {mfaMethod === "totp"
@@ -369,15 +382,20 @@ export function AuthScreen() {
                   onPress={handleRestore}
                   disabled={!canRestore}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !canRestore }}
                 >
-                  <Text style={styles.submitText}>Restore account</Text>
+                  <Text style={styles.submitText}>
+                    {loading ? "Restoring..." : "Restore account"}
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={keepDeletionScheduled}
                   disabled={loading}
                   activeOpacity={0.7}
-                  hitSlop={12}
+                  style={styles.textAction}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.mfaBack}>Keep it scheduled</Text>
                 </TouchableOpacity>
@@ -394,11 +412,11 @@ export function AuthScreen() {
                   </Text>
                 </View>
 
-                {error && (
-                  <View style={styles.errorBox}>
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
+                {restored && (
+                  <Notice message={`${ACCOUNT_RESTORED} Enter a new code to sign in.`} />
                 )}
+
+                {error && <ErrorMessage message={error} />}
 
                 <AuthInput
                   icon={<Lock size={18} color="rgba(238,238,238,0.4)" weight="duotone" />}
@@ -417,6 +435,7 @@ export function AuthScreen() {
                   onPress={handleVerifyMfa}
                   disabled={mfaCode.trim().length < (mfaMethod === "totp" ? 6 : 8) || loading}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.submitText}>Verify</Text>
                 </TouchableOpacity>
@@ -429,6 +448,8 @@ export function AuthScreen() {
                       setError(null);
                     }}
                     activeOpacity={0.7}
+                    style={styles.textAction}
+                    accessibilityRole="button"
                   >
                     <Text style={styles.mfaBack}>
                       {mfaMethod === "totp"
@@ -438,7 +459,12 @@ export function AuthScreen() {
                   </TouchableOpacity>
                 )}
 
-                <TouchableOpacity onPress={cancelMfa} activeOpacity={0.7}>
+                <TouchableOpacity
+                  onPress={cancelMfa}
+                  activeOpacity={0.7}
+                  style={styles.textAction}
+                  accessibilityRole="button"
+                >
                   <Text style={styles.mfaBack}>Back to sign in</Text>
                 </TouchableOpacity>
               </>
@@ -524,18 +550,13 @@ export function AuthScreen() {
                   </TouchableOpacity>
                 </View>
 
-                {signInNotice && (
-                  <View style={styles.noticeBox}>
-                    <Text style={styles.noticeText}>{signInNotice}</Text>
-                  </View>
+                {restored ? (
+                  <Notice message={`${ACCOUNT_RESTORED} Sign in to continue.`} />
+                ) : (
+                  signInNotice && <Notice message={signInNotice} />
                 )}
 
-                {/* Error */}
-                {error && (
-                  <View style={styles.errorBox}>
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
-                )}
+                {error && <ErrorMessage message={error} />}
 
                 {/* Fields */}
                 <AuthInput
@@ -650,6 +671,22 @@ export function AuthScreen() {
   );
 }
 
+function ErrorMessage({ message }: { message: string }) {
+  return (
+    <View style={styles.errorBox}>
+      <AnnouncedText style={styles.errorText}>{message}</AnnouncedText>
+    </View>
+  );
+}
+
+function Notice({ message }: { message: string }) {
+  return (
+    <View style={styles.noticeBox}>
+      <AnnouncedText style={styles.noticeText}>{message}</AnnouncedText>
+    </View>
+  );
+}
+
 function AuthInput({
   icon,
   placeholder,
@@ -686,6 +723,7 @@ function AuthInput({
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         autoComplete={autoComplete}
+        accessibilityLabel={placeholder}
         selectionColor={BRAND.violet}
       />
     </View>
@@ -861,6 +899,10 @@ const styles = StyleSheet.create({
     color: "rgba(238,238,238,0.5)",
     textAlign: "center",
     lineHeight: 18,
+  },
+  textAction: {
+    minHeight: 44,
+    justifyContent: "center",
   },
   mfaBack: {
     fontSize: 13,

@@ -2,16 +2,21 @@ import { BinaryWriter, WireType } from "@bufbuild/protobuf/wire";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 import {
+  DELETION_UNSUPPORTED_MESSAGE,
   EMPTY_DELETION_FORM,
   canSubmitDeletion,
   deletionBlockers,
   deletionScheduledNotice,
+  deletionUnconfirmed,
+  deletionUnconfirmedNotice,
+  deletionUnsupported,
   noticeShownUntil,
   describeDeletionRefusal,
   describeTransferRefusal,
   emailDiverges,
   emailMatches,
   erasureSummary,
+  ownerListNote,
   secondFactorCodeComplete,
   toDeleteAccountRequest,
   type DeletionForm,
@@ -19,8 +24,9 @@ import {
 import type {
   AccountDeletionPreview,
   DeletionOrganization,
+  OwnerCandidate,
 } from "@features/you/accountDeletionSerializer";
-import { formatDateLong } from "@shared/lib/dateFormatting";
+import { formatDeadline } from "@shared/lib/zonedTime";
 
 const EMAIL = "ada@example.com";
 const SCHEDULED_FOR = new Date(2027, 0, 13, 12);
@@ -30,7 +36,11 @@ const TEAM: DeletionOrganization = {
   name: "Team",
   slug: "team",
   roleLabel: "Owner",
+  isOwner: true,
   otherActiveMemberCount: 2,
+  authoredContentKept: false,
+  paidPlanEnds: false,
+  integrationConnections: [],
 };
 
 function preview(overrides: Partial<AccountDeletionPreview> = {}): AccountDeletionPreview {
@@ -40,6 +50,7 @@ function preview(overrides: Partial<AccountDeletionPreview> = {}): AccountDeleti
     transferRequired: [],
     directoryManaged: [],
     unrecognized: [],
+    formerOrganizationNames: [],
     graceDays: 30,
     scheduledFor: SCHEDULED_FOR,
     secondFactorRequired: false,
@@ -189,13 +200,27 @@ describe("toDeleteAccountRequest", () => {
           secondFactorMethod: "recovery_code",
           deleteAuthoredContent: true,
         }),
-        preview({ secondFactorRequired: true }),
+        preview({ leaving: [TEAM], secondFactorRequired: true }),
       ),
     ).toEqual({
       password: "hunter2",
       secondFactorCode: "abcd-efgh-ijkl",
       secondFactorMethod: "recovery_code",
       deleteAuthoredContent: true,
+    });
+  });
+
+  it("drops the choice to delete messages when a reloaded preview no longer offers it", () => {
+    const chosen = form({ deleteAuthoredContent: true });
+    const kept = { ...TEAM, authoredContentKept: true };
+    expect(toDeleteAccountRequest(chosen, preview({ leaving: [TEAM, kept] }))).toMatchObject({
+      deleteAuthoredContent: true,
+    });
+    expect(toDeleteAccountRequest(chosen, preview({ leaving: [kept] }))).toMatchObject({
+      deleteAuthoredContent: false,
+    });
+    expect(toDeleteAccountRequest(chosen, preview({ erased: [TEAM] }))).toMatchObject({
+      deleteAuthoredContent: false,
     });
   });
 
@@ -207,12 +232,12 @@ describe("toDeleteAccountRequest", () => {
 });
 
 describe("erasure copy", () => {
-  it("names the date while a grace period applies", () => {
+  it("names the moment while a grace period applies", () => {
     expect(erasureSummary(preview())).toBe(
-      `Your account will be erased on ${formatDateLong(SCHEDULED_FOR)}. Until then, you can sign in and restore it.`,
+      `If you delete your account now, it will be erased on ${formatDeadline(SCHEDULED_FOR)}. Until then, you can sign in and restore it.`,
     );
     expect(deletionScheduledNotice(SCHEDULED_FOR, 30)).toBe(
-      `Your account is scheduled for deletion on ${formatDateLong(SCHEDULED_FOR)}. Sign in before then to restore it.`,
+      `Your account is scheduled for deletion on ${formatDeadline(SCHEDULED_FOR)}. Sign in before then to restore it.`,
     );
   });
 
@@ -240,7 +265,7 @@ describe("describeDeletionRefusal", () => {
       previewStale: false,
     });
     expect(describeRefusal(error, true)).toEqual({
-      message: "The password or verification code is incorrect.",
+      message: "The password or verification code is incorrect. Each code works only once.",
       previewStale: false,
     });
   });
@@ -273,7 +298,89 @@ describe("describeDeletionRefusal", () => {
     const fallback = { message: "Could not delete your account. Try again.", previewStale: false };
     expect(describeRefusal(refusal(Code.PermissionDenied))).toEqual(fallback);
     expect(describeRefusal(refusal(Code.Internal))).toEqual(fallback);
-    expect(describeRefusal(new Error("socket hang up"))).toEqual(fallback);
+  });
+
+  it("does not ask for another try on a server that cannot delete accounts", () => {
+    expect(describeRefusal(refusal(Code.Unimplemented))).toEqual({
+      message: DELETION_UNSUPPORTED_MESSAGE,
+      previewStale: false,
+    });
+  });
+});
+
+describe("deletionUnsupported", () => {
+  it("is true only when the server does not know the request", () => {
+    expect(deletionUnsupported(refusal(Code.Unimplemented))).toBe(true);
+    expect(deletionUnsupported(refusal(Code.Unavailable))).toBe(false);
+    expect(deletionUnsupported(new Error("socket hang up"))).toBe(false);
+  });
+});
+
+describe("deletionUnconfirmed", () => {
+  it("holds when no answer arrived", () => {
+    for (const code of [Code.DeadlineExceeded, Code.Unavailable, Code.Canceled, Code.Unknown]) {
+      expect(deletionUnconfirmed(refusal(code)), Code[code]).toBe(true);
+    }
+    expect(deletionUnconfirmed(new TypeError("Network request failed"))).toBe(true);
+  });
+
+  it("holds for a dead session, which a second try meets after a lost answer", () => {
+    expect(deletionUnconfirmed(refusal(Code.Unauthenticated))).toBe(true);
+  });
+
+  it("does not hold when the server refused", () => {
+    for (const code of [
+      Code.PermissionDenied,
+      Code.FailedPrecondition,
+      Code.ResourceExhausted,
+      Code.Unimplemented,
+      Code.Internal,
+    ]) {
+      expect(deletionUnconfirmed(refusal(code)), Code[code]).toBe(false);
+    }
+    expect(deletionUnconfirmed(refusal(Code.Unknown, "reauth_failed"))).toBe(false);
+  });
+});
+
+describe("deletionUnconfirmedNotice", () => {
+  it("claims neither outcome and says how to find out", () => {
+    for (const graceDays of [14, 0]) {
+      expect(deletionUnconfirmedNotice(graceDays)).toContain("may have gone through");
+      expect(deletionUnconfirmedNotice(graceDays)).toContain("Sign in to find out.");
+    }
+  });
+
+  it("offers a restore only while a grace period applies", () => {
+    expect(deletionUnconfirmedNotice(14)).toContain("you can restore it");
+    expect(deletionUnconfirmedNotice(0)).not.toContain("restore");
+  });
+});
+
+describe("ownerListNote", () => {
+  const someone: OwnerCandidate = {
+    userId: "u-1",
+    name: "Amy",
+    email: "amy@example.com",
+    roleLabel: "Admin",
+  };
+  const note = (candidates: OwnerCandidate[], partial: boolean, searching = false) =>
+    ownerListNote({ candidates, partial }, { searching });
+
+  it("says nothing when every member is listed", () => {
+    expect(note([someone], false)).toBeNull();
+    expect(note([someone], false, true)).toBeNull();
+  });
+
+  it("points to the search while the list is partial, with or without rows", () => {
+    expect(note([someone], true)).toContain("only some of the members. Search by name or email");
+    expect(note([], true)).toContain("loaded so far can take over now. Search by name or email");
+    expect(note([someone], true, true)).toContain("Type more of the name");
+    expect(note([], true, true)).toContain("Type more of the name");
+  });
+
+  it("says there is nobody only when the whole roster was read", () => {
+    expect(note([], false)).toBe("No other member can take over now.");
+    expect(note([], false, true)).toBe("Nobody who matches can take over now.");
   });
 });
 

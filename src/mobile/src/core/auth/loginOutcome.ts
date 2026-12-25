@@ -12,6 +12,8 @@ export type LoginOutcome =
       scheduledFor: Date | null;
       /** The account has two factor authentication on, so restoring it asks for a code. */
       secondFactorRequired: boolean;
+      /** A paid plan ended with the request, and restoring the account does not bring it back. */
+      paidPlanEnded: boolean;
     };
 
 export function toLoginOutcome(response: LoginResponse): LoginOutcome {
@@ -33,6 +35,7 @@ export function toLoginOutcome(response: LoginResponse): LoginOutcome {
         restoreToken: result.value.restoreToken,
         scheduledFor: result.value.scheduledFor ? timestampDate(result.value.scheduledFor) : null,
         secondFactorRequired: result.value.secondFactorRequired,
+        paidPlanEnded: result.value.paidPlanEnded,
       };
     default:
       throw new Error("Unexpected login response");

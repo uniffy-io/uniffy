@@ -49,6 +49,7 @@ describe("toLoginOutcome", () => {
       restoreToken: "restore",
       scheduledFor,
       secondFactorRequired: false,
+      paidPlanEnded: false,
     });
   });
 
@@ -64,6 +65,18 @@ describe("toLoginOutcome", () => {
     expect(outcome).toMatchObject({ status: "pending_deletion", secondFactorRequired: true });
   });
 
+  it("says when a paid plan ended with the request", () => {
+    const outcome = toLoginOutcome(
+      create(LoginResponseSchema, {
+        result: {
+          case: "pendingDeletion",
+          value: { restoreToken: "restore", paidPlanEnded: true },
+        },
+      }),
+    );
+    expect(outcome).toMatchObject({ status: "pending_deletion", paidPlanEnded: true });
+  });
+
   it("keeps a pending deletion without a date usable", () => {
     const outcome = toLoginOutcome(
       create(LoginResponseSchema, {
@@ -75,6 +88,7 @@ describe("toLoginOutcome", () => {
       restoreToken: "restore",
       scheduledFor: null,
       secondFactorRequired: false,
+      paidPlanEnded: false,
     });
   });
 

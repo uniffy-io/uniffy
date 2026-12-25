@@ -9,7 +9,11 @@ import {
 import { MY_ORGANIZATIONS_QUERY_KEY } from "@features/auth/useMyOrganizations";
 import { accountDeletionApi } from "@features/you/accountDeletionApi";
 import {
+  DELETION_UNCONFIRMED_MESSAGE,
   deletionScheduledNotice,
+  deletionUnconfirmed,
+  deletionUnconfirmedNotice,
+  deletionUnsupported,
   noticeShownUntil,
   describeDeletionRefusal,
   toDeleteAccountRequest,
@@ -17,7 +21,7 @@ import {
 } from "@features/you/accountDeletionForm";
 import {
   toAccountDeletionPreview,
-  toOwnerCandidates,
+  toOwnerCandidateList,
   toScheduledDate,
   type AccountDeletionPreview,
 } from "@features/you/accountDeletionSerializer";
@@ -43,6 +47,7 @@ export function useAccountDeletionPreview() {
     // preview is never shown as current.
     staleTime: 0,
     refetchOnMount: "always",
+    retry: (failures, error) => failures < 1 && !deletionUnsupported(error),
   });
 }
 
@@ -62,7 +67,7 @@ export function useOwnerCandidates({
     queryKey: [...OWNER_CANDIDATES_QUERY_KEY, organizationId, term],
     queryFn: () =>
       accountDeletionApi.listOwnerCandidates({ organizationId: organizationId!, search: term }),
-    select: (response) => toOwnerCandidates(response, user?.id),
+    select: (response) => toOwnerCandidateList(response, user?.id),
     enabled: enabled && !!organizationId,
   });
 }
@@ -106,12 +111,29 @@ export function useDeleteAccount() {
         if (!discard) return;
       }
 
+      // Stored before the call: another request may meet the dead session first, and when the
+      // answer is lost or the app is closed this is the only trace of what may have happened.
+      setSignInNotice(deletionUnconfirmedNotice(preview.graceDays), {
+        until: noticeShownUntil(null, 0),
+      });
       let scheduledFor: Date | null;
       try {
         scheduledFor = toScheduledDate(
           await accountDeletionApi.deleteMyAccount(toDeleteAccountRequest(form, preview)),
         );
       } catch (err) {
+        if (deletionUnconfirmed(err)) {
+          // A deletion that went through ended this session. The refused preview then signs this
+          // device out, and the notice waits on the sign-in screen.
+          const signedIn = await accountDeletionApi.getPreview().then(
+            () => true,
+            () => false,
+          );
+          if (signedIn) setSignInNotice(null);
+          setError(DELETION_UNCONFIRMED_MESSAGE);
+          return;
+        }
+        setSignInNotice(null);
         const refusal = describeDeletionRefusal(err, preview);
         setError(refusal.message);
         if (refusal.previewStale) {
@@ -120,8 +142,8 @@ export function useDeleteAccount() {
         return;
       }
 
-      // The server has already ended every session, so any request may route to the sign-in
-      // screen from here on. The notice is set first so that screen always has it.
+      // Set before the cleanup, because the server has already ended every session and any request
+      // may route to the sign-in screen from here on.
       setSignInNotice(deletionScheduledNotice(scheduledFor, preview.graceDays), {
         until: noticeShownUntil(scheduledFor, preview.graceDays),
       });

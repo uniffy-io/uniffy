@@ -11,7 +11,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   toAccountDeletionPreview,
-  toOwnerCandidates,
+  toOwnerCandidateList,
   toScheduledDate,
 } from "@features/you/accountDeletionSerializer";
 
@@ -60,22 +60,50 @@ describe("toAccountDeletionPreview", () => {
       }),
     );
 
-    expect(preview.leaving).toEqual([
+    expect(preview.leaving).toMatchObject([
       { id: "org-a", name: "Acme", slug: "acme", roleLabel: "Member", otherActiveMemberCount: 4 },
       {
         id: "org-g",
         name: "Globex",
-        slug: "globex",
         roleLabel: "Admin",
+        isOwner: false,
         otherActiveMemberCount: 9,
       },
     ]);
-    expect(preview.erased).toEqual([
+    expect(preview.erased).toMatchObject([
       { id: "org-s", name: "Solo", slug: "solo", roleLabel: "Owner", otherActiveMemberCount: 0 },
     ]);
-    expect(preview.transferRequired).toEqual([
-      { id: "org-t", name: "Team", slug: "team", roleLabel: "Owner", otherActiveMemberCount: 2 },
+    expect(preview.transferRequired).toMatchObject([
+      { id: "org-t", name: "Team", slug: "team", isOwner: true, otherActiveMemberCount: 2 },
     ]);
+  });
+
+  it("carries what the deletion means inside each organization", () => {
+    const preview = toAccountDeletionPreview(
+      create(GetAccountDeletionPreviewResponseSchema, {
+        organizations: [
+          {
+            organizationId: "org-a",
+            outcome: AccountDeletionOrganizationOutcome.LEFT,
+            authoredContentKept: true,
+            integrationConnections: ["GitHub"],
+          },
+          {
+            organizationId: "org-s",
+            outcome: AccountDeletionOrganizationOutcome.DELETED,
+            paidPlanEnds: true,
+          },
+        ],
+        formerOrganizationNames: ["Initech", "Initech"],
+      }),
+    );
+    expect(preview.leaving).toMatchObject([
+      { authoredContentKept: true, paidPlanEnds: false, integrationConnections: ["GitHub"] },
+    ]);
+    expect(preview.erased).toMatchObject([
+      { authoredContentKept: false, paidPlanEnds: true, integrationConnections: [] },
+    ]);
+    expect(preview.formerOrganizationNames).toEqual(["Initech", "Initech"]);
   });
 
   it("keeps a directory managed organization apart so it can block the request", () => {
@@ -155,41 +183,68 @@ describe("toScheduledDate", () => {
   });
 });
 
-describe("toOwnerCandidates", () => {
+describe("toOwnerCandidateList", () => {
+  type Member = ReturnType<typeof member>;
+  const page = (members: Member[], totalCount = members.length) =>
+    create(ListMembersResponseSchema, { members, pagination: { totalCount } });
+  const list = (members: Member[], { admins = [] as Member[], totalCount = members.length } = {}) =>
+    toOwnerCandidateList({ admins: page(admins), members: page(members, totalCount) }, "u-me");
+
   it("offers members other than the caller whose account can act, admins first", () => {
-    const candidates = toOwnerCandidates(
-      create(ListMembersResponseSchema, {
-        members: [
-          member("u-zed", "Zed", OrganizationRole.MEMBER),
-          member("u-me", "Me", OrganizationRole.OWNER),
-          member("u-gone", "Gone", OrganizationRole.ADMIN, { isActive: false }),
-          member("u-locked", "Locked", OrganizationRole.ADMIN, { accountActive: false }),
-          member("u-amy", "Amy", OrganizationRole.MEMBER),
-          member("u-bob", "Bob", OrganizationRole.ADMIN),
-        ],
-      }),
-      "u-me",
-    );
+    const { candidates, partial } = list([
+      member("u-zed", "Zed", OrganizationRole.MEMBER),
+      member("u-me", "Me", OrganizationRole.OWNER),
+      member("u-gone", "Gone", OrganizationRole.ADMIN, { isActive: false }),
+      member("u-locked", "Locked", OrganizationRole.ADMIN, { accountActive: false }),
+      member("u-amy", "Amy", OrganizationRole.MEMBER),
+      member("u-bob", "Bob", OrganizationRole.ADMIN),
+    ]);
     expect(candidates.map((candidate) => [candidate.userId, candidate.roleLabel])).toEqual([
       ["u-bob", "Admin"],
       ["u-amy", "Member"],
       ["u-zed", "Member"],
     ]);
+    expect(partial).toBe(false);
+  });
+
+  it("shows an early admin the first page of members does not reach", () => {
+    const { candidates, partial } = list([member("u-new", "New", OrganizationRole.MEMBER)], {
+      admins: [member("u-early", "Early", OrganizationRole.ADMIN)],
+      totalCount: 900,
+    });
+    expect(candidates.map((candidate) => candidate.userId)).toEqual(["u-early", "u-new"]);
+    expect(partial).toBe(true);
+  });
+
+  it("lists a member once when both pages hold them, and counts them once", () => {
+    const bob = member("u-bob", "Bob", OrganizationRole.ADMIN);
+    const amy = member("u-amy", "Amy", OrganizationRole.MEMBER);
+    const complete = list([bob, amy], { admins: [bob] });
+    expect(complete.candidates.map((candidate) => candidate.userId)).toEqual(["u-bob", "u-amy"]);
+    expect(complete.partial).toBe(false);
+    expect(list([bob, amy], { admins: [bob], totalCount: 3 }).partial).toBe(true);
+  });
+
+  it("stays partial when the loaded accounts are all locked", () => {
+    const locked = member("u-locked", "Locked", OrganizationRole.ADMIN, { accountActive: false });
+    expect(list([locked], { admins: [locked], totalCount: 80 })).toEqual({
+      candidates: [],
+      partial: true,
+    });
   });
 
   it("falls back to the email for a member without a name", () => {
-    const [candidate] = toOwnerCandidates(
-      create(ListMembersResponseSchema, {
-        members: [member("u-1", "", OrganizationRole.MEMBER, { email: "one@example.com" })],
-      }),
-      undefined,
-    );
-    expect(candidate).toEqual({
-      userId: "u-1",
-      name: "one@example.com",
-      email: "one@example.com",
-      avatarUrl: undefined,
-      roleLabel: "Member",
-    });
+    const { candidates } = list([
+      member("u-1", "", OrganizationRole.MEMBER, { email: "one@example.com" }),
+    ]);
+    expect(candidates).toEqual([
+      {
+        userId: "u-1",
+        name: "one@example.com",
+        email: "one@example.com",
+        avatarUrl: undefined,
+        roleLabel: "Member",
+      },
+    ]);
   });
 });
