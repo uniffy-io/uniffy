@@ -12,11 +12,13 @@ import { useSwitchOrganization } from "@/features/auth/hooks/useSwitchOrganizati
 import { selectOrganizations } from "@/features/auth/store/organizationsSlice";
 import { BillingNotice } from "@/features/billing/components/BillingNotice";
 import {
+  directoryWayOut,
   isDeletionBlocked,
   orderTransfers,
   type AccountDeletionPreview,
   type DeletionOrganization,
 } from "@/features/settings/utils/accountDeletion";
+import { joinNames } from "@/shared/utils/nameList";
 
 /** A refusal that names its reason, such as a new owner whose account is inactive. */
 function transferRefusalMessage(error: unknown): string {
@@ -28,7 +30,7 @@ function transferRefusalMessage(error: unknown): string {
 }
 
 function organizationList(organizations: DeletionOrganization[]): string {
-  return organizations.map((organization) => organization.name).join(", ");
+  return joinNames(organizations.map((organization) => organization.name));
 }
 
 function otherMembersLabel(count: number): string {
@@ -168,10 +170,15 @@ export function DeletionBlockersStep({
           title="Your organization's directory manages this account"
           testId="account-deletion-directory-managed"
         >
-          {organizationList(preview.directoryManaged)}{" "}
-          {preview.directoryManaged.length === 1 ? "manages" : "manage"} members through an external
-          directory. Ask an administrator to remove you there first. Once you are no longer a
-          member, you can delete your account here.
+          <p>
+            {organizationList(preview.directoryManaged)}{" "}
+            {preview.directoryManaged.length === 1 ? "manages" : "manage"} members through an
+            external directory. Once you are no longer a member, you can delete your account here.
+          </p>
+          <p className="mt-2">{directoryWayOut(preview.directoryManaged)}</p>
+          <p className="mt-2">
+            What you made there then stays with the organization, without your name.
+          </p>
         </BillingNotice>
       )}
 
@@ -213,7 +220,8 @@ export function DeletionBlockersStep({
               ) : isSuspended(organization.id) ? (
                 <p className="mt-3 text-xs text-muted-foreground">
                   This organization is suspended, so it cannot be opened to choose a new owner.
-                  Write to the people who run this Uniffy server to lift the suspension first.
+                  Write to the people who run this Uniffy server. They can choose one for you or
+                  lift the suspension.
                 </p>
               ) : (
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

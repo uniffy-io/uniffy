@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
@@ -44,6 +44,7 @@ export function ReasonDialog({
   children,
 }: ReasonDialogProps) {
   const reasonRef = useRef<HTMLInputElement>(null);
+  const reasonId = useId();
   const [reason, setReason] = useState("");
   const [slugInput, setSlugInput] = useState("");
 
@@ -99,12 +100,13 @@ export function ReasonDialog({
           ) : null}
           {children}
           <div>
-            <label className="block text-sm text-muted-foreground mb-1">
+            <label htmlFor={reasonId} className="block text-sm text-muted-foreground mb-1">
               {reasonLabel}
               {reasonRequired ? null : " (optional)"}
             </label>
             <Input
               ref={reasonRef}
+              id={reasonId}
               type="text"
               value={reason}
               onChange={(e) => setReason(e.target.value)}

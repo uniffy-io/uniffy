@@ -55,6 +55,8 @@ export const ACTION_GROUPS: readonly ActionGroup[] = [
       { value: "user.avatar_changed", label: "Avatar changed" },
       { value: "user.deletion_requested", label: "Deletion scheduled" },
       { value: "user.deletion_cancelled", label: "Deletion cancelled" },
+      { value: "user.deletion_held", label: "Deletion put on hold" },
+      { value: "user.deletion_released", label: "Deletion hold released" },
       { value: "user.deleted", label: "Deleted" },
       { value: "user.force_logout", label: "Force logout" },
       { value: "user.system_admin_granted", label: "System admin granted" },

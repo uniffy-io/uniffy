@@ -2,13 +2,14 @@ import { useState } from "react";
 import { AuthCodeInput } from "@/features/auth/components/AuthCodeInput";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import type { RestoreSecondFactor } from "@/features/auth/store/signInThunks";
-import { formatDateFull } from "@/shared/utils/dateFormatting";
+import { formatDateTimeWithZone } from "@/shared/utils/dateFormatting";
 
 interface RestoreAccountPromptProps {
   /** ISO time of the erasure, or null when the server named none. */
   scheduledFor: string | null;
   /** Deleting the account asked for a code, so restoring it does too. */
   secondFactorRequired: boolean;
+  paidPlanEnded: boolean;
   restoring: boolean;
   /** Why the last code was refused; the prompt stays open for another try. */
   codeError: string | null;
@@ -20,6 +21,7 @@ interface RestoreAccountPromptProps {
 export function RestoreAccountPrompt({
   scheduledFor,
   secondFactorRequired,
+  paidPlanEnded,
   restoring,
   codeError,
   onRestore,
@@ -28,7 +30,7 @@ export function RestoreAccountPrompt({
   const [code, setCode] = useState("");
   const [method, setMethod] = useState<RestoreSecondFactor["method"]>("totp");
   const title = scheduledFor
-    ? `This account is scheduled for deletion on ${formatDateFull(scheduledFor)}`
+    ? `This account is scheduled for deletion on ${formatDateTimeWithZone(scheduledFor)}`
     : "This account is scheduled for deletion";
   const usingRecoveryCode = method === "recovery_code";
   const canRestore = !restoring && (!secondFactorRequired || code.trim().length > 0);
@@ -51,6 +53,15 @@ export function RestoreAccountPrompt({
           Restore it to keep your account and sign in. If you leave it scheduled, it is erased on
           that date.
         </p>
+        {paidPlanEnded && (
+          <p
+            className="mt-3 text-sm text-muted-foreground"
+            data-testid="auth-restore-paid-plan-ended"
+          >
+            A paid plan ended when the deletion was requested. Restoring brings the organization
+            back, but not its plan. You can choose a plan again after you sign in.
+          </p>
+        )}
       </div>
 
       <form

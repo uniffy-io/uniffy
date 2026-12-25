@@ -1,17 +1,14 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { PlatformUserSummarySchema } from "@uniffy/proto/superadmin/v1/system_directory_pb";
 import {
-  deletionBadgeLabel,
   isOperatorConfirmationMissing,
   platformUserActions,
   scheduleDeletionRequest,
   userLifecycle,
   type OperatorConfirmation,
 } from "@/features/platform/utils/userActions";
-
-const NOW = new Date("2026-12-14T12:00:00Z");
 
 function user(fields: MessageInitShape<typeof PlatformUserSummarySchema> = {}) {
   return create(PlatformUserSummarySchema, {
@@ -33,10 +30,6 @@ function scheduled(fields: MessageInitShape<typeof PlatformUserSummarySchema> = 
 function erased() {
   return scheduled({ erasedAt: timestampFromDate(new Date("2027-01-13T12:05:00Z")) });
 }
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe("userLifecycle", () => {
   it("tells an account awaiting erasure and an erased one from a deactivated one", () => {
@@ -76,6 +69,38 @@ describe("platformUserActions", () => {
     });
   });
 
+  it("offers a hold until one is placed, and then its release", () => {
+    expect(platformUserActions(scheduled(), false)).toMatchObject({
+      holdDeletion: true,
+      releaseDeletion: false,
+      cancelDeletion: true,
+    });
+    const held = scheduled({ deletion: { heldAt: timestampFromDate(new Date()) } });
+    expect(platformUserActions(held, false)).toMatchObject({
+      holdDeletion: false,
+      releaseDeletion: true,
+      cancelDeletion: true,
+    });
+  });
+
+  it("offers neither cancel nor hold once the erasure has started", () => {
+    for (const lastFailure of [undefined, "audit: RuntimeError", "x: PurgeNotReadyError"]) {
+      const erasing = scheduled({ deletion: { erasing: true, attempts: 1, lastFailure } });
+      expect(platformUserActions(erasing, false)).toMatchObject({
+        cancelDeletion: false,
+        holdDeletion: false,
+        releaseDeletion: false,
+        scheduleDeletion: false,
+      });
+    }
+  });
+
+  it("never lets an operator decide about a hold on their own account", () => {
+    const held = scheduled({ deletion: { heldAt: timestampFromDate(new Date()) } });
+    expect(platformUserActions(scheduled(), true).holdDeletion).toBe(false);
+    expect(platformUserActions(held, true).releaseDeletion).toBe(false);
+  });
+
   it("still lets the operator role be taken from an account that awaits erasure", () => {
     expect(platformUserActions(scheduled({ isSystemAdmin: true }), false)).toMatchObject({
       toggleSystemAdmin: true,
@@ -85,7 +110,7 @@ describe("platformUserActions", () => {
 
   it("offers nothing on an erased account", () => {
     expect(Object.values(platformUserActions(erased(), false))).toEqual(
-      Array.from({ length: 7 }, () => false),
+      Array.from({ length: 9 }, () => false),
     );
   });
 
@@ -114,27 +139,6 @@ describe("platformUserActions", () => {
       requestPeerMfaReset: false,
       resetMfaDirect: false,
     });
-  });
-});
-
-describe("deletionBadgeLabel", () => {
-  it("counts down to the erasure", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    expect(
-      deletionBadgeLabel(
-        scheduled({ deletionScheduledFor: timestampFromDate(new Date("2026-12-17T12:00:00Z")) }),
-      ),
-    ).toBe("Deletion in 3d");
-  });
-
-  it("says soon once the date has passed or the waiting period was skipped", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOW);
-    expect(deletionBadgeLabel(scheduled({ deletionScheduledFor: timestampFromDate(NOW) }))).toBe(
-      "Deletion soon",
-    );
-    expect(deletionBadgeLabel(user())).toBe("Deletion soon");
   });
 });
 
@@ -189,19 +193,15 @@ describe("operator confirmation for a deletion without a grace period", () => {
     });
   });
 
-  it("asks for nothing while the grace period is kept", () => {
-    expect(isOperatorConfirmationMissing(false, confirmation({ password: "" }))).toBe(false);
-  });
-
   it("holds the request back until the password is typed", () => {
-    expect(isOperatorConfirmationMissing(true, confirmation({ password: "" }))).toBe(true);
-    expect(isOperatorConfirmationMissing(true, confirmation())).toBe(false);
+    expect(isOperatorConfirmationMissing(confirmation({ password: "" }))).toBe(true);
+    expect(isOperatorConfirmationMissing(confirmation())).toBe(false);
   });
 
   it("holds the request back until the code is typed when one is required", () => {
     const required = confirmation({ secondFactorRequired: true });
 
-    expect(isOperatorConfirmationMissing(true, { ...required, code: "  " })).toBe(true);
-    expect(isOperatorConfirmationMissing(true, { ...required, code: "123456" })).toBe(false);
+    expect(isOperatorConfirmationMissing({ ...required, code: "  " })).toBe(true);
+    expect(isOperatorConfirmationMissing({ ...required, code: "123456" })).toBe(false);
   });
 });

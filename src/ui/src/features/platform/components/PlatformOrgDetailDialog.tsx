@@ -27,6 +27,7 @@ import { getAvatarGradientStyle, getInitials } from "@/components/subject/utils"
 import { platformOrgsApi } from "@/features/platform/api/systemDirectoryApi";
 import { EditOrganizationDialog } from "@/features/platform/components/EditOrganizationDialog";
 import { RequestSupportSessionDialog } from "@/features/platform/components/RequestSupportSessionDialog";
+import { TransferOwnershipDialog } from "@/features/platform/components/TransferOwnershipDialog";
 import type { PlatformOrganizationDetail } from "@uniffy/proto/superadmin/v1/system_directory_pb";
 
 type PendingOrgAction = "suspend" | "unsuspend" | "restore" | "delete";
@@ -76,6 +77,7 @@ export function PlatformOrgDetailDialog({ organizationId, onClose, onChanged }: 
   const [tab, setTab] = useState<Tab>("info");
   const [supportOpen, setSupportOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [pending, setPending] = useState<PendingOrgAction | null>(null);
 
   const refresh = useCallback(async () => {
@@ -217,16 +219,14 @@ export function PlatformOrgDetailDialog({ organizationId, onClose, onChanged }: 
 
   const renderOwnersTab = () => {
     if (!detail) return null;
-    if (detail.owners.length === 0) {
-      return (
-        <div className="text-center py-8">
-          <Crown size={32} weight="duotone" className="mx-auto text-subtle-foreground mb-3" />
-          <p className="text-sm text-muted-foreground">No active owners</p>
-        </div>
-      );
-    }
     return (
       <div className="space-y-2">
+        {detail.owners.length === 0 && (
+          <div className="text-center py-8">
+            <Crown size={32} weight="duotone" className="mx-auto text-subtle-foreground mb-3" />
+            <p className="text-sm text-muted-foreground">No active owners</p>
+          </div>
+        )}
         {detail.owners.map((owner) => {
           const name = owner.fullName || owner.email;
           return (
@@ -254,6 +254,23 @@ export function PlatformOrgDetailDialog({ organizationId, onClose, onChanged }: 
             </div>
           );
         })}
+        {summary && !summary.deletedAt && (
+          <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground">
+              For an owner who cannot hand the organization over themselves.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0"
+              disabled={submitting}
+              onClick={() => setTransferOpen(true)}
+              data-testid="platform-transfer-ownership"
+            >
+              <Crown size={14} weight="duotone" /> Transfer ownership
+            </Button>
+          </div>
+        )}
       </div>
     );
   };
@@ -360,6 +377,17 @@ export function PlatformOrgDetailDialog({ organizationId, onClose, onChanged }: 
           onClose={() => setSupportOpen(false)}
           onCreated={() => {
             refresh();
+            onChanged();
+          }}
+        />
+      )}
+
+      {transferOpen && summary && (
+        <TransferOwnershipDialog
+          organization={{ id: organizationId, name: summary.name }}
+          onClose={() => setTransferOpen(false)}
+          onDone={() => {
+            void refresh();
             onChanged();
           }}
         />

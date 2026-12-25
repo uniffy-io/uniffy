@@ -3,6 +3,7 @@ import {
   calendarDayKey,
   formatDateShort,
   formatDateFull,
+  formatDateTimeWithZone,
   formatDateWithWeekday,
   formatProtoDate,
   formatProtoDateTime,
@@ -52,6 +53,17 @@ describe("formatDateFull", () => {
     expect(result).toContain("Jan");
     expect(result).toContain("5");
     expect(result).toContain("2026");
+  });
+});
+
+describe("formatDateTimeWithZone", () => {
+  afterEach(() => setPreferredTimeZone(null));
+
+  it("names the zone the time is in", () => {
+    setPreferredTimeZone("Europe/Sofia");
+    expect(formatDateTimeWithZone("2027-01-13T09:00:00.000Z")).toBe("Jan 13, 2027, 11:00 AM GMT+2");
+    setPreferredTimeZone("UTC");
+    expect(formatDateTimeWithZone("2027-01-13T09:00:00.000Z")).toBe("Jan 13, 2027, 9:00 AM UTC");
   });
 });
 

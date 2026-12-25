@@ -1,5 +1,5 @@
 import { createClient } from "@connectrpc/connect";
-import { unaryTransport } from "@/config/api";
+import { SLOW_RPC_TIMEOUT_MS, unaryTransport } from "@/config/api";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { DeleteMyAccountRequestSchema, UsersService } from "@uniffy/proto/users/v1/users_pb";
 import type { UserProfile } from "@uniffy/proto/users/v1/users_pb";
@@ -36,6 +36,6 @@ export const usersApi = {
 
   /** A wrong password or code is refused with PERMISSION_DENIED and leaves the session valid. */
   deleteMyAccount: async (request: MessageInitShape<typeof DeleteMyAccountRequestSchema>) => {
-    return usersClient.deleteMyAccount(request);
+    return usersClient.deleteMyAccount(request, { timeoutMs: SLOW_RPC_TIMEOUT_MS });
   },
 };

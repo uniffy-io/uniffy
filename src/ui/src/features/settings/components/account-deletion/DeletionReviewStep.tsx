@@ -1,20 +1,25 @@
 import { BillingNotice } from "@/features/billing/components/BillingNotice";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import type {
-  AccountDeletionPreview,
-  DeletionOrganization,
+import {
+  authoredContentChoice,
+  leavingDescription,
+  organizationNotes,
+  type AccountDeletionPreview,
+  type DeletionOrganization,
 } from "@/features/settings/utils/accountDeletion";
-import { formatDateFull } from "@/shared/utils/dateFormatting";
+import { formatDateTimeWithZone } from "@/shared/utils/dateFormatting";
 
 const ERASED = [
   "Your profile and sign-in details",
-  "Your private notes and files, and your direct conversations with AI assistants",
-  "Your settings",
+  "Your private notes, files, projects, tasks and calendars",
+  "Your direct conversations with AI assistants",
+  "Your settings and your connected calendar accounts",
 ];
 
 const KEPT = [
   "Content you shared with an organization",
+  "Time you logged, with the project it belongs to",
   "Security audit records, without details that identify you",
 ];
 
@@ -33,14 +38,40 @@ function OrganizationGroup({
   return (
     <Card tone="card" className="p-3" data-testid={testId}>
       <p className="text-sm font-medium text-foreground">{title}</p>
-      <ul className="mt-1 space-y-0.5">
+      <ul className="mt-1 space-y-1">
         {organizations.map((organization) => (
-          <li key={organization.id} className="truncate text-sm text-foreground">
-            {organization.name}
+          <li key={organization.id}>
+            <p className="truncate text-sm text-foreground">{organization.name}</p>
+            {organizationNotes(organization).map((note) => (
+              <p key={note} className="text-xs text-amber-700 dark:text-amber-400">
+                {note}
+              </p>
+            ))}
           </li>
         ))}
       </ul>
       <p className="mt-2 text-xs text-muted-foreground">{description}</p>
+    </Card>
+  );
+}
+
+function FormerOrganizations({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <Card tone="card" className="p-3" data-testid="account-deletion-former">
+      <p className="text-sm font-medium text-foreground">You already left</p>
+      <ul className="mt-1 space-y-1">
+        {names.map((name, index) => (
+          // Two organizations can share a name, and the list carries nothing else.
+          <li key={`${index}-${name}`} className="truncate text-sm text-foreground">
+            {name}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Work you did there stays with the organization, also what was private to you, without your
+        name.
+      </p>
     </Card>
   );
 }
@@ -74,15 +105,17 @@ export function DeletionReviewStep({
       preview.deleted.length +
       preview.transferRequired.length +
       preview.directoryManaged.length +
-      preview.unrecognized.length >
+      preview.unrecognized.length +
+      preview.formerOrganizationNames.length >
     0;
+  const authoredContent = authoredContentChoice(preview);
 
   return (
     <>
       {preview.graceDays > 0 ? (
         <BillingNotice tone="warning" testId="account-deletion-schedule">
           {preview.scheduledFor
-            ? `Your account will be erased on ${formatDateFull(preview.scheduledFor)}. Until then, you can sign in and choose to restore it.`
+            ? `If you confirm now, your account is erased on ${formatDateTimeWithZone(preview.scheduledFor)}. Until then, you can sign in and choose to restore it.`
             : "Your account will be erased after a grace period. Until then, you can sign in and choose to restore it."}
         </BillingNotice>
       ) : (
@@ -96,7 +129,7 @@ export function DeletionReviewStep({
           <p className="text-sm text-muted-foreground">Your organizations</p>
           <OrganizationGroup
             title="You leave"
-            description='Shared documents pass to a colleague. Your messages and comments stay and show "Deleted user" as their author.'
+            description={leavingDescription(preview)}
             organizations={preview.leaving}
             testId="account-deletion-leaving"
           />
@@ -114,7 +147,7 @@ export function DeletionReviewStep({
           />
           <OrganizationGroup
             title="Managed by your organization's directory"
-            description="An administrator removes you from the directory first. Until then, the account stays."
+            description="You leave it or are removed from it first. The next step explains how."
             organizations={preview.directoryManaged}
             testId="account-deletion-directory-managed-review"
           />
@@ -124,16 +157,22 @@ export function DeletionReviewStep({
             organizations={preview.unrecognized}
             testId="account-deletion-unrecognized-review"
           />
+          <FormerOrganizations names={preview.formerOrganizationNames} />
         </div>
       )}
 
       <OutcomeList title="What is erased" items={ERASED} />
       <OutcomeList title="What stays" items={KEPT} />
 
+      <p className="text-sm text-muted-foreground" data-testid="account-deletion-no-export">
+        There is no export step here. Save what you want to keep before you continue.
+      </p>
+
       <Checkbox
         label="Also delete my messages and comments in shared spaces"
-        description="Shared documents and projects stay, because other people work in them."
-        checked={deleteAuthoredContent}
+        description={authoredContent.description}
+        checked={authoredContent.available && deleteAuthoredContent}
+        disabled={!authoredContent.available}
         onChange={(event) => onDeleteAuthoredContentChange(event.target.checked)}
         data-testid="account-deletion-authored-content"
       />

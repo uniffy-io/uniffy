@@ -1,10 +1,14 @@
 import type { ThunkAction, UnknownAction } from "@reduxjs/toolkit";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import type { RootState } from "@/app/store";
-import { writeAccountDeletionNotice } from "@/features/auth/utils/accountDeletionNotice";
+import {
+  clearAccountDeletionNotice,
+  writeAccountDeletionNotice,
+} from "@/features/auth/utils/accountDeletionNotice";
 import type { SecondFactorMethod } from "@/features/auth/utils/secondFactor";
 import { usersApi } from "@/features/settings/api/usersApi";
 import {
+  mayHaveBeenDeleted,
   summarizeDeletionPreview,
   type AccountDeletionPreview,
 } from "@/features/settings/utils/accountDeletion";
@@ -27,24 +31,32 @@ export interface AccountDeletionRequest {
 
 /**
  * Once this resolves the server has locked the account and ended every session, so the caller
- * only clears this device. The sign-in notice is stored first: a request already in flight may
- * meet the dead session and reload the tab before that cleanup runs.
+ * only clears this device. The sign-in notice is stored before the call: another request may meet
+ * the dead session and reload the tab first, and an answer that never arrives leaves the notice
+ * as the only trace of what may have happened.
  */
 export function requestAccountDeletion(
   request: AccountDeletionRequest,
 ): AccountDeletionAction<void> {
   return async () => {
-    const response = await usersApi.deleteMyAccount({
-      password: request.password,
-      secondFactorCode: request.secondFactor?.code,
-      secondFactorMethod: request.secondFactor?.method,
-      deleteAuthoredContent: request.deleteAuthoredContent,
-    });
+    const immediate = request.graceDays <= 0;
+    writeAccountDeletionNotice({ scheduledFor: null, immediate, unconfirmed: true });
+    const response = await usersApi
+      .deleteMyAccount({
+        password: request.password,
+        secondFactorCode: request.secondFactor?.code,
+        secondFactorMethod: request.secondFactor?.method,
+        deleteAuthoredContent: request.deleteAuthoredContent,
+      })
+      .catch((error: unknown) => {
+        if (!mayHaveBeenDeleted(error)) clearAccountDeletionNotice();
+        throw error;
+      });
     writeAccountDeletionNotice({
       scheduledFor: response.scheduledFor
         ? timestampDate(response.scheduledFor).toISOString()
         : null,
-      immediate: request.graceDays <= 0,
+      immediate,
     });
   };
 }

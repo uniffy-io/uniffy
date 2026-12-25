@@ -204,6 +204,8 @@ export type PasswordSignInOutcome =
       scheduledFor: string | null;
       /** The account has two factor authentication on, so restoring it asks for a code. */
       secondFactorRequired: boolean;
+      /** A paid plan ended with the request, and restoring the account does not bring it back. */
+      paidPlanEnded: boolean;
     };
 
 export interface RestoreSecondFactor {
@@ -229,12 +231,13 @@ export function signInWithPassword(credentials: {
       case "enrollmentRequired":
         return { kind: "enrollment", enrollmentToken: result.value.enrollmentToken };
       case "pendingDeletion": {
-        const { restoreToken, scheduledFor, secondFactorRequired } = result.value;
+        const { restoreToken, scheduledFor, secondFactorRequired, paidPlanEnded } = result.value;
         return {
           kind: "pending-deletion",
           restoreToken,
           scheduledFor: scheduledFor ? timestampDate(scheduledFor).toISOString() : null,
           secondFactorRequired,
+          paidPlanEnded,
         };
       }
       default:

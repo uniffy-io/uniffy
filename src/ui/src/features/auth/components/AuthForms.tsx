@@ -82,6 +82,7 @@ export function AuthForms() {
     restoreToken: string;
     scheduledFor: string | null;
     secondFactorRequired: boolean;
+    paidPlanEnded: boolean;
   } | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [restoreCodeError, setRestoreCodeError] = useState<string | null>(null);
@@ -123,6 +124,7 @@ export function AuthForms() {
         restoreToken: outcome.restoreToken,
         scheduledFor: outcome.scheduledFor,
         secondFactorRequired: outcome.secondFactorRequired,
+        paidPlanEnded: outcome.paidPlanEnded,
       });
     }
   };
@@ -189,6 +191,7 @@ export function AuthForms() {
       <RestoreAccountPrompt
         scheduledFor={pendingDeletion.scheduledFor}
         secondFactorRequired={pendingDeletion.secondFactorRequired}
+        paidPlanEnded={pendingDeletion.paidPlanEnded}
         restoring={restoring}
         codeError={restoreCodeError}
         onRestore={(secondFactor) => void handleRestore(secondFactor)}

@@ -102,8 +102,12 @@ describe("loadPreview", () => {
           role: "OWNER",
           outcome: Outcome.TRANSFER_REQUIRED,
           otherActiveMemberCount: 3,
+          authoredContentKept: false,
+          paidPlanEnds: false,
+          integrationConnections: [],
         },
       ],
+      formerOrganizationNames: [],
       graceDays: 30,
       scheduledFor: timestampFromDate(SCHEDULED_FOR),
       secondFactorRequired: false,
@@ -149,12 +153,16 @@ describe("deleteAccount", () => {
 
     await mountAccountDeletion().deleteAccount(request);
 
-    expect(shared.remove).toHaveBeenCalledWith({
-      password: "secret",
-      secondFactorCode: undefined,
-      secondFactorMethod: undefined,
-      deleteAuthoredContent: true,
-    });
+    // The server ends sessions before it answers, which can outlast the default deadline.
+    expect(shared.remove).toHaveBeenCalledWith(
+      {
+        password: "secret",
+        secondFactorCode: undefined,
+        secondFactorMethod: undefined,
+        deleteAuthoredContent: true,
+      },
+      { timeoutMs: 60_000 },
+    );
     // The server ended every session, so the wipe sends no logout and asks nothing more.
     expect(shared.signOut).toHaveBeenCalledExactlyOnceWith({
       discardUnsynced: true,
@@ -192,6 +200,7 @@ describe("deleteAccount", () => {
         secondFactorCode: "abcd-efgh",
         secondFactorMethod: "recovery_code",
       }),
+      expect.anything(),
     );
   });
 
@@ -215,5 +224,55 @@ describe("deleteAccount", () => {
     expect(shared.signOut).not.toHaveBeenCalled();
     expect(readAccountDeletionNotice()).toBeNull();
     expect(store.getState().auth.isAuthenticated).toBe(true);
+  });
+
+  it("has the notice in place while the request is under way", async () => {
+    let noticeDuringCall: unknown = null;
+    shared.remove.mockImplementation(async () => {
+      noticeDuringCall = readAccountDeletionNotice();
+      return { scheduledFor: timestampFromDate(SCHEDULED_FOR) };
+    });
+
+    await mountAccountDeletion().deleteAccount(request);
+
+    expect(noticeDuringCall).toEqual({ scheduledFor: null, immediate: false, unconfirmed: true });
+    expect(readAccountDeletionNotice()).not.toHaveProperty("unconfirmed");
+  });
+
+  it.each([
+    ["the deadline passed", new ConnectError("the operation timed out", Code.DeadlineExceeded)],
+    ["the connection dropped", ConnectError.from(new TypeError("Failed to fetch"))],
+    ["a gateway answered instead", new ConnectError("HTTP 502", Code.Unavailable)],
+  ])("keeps an open notice for the sign-in page when %s", async (_case, lost) => {
+    shared.remove.mockRejectedValue(lost);
+
+    await expect(mountAccountDeletion().deleteAccount(request)).rejects.toBe(lost);
+
+    expect(shared.signOut).not.toHaveBeenCalled();
+    expect(readAccountDeletionNotice()).toEqual({
+      scheduledFor: null,
+      immediate: false,
+      unconfirmed: true,
+    });
+  });
+
+  it("keeps the notice when a second try after a lost answer meets the ended session", async () => {
+    const { deleteAccount } = mountAccountDeletion();
+    shared.remove.mockRejectedValueOnce(new ConnectError("timed out", Code.DeadlineExceeded));
+    await expect(deleteAccount(request)).rejects.toThrow();
+    shared.remove.mockRejectedValueOnce(new ConnectError("expired", Code.Unauthenticated));
+    await expect(deleteAccount(request)).rejects.toThrow();
+
+    expect(readAccountDeletionNotice()).toMatchObject({ unconfirmed: true });
+  });
+
+  it("drops the notice when a second try proves that the account still stands", async () => {
+    const { deleteAccount } = mountAccountDeletion();
+    shared.remove.mockRejectedValueOnce(new ConnectError("timed out", Code.DeadlineExceeded));
+    await expect(deleteAccount(request)).rejects.toThrow();
+    shared.remove.mockRejectedValueOnce(new ConnectError("wrong", Code.PermissionDenied));
+    await expect(deleteAccount(request)).rejects.toThrow();
+
+    expect(readAccountDeletionNotice()).toBeNull();
   });
 });

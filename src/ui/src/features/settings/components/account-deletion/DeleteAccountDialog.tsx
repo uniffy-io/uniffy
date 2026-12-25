@@ -13,11 +13,13 @@ import { DeletionConfirmStep } from "@/features/settings/components/account-dele
 import { DeletionReviewStep } from "@/features/settings/components/account-deletion/DeletionReviewStep";
 import { useAccountDeletion } from "@/features/settings/hooks/useAccountDeletion";
 import {
+  authoredContentChoice,
   deletionRefusal,
   isDeletionBlocked,
   isDeletionConfirmed,
   type AccountDeletionPreview,
   type DeletionConfirmation,
+  type DeletionRefusal,
 } from "@/features/settings/utils/accountDeletion";
 
 type Step = "review" | "blockers" | "confirm";
@@ -58,7 +60,7 @@ export function DeleteAccountDialog({ email, onClose }: DeleteAccountDialogProps
   // The server can ask for a code the preview did not announce, such as two-factor turned on since.
   const [codeDemanded, setCodeDemanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<DeletionRefusal | null>(null);
   const [unsynced, setUnsynced] = useState<PendingOrganization[] | null>(null);
 
   const reload = useCallback(async (): Promise<AccountDeletionPreview | null> => {
@@ -100,7 +102,7 @@ export function DeleteAccountDialog({ email, onClose }: DeleteAccountDialogProps
   const submit = async (discardUnsynced: boolean) => {
     if (!preview || !confirmed || submitting) return;
     setSubmitting(true);
-    setError(null);
+    setRefusal(null);
     // Checked before the request: a refused request must leave those edits where they are.
     if (!discardUnsynced) {
       const pending = await findUnsyncedEdits();
@@ -114,28 +116,30 @@ export function DeleteAccountDialog({ email, onClose }: DeleteAccountDialogProps
       await deleteAccount({
         password: confirmation.password,
         secondFactor: secondFactorRequired ? { code: confirmation.code.trim(), method } : undefined,
-        deleteAuthoredContent,
+        deleteAuthoredContent: authoredContentChoice(preview).available && deleteAuthoredContent,
         graceDays: preview.graceDays,
       });
     } catch (err) {
-      const refusal = deletionRefusal(err, { secondFactorRequired });
+      const refused = deletionRefusal(err, { secondFactorRequired });
       setSubmitting(false);
-      if (refusal.kind === "signed-out") return;
-      if (refusal.kind === "blocked") {
+      // The server spends the code before it looks at the rest.
+      setConfirmation((current) => ({ ...current, code: "" }));
+      if (refused.kind === "signed-out") return;
+      if (refused.kind === "blocked") {
         const fresh = await reload();
         if (fresh && isDeletionBlocked(fresh)) setStep("blockers");
-        else setError("Something changed on your account. Try again.");
+        else setRefusal({ ...refused, message: "Something changed on your account. Try again." });
         return;
       }
-      if (refusal.kind === "second-factor-required") setCodeDemanded(true);
-      setError(refusal.message);
+      if (refused.kind === "second-factor-required") setCodeDemanded(true);
+      setRefusal(refused);
     }
   };
 
   const changeMethod = (next: SecondFactorMethod) => {
     setMethod(next);
     setConfirmation((current) => ({ ...current, code: "" }));
-    setError(null);
+    setRefusal(null);
   };
 
   return (
@@ -180,16 +184,18 @@ export function DeleteAccountDialog({ email, onClose }: DeleteAccountDialogProps
           )}
           {preview && step === "confirm" && (
             <DeletionConfirmStep
+              preview={preview}
               email={email}
               secondFactorRequired={secondFactorRequired}
               confirmation={confirmation}
               onChange={(changes) => {
                 setConfirmation((current) => ({ ...current, ...changes }));
-                setError(null);
+                // Retyping corrects a refusal, but does not make a lost answer arrive.
+                setRefusal((current) => (current?.kind === "unconfirmed" ? current : null));
               }}
               method={method}
               onMethodChange={changeMethod}
-              error={error}
+              refusal={refusal}
               disabled={submitting}
             />
           )}

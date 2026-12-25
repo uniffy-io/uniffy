@@ -66,12 +66,22 @@ export function SecuritySection() {
         : "MFA no longer required for organization admins",
     );
 
+  const toggleAuthoredContentErasure = (allowed: boolean) =>
+    applyChange(
+      "authored_content_erasure_allowed",
+      { authoredContentErasureAllowed: allowed },
+      allowed
+        ? "Members can delete their messages and comments with their account"
+        : "Messages and comments stay when a member deletes their account",
+    );
+
   const applyChange = async (
     key: string,
     patch: Partial<{
       passwordResetEnabled: boolean;
       mfaRequiredForMembers: boolean;
       mfaRequiredForAdmins: boolean;
+      authoredContentErasureAllowed: boolean;
     }>,
     successMessage: string,
   ) => {
@@ -102,8 +112,8 @@ export function SecuritySection() {
           <h1 className="text-xl md:text-2xl font-bold">Authentication</h1>
         </div>
         <p className="text-muted-foreground text-sm">
-          Control how members of this organization authenticate. More options (MFA, SSO, session
-          policy) will land here.
+          Control how members of this organization sign in, and what stays when one deletes their
+          account.
         </p>
       </div>
 
@@ -145,6 +155,14 @@ export function SecuritySection() {
             onChange={toggleMfaMembers}
             disabled={!isAdmin || savingKey !== null}
             saving={savingKey === "mfa_required_for_members"}
+          />
+          <ToggleRow
+            title="Delete messages with an account"
+            description='A member who deletes their account may choose to delete their own messages and comments here too. Switch this off to keep them. They then show "Deleted user" as their author. On by default. Uniffy reads this setting when the account is erased, not when the member asks for it.'
+            enabled={settings.authoredContentErasureAllowed}
+            onChange={toggleAuthoredContentErasure}
+            disabled={!isAdmin || savingKey !== null}
+            saving={savingKey === "authored_content_erasure_allowed"}
           />
         </div>
       )}
@@ -191,7 +209,12 @@ function ToggleRow({ title, description, enabled, onChange, disabled, saving }: 
         </div>
         <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{description}</p>
       </div>
-      <ToggleSwitch enabled={enabled} onChange={onChange} disabled={disabled || saving} />
+      <ToggleSwitch
+        ariaLabel={title}
+        enabled={enabled}
+        onChange={onChange}
+        disabled={disabled || saving}
+      />
     </div>
   );
 }

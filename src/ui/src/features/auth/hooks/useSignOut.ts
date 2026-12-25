@@ -27,6 +27,7 @@ import {
   clearRecentItemsForUser,
 } from "@/features/search/utils/recentItems";
 import { teardownStorageEncryption } from "@/shared/crypto/storageEncryption";
+import { joinNames } from "@/shared/utils/nameList";
 import { resetPeoplePickerSession } from "@/components/subject/collaborators";
 
 /**
@@ -115,10 +116,9 @@ const LEFT_ORGANIZATION_LABEL = "an organization you no longer belong to";
 
 /** The organizations' names as one phrase, such as "Acme and Globex", for a confirmation prompt. */
 export function pendingOrganizationNames(pending: PendingOrganization[]): string {
-  const names = new Set(
+  return joinNames(
     pending.map(({ organization }) => organization?.name ?? LEFT_ORGANIZATION_LABEL),
   );
-  return new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format([...names]);
 }
 
 /** Names the organizations holding the user's unsynced edits, so a prompt can offer to go there. */

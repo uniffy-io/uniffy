@@ -3,7 +3,9 @@ import { toast } from "sonner";
 import {
   CheckCircle,
   DotsThreeVertical,
+  HandPalm,
   MagnifyingGlass,
+  PlayCircle,
   Prohibit,
   ShieldCheck,
   ShieldSlash,
@@ -31,6 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatRelativeTime } from "@/shared/utils/dateFormatting";
+import { cn } from "@/shared/utils/cn";
 import { friendlyErrorMessage } from "@/config";
 import { useAppSelector } from "@/app/hooks";
 import { SubjectAvatarById } from "@/components/subject";
@@ -38,15 +41,12 @@ import { platformUsersApi } from "@/features/platform/api/systemDirectoryApi";
 import { CreateUserDialog } from "@/features/platform/components/CreateUserDialog";
 import { PlatformUserDetailDialog } from "@/features/platform/components/PlatformUserDetailDialog";
 import {
-  CancelUserDeletionDialog,
+  ChangeUserDeletionDialog,
   ScheduleUserDeletionDialog,
-  type DeletionTarget,
 } from "@/features/platform/components/UserDeletionDialogs";
-import {
-  deletionBadgeLabel,
-  platformUserActions,
-  userLifecycle,
-} from "@/features/platform/utils/userActions";
+import type { DeletionChange, DeletionTarget } from "@/features/platform/utils/deletionChanges";
+import { deletionBadge, deletionReport } from "@/features/platform/utils/deletionState";
+import { platformUserActions, userLifecycle } from "@/features/platform/utils/userActions";
 import { systemMfaClient } from "@/features/platform/api/systemMfaApi";
 import { PeerResetInbox } from "@/features/mfa/components/PeerResetInbox";
 import type { PlatformUserSummary } from "@uniffy/proto/superadmin/v1/system_directory_pb";
@@ -59,7 +59,7 @@ type PendingUserAction =
   | { kind: "toggle-active"; user: PlatformUserSummary };
 
 interface DeletionRequest {
-  kind: "schedule" | "cancel";
+  kind: "schedule" | DeletionChange;
   user: DeletionTarget;
 }
 
@@ -162,10 +162,21 @@ function StatusBadge({ user }: { user: PlatformUserSummary }) {
     );
   }
   if (lifecycle === "deletion-scheduled") {
+    const badge = deletionBadge(user);
+    const report = deletionReport(user);
+    const Icon = user.deletion?.heldAt ? HandPalm : Trash;
     return (
-      <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-gradient-to-r from-red-100 to-red-200 text-red-700 dark:from-red-950 dark:to-red-900 dark:text-red-300">
-        <Trash size={12} weight="fill" />
-        {deletionBadgeLabel(user)}
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 rounded-full bg-gradient-to-r px-2.5 py-0.5 text-xs font-semibold",
+          badge.tone === "warning"
+            ? "from-amber-100 to-amber-200 text-amber-700 dark:from-amber-950 dark:to-amber-900 dark:text-amber-300"
+            : "from-red-100 to-red-200 text-red-700 dark:from-red-950 dark:to-red-900 dark:text-red-300",
+        )}
+        title={[report.title, ...report.lines].join("\n")}
+      >
+        <Icon size={12} weight="fill" />
+        {badge.label}
       </span>
     );
   }
@@ -194,7 +205,7 @@ interface RowActionsProps {
   onResetMfaDirect: () => void;
   onRequestPeerMfaReset: () => void;
   onScheduleDeletion: () => void;
-  onCancelDeletion: () => void;
+  onChangeDeletion: (change: DeletionChange) => void;
 }
 
 function RowActions({
@@ -206,7 +217,7 @@ function RowActions({
   onResetMfaDirect,
   onRequestPeerMfaReset,
   onScheduleDeletion,
-  onCancelDeletion,
+  onChangeDeletion,
 }: RowActionsProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -314,6 +325,31 @@ function RowActions({
             <Trash size={14} weight="duotone" /> Schedule deletion
           </ActionMenuItem>
         )}
+        {actions.holdDeletion && (
+          <ActionMenuItem
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onChangeDeletion("hold");
+            }}
+          >
+            <HandPalm size={14} weight="duotone" /> Put deletion on hold
+          </ActionMenuItem>
+        )}
+        {actions.releaseDeletion && (
+          <ActionMenuItem
+            type="button"
+            className="text-destructive"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onChangeDeletion("release");
+            }}
+          >
+            <PlayCircle size={14} weight="duotone" /> Release hold
+          </ActionMenuItem>
+        )}
         {actions.cancelDeletion && (
           <ActionMenuItem
             type="button"
@@ -321,7 +357,7 @@ function RowActions({
             onClick={(e) => {
               e.stopPropagation();
               setOpen(false);
-              onCancelDeletion();
+              onChangeDeletion("cancel");
             }}
           >
             <CheckCircle size={14} weight="duotone" /> Cancel deletion
@@ -625,7 +661,7 @@ export function PlatformUsersPage() {
                     onResetMfaDirect={() => setPending({ kind: "mfa-reset-direct", user: u })}
                     onRequestPeerMfaReset={() => setPending({ kind: "mfa-reset-peer", user: u })}
                     onScheduleDeletion={() => setDeletionRequest({ kind: "schedule", user: u })}
-                    onCancelDeletion={() => setDeletionRequest({ kind: "cancel", user: u })}
+                    onChangeDeletion={(change) => setDeletionRequest({ kind: change, user: u })}
                   />
                 </TableCell>
               </TableRow>
@@ -679,8 +715,9 @@ export function PlatformUsersPage() {
           onDone={refreshAll}
         />
       )}
-      {deletionRequest?.kind === "cancel" && (
-        <CancelUserDeletionDialog
+      {deletionRequest && deletionRequest.kind !== "schedule" && (
+        <ChangeUserDeletionDialog
+          change={deletionRequest.kind}
           user={deletionRequest.user}
           onClose={() => setDeletionRequest(null)}
           onDone={refreshAll}

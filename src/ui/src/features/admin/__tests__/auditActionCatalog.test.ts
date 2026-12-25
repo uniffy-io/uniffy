@@ -67,6 +67,11 @@ describe("actionLabel", () => {
     );
   });
 
+  it("labels a hold on an account deletion and its release", () => {
+    expect(actionLabel("user.deletion_held")).toBe("Users: Deletion put on hold");
+    expect(actionLabel("user.deletion_released")).toBe("Users: Deletion hold released");
+  });
+
   it("labels the plan limits an operator applied to an organization that predates billing", () => {
     expect(actionLabel("billing.caps_backfilled")).toBe("Billing: Plan limits applied");
     expect(actionLabel("system.billing_caps_backfilled")).toBe(

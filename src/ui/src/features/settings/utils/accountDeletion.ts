@@ -6,12 +6,22 @@ import {
 } from "@uniffy/proto/users/v1/users_pb";
 import { decodeErrorReason } from "@/config/api";
 import { friendlyErrorMessage } from "@/config/errorMessages";
+import { reauthRefusal, type ReauthRefusal } from "@/features/auth/utils/reauthRefusal";
+import { joinNames } from "@/shared/utils/nameList";
 
 export interface DeletionOrganization {
   id: string;
   name: string;
   slug: string;
+  /** An owner has to hand the organization over before leaving it. */
+  isOwner: boolean;
   otherActiveMemberCount: number;
+  /** Its administrators keep what members wrote, so deleting messages and comments does nothing there. */
+  authoredContentKept: boolean;
+  /** A paid plan ends with the request, and a restore does not bring it back. */
+  paidPlanEnds: boolean;
+  /** Connections that go on running on the user's own credential; none where the organization goes. */
+  integrationConnections: string[];
 }
 
 /** What deleting the account would do, with the organizations grouped by what happens to them. */
@@ -26,6 +36,8 @@ export interface AccountDeletionPreview {
   directoryManaged: DeletionOrganization[];
   /** An outcome this build does not know. A destructive flow treats it as a blocker. */
   unrecognized: DeletionOrganization[];
+  /** Organizations the user left earlier. A name can appear twice. */
+  formerOrganizationNames: string[];
   graceDays: number;
   /** ISO time of the erasure if the request were made now. */
   scheduledFor: string | null;
@@ -43,6 +55,7 @@ export function summarizeDeletionPreview(
     transferRequired: [],
     directoryManaged: [],
     unrecognized: [],
+    formerOrganizationNames: [...response.formerOrganizationNames],
     graceDays: response.graceDays,
     scheduledFor: response.scheduledFor ? timestampDate(response.scheduledFor).toISOString() : null,
     secondFactorRequired: response.secondFactorRequired,
@@ -54,7 +67,14 @@ export function summarizeDeletionPreview(
       id: organization.organizationId,
       name: organization.name,
       slug: organization.slug,
+      isOwner: organization.role === "OWNER",
       otherActiveMemberCount: organization.otherActiveMemberCount,
+      authoredContentKept: organization.authoredContentKept,
+      paidPlanEnds: organization.paidPlanEnds,
+      integrationConnections:
+        organization.outcome === AccountDeletionOrganizationOutcome.DELETED
+          ? []
+          : [...organization.integrationConnections],
     };
     switch (organization.outcome) {
       case AccountDeletionOrganizationOutcome.LEFT:
@@ -87,6 +107,82 @@ export function isDeletionBlocked(preview: AccountDeletionPreview): boolean {
   );
 }
 
+/** What to know about one organization beyond the group it is listed in. */
+export function organizationNotes(organization: DeletionOrganization): string[] {
+  const notes: string[] = [];
+  if (organization.paidPlanEnds) {
+    notes.push(
+      "Its paid plan ends when you confirm. Restoring your account does not bring the plan back.",
+    );
+  }
+  if (organization.authoredContentKept) {
+    notes.push("Keeps your messages and comments, whatever you choose below.");
+  }
+  if (organization.integrationConnections.length > 0) {
+    notes.push(
+      `Connections that keep working with your own credential until somebody removes them: ${joinNames(organization.integrationConnections)}.`,
+    );
+  }
+  return notes;
+}
+
+/** What happens in the organizations the user leaves; the choice is named only where one exists. */
+export function leavingDescription(preview: AccountDeletionPreview): string {
+  const stays =
+    'Shared documents pass to a colleague. Your messages and comments stay and show "Deleted user" as their author';
+  return authoredContentChoice(preview).available
+    ? `${stays}, unless you choose to delete them below.`
+    : `${stays}.`;
+}
+
+export interface AuthoredContentChoice {
+  /** False when no organization would delete anything, so the choice is not offered. */
+  available: boolean;
+  description: string;
+}
+
+/** What the choice to delete one's messages and comments does across the user's organizations. */
+export function authoredContentChoice(preview: AccountDeletionPreview): AuthoredContentChoice {
+  const continuing = [
+    ...preview.leaving,
+    ...preview.transferRequired,
+    ...preview.directoryManaged,
+    ...preview.unrecognized,
+  ];
+  const keeping = continuing.filter((organization) => organization.authoredContentKept);
+  if (continuing.length === 0) {
+    return {
+      available: false,
+      description: "You are in no organization that stays, so there is nothing to choose here.",
+    };
+  }
+  const names = joinNames(keeping.map((organization) => organization.name));
+  if (keeping.length === continuing.length) {
+    return {
+      available: false,
+      description: `This does nothing for you. ${names} ${keeping.length === 1 ? "keeps" : "keep"} what members wrote.`,
+    };
+  }
+  const documents = "Shared documents and projects stay, because other people work in them.";
+  return {
+    available: true,
+    description:
+      keeping.length === 0
+        ? `${documents} An organization can switch this off until your account is erased.`
+        : `${documents} This does nothing in ${names}, where what members wrote is kept.`,
+  };
+}
+
+/** How the user stops being a member of organizations whose directory manages the account. */
+export function directoryWayOut(organizations: DeletionOrganization[]): string {
+  const ways =
+    "An administrator can remove you, in the directory or in Uniffy. You can also leave yourself under Settings, Organization.";
+  const owned = organizations.filter((organization) => organization.isOwner);
+  if (owned.length === 0) return ways;
+  const names = joinNames(owned.map((organization) => organization.name));
+  return `${ways} An owner can do neither, and you own ${names}. Choose a new owner or delete the organization there first.`;
+}
+
 /** The tab's organization first: its new owner is picked in place, the others need a switch. */
 export function orderTransfers(
   organizations: DeletionOrganization[],
@@ -113,19 +209,14 @@ export function isDeletionConfirmed(
   return typed.length > 0 && typed === account.email.trim().toLowerCase();
 }
 
-export type DeletionRefusalKind =
-  /** Wrong password or code. The session is still valid, so the user tries again in place. */
-  | "credentials"
-  | "second-factor-required"
-  | "throttled"
-  /** The preview is out of date: an organization needs an owner, or another blocker appeared. */
-  | "blocked"
-  /** The session itself ended; the transport is already taking the tab to sign-in. */
-  | "signed-out"
-  | "other";
-
 export interface DeletionRefusal {
-  kind: DeletionRefusalKind;
+  kind:
+    | ReauthRefusal["kind"]
+    /** The preview is out of date: an organization needs an owner, or another blocker appeared. */
+    | "blocked"
+    /** No answer arrived, so the account may be scheduled for deletion already. */
+    | "unconfirmed"
+    | "other";
   message: string | null;
 }
 
@@ -136,38 +227,37 @@ const BLOCKING_REASONS = new Set([
   "password_required",
 ]);
 
+// A call that ran into its deadline, a dropped connection, or a gateway in front of the server.
+const UNANSWERED_CODES = new Set([
+  Code.DeadlineExceeded,
+  Code.Unavailable,
+  Code.Canceled,
+  Code.Unknown,
+]);
+
+/**
+ * True unless the server's answer proves that the request changed nothing. A dead session proves
+ * nothing: the deletion ends every session, so that is also what a second try after it meets.
+ */
+export function mayHaveBeenDeleted(error: unknown): boolean {
+  if (!(error instanceof ConnectError)) return true;
+  return UNANSWERED_CODES.has(error.code) || error.code === Code.Unauthenticated;
+}
+
 export function deletionRefusal(
   error: unknown,
   account: { secondFactorRequired: boolean },
 ): DeletionRefusal {
-  if (error instanceof ConnectError) {
-    const reason = decodeErrorReason(error);
-    if (error.code === Code.PermissionDenied && reason === "reauth_failed") {
-      return {
-        kind: "credentials",
-        message: account.secondFactorRequired
-          ? "The password or verification code is incorrect."
-          : "That password is incorrect.",
-      };
-    }
-    if (reason === "second_factor_required") {
-      return {
-        kind: "second-factor-required",
-        message: "Enter a verification code to continue.",
-      };
-    }
-    if (reason && BLOCKING_REASONS.has(reason)) {
-      return { kind: "blocked", message: null };
-    }
-    if (error.code === Code.ResourceExhausted) {
-      return {
-        kind: "throttled",
-        message: "Too many attempts. Wait a few minutes and try again.",
-      };
-    }
-    if (error.code === Code.Unauthenticated) {
-      return { kind: "signed-out", message: null };
-    }
+  const reauth = reauthRefusal(error, account);
+  if (reauth) return reauth;
+  const reason = decodeErrorReason(error);
+  if (reason && BLOCKING_REASONS.has(reason)) return { kind: "blocked", message: null };
+  if (mayHaveBeenDeleted(error)) {
+    return {
+      kind: "unconfirmed",
+      message:
+        "No answer came back, so your account may already be scheduled for deletion. Sign out and sign in again to find out.",
+    };
   }
   const raw = error instanceof Error ? error.message : "";
   return {

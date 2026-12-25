@@ -1,7 +1,10 @@
+import { useId, type ReactNode } from "react";
 import { X } from "@phosphor-icons/react";
 import { SubjectAvatar, SubjectPicker, type Subject } from "@/components/subject";
 import { controlShellClass } from "@/components/ui/input";
 import { cn } from "@/shared/utils/cn";
+
+const LABEL_CLASS = "mb-1 block text-sm text-muted-foreground";
 
 interface NewOwnerFieldProps {
   selected: Subject | null;
@@ -10,6 +13,8 @@ interface NewOwnerFieldProps {
   excludeIds: string[];
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Replaces the search in the tab's own organization; the label points at `inputId`. */
+  renderSearch?: (inputId: string) => ReactNode;
 }
 
 /** Picks the member an organization passes to; shows the choice with a way to change it. */
@@ -19,12 +24,26 @@ export function NewOwnerField({
   excludeIds,
   disabled = false,
   autoFocus = false,
+  renderSearch,
 }: NewOwnerFieldProps) {
+  const inputId = useId();
+  const labelId = useId();
+
   return (
     <div>
-      <label className="mb-1 block text-sm text-muted-foreground">New owner</label>
+      {selected ? (
+        <p id={labelId} className={LABEL_CLASS}>
+          New owner
+        </p>
+      ) : (
+        <label htmlFor={inputId} className={LABEL_CLASS}>
+          New owner
+        </label>
+      )}
       {selected ? (
         <div
+          role="group"
+          aria-labelledby={labelId}
           className={cn(
             controlShellClass,
             "flex items-center gap-2.5 px-3 py-2 hover:border-border",
@@ -47,11 +66,14 @@ export function NewOwnerField({
             <X size={14} weight="bold" />
           </button>
         </div>
+      ) : renderSearch ? (
+        renderSearch(inputId)
       ) : (
         // The picker's results float below its search box; the height keeps them in view.
         <div className="min-h-64">
           <SubjectPicker
             mode="single"
+            inputId={inputId}
             subjectTypes="users"
             value={[]}
             excludeIds={excludeIds}

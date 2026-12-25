@@ -40,6 +40,8 @@ interface SubjectPickerProps {
   portal?: boolean;
   anchorRef?: RefObject<HTMLElement | null>;
   onClose?: () => void;
+  /** Id of the search box, for a label outside the picker. */
+  inputId?: string;
   placeholder?: string;
   disabled?: boolean;
   autoFocus?: boolean;
@@ -60,6 +62,7 @@ export function SubjectPicker({
   portal = false,
   anchorRef,
   onClose,
+  inputId,
   placeholder,
   disabled = false,
   autoFocus = false,
@@ -295,6 +298,7 @@ export function SubjectPicker({
           <MagnifyingGlass size={14} className="text-muted-foreground shrink-0" />
           <input
             ref={inputRef}
+            id={inputId}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

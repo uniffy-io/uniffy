@@ -6,7 +6,9 @@ import {
   CheckCircle,
   Clock,
   EnvelopeSimple,
+  HandPalm,
   Info,
+  PlayCircle,
   ShieldCheck,
   SignOut,
   Trash,
@@ -21,10 +23,13 @@ import { formatProtoDateTime, formatRelativeTime } from "@/shared/utils/dateForm
 import { friendlyErrorMessage } from "@/config";
 import { getAvatarGradientStyle, getInitials } from "@/components/subject/utils";
 import { platformUsersApi } from "@/features/platform/api/systemDirectoryApi";
+import { BillingNotice } from "@/features/billing/components/BillingNotice";
 import {
-  CancelUserDeletionDialog,
+  ChangeUserDeletionDialog,
   ScheduleUserDeletionDialog,
 } from "@/features/platform/components/UserDeletionDialogs";
+import type { DeletionChange } from "@/features/platform/utils/deletionChanges";
+import { deletionBadge, deletionReport } from "@/features/platform/utils/deletionState";
 import { platformUserActions, userLifecycle } from "@/features/platform/utils/userActions";
 import type {
   PlatformUserDetail,
@@ -78,7 +83,7 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState<Tab>("info");
   const [pending, setPending] = useState<PendingUserAction | null>(null);
-  const [deletionRequest, setDeletionRequest] = useState<"schedule" | "cancel" | null>(null);
+  const [deletionRequest, setDeletionRequest] = useState<"schedule" | DeletionChange | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -137,6 +142,7 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
   const lastLogin = summary ? protoToDate(summary.lastLoginAt) : undefined;
   const lifecycle = summary ? userLifecycle(summary) : null;
   const actions = summary ? platformUserActions(summary, isSelf) : null;
+  const deletion = summary && lifecycle === "deletion-scheduled" ? deletionReport(summary) : null;
 
   const afterDeletionChange = () => {
     void refresh();
@@ -147,6 +153,21 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
     if (!summary) return null;
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {deletion && (
+          <div className="sm:col-span-2">
+            <BillingNotice
+              tone={deletion.tone}
+              title={deletion.title}
+              testId="platform-user-deletion"
+            >
+              {deletion.lines.map((line) => (
+                <p key={line} className="break-words">
+                  {line}
+                </p>
+              ))}
+            </BillingNotice>
+          </div>
+        )}
         <Field label="Email" icon={EnvelopeSimple}>
           <span className="inline-flex items-center gap-1.5">
             {summary.email}
@@ -172,7 +193,7 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
           {lifecycle === "erased"
             ? `Erased ${formatProtoDateTime(summary.erasedAt)}`
             : lifecycle === "deletion-scheduled"
-              ? `Deletion scheduled for ${formatProtoDateTime(summary.deletionScheduledFor)}`
+              ? deletionBadge(summary).label
               : summary.isActive
                 ? "Active"
                 : "Inactive"}
@@ -308,6 +329,27 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
               <Trash size={14} weight="duotone" /> Schedule deletion
             </Button>
           )}
+          {actions.holdDeletion && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submitting}
+              onClick={() => setDeletionRequest("hold")}
+            >
+              <HandPalm size={14} weight="duotone" /> Put on hold
+            </Button>
+          )}
+          {actions.releaseDeletion && (
+            <Button
+              type="button"
+              variant="outline"
+              className="text-destructive"
+              disabled={submitting}
+              onClick={() => setDeletionRequest("release")}
+            >
+              <PlayCircle size={14} weight="duotone" /> Release hold
+            </Button>
+          )}
           {actions.cancelDeletion && (
             <Button
               type="button"
@@ -368,14 +410,15 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
 
       {summary && deletionRequest === "schedule" && (
         <ScheduleUserDeletionDialog
-          user={{ id: userId, email: summary.email }}
+          user={summary}
           onClose={() => setDeletionRequest(null)}
           onDone={afterDeletionChange}
         />
       )}
-      {summary && deletionRequest === "cancel" && (
-        <CancelUserDeletionDialog
-          user={{ id: userId, email: summary.email }}
+      {summary && deletionRequest && deletionRequest !== "schedule" && (
+        <ChangeUserDeletionDialog
+          change={deletionRequest}
+          user={summary}
           onClose={() => setDeletionRequest(null)}
           onDone={afterDeletionChange}
         />

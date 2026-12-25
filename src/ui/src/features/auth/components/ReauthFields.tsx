@@ -6,7 +6,7 @@ import {
 
 const LABEL_CLASS = "mb-1 block text-sm text-muted-foreground";
 
-interface ReauthFieldsProps {
+export interface ReauthFieldsProps {
   /** Prefixes the field ids and test ids, so two dialogs never share one. */
   idPrefix: string;
   /** The signed-in account's address; password managers find the saved login through it. */

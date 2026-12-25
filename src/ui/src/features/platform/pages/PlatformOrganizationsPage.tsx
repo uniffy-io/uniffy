@@ -5,6 +5,7 @@ import {
   Buildings,
   CheckCircle,
   Clock,
+  Crown,
   DotsThreeVertical,
   Lifebuoy,
   MagnifyingGlass,
@@ -37,6 +38,8 @@ import { platformOrgsApi } from "@/features/platform/api/systemDirectoryApi";
 import { CreateOrganizationDialog } from "@/features/platform/components/CreateOrganizationDialog";
 import { PlatformOrgDetailDialog } from "@/features/platform/components/PlatformOrgDetailDialog";
 import { RequestSupportSessionDialog } from "@/features/platform/components/RequestSupportSessionDialog";
+import { TransferOwnershipDialog } from "@/features/platform/components/TransferOwnershipDialog";
+import type { TransferTarget } from "@/features/platform/utils/ownershipTransfer";
 import type { PlatformOrganizationSummary } from "@uniffy/proto/superadmin/v1/system_directory_pb";
 
 type PendingOrgRowAction = {
@@ -120,6 +123,7 @@ interface RowActionsProps {
   onRestore: () => void;
   onDelete: () => void;
   onSupport: () => void;
+  onTransfer: () => void;
 }
 
 function RowActions({
@@ -129,6 +133,7 @@ function RowActions({
   onRestore,
   onDelete,
   onSupport,
+  onTransfer,
 }: RowActionsProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -201,6 +206,18 @@ function RowActions({
         {!org.deletedAt && (
           <ActionMenuItem
             type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onTransfer();
+            }}
+          >
+            <Crown size={14} weight="duotone" /> Transfer ownership
+          </ActionMenuItem>
+        )}
+        {!org.deletedAt && (
+          <ActionMenuItem
+            type="button"
             destructive
             onClick={(e) => {
               e.stopPropagation();
@@ -234,6 +251,7 @@ export function PlatformOrganizationsPage() {
   const [stats, setStats] = useState<OrgStats | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [supportTarget, setSupportTarget] = useState<{ id: string; name: string } | null>(null);
+  const [transferTarget, setTransferTarget] = useState<TransferTarget | null>(null);
   const [pending, setPending] = useState<PendingOrgRowAction | null>(null);
   const [pendingBusy, setPendingBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -483,6 +501,7 @@ export function PlatformOrganizationsPage() {
                     onRestore={() => setPending({ kind: "restore", org })}
                     onDelete={() => setPending({ kind: "delete", org })}
                     onSupport={() => setSupportTarget({ id: org.id, name: org.name })}
+                    onTransfer={() => setTransferTarget({ id: org.id, name: org.name })}
                   />
                 </TableCell>
               </TableRow>
@@ -534,6 +553,14 @@ export function PlatformOrganizationsPage() {
           organizationName={supportTarget.name}
           onClose={() => setSupportTarget(null)}
           onCreated={refreshAll}
+        />
+      )}
+
+      {transferTarget && (
+        <TransferOwnershipDialog
+          organization={transferTarget}
+          onClose={() => setTransferTarget(null)}
+          onDone={refreshAll}
         />
       )}
 

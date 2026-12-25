@@ -31,6 +31,7 @@ import {
   writeAccountDeletionNotice,
 } from "@/features/auth/utils/accountDeletionNotice";
 import { restoreRefusalMessage } from "@/features/auth/utils/restoreRefusal";
+import { setPreferredTimeZone } from "@/shared/utils/timezone";
 
 const shared = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -310,7 +311,7 @@ function signInWith(credentials: { email: string; password: string }) {
   return (store.dispatch as AppDispatch)(signInWithPassword(credentials));
 }
 
-function pendingDeletion() {
+function pendingDeletion(paidPlanEnded = false) {
   return {
     result: {
       case: "pendingDeletion",
@@ -318,6 +319,7 @@ function pendingDeletion() {
         restoreToken: "restore-token",
         scheduledFor: timestampFromDate(SCHEDULED_FOR),
         secondFactorRequired: false,
+        paidPlanEnded,
       },
     },
   };
@@ -362,6 +364,7 @@ it("offers a restore and issues no session for an account scheduled for deletion
     restoreToken: "restore-token",
     scheduledFor: SCHEDULED_FOR.toISOString(),
     secondFactorRequired: false,
+    paidPlanEnded: false,
   });
 
   expect(shared.me).not.toHaveBeenCalled();
@@ -436,13 +439,35 @@ it("forgets the deletion notice once any sign-in completes", async () => {
   expect(readAccountDeletionNotice()).toBeNull();
 });
 
+it("hands on that a paid plan ended with the deletion", async () => {
+  shared.login.mockResolvedValue(pendingDeletion(true));
+
+  await expect(signInWith(password)).resolves.toMatchObject({
+    kind: "pending-deletion",
+    paidPlanEnded: true,
+  });
+});
+
 it("words the sign-in notice for a scheduled and for an immediate deletion", () => {
+  setPreferredTimeZone("Europe/Sofia");
   expect(
     accountDeletionNoticeMessage({ scheduledFor: "2027-01-13T09:00:00.000Z", immediate: false }),
   ).toBe(
-    "Your account is scheduled for deletion on Jan 13, 2027. Sign in before then to restore it.",
+    "Your account is scheduled for deletion on Jan 13, 2027, 11:00 AM GMT+2. Sign in before then to restore it.",
   );
+  setPreferredTimeZone(null);
   expect(accountDeletionNoticeMessage({ scheduledFor: null, immediate: true })).toBe(
     "Your account is being deleted. This cannot be undone.",
+  );
+});
+
+it("does not claim a deletion that got no answer, and says how to find out", () => {
+  const lost = { scheduledFor: null, unconfirmed: true };
+
+  expect(accountDeletionNoticeMessage({ ...lost, immediate: false })).toBe(
+    "Your request to delete your account got no answer, so it may have gone through. Sign in to find out. If the account is scheduled for deletion, you can restore it there.",
+  );
+  expect(accountDeletionNoticeMessage({ ...lost, immediate: true })).toBe(
+    "Your request to delete your account got no answer, so it may have gone through. Sign in to find out. If that no longer works, the account is being deleted.",
   );
 });
