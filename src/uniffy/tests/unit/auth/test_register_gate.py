@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
+from loguru import logger
+from sqlalchemy.exc import IntegrityError
 from uniffy_proto.auth.v1.auth_pb import RegisterRequest
 
 from uniffy.core.audit import email_hash
@@ -21,6 +23,8 @@ _MODULE = "uniffy.domains.auth.operations"
 _HANDLERS = "uniffy.domains.auth.handlers"
 _EMAIL = "x@y.com"
 _IP = "203.0.113.7"
+_ACCEPTED_PASSWORD = "correct-horse-battery"
+_TAKEN = "credentials_taken"
 
 
 def _exceeded() -> RateLimitExceededError:
@@ -105,6 +109,63 @@ class TestRegisterGate:
         assert _rejection_reason(gates.audit) == "setup_required"
         gates.registration_enabled.assert_not_awaited()
         session.add.assert_not_called()
+
+
+class TestRegistrationLog:
+    @pytest.fixture
+    def log(self) -> Iterator[list[str]]:
+        lines: list[str] = []
+        sink = logger.add(
+            lambda message: lines.append(f"{message} {message.record['extra']}"), level=0
+        )
+        try:
+            yield lines
+        finally:
+            logger.remove(sink)
+
+    async def test_it_names_the_account_and_not_its_address(
+        self, gates: Gates, log: list[str]
+    ) -> None:
+        ops, session = _ops()
+        with (
+            patch.object(ops, "_get_user_by_email", new=AsyncMock(return_value=None)),
+            patch.object(ops, "_get_user_by_username", new=AsyncMock(return_value=None)),
+            patch(f"{_MODULE}.hash_password", new=AsyncMock(return_value="hash")),
+        ):
+            result = await ops.register(email=_EMAIL, username="x", password=_ACCEPTED_PASSWORD)
+
+        session.commit.assert_awaited_once()
+        assert any(str(result.user_id) in line for line in log)
+        assert not any(_EMAIL in line for line in log)
+
+    async def test_an_address_taken_meanwhile_is_refused_without_being_logged(
+        self, gates: Gates, log: list[str]
+    ) -> None:
+        ops, session = _ops()
+        session.flush.side_effect = IntegrityError(
+            "INSERT", {"email": _EMAIL}, Exception(f"Key (email)=({_EMAIL}) already exists")
+        )
+        operations_class = MagicMock(return_value=ops)
+
+        @asynccontextmanager
+        async def open_session() -> AsyncIterator[MagicMock]:
+            yield session
+
+        with (
+            patch.object(ops, "_get_user_by_email", new=AsyncMock(return_value=None)),
+            patch.object(ops, "_get_user_by_username", new=AsyncMock(return_value=None)),
+            patch(f"{_MODULE}.hash_password", new=AsyncMock(return_value="hash")),
+            patch(f"{_HANDLERS}.open_session", open_session),
+            patch(f"{_HANDLERS}.AuthOperations", operations_class),
+            pytest.raises(ConnectError) as refused,
+        ):
+            await AuthHandlers(MagicMock(), MagicMock()).register(
+                RegisterRequest(email=_EMAIL, username="x", password=_ACCEPTED_PASSWORD), _ctx()
+            )
+
+        assert refused.value.code is Code.INVALID_ARGUMENT
+        assert _rejection_reason(gates.audit) == _TAKEN
+        assert log and not any(_EMAIL in line for line in log)
 
 
 class TestRegisterRateLimit:

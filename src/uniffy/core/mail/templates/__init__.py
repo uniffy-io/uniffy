@@ -105,7 +105,8 @@ TEMPLATES: dict[str, MailTemplate] = {
         name="platform/org_ownership_received",
         description=(
             "Sent to the member who became owner of a workspace because its "
-            "owner's account was erased without naming one."
+            "owner's account was erased without naming one, or because a platform "
+            "operator handed the workspace over."
         ),
     ),
     "support/session_requested": MailTemplate(

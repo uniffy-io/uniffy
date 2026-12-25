@@ -76,7 +76,7 @@ def opened(channel_id: InstrumentedAttribute[UUID], user_id: UUID) -> ColumnElem
     )
 
 
-def _took_part(channel: type[ChatChannel], user_id: UUID) -> ColumnElement[bool]:
+def took_part(channel: type[ChatChannel], user_id: UUID) -> ColumnElement[bool]:
     membership = exists(
         select(ChatChannelMember.channel_id).where(
             ChatChannelMember.channel_id == channel.id,
@@ -93,11 +93,13 @@ async def scrub_forward_snapshots(
     organization_id: UUID,
     user_id: UUID,
     display_name: str,
+    empties_orphaned_copies: bool,
 ) -> None:
-    """The copy a forward keeps of a message that is gone is emptied, whoever sent it; the copy
-    of the person's surviving message only loses their name. A forward out of a conversation
-    also quotes its title, which is built from the participants' names, and a copy of anyone's
-    message that mentions the person keeps the mention with their name taken out.
+    """The copy a forward keeps of a message that is gone is emptied, whoever sent it, unless the
+    caller keeps such copies; the copy of the person's surviving message only loses their name. A
+    forward out of a conversation also quotes its title, which is built from the participants'
+    names, and a copy of anyone's message that mentions the person keeps the mention with their
+    name taken out.
     """
     urn = build_content_urn(ContentType.USER, user_id)
     source_channel = aliased(ChatChannel)
@@ -111,7 +113,7 @@ async def scrub_forward_snapshots(
         select(source_channel.id).where(
             *is_source,
             source_channel.channel_type.in_(PERSONAL_CHANNEL_TYPES),
-            _took_part(source_channel, user_id),
+            took_part(source_channel, user_id),
         )
     )
     candidates = (
@@ -148,7 +150,8 @@ async def scrub_forward_snapshots(
             context = metadata[_FORWARD]
             snapshot = context[_SNAPSHOT]
             scrubbed = {**context, **_source_title(context, source_names)}
-            if _reference(context, "message_id") not in live_sources:
+            orphaned = _reference(context, "message_id") not in live_sources
+            if orphaned and empties_orphaned_copies:
                 scrubbed[_SNAPSHOT] = {**snapshot, **_EMPTY_SNAPSHOT}
             else:
                 kept = dict(snapshot)

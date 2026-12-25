@@ -15,6 +15,9 @@ from uniffy_proto.superadmin.v1.system_directory_pb import (
     PlatformOrgOwner as PlatformOrgOwnerProto,
 )
 from uniffy_proto.superadmin.v1.system_directory_pb import (
+    PlatformUserDeletion as PlatformUserDeletionProto,
+)
+from uniffy_proto.superadmin.v1.system_directory_pb import (
     PlatformUserDetail as PlatformUserDetailProto,
 )
 from uniffy_proto.superadmin.v1.system_directory_pb import (
@@ -25,6 +28,7 @@ from uniffy_proto.superadmin.v1.system_directory_pb import (
 )
 
 from uniffy.core.converters.proto import datetime_to_timestamp
+from uniffy.domains.platform.directory.deletion_state import PlatformUserDeletion
 from uniffy.domains.platform.directory.operations import (
     PlatformOrgDetail,
     PlatformOrgOwner,
@@ -101,6 +105,21 @@ def org_detail_to_proto(detail: PlatformOrgDetail) -> PlatformOrganizationDetail
     return msg
 
 
+def user_deletion_to_proto(deletion: PlatformUserDeletion) -> PlatformUserDeletionProto:
+    msg = PlatformUserDeletionProto(
+        erasing=deletion.erasing, attempts=deletion.attempts, overdue=deletion.overdue
+    )
+    if deletion.started_at is not None:
+        msg.started_at = datetime_to_timestamp(deletion.started_at)
+    if deletion.last_failure is not None:
+        msg.last_failure = deletion.last_failure
+    if deletion.held_at is not None:
+        msg.held_at = datetime_to_timestamp(deletion.held_at)
+    if deletion.hold_reason is not None:
+        msg.hold_reason = deletion.hold_reason
+    return msg
+
+
 def user_summary_to_proto(summary: PlatformUserSummary) -> PlatformUserSummaryProto:
     msg = PlatformUserSummaryProto(
         id=str(summary.id),
@@ -120,9 +139,9 @@ def user_summary_to_proto(summary: PlatformUserSummary) -> PlatformUserSummaryPr
     created_at = _to_timestamp(summary.created_at)
     if created_at is not None:
         msg.created_at = created_at
-    deletion_scheduled_for = _to_timestamp(summary.deletion_scheduled_for)
-    if deletion_scheduled_for is not None:
-        msg.deletion_scheduled_for = deletion_scheduled_for
+    if summary.deletion is not None:
+        msg.deletion_scheduled_for = datetime_to_timestamp(summary.deletion.scheduled_for)
+        msg.deletion = user_deletion_to_proto(summary.deletion)
     erased_at = _to_timestamp(summary.erased_at)
     if erased_at is not None:
         msg.erased_at = erased_at

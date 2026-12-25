@@ -60,6 +60,10 @@ class UnscopedTableError(RuntimeError):
     """A table is neither tied to an organization nor declared global."""
 
 
+class PurgeNotReadyError(FailedPreconditionError):
+    """Something outside still has to end first; asking again later is all it takes."""
+
+
 @dataclass(frozen=True, slots=True)
 class PurgeStep:
     table: str
@@ -180,6 +184,8 @@ async def purge_organization(
     """Each table commits on its own, so an interrupted purge resumes by simply running again.
 
     The marker set here is what makes that safe: from the first removal on, a restore is refused.
+    The session comes from ``open_maintenance_session``: one statement empties a whole table, and
+    a driver timeout would start the same delete over on every run.
     """
     organization = (
         await session.execute(
@@ -197,7 +203,7 @@ async def purge_organization(
         raise FailedPreconditionError("Only a deleted organization can be purged")
     if await billing_stop_pending(session, organization_id):
         await session.commit()
-        raise FailedPreconditionError("The organization's subscription has not ended yet")
+        raise PurgeNotReadyError("The organization's billing has not ended yet")
     if organization.purge_started_at is None:
         organization.purge_started_at = datetime.now(UTC)
         session.add(organization)

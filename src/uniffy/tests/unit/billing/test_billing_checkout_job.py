@@ -12,6 +12,7 @@ from uniffy.core.models.billing import BillingAccount, BillingPlan, BillingStatu
 from uniffy.core.models.login.organization_member import OrganizationRole
 from uniffy.core.types import generate_id
 from uniffy.domains.billing.config import BillingTaxMode, CheckoutReturn
+from uniffy.domains.billing.contact import OwnerContact
 from uniffy.domains.billing.errors import (
     BillingActorRefusedError,
     BillingCheckoutPendingError,
@@ -70,6 +71,9 @@ def _open_session(
     }
 
 
+OWNER_CONTACT = OwnerContact(email="owner@acme.example", digest="d", offered_digest=None)
+
+
 @dataclass
 class Job:
     session: MagicMock
@@ -101,7 +105,10 @@ def job(organization_prices: AsyncMock) -> Iterator[Callable[[BillingAccount], J
         patch(f"{_MODULE}.require_seats_cover_members", AsyncMock()),
         patch(f"{_MODULE}.stage_billing_account", AsyncMock()) as stage,
         patch(f"{_MODULE}.get_billing_account", AsyncMock()) as held,
+        patch(f"{_MODULE}.load_owner_contact", AsyncMock(return_value=OWNER_CONTACT)),
+        patch(f"{_MODULE}.stage_contact_offered", AsyncMock()) as offered,
     ):
+        stripe.offered = offered
 
         def build(account: BillingAccount) -> Job:
             stage.return_value = account
@@ -196,7 +203,7 @@ class TestStartCheckout:
 
     async def test_a_first_checkout_creates_the_customer_once_then_the_session(self, job) -> None:
         run = job(_account(stripe_customer_id=None))
-        run.session.scalar.side_effect = ["Acme", "owner@acme.example"]
+        run.session.scalar.side_effect = ["Acme"]
         run.stripe.create_checkout_session.return_value = {"id": "cs_new", "url": OPEN_URL}
 
         assert await run.start() == {"url": OPEN_URL}
@@ -207,6 +214,9 @@ class TestStartCheckout:
             f"uniffy:customer:{ORG_ID}:{form_digest(customer_form)}"
         )
         assert run.account.stripe_customer_id == "cus_new"
+        assert customer_form["email"] == OWNER_CONTACT.email
+        # Known as ours from the start, so it follows the owner even before the first sync.
+        run.stripe.offered.assert_awaited_once_with(run.session, ORG_ID, OWNER_CONTACT)
         form = run.stripe.create_checkout_session.await_args.args[0]
         assert form["customer"] == "cus_new"
         assert form["client_reference_id"] == str(ORG_ID)
@@ -222,7 +232,7 @@ class TestStartCheckout:
         keys = []
         for name in ("Acme", "Acme Labs"):
             run = job(_account(stripe_customer_id=None))
-            run.session.scalar.side_effect = [name, "owner@acme.example"]
+            run.session.scalar.side_effect = [name]
             run.stripe.create_checkout_session.return_value = {"id": "cs_new", "url": OPEN_URL}
             await run.start()
             keys.append(run.stripe.create_customer.await_args.kwargs["idempotency_key"])

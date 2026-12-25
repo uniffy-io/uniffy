@@ -25,10 +25,14 @@ from uniffy_proto.superadmin.v1.system_directory_pb import (
     GetOrganizationResponse,
     GetUserRequest,
     GetUserResponse,
+    HoldUserDeletionRequest,
+    HoldUserDeletionResponse,
     ListOrganizationsRequest,
     ListOrganizationsResponse,
     ListUsersRequest,
     ListUsersResponse,
+    ReleaseUserDeletionRequest,
+    ReleaseUserDeletionResponse,
     RestoreOrganizationRequest,
     RestoreOrganizationResponse,
     ScheduleUserDeletionRequest,
@@ -37,6 +41,8 @@ from uniffy_proto.superadmin.v1.system_directory_pb import (
     SetSystemAdminResponse,
     SuspendOrganizationRequest,
     SuspendOrganizationResponse,
+    TransferOrganizationOwnershipRequest,
+    TransferOrganizationOwnershipResponse,
     UnsuspendOrganizationRequest,
     UnsuspendOrganizationResponse,
     UpdateOrganizationRequest,
@@ -61,9 +67,11 @@ from uniffy.domains.platform.directory.converters import (
     user_detail_to_proto,
     user_summary_to_proto,
 )
+from uniffy.domains.platform.directory.deletions import PlatformAccountDeletionOperations
 from uniffy.domains.platform.directory.operations import (
     PlatformDirectoryOperations,
 )
+from uniffy.domains.platform.directory.ownership import PlatformOwnershipOperations
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="platform.directory.handlers")
@@ -268,6 +276,31 @@ class SystemOrganizationsHandlers:
             raise _map_domain_error(exc) from exc
         return RestoreOrganizationResponse(organization=org_detail_to_proto(detail))
 
+    async def transfer_organization_ownership(
+        self, request: TransferOrganizationOwnershipRequest, ctx: RequestContext
+    ) -> TransferOrganizationOwnershipResponse:
+        user_id = current_user_id()
+        org_id = _parse_uuid(request.organization_id, "organization_id")
+        new_owner_id = _parse_uuid(request.new_owner_user_id, "new_owner_user_id")
+        async with open_session() as session:
+            operations = PlatformOwnershipOperations(session, self.call_lifecycle)
+            detail = await operations.transfer_organization_ownership(
+                user_id=user_id,
+                organization_id=org_id,
+                new_owner_user_id=new_owner_id,
+                reason=request.reason,
+                password=request.password,
+                second_factor_code=(
+                    request.second_factor_code if request.has_field("second_factor_code") else None
+                ),
+                second_factor_method=(
+                    request.second_factor_method
+                    if request.has_field("second_factor_method")
+                    else None
+                ),
+            )
+        return TransferOrganizationOwnershipResponse(organization=org_detail_to_proto(detail))
+
 
 class SystemUsersHandlers:
     def __init__(
@@ -417,31 +450,24 @@ class SystemUsersHandlers:
     ) -> ScheduleUserDeletionResponse:
         user_id = current_user_id()
         target_id = _parse_uuid(request.user_id, "user_id")
-        try:
-            async with open_session() as session:
-                operations = PlatformDirectoryOperations(session, self.call_lifecycle)
-                detail = await operations.schedule_user_deletion(
-                    user_id=user_id,
-                    target_user_id=target_id,
-                    reason=request.reason,
-                    skip_grace=request.skip_grace,
-                    delete_authored_content=request.delete_authored_content,
-                    password=request.password if request.has_field("password") else None,
-                    second_factor_code=(
-                        request.second_factor_code
-                        if request.has_field("second_factor_code")
-                        else None
-                    ),
-                    second_factor_method=(
-                        request.second_factor_method
-                        if request.has_field("second_factor_method")
-                        else None
-                    ),
-                )
-        except ConnectError:
-            raise
-        except Exception as exc:
-            raise _map_domain_error(exc) from exc
+        async with open_session() as session:
+            operations = PlatformAccountDeletionOperations(session, self.call_lifecycle)
+            detail = await operations.schedule_user_deletion(
+                user_id=user_id,
+                target_user_id=target_id,
+                reason=request.reason,
+                skip_grace=request.skip_grace,
+                delete_authored_content=request.delete_authored_content,
+                password=request.password if request.has_field("password") else None,
+                second_factor_code=(
+                    request.second_factor_code if request.has_field("second_factor_code") else None
+                ),
+                second_factor_method=(
+                    request.second_factor_method
+                    if request.has_field("second_factor_method")
+                    else None
+                ),
+            )
         return ScheduleUserDeletionResponse(user=user_detail_to_proto(detail))
 
     async def cancel_user_deletion(
@@ -449,16 +475,33 @@ class SystemUsersHandlers:
     ) -> CancelUserDeletionResponse:
         user_id = current_user_id()
         target_id = _parse_uuid(request.user_id, "user_id")
-        try:
-            async with open_session() as session:
-                operations = PlatformDirectoryOperations(session, self.call_lifecycle)
-                detail = await operations.cancel_user_deletion(
-                    user_id=user_id,
-                    target_user_id=target_id,
-                    reason=request.reason,
-                )
-        except ConnectError:
-            raise
-        except Exception as exc:
-            raise _map_domain_error(exc) from exc
+        async with open_session() as session:
+            operations = PlatformAccountDeletionOperations(session, self.call_lifecycle)
+            detail = await operations.cancel_user_deletion(
+                user_id=user_id, target_user_id=target_id, reason=request.reason
+            )
         return CancelUserDeletionResponse(user=user_detail_to_proto(detail))
+
+    async def hold_user_deletion(
+        self, request: HoldUserDeletionRequest, ctx: RequestContext
+    ) -> HoldUserDeletionResponse:
+        user_id = current_user_id()
+        target_id = _parse_uuid(request.user_id, "user_id")
+        async with open_session() as session:
+            operations = PlatformAccountDeletionOperations(session, self.call_lifecycle)
+            detail = await operations.hold_user_deletion(
+                user_id=user_id, target_user_id=target_id, reason=request.reason
+            )
+        return HoldUserDeletionResponse(user=user_detail_to_proto(detail))
+
+    async def release_user_deletion(
+        self, request: ReleaseUserDeletionRequest, ctx: RequestContext
+    ) -> ReleaseUserDeletionResponse:
+        user_id = current_user_id()
+        target_id = _parse_uuid(request.user_id, "user_id")
+        async with open_session() as session:
+            operations = PlatformAccountDeletionOperations(session, self.call_lifecycle)
+            detail = await operations.release_user_deletion(
+                user_id=user_id, target_user_id=target_id, reason=request.reason
+            )
+        return ReleaseUserDeletionResponse(user=user_detail_to_proto(detail))

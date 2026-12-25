@@ -89,7 +89,11 @@ Adding a new domain:
   never puts a token in an error. Every provider HTTP call runs on the egress fleet, including
   sign-in exchange and account lookup. The API waits for a bounded sign-in job with sealed inputs.
   Disconnect commits locally before queueing best-effort channel stop and token revoke; cleanup
-  skips accounts whose generation changed after disconnect.
+  skips accounts whose generation changed after disconnect. The cleanup job retries a provider that
+  is unreachable, throttling or failing over about ten hours (`CLEANUP_RETRY_DELAYS_SECONDS`), checks
+  the generation again on every attempt, and leaves a grant that another live connection still runs
+  on. Its sealed payload must stay readable after the organization is purged, so work that can outlive
+  one is sealed with the deployment key.
 - **Content we ship is a file, not a literal.** Prompts, templates, catalogs and the like go in `src/uniffy/data/` (see "Shipped content"), never in a triple-quoted string or a hand-written python catalog.
 - **File size:** target 300-400 lines, soft cap 500; split into sub-modules past that.
 - **Type hints** on all functions; docstring discipline per `comment-discipline.md`.
@@ -143,6 +147,19 @@ meaningful contract.
   exists; they never cause a second write to weaken or roll back an already committed access fact.
 - Transaction correctness is proven with behavior tests for rollback, concurrent mutation, and
   post-commit degradation. Commit-call counts may guide diagnosis but are not an architectural test.
+
+## Account erasure
+
+- Every new `text`, `varchar`, JSON or text array column is classified in
+  `core/users/erasure_text.py`: in `TEXT_COLUMNS` when a person's name or address can end up in it, in
+  `MACHINE_COLUMNS` when no code path can put one there. Every column that references a user goes in
+  `USER_COLUMNS` in `core/users/erasure.py`. Guard tests fail on a column nobody decided about.
+- `MENTIONS` is enough for text that quotes people through mentions, because the relabel pass then
+  rewrites it. `OWNED` promises that the domain's own eraser finds the name, so choose it only
+  together with that code.
+- Work that reads or deletes whole tables runs on `open_maintenance_session` and calls
+  `allow_long_statements` in each transaction. On a pooled session the driver still ends the
+  statement after `DB_COMMAND_TIMEOUT`, so the caller bounds the work with its own time budget.
 
 ## Integration tests
 

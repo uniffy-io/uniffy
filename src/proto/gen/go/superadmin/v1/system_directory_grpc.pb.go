@@ -19,14 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SystemOrganizationsService_ListOrganizations_FullMethodName     = "/superadmin.v1.SystemOrganizationsService/ListOrganizations"
-	SystemOrganizationsService_GetOrganization_FullMethodName       = "/superadmin.v1.SystemOrganizationsService/GetOrganization"
-	SystemOrganizationsService_CreateOrganization_FullMethodName    = "/superadmin.v1.SystemOrganizationsService/CreateOrganization"
-	SystemOrganizationsService_UpdateOrganization_FullMethodName    = "/superadmin.v1.SystemOrganizationsService/UpdateOrganization"
-	SystemOrganizationsService_SuspendOrganization_FullMethodName   = "/superadmin.v1.SystemOrganizationsService/SuspendOrganization"
-	SystemOrganizationsService_UnsuspendOrganization_FullMethodName = "/superadmin.v1.SystemOrganizationsService/UnsuspendOrganization"
-	SystemOrganizationsService_DeleteOrganization_FullMethodName    = "/superadmin.v1.SystemOrganizationsService/DeleteOrganization"
-	SystemOrganizationsService_RestoreOrganization_FullMethodName   = "/superadmin.v1.SystemOrganizationsService/RestoreOrganization"
+	SystemOrganizationsService_ListOrganizations_FullMethodName             = "/superadmin.v1.SystemOrganizationsService/ListOrganizations"
+	SystemOrganizationsService_GetOrganization_FullMethodName               = "/superadmin.v1.SystemOrganizationsService/GetOrganization"
+	SystemOrganizationsService_CreateOrganization_FullMethodName            = "/superadmin.v1.SystemOrganizationsService/CreateOrganization"
+	SystemOrganizationsService_UpdateOrganization_FullMethodName            = "/superadmin.v1.SystemOrganizationsService/UpdateOrganization"
+	SystemOrganizationsService_SuspendOrganization_FullMethodName           = "/superadmin.v1.SystemOrganizationsService/SuspendOrganization"
+	SystemOrganizationsService_UnsuspendOrganization_FullMethodName         = "/superadmin.v1.SystemOrganizationsService/UnsuspendOrganization"
+	SystemOrganizationsService_DeleteOrganization_FullMethodName            = "/superadmin.v1.SystemOrganizationsService/DeleteOrganization"
+	SystemOrganizationsService_RestoreOrganization_FullMethodName           = "/superadmin.v1.SystemOrganizationsService/RestoreOrganization"
+	SystemOrganizationsService_TransferOrganizationOwnership_FullMethodName = "/superadmin.v1.SystemOrganizationsService/TransferOrganizationOwnership"
 )
 
 // SystemOrganizationsServiceClient is the client API for SystemOrganizationsService service.
@@ -68,6 +69,10 @@ type SystemOrganizationsServiceClient interface {
 	DeleteOrganization(ctx context.Context, in *DeleteOrganizationRequest, opts ...grpc.CallOption) (*DeleteOrganizationResponse, error)
 	// Clear “deleted_at“ and bring the org back.
 	RestoreOrganization(ctx context.Context, in *RestoreOrganizationRequest, opts ...grpc.CallOption) (*RestoreOrganizationResponse, error)
+	// Give an organization to another of its active members when its owner cannot do it. Works on a
+	// suspended organization. The operator proves their own account again, and the change is
+	// recorded in the organization's audit log. The operator gains no access to its content.
+	TransferOrganizationOwnership(ctx context.Context, in *TransferOrganizationOwnershipRequest, opts ...grpc.CallOption) (*TransferOrganizationOwnershipResponse, error)
 }
 
 type systemOrganizationsServiceClient struct {
@@ -158,6 +163,16 @@ func (c *systemOrganizationsServiceClient) RestoreOrganization(ctx context.Conte
 	return out, nil
 }
 
+func (c *systemOrganizationsServiceClient) TransferOrganizationOwnership(ctx context.Context, in *TransferOrganizationOwnershipRequest, opts ...grpc.CallOption) (*TransferOrganizationOwnershipResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TransferOrganizationOwnershipResponse)
+	err := c.cc.Invoke(ctx, SystemOrganizationsService_TransferOrganizationOwnership_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SystemOrganizationsServiceServer is the server API for SystemOrganizationsService service.
 // All implementations must embed UnimplementedSystemOrganizationsServiceServer
 // for forward compatibility.
@@ -197,6 +212,10 @@ type SystemOrganizationsServiceServer interface {
 	DeleteOrganization(context.Context, *DeleteOrganizationRequest) (*DeleteOrganizationResponse, error)
 	// Clear “deleted_at“ and bring the org back.
 	RestoreOrganization(context.Context, *RestoreOrganizationRequest) (*RestoreOrganizationResponse, error)
+	// Give an organization to another of its active members when its owner cannot do it. Works on a
+	// suspended organization. The operator proves their own account again, and the change is
+	// recorded in the organization's audit log. The operator gains no access to its content.
+	TransferOrganizationOwnership(context.Context, *TransferOrganizationOwnershipRequest) (*TransferOrganizationOwnershipResponse, error)
 	mustEmbedUnimplementedSystemOrganizationsServiceServer()
 }
 
@@ -230,6 +249,9 @@ func (UnimplementedSystemOrganizationsServiceServer) DeleteOrganization(context.
 }
 func (UnimplementedSystemOrganizationsServiceServer) RestoreOrganization(context.Context, *RestoreOrganizationRequest) (*RestoreOrganizationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RestoreOrganization not implemented")
+}
+func (UnimplementedSystemOrganizationsServiceServer) TransferOrganizationOwnership(context.Context, *TransferOrganizationOwnershipRequest) (*TransferOrganizationOwnershipResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TransferOrganizationOwnership not implemented")
 }
 func (UnimplementedSystemOrganizationsServiceServer) mustEmbedUnimplementedSystemOrganizationsServiceServer() {
 }
@@ -397,6 +419,24 @@ func _SystemOrganizationsService_RestoreOrganization_Handler(srv interface{}, ct
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SystemOrganizationsService_TransferOrganizationOwnership_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransferOrganizationOwnershipRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SystemOrganizationsServiceServer).TransferOrganizationOwnership(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SystemOrganizationsService_TransferOrganizationOwnership_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SystemOrganizationsServiceServer).TransferOrganizationOwnership(ctx, req.(*TransferOrganizationOwnershipRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SystemOrganizationsService_ServiceDesc is the grpc.ServiceDesc for SystemOrganizationsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -436,6 +476,10 @@ var SystemOrganizationsService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "RestoreOrganization",
 			Handler:    _SystemOrganizationsService_RestoreOrganization_Handler,
 		},
+		{
+			MethodName: "TransferOrganizationOwnership",
+			Handler:    _SystemOrganizationsService_TransferOrganizationOwnership_Handler,
+		},
 	},
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "superadmin/v1/system_directory.proto",
@@ -450,6 +494,8 @@ const (
 	SystemUsersService_SetSystemAdmin_FullMethodName       = "/superadmin.v1.SystemUsersService/SetSystemAdmin"
 	SystemUsersService_ScheduleUserDeletion_FullMethodName = "/superadmin.v1.SystemUsersService/ScheduleUserDeletion"
 	SystemUsersService_CancelUserDeletion_FullMethodName   = "/superadmin.v1.SystemUsersService/CancelUserDeletion"
+	SystemUsersService_HoldUserDeletion_FullMethodName     = "/superadmin.v1.SystemUsersService/HoldUserDeletion"
+	SystemUsersService_ReleaseUserDeletion_FullMethodName  = "/superadmin.v1.SystemUsersService/ReleaseUserDeletion"
 )
 
 // SystemUsersServiceClient is the client API for SystemUsersService service.
@@ -483,6 +529,11 @@ type SystemUsersServiceClient interface {
 	// Cancel a scheduled erasure and reactivate the account. Has no effect once
 	// the account is erased.
 	CancelUserDeletion(ctx context.Context, in *CancelUserDeletionRequest, opts ...grpc.CallOption) (*CancelUserDeletionResponse, error)
+	// Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+	// date passes without effect until the hold is released. Refused once the erasure has started.
+	HoldUserDeletion(ctx context.Context, in *HoldUserDeletionRequest, opts ...grpc.CallOption) (*HoldUserDeletionResponse, error)
+	// Release the hold. An erasure whose date has passed starts with the next run.
+	ReleaseUserDeletion(ctx context.Context, in *ReleaseUserDeletionRequest, opts ...grpc.CallOption) (*ReleaseUserDeletionResponse, error)
 }
 
 type systemUsersServiceClient struct {
@@ -573,6 +624,26 @@ func (c *systemUsersServiceClient) CancelUserDeletion(ctx context.Context, in *C
 	return out, nil
 }
 
+func (c *systemUsersServiceClient) HoldUserDeletion(ctx context.Context, in *HoldUserDeletionRequest, opts ...grpc.CallOption) (*HoldUserDeletionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HoldUserDeletionResponse)
+	err := c.cc.Invoke(ctx, SystemUsersService_HoldUserDeletion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *systemUsersServiceClient) ReleaseUserDeletion(ctx context.Context, in *ReleaseUserDeletionRequest, opts ...grpc.CallOption) (*ReleaseUserDeletionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReleaseUserDeletionResponse)
+	err := c.cc.Invoke(ctx, SystemUsersService_ReleaseUserDeletion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SystemUsersServiceServer is the server API for SystemUsersService service.
 // All implementations must embed UnimplementedSystemUsersServiceServer
 // for forward compatibility.
@@ -604,6 +675,11 @@ type SystemUsersServiceServer interface {
 	// Cancel a scheduled erasure and reactivate the account. Has no effect once
 	// the account is erased.
 	CancelUserDeletion(context.Context, *CancelUserDeletionRequest) (*CancelUserDeletionResponse, error)
+	// Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+	// date passes without effect until the hold is released. Refused once the erasure has started.
+	HoldUserDeletion(context.Context, *HoldUserDeletionRequest) (*HoldUserDeletionResponse, error)
+	// Release the hold. An erasure whose date has passed starts with the next run.
+	ReleaseUserDeletion(context.Context, *ReleaseUserDeletionRequest) (*ReleaseUserDeletionResponse, error)
 	mustEmbedUnimplementedSystemUsersServiceServer()
 }
 
@@ -637,6 +713,12 @@ func (UnimplementedSystemUsersServiceServer) ScheduleUserDeletion(context.Contex
 }
 func (UnimplementedSystemUsersServiceServer) CancelUserDeletion(context.Context, *CancelUserDeletionRequest) (*CancelUserDeletionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelUserDeletion not implemented")
+}
+func (UnimplementedSystemUsersServiceServer) HoldUserDeletion(context.Context, *HoldUserDeletionRequest) (*HoldUserDeletionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method HoldUserDeletion not implemented")
+}
+func (UnimplementedSystemUsersServiceServer) ReleaseUserDeletion(context.Context, *ReleaseUserDeletionRequest) (*ReleaseUserDeletionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReleaseUserDeletion not implemented")
 }
 func (UnimplementedSystemUsersServiceServer) mustEmbedUnimplementedSystemUsersServiceServer() {}
 func (UnimplementedSystemUsersServiceServer) testEmbeddedByValue()                            {}
@@ -803,6 +885,42 @@ func _SystemUsersService_CancelUserDeletion_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SystemUsersService_HoldUserDeletion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HoldUserDeletionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SystemUsersServiceServer).HoldUserDeletion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SystemUsersService_HoldUserDeletion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SystemUsersServiceServer).HoldUserDeletion(ctx, req.(*HoldUserDeletionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SystemUsersService_ReleaseUserDeletion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReleaseUserDeletionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SystemUsersServiceServer).ReleaseUserDeletion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SystemUsersService_ReleaseUserDeletion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SystemUsersServiceServer).ReleaseUserDeletion(ctx, req.(*ReleaseUserDeletionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SystemUsersService_ServiceDesc is the grpc.ServiceDesc for SystemUsersService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -841,6 +959,14 @@ var SystemUsersService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelUserDeletion",
 			Handler:    _SystemUsersService_CancelUserDeletion_Handler,
+		},
+		{
+			MethodName: "HoldUserDeletion",
+			Handler:    _SystemUsersService_HoldUserDeletion_Handler,
+		},
+		{
+			MethodName: "ReleaseUserDeletion",
+			Handler:    _SystemUsersService_ReleaseUserDeletion_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

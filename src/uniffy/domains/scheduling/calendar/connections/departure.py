@@ -40,6 +40,8 @@ class ConnectionDeparture:
 
     async def run(self) -> None:
         organization_id, user_id = self.scope.organization_id, self.scope.user_id
+        if not self.scope.organization_continues:
+            await self._withdraw_former_members()
         owned = (
             CalendarConnection.organization_id == organization_id,
             CalendarConnection.owner_id == user_id,
@@ -49,7 +51,9 @@ class ConnectionDeparture:
         )
         for connection_id in connection_ids.all():
             await self._disconnect(connection_id)
-            if self.scope.organization_continues:
+            # Copies from the person's own account are not work of the organization, so they go
+            # for someone who had left as well.
+            if self.scope.organization_continues or self.scope.membership_ended:
                 await self._empty_mirrors(connection_id)
             # Last, so an interrupted run still finds which calendars were this account's mirrors.
             await self.session.execute(
@@ -78,7 +82,37 @@ class ConnectionDeparture:
         if connection is None or connection.status == ConnectionStatus.DISCONNECTED:
             await self.session.rollback()
             return
-        staged = await stage_disconnect(self.session, connection, actor_user_id=self.scope.user_id)
+        await self._withdraw(connection, actor_user_id=self.scope.user_id)
+
+    async def _withdraw_former_members(self) -> None:
+        """Nobody is left, so the organization may be purged next. People who left it earlier can
+        still have an account connected, and the purge would drop its tokens without a word to
+        the provider. Each account commits on its own and is found by its state.
+        """
+        while True:
+            connection = await self.session.scalar(
+                select(CalendarConnection)
+                .where(
+                    CalendarConnection.organization_id == self.scope.organization_id,
+                    CalendarConnection.owner_id != self.scope.user_id,
+                    CalendarConnection.status != ConnectionStatus.DISCONNECTED,
+                )
+                .order_by(CalendarConnection.id)
+                .limit(1)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if connection is None:
+                await self.session.commit()
+                return
+            await self._withdraw(connection, actor_user_id=None)
+
+    async def _withdraw(self, connection: CalendarConnection, *, actor_user_id: UUID | None) -> None:
+        # The last person of an organization takes it along, and an account erased after them may
+        # still wait for its provider then.
+        staged = await stage_disconnect(
+            self.session, connection, actor_user_id=actor_user_id, outlives_organization=True
+        )
         await self.session.commit()
         await finish_disconnect(staged)
 

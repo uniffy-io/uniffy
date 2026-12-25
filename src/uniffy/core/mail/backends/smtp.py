@@ -58,7 +58,8 @@ class SmtpBackend(MailBackend):
                 "smtp send failed",
                 component="mail",
                 host=host,
-                error=str(exc),
+                # The server's text quotes the recipient.
+                error_type=type(exc).__name__,
             )
             return MailResult(success=False, error=str(exc))
 

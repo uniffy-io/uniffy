@@ -38,9 +38,7 @@ def test_a_directory_that_manages_the_membership_outranks_every_other_outcome(
     role: OrganizationRole,
 ) -> None:
     """Whatever the person's role, the account in that organization is the directory's to end."""
-    assert outcome_for(role, 0, 0, directory_managed=True) is (
-        OrganizationOutcome.DIRECTORY_MANAGED
-    )
+    assert outcome_for(role, 0, 0, directory_managed=True) is (OrganizationOutcome.DIRECTORY_MANAGED)
     assert outcome_for(role, 5, 5, other_active_owner_count=1, directory_managed=True) is (
         OrganizationOutcome.DIRECTORY_MANAGED
     )

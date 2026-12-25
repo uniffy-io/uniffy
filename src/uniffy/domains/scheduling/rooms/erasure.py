@@ -20,6 +20,7 @@ from uniffy.core.users.erasure import (
     ErasureServices,
     register_organization_eraser,
 )
+from uniffy.core.users.relabel import relabel_content
 from uniffy.domains.bookmarks.purge import stage_bookmark_purge
 from uniffy.domains.permissions.purge import stage_grant_purge
 from uniffy.domains.permissions.requests.purge import stage_access_request_purge
@@ -56,10 +57,20 @@ class _RoomErasure:
     async def run(self) -> None:
         await self._settle_bookings()
         await self._settle_rooms()
+        await relabel_content(
+            self.session,
+            self.scope.organization_id,
+            self.scope.user_id,
+            Room,
+            self.rooms._index_for_search,
+        )
 
     async def _settle_bookings(self) -> None:
         organization_id, user_id = self.scope.organization_id, self.scope.user_id
         own = (RoomBooking.organization_id == organization_id, RoomBooking.user_id == user_id)
+        if self.scope.membership_ended:
+            # The organization kept these reservations when the person left.
+            return
         if not self.scope.organization_continues:
             await self.session.execute(delete(RoomBooking).where(*own))
             await self.session.commit()
@@ -118,6 +129,8 @@ class _RoomErasure:
             )
             if successor_id is not None:
                 return
+        if self.scope.membership_ended:
+            return
         if self.scope.organization_continues and await self.succession.others_can_reach(
             organization_id,
             ContentType.ROOM,

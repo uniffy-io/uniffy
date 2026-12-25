@@ -37,6 +37,15 @@ class LastSystemAdminError(FailedPreconditionError):
         super().__init__("Make another account a platform operator before deleting this one")
 
 
+class AccountErasureStartedError(FailedPreconditionError):
+    """A hold only keeps an erasure from starting; it cannot stop one halfway."""
+
+    error_reason = "account_erasure_started"
+
+    def __init__(self) -> None:
+        super().__init__("The erasure of this account has already started")
+
+
 class AccountDeletionNotCancellableError(FailedPreconditionError):
     """The erasure has started or finished, or only an operator may undo it."""
 

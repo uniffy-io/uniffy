@@ -1,5 +1,7 @@
 """What deleting an account would do to each organization its owner belongs to."""
 
+from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
@@ -8,10 +10,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from uniffy.core.models.integrations import IntegrationConnection
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
 from uniffy.core.models.login.user import User
+from uniffy.domains.billing.lifecycle import paid_organization_ids
 from uniffy.domains.directory.management import directory_managed_organization_ids
+from uniffy.domains.organizations.security import SecurityOperations
 
 
 class OrganizationOutcome(StrEnum):
@@ -29,6 +34,18 @@ class OrganizationDisposition:
     role: OrganizationRole
     outcome: OrganizationOutcome
     other_active_member_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class OrganizationConsequences:
+    """What the deletion means inside one organization, beyond how the person leaves it."""
+
+    disposition: OrganizationDisposition
+    # Never true for an organization the deletion takes along: nothing is kept there.
+    authored_content_kept: bool
+    paid_plan_ends: bool
+    # Names of the connections that go on running on the person's own credential.
+    integration_connections: tuple[str, ...]
 
 
 def outcome_for(
@@ -118,6 +135,58 @@ async def organization_dispositions(
         )
         for org, role, active, returning, owners in rows
     ]
+
+
+async def organization_consequences(
+    session: AsyncSession, user_id: UUID, dispositions: Sequence[OrganizationDisposition]
+) -> list[OrganizationConsequences]:
+    connections = await _integration_connection_names(session, user_id)
+    ending = [
+        item.organization_id for item in dispositions if item.outcome == OrganizationOutcome.DELETED
+    ]
+    paid = await paid_organization_ids(session, ending)
+    security = SecurityOperations(session)
+    return [
+        OrganizationConsequences(
+            disposition=item,
+            authored_content_kept=(
+                item.outcome != OrganizationOutcome.DELETED
+                and not (await security.get(item.organization_id)).authored_content_erasure_allowed
+            ),
+            paid_plan_ends=item.organization_id in paid,
+            integration_connections=tuple(connections.get(item.organization_id, ())),
+        )
+        for item in dispositions
+    ]
+
+
+async def _integration_connection_names(
+    session: AsyncSession, user_id: UUID
+) -> dict[UUID, list[str]]:
+    rows = await session.execute(
+        select(IntegrationConnection.organization_id, IntegrationConnection.name)
+        .where(IntegrationConnection.created_by == user_id)
+        .order_by(IntegrationConnection.name)
+    )
+    names: defaultdict[UUID, list[str]] = defaultdict(list)
+    for organization_id, name in rows:
+        names[organization_id].append(name)
+    return names
+
+
+async def former_organization_names(session: AsyncSession, user_id: UUID) -> list[str]:
+    """Organizations the person left or was removed from; what they made there is not theirs."""
+    rows = await session.execute(
+        select(Organization.name)
+        .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+        .where(
+            OrganizationMember.user_id == user_id,
+            OrganizationMember.is_active.is_(False),
+            Organization.deleted_at.is_(None),
+        )
+        .order_by(Organization.name, Organization.id)
+    )
+    return list(rows.scalars().all())
 
 
 async def is_last_active_system_admin(session: AsyncSession, user: User) -> bool:

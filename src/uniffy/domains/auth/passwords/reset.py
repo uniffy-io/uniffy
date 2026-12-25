@@ -34,7 +34,7 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from uniffy.core.audit import client_ip_for_rate_limit, write_audit_event
+from uniffy.core.audit import client_ip_for_rate_limit, email_hash, write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.passwords.crypto import hash_password
 from uniffy.core.auth.revocation import mark_sessions_revoked, mark_token_version_revoked
@@ -137,7 +137,7 @@ class PasswordResetOperations:
             return
 
         await check_rate_limit(
-            key=f"rl:auth:reset:email:{normalized}",
+            key=f"rl:auth:reset:email:{email_hash(normalized)}",
             limit=RESET_REQUEST_LIMIT_EMAIL,
             window_seconds=RESET_REQUEST_WINDOW_SECONDS,
             resource="password reset requests (per email)",
@@ -169,7 +169,9 @@ class PasswordResetOperations:
 
         primary_org_id, primary_org = await self._resolve_primary_org(user.id)
 
-        if primary_org_id is not None:
+        # An inactive account got this far because it awaits its erasure. The reset is the only way
+        # back into it for someone who forgot the password, so no organization can turn that off.
+        if primary_org_id is not None and user.is_active:
             security = await SecurityOperations(self._session).get(primary_org_id)
             if not security.password_reset_enabled:
                 await write_audit_event(
@@ -343,13 +345,17 @@ class PasswordResetOperations:
         self,
         user_id: UUID,
     ) -> tuple[UUID | None, Organization | None]:
-        """Lowest-``joined_at`` active membership; falls back to ``(None, None)``."""
+        """Lowest-``joined_at`` active membership of an organization that still exists.
+
+        A deleted organization neither decides for the account nor sends its mail.
+        """
         result = await self._session.execute(
             select(OrganizationMember, Organization)
             .join(Organization, Organization.id == OrganizationMember.organization_id)
             .where(
                 OrganizationMember.user_id == user_id,
                 OrganizationMember.is_active.is_(True),
+                Organization.deleted_at.is_(None),
             )
             .order_by(OrganizationMember.joined_at.asc())
             .limit(1)

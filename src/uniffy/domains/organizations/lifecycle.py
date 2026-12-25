@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.audit import write_audit_event
@@ -27,6 +27,7 @@ from uniffy.core.models.login.user import User
 from uniffy.core.realtime.publisher import publish_membership_revoke_safe
 from uniffy.core.search import SearchIndexer
 from uniffy.domains.billing.lifecycle import (
+    queue_billing_contact_sync,
     queue_deleted_organization_cancel,
     stage_restored_organization_caps,
 )
@@ -145,55 +146,140 @@ async def transfer_ownership(
     if new_owner_user_id == owner_user_id:
         raise ValidationError("new_owner_user_id", "Already the owner")
 
-    # One statement in a fixed order, so two concurrent transfers cannot deadlock.
+    members = await _lock_members(
+        session, org_id, OrganizationMember.user_id.in_([owner_user_id, new_owner_user_id])
+    )
+    previous = members.get(owner_user_id)
+    if previous is None or not previous[0].is_active or previous[0].role != OrganizationRole.OWNER:
+        raise PermissionDeniedError("Requires organization owner privileges")
+    previous_owner = previous[0]
+    new_owner = _require_eligible_owner(members, new_owner_user_id)
+    await _stage_transfer(
+        session, [previous_owner], new_owner, org_id=org_id, actor_user_id=owner_user_id
+    )
+    await session.commit()
+    await session.refresh(new_owner)
+    await session.refresh(previous_owner)
+    await queue_billing_contact_sync(session, org_id)
+    return new_owner, previous_owner
+
+
+async def transfer_ownership_by_operator(
+    session: AsyncSession,
+    *,
+    operator_user_id: UUID,
+    org_id: UUID,
+    new_owner_user_id: UUID,
+    reason: str,
+) -> None:
+    """For an owner who cannot hand over: locked out, gone, or in a suspended organization.
+
+    Everyone who owned it stays on as ADMIN. The caller has established that the actor is a
+    platform operator, whose own access to the organization does not change.
+    """
+    organization = (
+        await session.execute(
+            select(Organization)
+            .where(Organization.id == org_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if organization is None:
+        raise NotFoundError("Organization", str(org_id))
+    if organization.deleted_at is not None:
+        raise ValidationError("organization", "Cannot transfer a deleted organization")
+
+    involved = or_(
+        OrganizationMember.user_id == new_owner_user_id,
+        and_(
+            OrganizationMember.role == OrganizationRole.OWNER,
+            OrganizationMember.is_active.is_(True),
+        ),
+    )
+    # The first pass waits for a transfer already in progress; only the second sees its new owner.
+    await _lock_members(session, org_id, involved)
+    members = await _lock_members(session, org_id, involved)
+    new_owner = _require_eligible_owner(members, new_owner_user_id)
+    if new_owner.role == OrganizationRole.OWNER:
+        raise ValidationError("new_owner_user_id", "Already the owner")
+    await _stage_transfer(
+        session,
+        [member for member, _ in members.values() if member.user_id != new_owner_user_id],
+        new_owner,
+        org_id=org_id,
+        actor_user_id=operator_user_id,
+        operator_reason=reason,
+    )
+    await session.commit()
+    await enqueue_ownership_received_email(
+        session, org_id=org_id, new_owner_user_id=new_owner_user_id, by_operator=True
+    )
+    await queue_billing_contact_sync(session, org_id)
+
+
+type _LockedMembers = dict[UUID, tuple[OrganizationMember, User]]
+
+
+async def _lock_members(
+    session: AsyncSession, org_id: UUID, condition: ColumnElement[bool]
+) -> _LockedMembers:
+    """One statement in a fixed order, so two concurrent transfers cannot deadlock."""
     rows = (
         await session.execute(
             select(OrganizationMember, User)
             .join(User, User.id == OrganizationMember.user_id)
-            .where(
-                OrganizationMember.organization_id == org_id,
-                OrganizationMember.user_id.in_([owner_user_id, new_owner_user_id]),
-            )
+            .where(OrganizationMember.organization_id == org_id, condition)
             .order_by(OrganizationMember.user_id)
             .with_for_update(of=OrganizationMember, key_share=True)
             .execution_options(populate_existing=True)
         )
     ).all()
-    by_user = {member.user_id: (member, user) for member, user in rows}
+    return {member.user_id: (member, user) for member, user in rows}
 
-    previous = by_user.get(owner_user_id)
-    if previous is None or not previous[0].is_active or previous[0].role != OrganizationRole.OWNER:
-        raise PermissionDeniedError("Requires organization owner privileges")
-    target = by_user.get(new_owner_user_id)
+
+def _require_eligible_owner(members: _LockedMembers, user_id: UUID) -> OrganizationMember:
+    target = members.get(user_id)
     if target is None or not target[0].is_active:
-        raise NotFoundError("Member", str(new_owner_user_id))
+        raise NotFoundError("Member", str(user_id))
     if not target[1].is_active:
         raise PermissionDeniedError("Ownership can only go to an active account")
+    return target[0]
 
-    previous_owner, new_owner = previous[0], target[0]
-    # Written before the swap so the actor's role snapshot reads OWNER.
-    await write_audit_event(
-        session,
-        organization_id=org_id,
-        actor_user_id=owner_user_id,
-        action=Action.ORGANIZATION_OWNERSHIP_TRANSFERRED,
-        resource_type=AuditResourceType.ORGANIZATION,
-        resource_id=org_id,
-        details={
-            "previous_owner_user_id": str(owner_user_id),
-            "new_owner_user_id": str(new_owner_user_id),
-        },
-    )
+
+async def _stage_transfer(
+    session: AsyncSession,
+    previous_owners: list[OrganizationMember],
+    new_owner: OrganizationMember,
+    *,
+    org_id: UUID,
+    actor_user_id: UUID,
+    operator_reason: str | None = None,
+) -> None:
+    # Written before the swap so the actor's role snapshot reads OWNER. One event per owner who
+    # handed over, or a single one when the organization had lost its last owner.
+    previous_ids = [str(member.user_id) for member in previous_owners] or [None]
+    for previous_id in previous_ids:
+        details: dict[str, Any] = {
+            "previous_owner_user_id": previous_id,
+            "new_owner_user_id": str(new_owner.user_id),
+        }
+        if operator_reason is not None:
+            details |= {"by_operator": True, "reason": operator_reason}
+        await write_audit_event(
+            session,
+            organization_id=org_id,
+            actor_user_id=actor_user_id,
+            action=Action.ORGANIZATION_OWNERSHIP_TRANSFERRED,
+            resource_type=AuditResourceType.ORGANIZATION,
+            resource_id=org_id,
+            details=details,
+        )
     now = datetime.now(UTC)
     new_owner.role = OrganizationRole.OWNER
     new_owner.updated_at = now
-    previous_owner.role = OrganizationRole.ADMIN
-    previous_owner.updated_at = now
-
-    await session.commit()
-    await session.refresh(new_owner)
-    await session.refresh(previous_owner)
-    return new_owner, previous_owner
+    for member in previous_owners:
+        member.role = OrganizationRole.ADMIN
+        member.updated_at = now
 
 
 async def stage_ownership_succession(
@@ -255,9 +341,12 @@ async def stage_ownership_succession(
 
 
 async def enqueue_ownership_received_email(
-    session: AsyncSession, *, org_id: UUID, new_owner_user_id: UUID
-) -> None:
-    """Nobody chose the new owner, so they learn it from us instead of from the admin pages."""
+    session: AsyncSession, *, org_id: UUID, new_owner_user_id: UUID, by_operator: bool = False
+) -> bool:
+    """No colleague chose the new owner, so they learn it from us and not from the admin pages.
+
+    False when the queue refused the mail; the ownership it reports is already committed.
+    """
     row = (
         await session.execute(
             select(Organization.name, User.email)
@@ -267,14 +356,14 @@ async def enqueue_ownership_received_email(
         )
     ).one_or_none()
     if row is None:
-        return
+        return True
     org_name, email = row
     try:
         await enqueue_job(
             SEND_EMAIL,
             email,
             _OWNERSHIP_RECEIVED_TEMPLATE,
-            dumps_str({"org_name": org_name}),
+            dumps_str({"org_name": org_name, "by_operator": by_operator}),
             organization_id=str(org_id),
             idempotency_key=f"{_OWNERSHIP_RECEIVED_TEMPLATE}/{org_id}/{new_owner_user_id}",
             user_id=str(new_owner_user_id),
@@ -283,6 +372,8 @@ async def enqueue_ownership_received_email(
         logger.opt(exception=True).warning(
             "ownership received email was not queued", org_id=str(org_id)
         )
+        return False
+    return True
 
 
 async def active_member_ids(session: AsyncSession, org_id: UUID) -> list[UUID]:

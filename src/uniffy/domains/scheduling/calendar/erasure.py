@@ -23,6 +23,7 @@ from uniffy.core.users.erasure import (
     ErasureServices,
     register_organization_eraser,
 )
+from uniffy.core.users.relabel import relabel_content
 from uniffy.domains.bookmarks.purge import stage_bookmark_purge
 from uniffy.domains.permissions.purge import stage_grant_purge
 from uniffy.domains.permissions.requests.purge import stage_access_request_purge
@@ -79,6 +80,13 @@ class _CalendarErasure:
             )
         )
         await self.session.commit()
+        await relabel_content(
+            self.session,
+            self.scope.organization_id,
+            self.scope.user_id,
+            Calendar,
+            self.calendars._index_for_search,
+        )
 
     async def _settle_calendars(self) -> None:
         after: UUID | None = None
@@ -114,6 +122,8 @@ class _CalendarErasure:
             if successor_id is not None:
                 # Its events stay on it; the organized-events pass gives them the new owner.
                 return
+        if self.scope.membership_ended:
+            return
         # A person's own default calendar always goes; colleagues' events on it are sent home.
         if (
             self.scope.organization_continues
@@ -274,7 +284,7 @@ class _CalendarErasure:
                 keeper_id = await self._calendar_keeper(event_id)
                 if keeper_id is not None:
                     await self.events.hand_over(event_id, keeper_id)
-                else:
+                elif not self.scope.membership_ended:
                     await self.events.withdraw(event_id)
             after = event_ids[-1]
 

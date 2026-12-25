@@ -1,5 +1,7 @@
 """The workspace deletion mail tells an owner deletion apart from an operator deletion."""
 
+import pytest
+
 from uniffy.core.mail.rendering import render_template
 from uniffy.core.mail.templates import get_template
 
@@ -73,3 +75,23 @@ class TestOrgDeleted:
 
         assert without_flag == operator
         assert OPERATOR_BODY in without_flag.text
+
+
+class TestOwnershipReceived:
+    @pytest.mark.parametrize(
+        ("by_operator", "cause", "other_cause"),
+        [
+            (True, "A platform operator made you the owner", "account was deleted"),
+            (False, "account was deleted", "A platform operator made you the owner"),
+        ],
+    )
+    async def test_it_says_how_the_ownership_came_about(
+        self, by_operator: bool, cause: str, other_cause: str
+    ) -> None:
+        rendered = await render_template(
+            "platform/org_ownership_received", {"org_name": "Acme", "by_operator": by_operator}
+        )
+
+        for body in (rendered.text, rendered.html):
+            assert cause in body
+            assert other_cause not in body

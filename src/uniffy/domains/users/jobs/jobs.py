@@ -2,12 +2,13 @@
 
 import asyncio
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any, cast
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import select, update
+from sqlalchemy import func, select
 
 from uniffy.core.jobs.locks import acquire_owned_job_lock, release_owned_job_lock
 from uniffy.core.models.login.account_deletion import (
@@ -16,19 +17,17 @@ from uniffy.core.models.login.account_deletion import (
     AccountDeletionStatus,
 )
 from uniffy.core.models.login.organization_member import OrganizationMember
-from uniffy.core.models.login.user import User
 from uniffy.core.realtime.buffer import UPDATE_BUFFER_CTX_KEY, UpdateBuffer
 from uniffy.core.search import SEARCH_INDEXER_CTX_KEY
 from uniffy.core.storage import OBJECT_STORAGE_CTX_KEY, ObjectStorage
 from uniffy.domains.calls.lifecycle import CALL_LIFECYCLE_CTX_KEY
-from uniffy.domains.users.deletion.mail import (
-    REMINDER_TEMPLATE,
-    enqueue_account_mail,
-    format_mail_date,
-)
-from uniffy.domains.users.erasure.ledger import reschedule_resurrected_accounts
+from uniffy.domains.users.erasure.completion import settle_completion_addresses
+from uniffy.domains.users.erasure.failures import failure_fields
+from uniffy.domains.users.erasure.metrics import ERASURES_OVERDUE, OLDEST_OVERDUE_ERASURE_AGE
 from uniffy.domains.users.erasure.pipeline import AccountErasure
-from uniffy.infrastructure.database.session import open_session
+from uniffy.domains.users.erasure.restore import LedgerOutcome, reconcile_with_ledger
+from uniffy.domains.users.jobs.reminders import send_reminders
+from uniffy.infrastructure.database.session import open_maintenance_session, open_session
 from uniffy.infrastructure.valkey.ops import get_ops_client
 
 logger = logger.bind(component="users.jobs.jobs")
@@ -44,55 +43,79 @@ _FAILURE_RECORD_SLACK_SECONDS = 60
 _MAX_ERASURES_PER_RUN = 1000
 # Accounts erased side by side, each through its own database session.
 _ERASURE_LANES = 3
-_MAX_REMINDER_BATCHES = 40
-REMINDER_LEAD = timedelta(days=3)
+
+
+class RunStatus(StrEnum):
+    SUCCESS = "success"
+    # Something was left for the next run: a failed erasure, or a ledger that could not be read.
+    INCOMPLETE = "incomplete"
+    SKIPPED = "skipped"
 
 
 async def process_account_deletions(ctx: dict[str, Any]) -> dict[str, Any]:
     """One failed erasure stays in ERASING for the next run and does not hold back the others."""
     client = get_ops_client()
     if client is None:
-        return {"status": "skipped", "reason": "lock_unavailable"}
+        return {"status": RunStatus.SKIPPED.value, "reason": "lock_unavailable"}
     lock_token = await acquire_owned_job_lock(client, _LOCK_KEY, _LOCK_TTL_SECONDS)
     if lock_token is None:
-        return {"status": "skipped", "reason": "lock_held"}
+        return {"status": RunStatus.SKIPPED.value, "reason": "lock_held"}
     try:
         started = time.monotonic()
-        reminded = await _send_reminders()
-        reapplied = await _reapply_after_restore(ctx)
-        erased, failed = await _erase_due(ctx, started)
+        # Before the reminders and the erasures: a restored backup may bring back requests that
+        # were withdrawn since.
+        ledger = await _reconcile(ctx)
+        reminded = await send_reminders()
+        erased, failed = await _erase_due(ctx, started, only_started=ledger is None)
+        overdue = await _publish_overdue()
+        async with open_session() as session:
+            confirmed = await settle_completion_addresses(session)
+        complete = failed == 0 and ledger is not None
+        outcome = ledger or LedgerOutcome()
         return {
-            "status": "success",
+            "status": (RunStatus.SUCCESS if complete else RunStatus.INCOMPLETE).value,
             "erased": erased,
             "failed": failed,
+            "overdue": overdue,
             "reminded": reminded,
-            "reapplied": reapplied,
+            "confirmed": confirmed,
+            "ledger_read": ledger is not None,
+            "cancelled": outcome.cancelled,
+            "reapplied": outcome.reapplied,
+            "recreated": outcome.recreated,
+            "held": outcome.held,
         }
     finally:
         await release_owned_job_lock(client, _LOCK_KEY, lock_token)
 
 
-async def _reapply_after_restore(ctx: dict[str, Any]) -> int:
-    """An unreadable ledger must not stop the accounts that are due today."""
+async def _reconcile(ctx: dict[str, Any]) -> LedgerOutcome | None:
+    """None when the ledger gave no answer. No erasure may start then, because the person may have
+    withdrawn the request; one that already started has nothing left to withdraw and goes on.
+    """
     try:
         async with open_session() as session:
-            return await reschedule_resurrected_accounts(
-                session, cast(ObjectStorage, ctx[OBJECT_STORAGE_CTX_KEY])
+            return await reconcile_with_ledger(
+                session,
+                cast(ObjectStorage, ctx[OBJECT_STORAGE_CTX_KEY]),
+                call_lifecycle=ctx[CALL_LIFECYCLE_CTX_KEY],
             )
-    except Exception:
-        logger.opt(exception=True).error("erasure ledger reconciliation failed")
-        return 0
+    except Exception as exc:
+        logger.error("account deletion ledger was not reconciled", **failure_fields(exc))
+        return None
 
 
-async def _due_batch(attempted: set[UUID]) -> list[UUID]:
+async def _due_batch(attempted: set[UUID], *, only_started: bool) -> list[UUID]:
     """Accounts that failed before come after the ones never tried, so they cannot starve them."""
+    statuses = (AccountDeletionStatus.ERASING,) if only_started else OPEN_DELETION_STATUSES
     async with open_session() as session:
         return list(
             (
                 await session.execute(
                     select(AccountDeletion.id)
                     .where(
-                        AccountDeletion.status.in_(OPEN_DELETION_STATUSES),
+                        AccountDeletion.status.in_(statuses),
+                        AccountDeletion.held_at.is_(None),
                         AccountDeletion.scheduled_for <= datetime.now(UTC),
                         AccountDeletion.id.not_in(attempted),
                     )
@@ -120,6 +143,24 @@ async def _organizations_of(deletion_id: UUID) -> set[UUID]:
         )
 
 
+async def _publish_overdue() -> int:
+    """Read after the run, so what it could not finish is all that counts."""
+    now = datetime.now(UTC)
+    async with open_session() as session:
+        overdue, oldest = (
+            await session.execute(
+                select(func.count(), func.min(AccountDeletion.scheduled_for)).where(
+                    AccountDeletion.status.in_(OPEN_DELETION_STATUSES),
+                    AccountDeletion.held_at.is_(None),
+                    AccountDeletion.scheduled_for <= now,
+                )
+            )
+        ).one()
+    ERASURES_OVERDUE.set(overdue)
+    OLDEST_OVERDUE_ERASURE_AGE.set((now - oldest).total_seconds() if oldest is not None else 0)
+    return overdue
+
+
 class _ErasureLanes:
     """Erases due accounts side by side, never two that share an organization.
 
@@ -127,9 +168,10 @@ class _ErasureLanes:
     the organization they were the last two members of would never be purged.
     """
 
-    def __init__(self, ctx: dict[str, Any], deadline: float) -> None:
+    def __init__(self, ctx: dict[str, Any], deadline: float, *, only_started: bool = False) -> None:
         self._ctx = ctx
         self._deadline = deadline
+        self._only_started = only_started
         self._attempted: set[UUID] = set()
         self._running: dict[asyncio.Task[bool], tuple[UUID, set[UUID]]] = {}
         self.erased = 0
@@ -139,7 +181,9 @@ class _ErasureLanes:
         try:
             while len(self._attempted) < _MAX_ERASURES_PER_RUN:
                 due_ids = (
-                    await _due_batch(self._attempted) if time.monotonic() < self._deadline else []
+                    await _due_batch(self._attempted, only_started=self._only_started)
+                    if time.monotonic() < self._deadline
+                    else []
                 )
                 if not due_ids and not self._running:
                     break
@@ -179,14 +223,16 @@ class _ErasureLanes:
             try:
                 if task.result():
                     self.erased += 1
-            except Exception:
+            except Exception as exc:
                 self.failed += 1
-                logger.opt(exception=True).warning(
-                    "account erasure left for the next run", deletion_id=str(deletion_id)
+                logger.warning(
+                    "account erasure left for the next run",
+                    deletion_id=str(deletion_id),
+                    error_type=type(exc).__name__,
                 )
 
 
-async def _erase_due(ctx: dict[str, Any], started: float) -> tuple[int, int]:
+async def _erase_due(ctx: dict[str, Any], started: float, *, only_started: bool) -> tuple[int, int]:
     # An erasure that starts must be able to use its whole budget before the job times out.
     deadline = (
         started
@@ -194,11 +240,11 @@ async def _erase_due(ctx: dict[str, Any], started: float) -> tuple[int, int]:
         - _ERASURE_BUDGET_SECONDS
         - _FAILURE_RECORD_SLACK_SECONDS
     )
-    return await _ErasureLanes(ctx, deadline).run()
+    return await _ErasureLanes(ctx, deadline, only_started=only_started).run()
 
 
 async def _erase_one(ctx: dict[str, Any], deletion_id: UUID) -> bool:
-    async with open_session() as session:
+    async with open_maintenance_session() as session:
         return await AccountErasure(
             session,
             storage=cast(ObjectStorage, ctx[OBJECT_STORAGE_CTX_KEY]),
@@ -206,72 +252,3 @@ async def _erase_one(ctx: dict[str, Any], deletion_id: UUID) -> bool:
             call_lifecycle=ctx[CALL_LIFECYCLE_CTX_KEY],
             buffer=cast(UpdateBuffer, ctx[UPDATE_BUFFER_CTX_KEY]),
         ).run(deletion_id, budget_seconds=_ERASURE_BUDGET_SECONDS)
-
-
-async def _send_reminders() -> int:
-    sent = 0
-    for _ in range(_MAX_REMINDER_BATCHES):
-        claimed, queued = await _send_reminder_batch()
-        sent += queued
-        # A queue that refused one mail refuses the rest; the next run tries them again.
-        if claimed < _BATCH_SIZE or queued < claimed:
-            break
-    return sent
-
-
-async def _send_reminder_batch() -> tuple[int, int]:
-    """The reminder mark commits before the mail is queued, so a retry never sends it twice.
-
-    A mail the queue refused gets its mark back, so the next run tries it again.
-    """
-    now = datetime.now(UTC)
-    async with open_session() as session:
-        rows = (
-            await session.execute(
-                select(AccountDeletion, User.email)
-                .join(User, User.id == AccountDeletion.user_id)
-                .where(
-                    AccountDeletion.status == AccountDeletionStatus.PENDING,
-                    AccountDeletion.reminder_sent_at.is_(None),
-                    AccountDeletion.was_active.is_(True),
-                    AccountDeletion.scheduled_for > now,
-                    AccountDeletion.scheduled_for <= now + REMINDER_LEAD,
-                    # A request with a shorter grace period than the lead was confirmed moments ago.
-                    AccountDeletion.requested_at < AccountDeletion.scheduled_for - REMINDER_LEAD,
-                )
-                .order_by(AccountDeletion.scheduled_for)
-                .limit(_BATCH_SIZE)
-                .with_for_update(of=AccountDeletion, skip_locked=True)
-            )
-        ).all()
-        pending = [
-            (deletion.id, deletion.user_id, email, deletion.scheduled_for)
-            for deletion, email in rows
-        ]
-        for deletion, _ in rows:
-            deletion.reminder_sent_at = now
-            session.add(deletion)
-        await session.commit()
-
-        refused: list[UUID] = []
-        for deletion_id, user_id, email, scheduled_for in pending:
-            queued = await enqueue_account_mail(
-                email=email,
-                template=REMINDER_TEMPLATE,
-                context={"scheduled_for": format_mail_date(scheduled_for)},
-                deletion_id=deletion_id,
-                user_id=user_id,
-            )
-            if not queued:
-                refused.append(deletion_id)
-        if refused:
-            await session.execute(
-                update(AccountDeletion)
-                .where(
-                    AccountDeletion.id.in_(refused),
-                    AccountDeletion.reminder_sent_at == now,
-                )
-                .values(reminder_sent_at=None)
-            )
-            await session.commit()
-    return len(pending), len(pending) - len(refused)

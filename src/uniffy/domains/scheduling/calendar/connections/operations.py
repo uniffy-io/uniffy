@@ -28,7 +28,11 @@ from uniffy.core.models.calendar.connection import (
 from uniffy.core.models.calendar.provider_push import CalendarProviderPush, PushState
 from uniffy.core.rate_limit import check_rate_limit
 from uniffy.core.types import CalendarType
-from uniffy.domains.scheduling.calendar.connections.cleanup import enqueue_cleanup, seal_cleanup
+from uniffy.domains.scheduling.calendar.connections.cleanup import (
+    SealedCleanup,
+    enqueue_cleanup,
+    seal_cleanup,
+)
 from uniffy.domains.scheduling.calendar.connections.reattach import reattach_calendar
 from uniffy.domains.scheduling.calendar.policy import (
     ResolvedCalendarPolicy,
@@ -308,8 +312,8 @@ class StagedDisconnect:
     connection_id: UUID
     organization_id: UUID
     generation: int
-    # The provider credentials the cleanup job needs, sealed before the row forgets them.
-    sealed: str | None
+    # The tokens the cleanup job needs, sealed before the row forgets them.
+    sealed: SealedCleanup | None
 
 
 async def disconnect(
@@ -323,9 +327,15 @@ async def disconnect(
 
 
 async def stage_disconnect(
-    session: AsyncSession, connection: CalendarConnection, *, actor_user_id: UUID
+    session: AsyncSession,
+    connection: CalendarConnection,
+    *,
+    actor_user_id: UUID | None,
+    outlives_organization: bool = False,
 ) -> StagedDisconnect:
-    """Ungated: the caller holds the row lock and commits before the cleanup is queued."""
+    """Ungated: the caller holds the row lock and commits before the cleanup is queued. With
+    ``outlives_organization`` the cleanup still runs after the organization and its key are gone.
+    """
     rows = list(
         (
             await session.execute(
@@ -335,7 +345,9 @@ async def stage_disconnect(
             )
         ).scalars()
     )
-    sealed = await seal_cleanup(session, connection, rows)
+    sealed = await seal_cleanup(
+        session, connection, rows, outlives_organization=outlives_organization
+    )
 
     await detach_calendars(
         session, [row for row in rows if row.state == ConnectedCalendarState.ACTIVE]

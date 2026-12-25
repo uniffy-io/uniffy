@@ -14,6 +14,7 @@ class RecordingStorage:
 
     async def delete_object(self, key: str) -> None:
         self.deleted.append(key)
+        self.objects.pop(key, None)
 
     async def delete_objects(self, keys: list[str]) -> None:
         self.deleted.extend(keys)

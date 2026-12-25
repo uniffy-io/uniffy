@@ -1,160 +1,206 @@
-"""A record of erased accounts kept outside the database, so a restored backup cannot undo one.
+"""A record of account deletions kept outside the database, so a restored backup undoes none.
 
-The ledger holds an opaque account id and a date per account and nothing that identifies a person.
+It holds opaque ids, dates and the person's choice, and nothing that identifies anyone. Only the
+worker reads and writes it: a request must never wait for object storage.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from uniffy.core.audit import write_audit_event
-from uniffy.core.audit.actions import Action
-from uniffy.core.auth.sessions import (
-    RevokedAccess,
-    finish_revoke_all_access_after_commit,
-    stage_revoke_all_access,
-)
 from uniffy.core.json_codec import JSONDecodeError, dumps_bytes, loads
-from uniffy.core.models.audit.event import AuditResourceType
-from uniffy.core.models.login.account_deletion import (
-    OPEN_DELETION_STATUSES,
-    AccountDeletion,
-    AccountDeletionOrigin,
-    AccountDeletionStatus,
-)
-from uniffy.core.models.login.user import User
+from uniffy.core.models.login.account_deletion import AccountDeletion, AccountDeletionOrigin
 from uniffy.core.storage import ObjectNotFoundError, ObjectStorage
 
 logger = logger.bind(component="users.erasure.ledger")
 
-# One object per erased account, so recording one never rewrites the others.
-ERASURE_LEDGER_PREFIX = "system/account-erasures/"
 _ENTRY_SUFFIX = ".json"
-REAPPLIED_REASON = "Erasure re-applied after the database was restored"
 _AUTHORED_KEY = "delete_authored_content"
-# The driver refuses a statement with more than 32767 bound values.
-_LOOKUP_BATCH = 5000
 
 
-def _entry_key(user_id: UUID) -> str:
-    return f"{ERASURE_LEDGER_PREFIX}{user_id}{_ENTRY_SUFFIX}"
+class LedgerShelf(StrEnum):
+    """One object per entry, so recording one never rewrites the others."""
+
+    # Keyed by account.
+    ERASED = "system/account-erasures/"
+    # Keyed by request; an entry leaves once the request is settled.
+    OPEN = "system/account-deletions/open/"
+    CANCELLED = "system/account-deletions/cancelled/"
+    HELD = "system/account-deletions/held/"
 
 
-def _user_id_from_key(key: str) -> UUID | None:
-    name = key.removeprefix(ERASURE_LEDGER_PREFIX).removesuffix(_ENTRY_SUFFIX)
+@dataclass(frozen=True, slots=True)
+class Ledger:
+    """Which entries exist, read from the key names alone: one listing per thousand entries."""
+
+    erased_accounts: frozenset[UUID]
+    open_requests: frozenset[UUID]
+    cancelled_requests: frozenset[UUID]
+    held_requests: frozenset[UUID]
+
+
+@dataclass(frozen=True, slots=True)
+class LostRequest:
+    deletion_id: UUID
+    user_id: UUID
+    requested_by_user_id: UUID
+    origin: AccountDeletionOrigin
+    requested_at: datetime
+    scheduled_for: datetime
+    delete_authored_content: bool
+
+
+def _key(shelf: LedgerShelf, entry_id: UUID) -> str:
+    return f"{shelf}{entry_id}{_ENTRY_SUFFIX}"
+
+
+async def _entries(storage: ObjectStorage, shelf: LedgerShelf) -> frozenset[UUID]:
+    found: set[UUID] = set()
+    async for key in storage.iter_keys(shelf):
+        try:
+            found.add(UUID(key.removeprefix(shelf).removesuffix(_ENTRY_SUFFIX)))
+        except ValueError:
+            logger.warning("unexpected object in the account deletion ledger", key=key)
+    return frozenset(found)
+
+
+async def _read(storage: ObjectStorage, shelf: LedgerShelf, entry_id: UUID) -> dict[str, Any] | None:
+    """None for an entry that is missing or makes no sense; an unreachable store raises."""
     try:
-        return UUID(name)
-    except ValueError:
-        logger.warning("unexpected object in the account erasure ledger", key=key)
+        entry = loads(await storage.download_bytes(_key(shelf, entry_id)))
+    except ObjectNotFoundError:
         return None
+    except JSONDecodeError:
+        entry = None
+    if not isinstance(entry, dict):
+        logger.warning(
+            "unreadable entry in the account deletion ledger", shelf=shelf.name, id=str(entry_id)
+        )
+        return None
+    return entry
 
 
-async def erased_account_ids(storage: ObjectStorage) -> list[UUID]:
-    """Read from the key names alone, so the hourly check costs one listing per thousand."""
-    erased: list[UUID] = []
-    async for key in storage.iter_keys(ERASURE_LEDGER_PREFIX):
-        user_id = _user_id_from_key(key)
-        if user_id is not None:
-            erased.append(user_id)
-    return erased
-
-
-async def _authored_content_choice(storage: ObjectStorage, user_id: UUID) -> bool:
-    """The person's choice to have their own messages removed, read only for an account that
-    came back, which a restored backup makes rare."""
+async def _exists(storage: ObjectStorage, shelf: LedgerShelf, entry_id: UUID) -> bool:
+    """A damaged entry still says that something happened."""
     try:
-        entry = loads(await storage.download_bytes(_entry_key(user_id)))
-        return bool(entry.get(_AUTHORED_KEY, False))
+        await storage.download_bytes(_key(shelf, entry_id))
     except ObjectNotFoundError:
         return False
-    except JSONDecodeError, AttributeError, TypeError:
-        logger.warning("unreadable entry in the account erasure ledger", user_id=str(user_id))
-        return False
+    return True
 
 
-async def record_erasure(
-    storage: ObjectStorage, user_id: UUID, *, delete_authored_content: bool
+async def _write(
+    storage: ObjectStorage, shelf: LedgerShelf, entry_id: UUID, entry: dict[str, Any]
 ) -> None:
-    """Writing the same entry again is harmless, so concurrent and repeated runs need no lock."""
+    """Writing the same entry again is harmless, so repeated runs need no lock."""
     await storage.upload_bytes(
-        _entry_key(user_id),
-        dumps_bytes({
-            "user_id": str(user_id),
-            "erased_at": datetime.now(UTC).isoformat(),
-            _AUTHORED_KEY: delete_authored_content,
-        }),
-        content_type="application/json",
+        _key(shelf, entry_id), dumps_bytes(entry), content_type="application/json"
     )
 
 
-async def reschedule_resurrected_accounts(session: AsyncSession, storage: ObjectStorage) -> int:
-    """An account the ledger calls erased but the database holds intact came back with a backup."""
-    recorded = await erased_account_ids(storage)
-    if not recorded:
-        return 0
-    resurrected: list[User] = []
-    for start in range(0, len(recorded), _LOOKUP_BATCH):
-        resurrected.extend(
-            (
-                await session.execute(
-                    select(User)
-                    .where(
-                        User.id.in_(recorded[start : start + _LOOKUP_BATCH]),
-                        User.erased_at.is_(None),
-                    )
-                    .with_for_update(skip_locked=True)
-                )
-            )
-            .scalars()
-            .all()
+async def read_ledger(storage: ObjectStorage) -> Ledger:
+    return Ledger(
+        erased_accounts=await _entries(storage, LedgerShelf.ERASED),
+        open_requests=await _entries(storage, LedgerShelf.OPEN),
+        cancelled_requests=await _entries(storage, LedgerShelf.CANCELLED),
+        held_requests=await _entries(storage, LedgerShelf.HELD),
+    )
+
+
+async def record_erasure(
+    storage: ObjectStorage,
+    user_id: UUID,
+    *,
+    delete_authored_content: bool,
+    erased_at: datetime | None = None,
+) -> None:
+    await _write(
+        storage,
+        LedgerShelf.ERASED,
+        user_id,
+        {
+            "user_id": str(user_id),
+            "erased_at": (erased_at or datetime.now(UTC)).isoformat(),
+            _AUTHORED_KEY: delete_authored_content,
+        },
+    )
+
+
+async def recorded_authored_choice(storage: ObjectStorage, user_id: UUID) -> bool:
+    """The person's choice to have their own messages removed, for an account that came back."""
+    entry = await _read(storage, LedgerShelf.ERASED, user_id)
+    return bool(entry and entry.get(_AUTHORED_KEY, False))
+
+
+async def record_request(storage: ObjectStorage, deletion: AccountDeletion) -> None:
+    await _write(
+        storage,
+        LedgerShelf.OPEN,
+        deletion.id,
+        {
+            "user_id": str(deletion.user_id),
+            "requested_by_user_id": str(deletion.requested_by_user_id),
+            "origin": deletion.origin.value,
+            "requested_at": deletion.requested_at.isoformat(),
+            "scheduled_for": deletion.scheduled_for.isoformat(),
+            _AUTHORED_KEY: deletion.delete_authored_content,
+        },
+    )
+
+
+async def read_request(storage: ObjectStorage, deletion_id: UUID) -> LostRequest | None:
+    entry = await _read(storage, LedgerShelf.OPEN, deletion_id)
+    if entry is None:
+        return None
+    try:
+        return LostRequest(
+            deletion_id=deletion_id,
+            user_id=UUID(entry["user_id"]),
+            requested_by_user_id=UUID(entry["requested_by_user_id"]),
+            origin=AccountDeletionOrigin(entry["origin"]),
+            requested_at=datetime.fromisoformat(entry["requested_at"]),
+            scheduled_for=datetime.fromisoformat(entry["scheduled_for"]),
+            delete_authored_content=bool(entry[_AUTHORED_KEY]),
         )
-    now = datetime.now(UTC)
-    revoked: list[RevokedAccess] = []
-    for user in resurrected:
-        deletion = (
-            await session.execute(
-                select(AccountDeletion)
-                .where(
-                    AccountDeletion.user_id == user.id,
-                    AccountDeletion.status.in_(OPEN_DELETION_STATUSES),
-                )
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
-        if deletion is not None and deletion.status == AccountDeletionStatus.ERASING:
-            # Recorded before its last step by design: this one is still on its way, not back.
-            continue
-        if deletion is None:
-            deletion = AccountDeletion(
-                user_id=user.id,
-                origin=AccountDeletionOrigin.OPERATOR,
-                requested_by_user_id=user.id,
-                reason=REAPPLIED_REASON,
-                delete_authored_content=await _authored_content_choice(storage, user.id),
-                requested_at=now,
-                scheduled_for=now,
-            )
-        # The grace period ended long ago, so signing in must not bring the account back.
-        deletion.was_active = False
-        deletion.scheduled_for = min(deletion.scheduled_for, now)
-        session.add(deletion)
-        user.is_active = False
-        revoked.append(await stage_revoke_all_access(session, user))
-        await write_audit_event(
-            session,
-            organization_id=None,
-            actor_user_id=None,
-            action=Action.USER_DELETION_REQUESTED,
-            resource_type=AuditResourceType.USER,
-            resource_id=user.id,
-            details={"deletion_id": str(deletion.id), "reapplied_after_restore": True},
-        )
-    await session.commit()
-    for access in revoked:
-        await finish_revoke_all_access_after_commit(access)
-    if resurrected:
-        logger.warning("erased accounts were found intact and rescheduled", count=len(resurrected))
-    return len(resurrected)
+    except KeyError, TypeError, ValueError:
+        logger.warning("incomplete request in the account deletion ledger", id=str(deletion_id))
+        return None
+
+
+async def forget_request(storage: ObjectStorage, deletion_id: UUID) -> None:
+    await storage.delete_object(_key(LedgerShelf.OPEN, deletion_id))
+
+
+async def record_hold(storage: ObjectStorage, deletion_id: UUID, *, held_at: datetime) -> None:
+    """Without the reason an operator wrote, because that names people."""
+    await _write(storage, LedgerShelf.HELD, deletion_id, {"held_at": held_at.isoformat()})
+
+
+async def forget_hold(storage: ObjectStorage, deletion_id: UUID) -> None:
+    await storage.delete_object(_key(LedgerShelf.HELD, deletion_id))
+
+
+async def record_cancellation(
+    storage: ObjectStorage, deletion_id: UUID, *, cancelled_at: datetime | None
+) -> None:
+    await _write(
+        storage,
+        LedgerShelf.CANCELLED,
+        deletion_id,
+        {"cancelled_at": (cancelled_at or datetime.now(UTC)).isoformat()},
+    )
+
+
+async def was_cancelled(storage: ObjectStorage, deletion_id: UUID, *, user_id: UUID) -> bool:
+    """Whether the ledger knows this request was withdrawn, although the database does not.
+
+    An account erased since then was deleted by a later request, which the cancellation of an
+    earlier one must not undo. An unreachable store raises: without an answer nothing may start.
+    """
+    return await _exists(storage, LedgerShelf.CANCELLED, deletion_id) and not await _exists(
+        storage, LedgerShelf.ERASED, user_id
+    )

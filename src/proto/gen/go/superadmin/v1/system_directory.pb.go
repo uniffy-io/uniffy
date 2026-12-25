@@ -367,7 +367,9 @@ type PlatformUserSummary struct {
 	// Set while the account is locked awaiting erasure.
 	DeletionScheduledFor *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=deletion_scheduled_for,json=deletionScheduledFor,proto3,oneof" json:"deletion_scheduled_for,omitempty"`
 	// Set once the account is erased; the row is an anonymous placeholder.
-	ErasedAt      *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=erased_at,json=erasedAt,proto3,oneof" json:"erased_at,omitempty"`
+	ErasedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=erased_at,json=erasedAt,proto3,oneof" json:"erased_at,omitempty"`
+	// Set together with “deletion_scheduled_for“.
+	Deletion      *PlatformUserDeletion `protobuf:"bytes,14,opt,name=deletion,proto3,oneof" json:"deletion,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -493,6 +495,109 @@ func (x *PlatformUserSummary) GetErasedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *PlatformUserSummary) GetDeletion() *PlatformUserDeletion {
+	if x != nil {
+		return x.Deletion
+	}
+	return nil
+}
+
+type PlatformUserDeletion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The erasure has started, so it can no longer be cancelled or held.
+	Erasing   bool                   `protobuf:"varint,1,opt,name=erasing,proto3" json:"erasing,omitempty"`
+	StartedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=started_at,json=startedAt,proto3,oneof" json:"started_at,omitempty"`
+	Attempts  int32                  `protobuf:"varint,3,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	// The step that failed last and the kind of error, never the error's text: that can quote
+	// tenant content.
+	LastFailure *string `protobuf:"bytes,4,opt,name=last_failure,json=lastFailure,proto3,oneof" json:"last_failure,omitempty"`
+	// The date has passed by more than a day and no hold explains it.
+	Overdue       bool                   `protobuf:"varint,5,opt,name=overdue,proto3" json:"overdue,omitempty"`
+	HeldAt        *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=held_at,json=heldAt,proto3,oneof" json:"held_at,omitempty"`
+	HoldReason    *string                `protobuf:"bytes,7,opt,name=hold_reason,json=holdReason,proto3,oneof" json:"hold_reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlatformUserDeletion) Reset() {
+	*x = PlatformUserDeletion{}
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlatformUserDeletion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlatformUserDeletion) ProtoMessage() {}
+
+func (x *PlatformUserDeletion) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlatformUserDeletion.ProtoReflect.Descriptor instead.
+func (*PlatformUserDeletion) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *PlatformUserDeletion) GetErasing() bool {
+	if x != nil {
+		return x.Erasing
+	}
+	return false
+}
+
+func (x *PlatformUserDeletion) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *PlatformUserDeletion) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *PlatformUserDeletion) GetLastFailure() string {
+	if x != nil && x.LastFailure != nil {
+		return *x.LastFailure
+	}
+	return ""
+}
+
+func (x *PlatformUserDeletion) GetOverdue() bool {
+	if x != nil {
+		return x.Overdue
+	}
+	return false
+}
+
+func (x *PlatformUserDeletion) GetHeldAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HeldAt
+	}
+	return nil
+}
+
+func (x *PlatformUserDeletion) GetHoldReason() string {
+	if x != nil && x.HoldReason != nil {
+		return *x.HoldReason
+	}
+	return ""
+}
+
 type PlatformUserDetail struct {
 	state         protoimpl.MessageState    `protogen:"open.v1"`
 	Summary       *PlatformUserSummary      `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
@@ -503,7 +608,7 @@ type PlatformUserDetail struct {
 
 func (x *PlatformUserDetail) Reset() {
 	*x = PlatformUserDetail{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[4]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -515,7 +620,7 @@ func (x *PlatformUserDetail) String() string {
 func (*PlatformUserDetail) ProtoMessage() {}
 
 func (x *PlatformUserDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[4]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -528,7 +633,7 @@ func (x *PlatformUserDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlatformUserDetail.ProtoReflect.Descriptor instead.
 func (*PlatformUserDetail) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{4}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PlatformUserDetail) GetSummary() *PlatformUserSummary {
@@ -562,7 +667,7 @@ type PlatformUserMembership struct {
 
 func (x *PlatformUserMembership) Reset() {
 	*x = PlatformUserMembership{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[5]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +679,7 @@ func (x *PlatformUserMembership) String() string {
 func (*PlatformUserMembership) ProtoMessage() {}
 
 func (x *PlatformUserMembership) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[5]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +692,7 @@ func (x *PlatformUserMembership) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlatformUserMembership.ProtoReflect.Descriptor instead.
 func (*PlatformUserMembership) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{5}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PlatformUserMembership) GetOrganizationId() string {
@@ -662,7 +767,7 @@ type ListOrganizationsRequest struct {
 
 func (x *ListOrganizationsRequest) Reset() {
 	*x = ListOrganizationsRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[6]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +779,7 @@ func (x *ListOrganizationsRequest) String() string {
 func (*ListOrganizationsRequest) ProtoMessage() {}
 
 func (x *ListOrganizationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[6]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +792,7 @@ func (x *ListOrganizationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrganizationsRequest.ProtoReflect.Descriptor instead.
 func (*ListOrganizationsRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{6}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListOrganizationsRequest) GetPage() int32 {
@@ -737,7 +842,7 @@ type ListOrganizationsResponse struct {
 
 func (x *ListOrganizationsResponse) Reset() {
 	*x = ListOrganizationsResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[7]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -749,7 +854,7 @@ func (x *ListOrganizationsResponse) String() string {
 func (*ListOrganizationsResponse) ProtoMessage() {}
 
 func (x *ListOrganizationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[7]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -762,7 +867,7 @@ func (x *ListOrganizationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrganizationsResponse.ProtoReflect.Descriptor instead.
 func (*ListOrganizationsResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{7}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListOrganizationsResponse) GetOrganizations() []*PlatformOrganizationSummary {
@@ -802,7 +907,7 @@ type GetOrganizationRequest struct {
 
 func (x *GetOrganizationRequest) Reset() {
 	*x = GetOrganizationRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[8]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -814,7 +919,7 @@ func (x *GetOrganizationRequest) String() string {
 func (*GetOrganizationRequest) ProtoMessage() {}
 
 func (x *GetOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[8]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -827,7 +932,7 @@ func (x *GetOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*GetOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{8}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetOrganizationRequest) GetOrganizationId() string {
@@ -846,7 +951,7 @@ type GetOrganizationResponse struct {
 
 func (x *GetOrganizationResponse) Reset() {
 	*x = GetOrganizationResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[9]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -858,7 +963,7 @@ func (x *GetOrganizationResponse) String() string {
 func (*GetOrganizationResponse) ProtoMessage() {}
 
 func (x *GetOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[9]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -871,7 +976,7 @@ func (x *GetOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*GetOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{9}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetOrganizationResponse) GetOrganization() *PlatformOrganizationDetail {
@@ -900,7 +1005,7 @@ type CreateOrganizationRequest struct {
 
 func (x *CreateOrganizationRequest) Reset() {
 	*x = CreateOrganizationRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[10]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -912,7 +1017,7 @@ func (x *CreateOrganizationRequest) String() string {
 func (*CreateOrganizationRequest) ProtoMessage() {}
 
 func (x *CreateOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[10]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -925,7 +1030,7 @@ func (x *CreateOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*CreateOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{10}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CreateOrganizationRequest) GetName() string {
@@ -972,7 +1077,7 @@ type CreateOrganizationResponse struct {
 
 func (x *CreateOrganizationResponse) Reset() {
 	*x = CreateOrganizationResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[11]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -984,7 +1089,7 @@ func (x *CreateOrganizationResponse) String() string {
 func (*CreateOrganizationResponse) ProtoMessage() {}
 
 func (x *CreateOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[11]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -997,7 +1102,7 @@ func (x *CreateOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*CreateOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{11}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CreateOrganizationResponse) GetOrganization() *PlatformOrganizationDetail {
@@ -1025,7 +1130,7 @@ type UpdateOrganizationRequest struct {
 
 func (x *UpdateOrganizationRequest) Reset() {
 	*x = UpdateOrganizationRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[12]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1037,7 +1142,7 @@ func (x *UpdateOrganizationRequest) String() string {
 func (*UpdateOrganizationRequest) ProtoMessage() {}
 
 func (x *UpdateOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[12]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1050,7 +1155,7 @@ func (x *UpdateOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*UpdateOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{12}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UpdateOrganizationRequest) GetOrganizationId() string {
@@ -1111,7 +1216,7 @@ type UpdateOrganizationResponse struct {
 
 func (x *UpdateOrganizationResponse) Reset() {
 	*x = UpdateOrganizationResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[13]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1123,7 +1228,7 @@ func (x *UpdateOrganizationResponse) String() string {
 func (*UpdateOrganizationResponse) ProtoMessage() {}
 
 func (x *UpdateOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[13]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1136,7 +1241,7 @@ func (x *UpdateOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*UpdateOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{13}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateOrganizationResponse) GetOrganization() *PlatformOrganizationDetail {
@@ -1158,7 +1263,7 @@ type SuspendOrganizationRequest struct {
 
 func (x *SuspendOrganizationRequest) Reset() {
 	*x = SuspendOrganizationRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[14]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1275,7 @@ func (x *SuspendOrganizationRequest) String() string {
 func (*SuspendOrganizationRequest) ProtoMessage() {}
 
 func (x *SuspendOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[14]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1288,7 @@ func (x *SuspendOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuspendOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*SuspendOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{14}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SuspendOrganizationRequest) GetOrganizationId() string {
@@ -1209,7 +1314,7 @@ type SuspendOrganizationResponse struct {
 
 func (x *SuspendOrganizationResponse) Reset() {
 	*x = SuspendOrganizationResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[15]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1221,7 +1326,7 @@ func (x *SuspendOrganizationResponse) String() string {
 func (*SuspendOrganizationResponse) ProtoMessage() {}
 
 func (x *SuspendOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[15]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1234,7 +1339,7 @@ func (x *SuspendOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuspendOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*SuspendOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{15}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SuspendOrganizationResponse) GetOrganization() *PlatformOrganizationDetail {
@@ -1254,7 +1359,7 @@ type UnsuspendOrganizationRequest struct {
 
 func (x *UnsuspendOrganizationRequest) Reset() {
 	*x = UnsuspendOrganizationRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[16]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1266,7 +1371,7 @@ func (x *UnsuspendOrganizationRequest) String() string {
 func (*UnsuspendOrganizationRequest) ProtoMessage() {}
 
 func (x *UnsuspendOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[16]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1279,7 +1384,7 @@ func (x *UnsuspendOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsuspendOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*UnsuspendOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{16}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UnsuspendOrganizationRequest) GetOrganizationId() string {
@@ -1305,7 +1410,7 @@ type UnsuspendOrganizationResponse struct {
 
 func (x *UnsuspendOrganizationResponse) Reset() {
 	*x = UnsuspendOrganizationResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[17]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1317,7 +1422,7 @@ func (x *UnsuspendOrganizationResponse) String() string {
 func (*UnsuspendOrganizationResponse) ProtoMessage() {}
 
 func (x *UnsuspendOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[17]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1330,7 +1435,7 @@ func (x *UnsuspendOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsuspendOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*UnsuspendOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{17}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UnsuspendOrganizationResponse) GetOrganization() *PlatformOrganizationDetail {
@@ -1353,7 +1458,7 @@ type DeleteOrganizationRequest struct {
 
 func (x *DeleteOrganizationRequest) Reset() {
 	*x = DeleteOrganizationRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[18]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1365,7 +1470,7 @@ func (x *DeleteOrganizationRequest) String() string {
 func (*DeleteOrganizationRequest) ProtoMessage() {}
 
 func (x *DeleteOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[18]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1378,7 +1483,7 @@ func (x *DeleteOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{18}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DeleteOrganizationRequest) GetOrganizationId() string {
@@ -1411,7 +1516,7 @@ type DeleteOrganizationResponse struct {
 
 func (x *DeleteOrganizationResponse) Reset() {
 	*x = DeleteOrganizationResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[19]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1423,7 +1528,7 @@ func (x *DeleteOrganizationResponse) String() string {
 func (*DeleteOrganizationResponse) ProtoMessage() {}
 
 func (x *DeleteOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[19]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1436,7 +1541,7 @@ func (x *DeleteOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*DeleteOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{19}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DeleteOrganizationResponse) GetOrganization() *PlatformOrganizationDetail {
@@ -1456,7 +1561,7 @@ type RestoreOrganizationRequest struct {
 
 func (x *RestoreOrganizationRequest) Reset() {
 	*x = RestoreOrganizationRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[20]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1468,7 +1573,7 @@ func (x *RestoreOrganizationRequest) String() string {
 func (*RestoreOrganizationRequest) ProtoMessage() {}
 
 func (x *RestoreOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[20]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1481,7 +1586,7 @@ func (x *RestoreOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*RestoreOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{20}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RestoreOrganizationRequest) GetOrganizationId() string {
@@ -1507,7 +1612,7 @@ type RestoreOrganizationResponse struct {
 
 func (x *RestoreOrganizationResponse) Reset() {
 	*x = RestoreOrganizationResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[21]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1519,7 +1624,7 @@ func (x *RestoreOrganizationResponse) String() string {
 func (*RestoreOrganizationResponse) ProtoMessage() {}
 
 func (x *RestoreOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[21]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1532,10 +1637,142 @@ func (x *RestoreOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*RestoreOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{21}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RestoreOrganizationResponse) GetOrganization() *PlatformOrganizationDetail {
+	if x != nil {
+		return x.Organization
+	}
+	return nil
+}
+
+type TransferOrganizationOwnershipRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	NewOwnerUserId string                 `protobuf:"bytes,2,opt,name=new_owner_user_id,json=newOwnerUserId,proto3" json:"new_owner_user_id,omitempty"`
+	Reason         string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The operator's own password. A wrong password or code answers PERMISSION_DENIED with reason
+	// “reauth_failed“.
+	Password string `protobuf:"bytes,4,opt,name=password,proto3" json:"password,omitempty"`
+	// Required when the operator has two-factor authentication enabled.
+	SecondFactorCode *string `protobuf:"bytes,5,opt,name=second_factor_code,json=secondFactorCode,proto3,oneof" json:"second_factor_code,omitempty"`
+	// "totp" (default) or "recovery_code".
+	SecondFactorMethod *string `protobuf:"bytes,6,opt,name=second_factor_method,json=secondFactorMethod,proto3,oneof" json:"second_factor_method,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *TransferOrganizationOwnershipRequest) Reset() {
+	*x = TransferOrganizationOwnershipRequest{}
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferOrganizationOwnershipRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferOrganizationOwnershipRequest) ProtoMessage() {}
+
+func (x *TransferOrganizationOwnershipRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferOrganizationOwnershipRequest.ProtoReflect.Descriptor instead.
+func (*TransferOrganizationOwnershipRequest) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *TransferOrganizationOwnershipRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *TransferOrganizationOwnershipRequest) GetNewOwnerUserId() string {
+	if x != nil {
+		return x.NewOwnerUserId
+	}
+	return ""
+}
+
+func (x *TransferOrganizationOwnershipRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *TransferOrganizationOwnershipRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *TransferOrganizationOwnershipRequest) GetSecondFactorCode() string {
+	if x != nil && x.SecondFactorCode != nil {
+		return *x.SecondFactorCode
+	}
+	return ""
+}
+
+func (x *TransferOrganizationOwnershipRequest) GetSecondFactorMethod() string {
+	if x != nil && x.SecondFactorMethod != nil {
+		return *x.SecondFactorMethod
+	}
+	return ""
+}
+
+type TransferOrganizationOwnershipResponse struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Organization  *PlatformOrganizationDetail `protobuf:"bytes,1,opt,name=organization,proto3" json:"organization,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TransferOrganizationOwnershipResponse) Reset() {
+	*x = TransferOrganizationOwnershipResponse{}
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferOrganizationOwnershipResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferOrganizationOwnershipResponse) ProtoMessage() {}
+
+func (x *TransferOrganizationOwnershipResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferOrganizationOwnershipResponse.ProtoReflect.Descriptor instead.
+func (*TransferOrganizationOwnershipResponse) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *TransferOrganizationOwnershipResponse) GetOrganization() *PlatformOrganizationDetail {
 	if x != nil {
 		return x.Organization
 	}
@@ -1559,7 +1796,7 @@ type ListUsersRequest struct {
 
 func (x *ListUsersRequest) Reset() {
 	*x = ListUsersRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[22]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1571,7 +1808,7 @@ func (x *ListUsersRequest) String() string {
 func (*ListUsersRequest) ProtoMessage() {}
 
 func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[22]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1584,7 +1821,7 @@ func (x *ListUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersRequest.ProtoReflect.Descriptor instead.
 func (*ListUsersRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{22}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListUsersRequest) GetPage() int32 {
@@ -1634,7 +1871,7 @@ type ListUsersResponse struct {
 
 func (x *ListUsersResponse) Reset() {
 	*x = ListUsersResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[23]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1646,7 +1883,7 @@ func (x *ListUsersResponse) String() string {
 func (*ListUsersResponse) ProtoMessage() {}
 
 func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[23]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1659,7 +1896,7 @@ func (x *ListUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListUsersResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{23}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListUsersResponse) GetUsers() []*PlatformUserSummary {
@@ -1712,7 +1949,7 @@ type CreateUserRequest struct {
 
 func (x *CreateUserRequest) Reset() {
 	*x = CreateUserRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[24]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1961,7 @@ func (x *CreateUserRequest) String() string {
 func (*CreateUserRequest) ProtoMessage() {}
 
 func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[24]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1974,7 @@ func (x *CreateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserRequest.ProtoReflect.Descriptor instead.
 func (*CreateUserRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{24}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CreateUserRequest) GetEmail() string {
@@ -1812,7 +2049,7 @@ type CreateUserResponse struct {
 
 func (x *CreateUserResponse) Reset() {
 	*x = CreateUserResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[25]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1824,7 +2061,7 @@ func (x *CreateUserResponse) String() string {
 func (*CreateUserResponse) ProtoMessage() {}
 
 func (x *CreateUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[25]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1837,7 +2074,7 @@ func (x *CreateUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUserResponse.ProtoReflect.Descriptor instead.
 func (*CreateUserResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{25}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *CreateUserResponse) GetUser() *PlatformUserDetail {
@@ -1867,7 +2104,7 @@ type UpdateUserRequest struct {
 
 func (x *UpdateUserRequest) Reset() {
 	*x = UpdateUserRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[26]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1879,7 +2116,7 @@ func (x *UpdateUserRequest) String() string {
 func (*UpdateUserRequest) ProtoMessage() {}
 
 func (x *UpdateUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[26]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1892,7 +2129,7 @@ func (x *UpdateUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserRequest.ProtoReflect.Descriptor instead.
 func (*UpdateUserRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{26}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *UpdateUserRequest) GetUserId() string {
@@ -1960,7 +2197,7 @@ type UpdateUserResponse struct {
 
 func (x *UpdateUserResponse) Reset() {
 	*x = UpdateUserResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[27]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1972,7 +2209,7 @@ func (x *UpdateUserResponse) String() string {
 func (*UpdateUserResponse) ProtoMessage() {}
 
 func (x *UpdateUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[27]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1985,7 +2222,7 @@ func (x *UpdateUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserResponse.ProtoReflect.Descriptor instead.
 func (*UpdateUserResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{27}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *UpdateUserResponse) GetUser() *PlatformUserDetail {
@@ -2004,7 +2241,7 @@ type GetUserRequest struct {
 
 func (x *GetUserRequest) Reset() {
 	*x = GetUserRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[28]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2016,7 +2253,7 @@ func (x *GetUserRequest) String() string {
 func (*GetUserRequest) ProtoMessage() {}
 
 func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[28]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2029,7 +2266,7 @@ func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
 func (*GetUserRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{28}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetUserRequest) GetUserId() string {
@@ -2048,7 +2285,7 @@ type GetUserResponse struct {
 
 func (x *GetUserResponse) Reset() {
 	*x = GetUserResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[29]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2060,7 +2297,7 @@ func (x *GetUserResponse) String() string {
 func (*GetUserResponse) ProtoMessage() {}
 
 func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[29]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2073,7 +2310,7 @@ func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserResponse.ProtoReflect.Descriptor instead.
 func (*GetUserResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{29}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetUserResponse) GetUser() *PlatformUserDetail {
@@ -2093,7 +2330,7 @@ type ForceLogoutUserRequest struct {
 
 func (x *ForceLogoutUserRequest) Reset() {
 	*x = ForceLogoutUserRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[30]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2105,7 +2342,7 @@ func (x *ForceLogoutUserRequest) String() string {
 func (*ForceLogoutUserRequest) ProtoMessage() {}
 
 func (x *ForceLogoutUserRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[30]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2118,7 +2355,7 @@ func (x *ForceLogoutUserRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceLogoutUserRequest.ProtoReflect.Descriptor instead.
 func (*ForceLogoutUserRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{30}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ForceLogoutUserRequest) GetUserId() string {
@@ -2143,7 +2380,7 @@ type ForceLogoutUserResponse struct {
 
 func (x *ForceLogoutUserResponse) Reset() {
 	*x = ForceLogoutUserResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[31]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2155,7 +2392,7 @@ func (x *ForceLogoutUserResponse) String() string {
 func (*ForceLogoutUserResponse) ProtoMessage() {}
 
 func (x *ForceLogoutUserResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[31]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2168,7 +2405,7 @@ func (x *ForceLogoutUserResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForceLogoutUserResponse.ProtoReflect.Descriptor instead.
 func (*ForceLogoutUserResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{31}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{34}
 }
 
 type ScheduleUserDeletionRequest struct {
@@ -2194,7 +2431,7 @@ type ScheduleUserDeletionRequest struct {
 
 func (x *ScheduleUserDeletionRequest) Reset() {
 	*x = ScheduleUserDeletionRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[32]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2206,7 +2443,7 @@ func (x *ScheduleUserDeletionRequest) String() string {
 func (*ScheduleUserDeletionRequest) ProtoMessage() {}
 
 func (x *ScheduleUserDeletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[32]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2219,7 +2456,7 @@ func (x *ScheduleUserDeletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleUserDeletionRequest.ProtoReflect.Descriptor instead.
 func (*ScheduleUserDeletionRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{32}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ScheduleUserDeletionRequest) GetUserId() string {
@@ -2280,7 +2517,7 @@ type ScheduleUserDeletionResponse struct {
 
 func (x *ScheduleUserDeletionResponse) Reset() {
 	*x = ScheduleUserDeletionResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[33]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2292,7 +2529,7 @@ func (x *ScheduleUserDeletionResponse) String() string {
 func (*ScheduleUserDeletionResponse) ProtoMessage() {}
 
 func (x *ScheduleUserDeletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[33]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2305,7 +2542,7 @@ func (x *ScheduleUserDeletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScheduleUserDeletionResponse.ProtoReflect.Descriptor instead.
 func (*ScheduleUserDeletionResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{33}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ScheduleUserDeletionResponse) GetUser() *PlatformUserDetail {
@@ -2325,7 +2562,7 @@ type CancelUserDeletionRequest struct {
 
 func (x *CancelUserDeletionRequest) Reset() {
 	*x = CancelUserDeletionRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[34]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2337,7 +2574,7 @@ func (x *CancelUserDeletionRequest) String() string {
 func (*CancelUserDeletionRequest) ProtoMessage() {}
 
 func (x *CancelUserDeletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[34]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2350,7 +2587,7 @@ func (x *CancelUserDeletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelUserDeletionRequest.ProtoReflect.Descriptor instead.
 func (*CancelUserDeletionRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{34}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CancelUserDeletionRequest) GetUserId() string {
@@ -2376,7 +2613,7 @@ type CancelUserDeletionResponse struct {
 
 func (x *CancelUserDeletionResponse) Reset() {
 	*x = CancelUserDeletionResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[35]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2388,7 +2625,7 @@ func (x *CancelUserDeletionResponse) String() string {
 func (*CancelUserDeletionResponse) ProtoMessage() {}
 
 func (x *CancelUserDeletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[35]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2401,10 +2638,202 @@ func (x *CancelUserDeletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelUserDeletionResponse.ProtoReflect.Descriptor instead.
 func (*CancelUserDeletionResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{35}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CancelUserDeletionResponse) GetUser() *PlatformUserDetail {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+type HoldUserDeletionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldUserDeletionRequest) Reset() {
+	*x = HoldUserDeletionRequest{}
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldUserDeletionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldUserDeletionRequest) ProtoMessage() {}
+
+func (x *HoldUserDeletionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldUserDeletionRequest.ProtoReflect.Descriptor instead.
+func (*HoldUserDeletionRequest) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *HoldUserDeletionRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *HoldUserDeletionRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type HoldUserDeletionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	User          *PlatformUserDetail    `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoldUserDeletionResponse) Reset() {
+	*x = HoldUserDeletionResponse{}
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoldUserDeletionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoldUserDeletionResponse) ProtoMessage() {}
+
+func (x *HoldUserDeletionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoldUserDeletionResponse.ProtoReflect.Descriptor instead.
+func (*HoldUserDeletionResponse) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *HoldUserDeletionResponse) GetUser() *PlatformUserDetail {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+type ReleaseUserDeletionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReleaseUserDeletionRequest) Reset() {
+	*x = ReleaseUserDeletionRequest{}
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseUserDeletionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseUserDeletionRequest) ProtoMessage() {}
+
+func (x *ReleaseUserDeletionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseUserDeletionRequest.ProtoReflect.Descriptor instead.
+func (*ReleaseUserDeletionRequest) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ReleaseUserDeletionRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *ReleaseUserDeletionRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ReleaseUserDeletionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	User          *PlatformUserDetail    `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReleaseUserDeletionResponse) Reset() {
+	*x = ReleaseUserDeletionResponse{}
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseUserDeletionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseUserDeletionResponse) ProtoMessage() {}
+
+func (x *ReleaseUserDeletionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseUserDeletionResponse.ProtoReflect.Descriptor instead.
+func (*ReleaseUserDeletionResponse) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ReleaseUserDeletionResponse) GetUser() *PlatformUserDetail {
 	if x != nil {
 		return x.User
 	}
@@ -2422,7 +2851,7 @@ type SetSystemAdminRequest struct {
 
 func (x *SetSystemAdminRequest) Reset() {
 	*x = SetSystemAdminRequest{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[36]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2434,7 +2863,7 @@ func (x *SetSystemAdminRequest) String() string {
 func (*SetSystemAdminRequest) ProtoMessage() {}
 
 func (x *SetSystemAdminRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[36]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2447,7 +2876,7 @@ func (x *SetSystemAdminRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSystemAdminRequest.ProtoReflect.Descriptor instead.
 func (*SetSystemAdminRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{36}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SetSystemAdminRequest) GetUserId() string {
@@ -2480,7 +2909,7 @@ type SetSystemAdminResponse struct {
 
 func (x *SetSystemAdminResponse) Reset() {
 	*x = SetSystemAdminResponse{}
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[37]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2492,7 +2921,7 @@ func (x *SetSystemAdminResponse) String() string {
 func (*SetSystemAdminResponse) ProtoMessage() {}
 
 func (x *SetSystemAdminResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_directory_proto_msgTypes[37]
+	mi := &file_superadmin_v1_system_directory_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2505,7 +2934,7 @@ func (x *SetSystemAdminResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSystemAdminResponse.ProtoReflect.Descriptor instead.
 func (*SetSystemAdminResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{37}
+	return file_superadmin_v1_system_directory_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SetSystemAdminResponse) GetUser() *PlatformUserDetail {
@@ -2559,7 +2988,7 @@ const file_superadmin_v1_system_directory_proto_rawDesc = "" +
 	"\tfull_name\x18\x03 \x01(\tH\x00R\bfullName\x88\x01\x01\x127\n" +
 	"\tjoined_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bjoinedAtB\f\n" +
 	"\n" +
-	"_full_name\"\x98\x05\n" +
+	"_full_name\"\xeb\x05\n" +
 	"\x13PlatformUserSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x1a\n" +
@@ -2576,13 +3005,30 @@ const file_superadmin_v1_system_directory_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12U\n" +
 	"\x16deletion_scheduled_for\x18\f \x01(\v2\x1a.google.protobuf.TimestampH\x02R\x14deletionScheduledFor\x88\x01\x01\x12<\n" +
-	"\terased_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampH\x03R\berasedAt\x88\x01\x01B\f\n" +
+	"\terased_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampH\x03R\berasedAt\x88\x01\x01\x12D\n" +
+	"\bdeletion\x18\x0e \x01(\v2#.superadmin.v1.PlatformUserDeletionH\x04R\bdeletion\x88\x01\x01B\f\n" +
 	"\n" +
 	"_full_nameB\x10\n" +
 	"\x0e_last_login_atB\x19\n" +
 	"\x17_deletion_scheduled_forB\f\n" +
 	"\n" +
-	"_erased_at\"\x9b\x01\n" +
+	"_erased_atB\v\n" +
+	"\t_deletion\"\xea\x02\n" +
+	"\x14PlatformUserDeletion\x12\x18\n" +
+	"\aerasing\x18\x01 \x01(\bR\aerasing\x12>\n" +
+	"\n" +
+	"started_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tstartedAt\x88\x01\x01\x12\x1a\n" +
+	"\battempts\x18\x03 \x01(\x05R\battempts\x12&\n" +
+	"\flast_failure\x18\x04 \x01(\tH\x01R\vlastFailure\x88\x01\x01\x12\x18\n" +
+	"\aoverdue\x18\x05 \x01(\bR\aoverdue\x128\n" +
+	"\aheld_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x02R\x06heldAt\x88\x01\x01\x12$\n" +
+	"\vhold_reason\x18\a \x01(\tH\x03R\n" +
+	"holdReason\x88\x01\x01B\r\n" +
+	"\v_started_atB\x0f\n" +
+	"\r_last_failureB\n" +
+	"\n" +
+	"\b_held_atB\x0e\n" +
+	"\f_hold_reason\"\x9b\x01\n" +
 	"\x12PlatformUserDetail\x12<\n" +
 	"\asummary\x18\x01 \x01(\v2\".superadmin.v1.PlatformUserSummaryR\asummary\x12G\n" +
 	"\vmemberships\x18\x02 \x03(\v2%.superadmin.v1.PlatformUserMembershipR\vmemberships\"\xf7\x02\n" +
@@ -2658,6 +3104,17 @@ const file_superadmin_v1_system_directory_proto_rawDesc = "" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"l\n" +
 	"\x1bRestoreOrganizationResponse\x12M\n" +
+	"\forganization\x18\x01 \x01(\v2).superadmin.v1.PlatformOrganizationDetailR\forganization\"\xc8\x02\n" +
+	"$TransferOrganizationOwnershipRequest\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12)\n" +
+	"\x11new_owner_user_id\x18\x02 \x01(\tR\x0enewOwnerUserId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1a\n" +
+	"\bpassword\x18\x04 \x01(\tR\bpassword\x121\n" +
+	"\x12second_factor_code\x18\x05 \x01(\tH\x00R\x10secondFactorCode\x88\x01\x01\x125\n" +
+	"\x14second_factor_method\x18\x06 \x01(\tH\x01R\x12secondFactorMethod\x88\x01\x01B\x15\n" +
+	"\x13_second_factor_codeB\x17\n" +
+	"\x15_second_factor_method\"v\n" +
+	"%TransferOrganizationOwnershipResponse\x12M\n" +
 	"\forganization\x18\x01 \x01(\v2).superadmin.v1.PlatformOrganizationDetailR\forganization\"\xb4\x01\n" +
 	"\x10ListUsersRequest\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\x05R\x04page\x12\x1b\n" +
@@ -2728,13 +3185,23 @@ const file_superadmin_v1_system_directory_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"S\n" +
 	"\x1aCancelUserDeletionResponse\x125\n" +
+	"\x04user\x18\x01 \x01(\v2!.superadmin.v1.PlatformUserDetailR\x04user\"J\n" +
+	"\x17HoldUserDeletionRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"Q\n" +
+	"\x18HoldUserDeletionResponse\x125\n" +
+	"\x04user\x18\x01 \x01(\v2!.superadmin.v1.PlatformUserDetailR\x04user\"M\n" +
+	"\x1aReleaseUserDeletionRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"T\n" +
+	"\x1bReleaseUserDeletionResponse\x125\n" +
 	"\x04user\x18\x01 \x01(\v2!.superadmin.v1.PlatformUserDetailR\x04user\"p\n" +
 	"\x15SetSystemAdminRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12&\n" +
 	"\x0fis_system_admin\x18\x02 \x01(\bR\risSystemAdmin\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"O\n" +
 	"\x16SetSystemAdminResponse\x125\n" +
-	"\x04user\x18\x01 \x01(\v2!.superadmin.v1.PlatformUserDetailR\x04user2\x87\a\n" +
+	"\x04user\x18\x01 \x01(\v2!.superadmin.v1.PlatformUserDetailR\x04user2\x96\b\n" +
 	"\x1aSystemOrganizationsService\x12h\n" +
 	"\x11ListOrganizations\x12'.superadmin.v1.ListOrganizationsRequest\x1a(.superadmin.v1.ListOrganizationsResponse\"\x00\x12b\n" +
 	"\x0fGetOrganization\x12%.superadmin.v1.GetOrganizationRequest\x1a&.superadmin.v1.GetOrganizationResponse\"\x00\x12k\n" +
@@ -2743,7 +3210,8 @@ const file_superadmin_v1_system_directory_proto_rawDesc = "" +
 	"\x13SuspendOrganization\x12).superadmin.v1.SuspendOrganizationRequest\x1a*.superadmin.v1.SuspendOrganizationResponse\"\x00\x12t\n" +
 	"\x15UnsuspendOrganization\x12+.superadmin.v1.UnsuspendOrganizationRequest\x1a,.superadmin.v1.UnsuspendOrganizationResponse\"\x00\x12k\n" +
 	"\x12DeleteOrganization\x12(.superadmin.v1.DeleteOrganizationRequest\x1a).superadmin.v1.DeleteOrganizationResponse\"\x00\x12n\n" +
-	"\x13RestoreOrganization\x12).superadmin.v1.RestoreOrganizationRequest\x1a*.superadmin.v1.RestoreOrganizationResponse\"\x002\x81\x06\n" +
+	"\x13RestoreOrganization\x12).superadmin.v1.RestoreOrganizationRequest\x1a*.superadmin.v1.RestoreOrganizationResponse\"\x00\x12\x8c\x01\n" +
+	"\x1dTransferOrganizationOwnership\x123.superadmin.v1.TransferOrganizationOwnershipRequest\x1a4.superadmin.v1.TransferOrganizationOwnershipResponse\"\x002\xd8\a\n" +
 	"\x12SystemUsersService\x12P\n" +
 	"\tListUsers\x12\x1f.superadmin.v1.ListUsersRequest\x1a .superadmin.v1.ListUsersResponse\"\x00\x12J\n" +
 	"\aGetUser\x12\x1d.superadmin.v1.GetUserRequest\x1a\x1e.superadmin.v1.GetUserResponse\"\x00\x12S\n" +
@@ -2754,7 +3222,9 @@ const file_superadmin_v1_system_directory_proto_rawDesc = "" +
 	"\x0fForceLogoutUser\x12%.superadmin.v1.ForceLogoutUserRequest\x1a&.superadmin.v1.ForceLogoutUserResponse\"\x00\x12_\n" +
 	"\x0eSetSystemAdmin\x12$.superadmin.v1.SetSystemAdminRequest\x1a%.superadmin.v1.SetSystemAdminResponse\"\x00\x12q\n" +
 	"\x14ScheduleUserDeletion\x12*.superadmin.v1.ScheduleUserDeletionRequest\x1a+.superadmin.v1.ScheduleUserDeletionResponse\"\x00\x12k\n" +
-	"\x12CancelUserDeletion\x12(.superadmin.v1.CancelUserDeletionRequest\x1a).superadmin.v1.CancelUserDeletionResponse\"\x00BAZ?github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1b\x06proto3"
+	"\x12CancelUserDeletion\x12(.superadmin.v1.CancelUserDeletionRequest\x1a).superadmin.v1.CancelUserDeletionResponse\"\x00\x12e\n" +
+	"\x10HoldUserDeletion\x12&.superadmin.v1.HoldUserDeletionRequest\x1a'.superadmin.v1.HoldUserDeletionResponse\"\x00\x12n\n" +
+	"\x13ReleaseUserDeletion\x12).superadmin.v1.ReleaseUserDeletionRequest\x1a*.superadmin.v1.ReleaseUserDeletionResponse\"\x00BAZ?github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1b\x06proto3"
 
 var (
 	file_superadmin_v1_system_directory_proto_rawDescOnce sync.Once
@@ -2768,117 +3238,136 @@ func file_superadmin_v1_system_directory_proto_rawDescGZIP() []byte {
 	return file_superadmin_v1_system_directory_proto_rawDescData
 }
 
-var file_superadmin_v1_system_directory_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_superadmin_v1_system_directory_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_superadmin_v1_system_directory_proto_goTypes = []any{
-	(*PlatformOrganizationSummary)(nil),   // 0: superadmin.v1.PlatformOrganizationSummary
-	(*PlatformOrganizationDetail)(nil),    // 1: superadmin.v1.PlatformOrganizationDetail
-	(*PlatformOrgOwner)(nil),              // 2: superadmin.v1.PlatformOrgOwner
-	(*PlatformUserSummary)(nil),           // 3: superadmin.v1.PlatformUserSummary
-	(*PlatformUserDetail)(nil),            // 4: superadmin.v1.PlatformUserDetail
-	(*PlatformUserMembership)(nil),        // 5: superadmin.v1.PlatformUserMembership
-	(*ListOrganizationsRequest)(nil),      // 6: superadmin.v1.ListOrganizationsRequest
-	(*ListOrganizationsResponse)(nil),     // 7: superadmin.v1.ListOrganizationsResponse
-	(*GetOrganizationRequest)(nil),        // 8: superadmin.v1.GetOrganizationRequest
-	(*GetOrganizationResponse)(nil),       // 9: superadmin.v1.GetOrganizationResponse
-	(*CreateOrganizationRequest)(nil),     // 10: superadmin.v1.CreateOrganizationRequest
-	(*CreateOrganizationResponse)(nil),    // 11: superadmin.v1.CreateOrganizationResponse
-	(*UpdateOrganizationRequest)(nil),     // 12: superadmin.v1.UpdateOrganizationRequest
-	(*UpdateOrganizationResponse)(nil),    // 13: superadmin.v1.UpdateOrganizationResponse
-	(*SuspendOrganizationRequest)(nil),    // 14: superadmin.v1.SuspendOrganizationRequest
-	(*SuspendOrganizationResponse)(nil),   // 15: superadmin.v1.SuspendOrganizationResponse
-	(*UnsuspendOrganizationRequest)(nil),  // 16: superadmin.v1.UnsuspendOrganizationRequest
-	(*UnsuspendOrganizationResponse)(nil), // 17: superadmin.v1.UnsuspendOrganizationResponse
-	(*DeleteOrganizationRequest)(nil),     // 18: superadmin.v1.DeleteOrganizationRequest
-	(*DeleteOrganizationResponse)(nil),    // 19: superadmin.v1.DeleteOrganizationResponse
-	(*RestoreOrganizationRequest)(nil),    // 20: superadmin.v1.RestoreOrganizationRequest
-	(*RestoreOrganizationResponse)(nil),   // 21: superadmin.v1.RestoreOrganizationResponse
-	(*ListUsersRequest)(nil),              // 22: superadmin.v1.ListUsersRequest
-	(*ListUsersResponse)(nil),             // 23: superadmin.v1.ListUsersResponse
-	(*CreateUserRequest)(nil),             // 24: superadmin.v1.CreateUserRequest
-	(*CreateUserResponse)(nil),            // 25: superadmin.v1.CreateUserResponse
-	(*UpdateUserRequest)(nil),             // 26: superadmin.v1.UpdateUserRequest
-	(*UpdateUserResponse)(nil),            // 27: superadmin.v1.UpdateUserResponse
-	(*GetUserRequest)(nil),                // 28: superadmin.v1.GetUserRequest
-	(*GetUserResponse)(nil),               // 29: superadmin.v1.GetUserResponse
-	(*ForceLogoutUserRequest)(nil),        // 30: superadmin.v1.ForceLogoutUserRequest
-	(*ForceLogoutUserResponse)(nil),       // 31: superadmin.v1.ForceLogoutUserResponse
-	(*ScheduleUserDeletionRequest)(nil),   // 32: superadmin.v1.ScheduleUserDeletionRequest
-	(*ScheduleUserDeletionResponse)(nil),  // 33: superadmin.v1.ScheduleUserDeletionResponse
-	(*CancelUserDeletionRequest)(nil),     // 34: superadmin.v1.CancelUserDeletionRequest
-	(*CancelUserDeletionResponse)(nil),    // 35: superadmin.v1.CancelUserDeletionResponse
-	(*SetSystemAdminRequest)(nil),         // 36: superadmin.v1.SetSystemAdminRequest
-	(*SetSystemAdminResponse)(nil),        // 37: superadmin.v1.SetSystemAdminResponse
-	(*timestamppb.Timestamp)(nil),         // 38: google.protobuf.Timestamp
+	(*PlatformOrganizationSummary)(nil),           // 0: superadmin.v1.PlatformOrganizationSummary
+	(*PlatformOrganizationDetail)(nil),            // 1: superadmin.v1.PlatformOrganizationDetail
+	(*PlatformOrgOwner)(nil),                      // 2: superadmin.v1.PlatformOrgOwner
+	(*PlatformUserSummary)(nil),                   // 3: superadmin.v1.PlatformUserSummary
+	(*PlatformUserDeletion)(nil),                  // 4: superadmin.v1.PlatformUserDeletion
+	(*PlatformUserDetail)(nil),                    // 5: superadmin.v1.PlatformUserDetail
+	(*PlatformUserMembership)(nil),                // 6: superadmin.v1.PlatformUserMembership
+	(*ListOrganizationsRequest)(nil),              // 7: superadmin.v1.ListOrganizationsRequest
+	(*ListOrganizationsResponse)(nil),             // 8: superadmin.v1.ListOrganizationsResponse
+	(*GetOrganizationRequest)(nil),                // 9: superadmin.v1.GetOrganizationRequest
+	(*GetOrganizationResponse)(nil),               // 10: superadmin.v1.GetOrganizationResponse
+	(*CreateOrganizationRequest)(nil),             // 11: superadmin.v1.CreateOrganizationRequest
+	(*CreateOrganizationResponse)(nil),            // 12: superadmin.v1.CreateOrganizationResponse
+	(*UpdateOrganizationRequest)(nil),             // 13: superadmin.v1.UpdateOrganizationRequest
+	(*UpdateOrganizationResponse)(nil),            // 14: superadmin.v1.UpdateOrganizationResponse
+	(*SuspendOrganizationRequest)(nil),            // 15: superadmin.v1.SuspendOrganizationRequest
+	(*SuspendOrganizationResponse)(nil),           // 16: superadmin.v1.SuspendOrganizationResponse
+	(*UnsuspendOrganizationRequest)(nil),          // 17: superadmin.v1.UnsuspendOrganizationRequest
+	(*UnsuspendOrganizationResponse)(nil),         // 18: superadmin.v1.UnsuspendOrganizationResponse
+	(*DeleteOrganizationRequest)(nil),             // 19: superadmin.v1.DeleteOrganizationRequest
+	(*DeleteOrganizationResponse)(nil),            // 20: superadmin.v1.DeleteOrganizationResponse
+	(*RestoreOrganizationRequest)(nil),            // 21: superadmin.v1.RestoreOrganizationRequest
+	(*RestoreOrganizationResponse)(nil),           // 22: superadmin.v1.RestoreOrganizationResponse
+	(*TransferOrganizationOwnershipRequest)(nil),  // 23: superadmin.v1.TransferOrganizationOwnershipRequest
+	(*TransferOrganizationOwnershipResponse)(nil), // 24: superadmin.v1.TransferOrganizationOwnershipResponse
+	(*ListUsersRequest)(nil),                      // 25: superadmin.v1.ListUsersRequest
+	(*ListUsersResponse)(nil),                     // 26: superadmin.v1.ListUsersResponse
+	(*CreateUserRequest)(nil),                     // 27: superadmin.v1.CreateUserRequest
+	(*CreateUserResponse)(nil),                    // 28: superadmin.v1.CreateUserResponse
+	(*UpdateUserRequest)(nil),                     // 29: superadmin.v1.UpdateUserRequest
+	(*UpdateUserResponse)(nil),                    // 30: superadmin.v1.UpdateUserResponse
+	(*GetUserRequest)(nil),                        // 31: superadmin.v1.GetUserRequest
+	(*GetUserResponse)(nil),                       // 32: superadmin.v1.GetUserResponse
+	(*ForceLogoutUserRequest)(nil),                // 33: superadmin.v1.ForceLogoutUserRequest
+	(*ForceLogoutUserResponse)(nil),               // 34: superadmin.v1.ForceLogoutUserResponse
+	(*ScheduleUserDeletionRequest)(nil),           // 35: superadmin.v1.ScheduleUserDeletionRequest
+	(*ScheduleUserDeletionResponse)(nil),          // 36: superadmin.v1.ScheduleUserDeletionResponse
+	(*CancelUserDeletionRequest)(nil),             // 37: superadmin.v1.CancelUserDeletionRequest
+	(*CancelUserDeletionResponse)(nil),            // 38: superadmin.v1.CancelUserDeletionResponse
+	(*HoldUserDeletionRequest)(nil),               // 39: superadmin.v1.HoldUserDeletionRequest
+	(*HoldUserDeletionResponse)(nil),              // 40: superadmin.v1.HoldUserDeletionResponse
+	(*ReleaseUserDeletionRequest)(nil),            // 41: superadmin.v1.ReleaseUserDeletionRequest
+	(*ReleaseUserDeletionResponse)(nil),           // 42: superadmin.v1.ReleaseUserDeletionResponse
+	(*SetSystemAdminRequest)(nil),                 // 43: superadmin.v1.SetSystemAdminRequest
+	(*SetSystemAdminResponse)(nil),                // 44: superadmin.v1.SetSystemAdminResponse
+	(*timestamppb.Timestamp)(nil),                 // 45: google.protobuf.Timestamp
 }
 var file_superadmin_v1_system_directory_proto_depIdxs = []int32{
-	38, // 0: superadmin.v1.PlatformOrganizationSummary.last_activity_at:type_name -> google.protobuf.Timestamp
-	38, // 1: superadmin.v1.PlatformOrganizationSummary.last_login_at:type_name -> google.protobuf.Timestamp
-	38, // 2: superadmin.v1.PlatformOrganizationSummary.deleted_at:type_name -> google.protobuf.Timestamp
-	38, // 3: superadmin.v1.PlatformOrganizationSummary.purge_at:type_name -> google.protobuf.Timestamp
-	38, // 4: superadmin.v1.PlatformOrganizationSummary.created_at:type_name -> google.protobuf.Timestamp
+	45, // 0: superadmin.v1.PlatformOrganizationSummary.last_activity_at:type_name -> google.protobuf.Timestamp
+	45, // 1: superadmin.v1.PlatformOrganizationSummary.last_login_at:type_name -> google.protobuf.Timestamp
+	45, // 2: superadmin.v1.PlatformOrganizationSummary.deleted_at:type_name -> google.protobuf.Timestamp
+	45, // 3: superadmin.v1.PlatformOrganizationSummary.purge_at:type_name -> google.protobuf.Timestamp
+	45, // 4: superadmin.v1.PlatformOrganizationSummary.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 5: superadmin.v1.PlatformOrganizationDetail.summary:type_name -> superadmin.v1.PlatformOrganizationSummary
 	2,  // 6: superadmin.v1.PlatformOrganizationDetail.owners:type_name -> superadmin.v1.PlatformOrgOwner
-	38, // 7: superadmin.v1.PlatformOrgOwner.joined_at:type_name -> google.protobuf.Timestamp
-	38, // 8: superadmin.v1.PlatformUserSummary.last_login_at:type_name -> google.protobuf.Timestamp
-	38, // 9: superadmin.v1.PlatformUserSummary.created_at:type_name -> google.protobuf.Timestamp
-	38, // 10: superadmin.v1.PlatformUserSummary.deletion_scheduled_for:type_name -> google.protobuf.Timestamp
-	38, // 11: superadmin.v1.PlatformUserSummary.erased_at:type_name -> google.protobuf.Timestamp
-	3,  // 12: superadmin.v1.PlatformUserDetail.summary:type_name -> superadmin.v1.PlatformUserSummary
-	5,  // 13: superadmin.v1.PlatformUserDetail.memberships:type_name -> superadmin.v1.PlatformUserMembership
-	38, // 14: superadmin.v1.PlatformUserMembership.joined_at:type_name -> google.protobuf.Timestamp
-	38, // 15: superadmin.v1.PlatformUserMembership.deleted_at:type_name -> google.protobuf.Timestamp
-	0,  // 16: superadmin.v1.ListOrganizationsResponse.organizations:type_name -> superadmin.v1.PlatformOrganizationSummary
-	1,  // 17: superadmin.v1.GetOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
-	1,  // 18: superadmin.v1.CreateOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
-	1,  // 19: superadmin.v1.UpdateOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
-	1,  // 20: superadmin.v1.SuspendOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
-	1,  // 21: superadmin.v1.UnsuspendOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
-	1,  // 22: superadmin.v1.DeleteOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
-	1,  // 23: superadmin.v1.RestoreOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
-	3,  // 24: superadmin.v1.ListUsersResponse.users:type_name -> superadmin.v1.PlatformUserSummary
-	4,  // 25: superadmin.v1.CreateUserResponse.user:type_name -> superadmin.v1.PlatformUserDetail
-	4,  // 26: superadmin.v1.UpdateUserResponse.user:type_name -> superadmin.v1.PlatformUserDetail
-	4,  // 27: superadmin.v1.GetUserResponse.user:type_name -> superadmin.v1.PlatformUserDetail
-	4,  // 28: superadmin.v1.ScheduleUserDeletionResponse.user:type_name -> superadmin.v1.PlatformUserDetail
-	4,  // 29: superadmin.v1.CancelUserDeletionResponse.user:type_name -> superadmin.v1.PlatformUserDetail
-	4,  // 30: superadmin.v1.SetSystemAdminResponse.user:type_name -> superadmin.v1.PlatformUserDetail
-	6,  // 31: superadmin.v1.SystemOrganizationsService.ListOrganizations:input_type -> superadmin.v1.ListOrganizationsRequest
-	8,  // 32: superadmin.v1.SystemOrganizationsService.GetOrganization:input_type -> superadmin.v1.GetOrganizationRequest
-	10, // 33: superadmin.v1.SystemOrganizationsService.CreateOrganization:input_type -> superadmin.v1.CreateOrganizationRequest
-	12, // 34: superadmin.v1.SystemOrganizationsService.UpdateOrganization:input_type -> superadmin.v1.UpdateOrganizationRequest
-	14, // 35: superadmin.v1.SystemOrganizationsService.SuspendOrganization:input_type -> superadmin.v1.SuspendOrganizationRequest
-	16, // 36: superadmin.v1.SystemOrganizationsService.UnsuspendOrganization:input_type -> superadmin.v1.UnsuspendOrganizationRequest
-	18, // 37: superadmin.v1.SystemOrganizationsService.DeleteOrganization:input_type -> superadmin.v1.DeleteOrganizationRequest
-	20, // 38: superadmin.v1.SystemOrganizationsService.RestoreOrganization:input_type -> superadmin.v1.RestoreOrganizationRequest
-	22, // 39: superadmin.v1.SystemUsersService.ListUsers:input_type -> superadmin.v1.ListUsersRequest
-	28, // 40: superadmin.v1.SystemUsersService.GetUser:input_type -> superadmin.v1.GetUserRequest
-	24, // 41: superadmin.v1.SystemUsersService.CreateUser:input_type -> superadmin.v1.CreateUserRequest
-	26, // 42: superadmin.v1.SystemUsersService.UpdateUser:input_type -> superadmin.v1.UpdateUserRequest
-	30, // 43: superadmin.v1.SystemUsersService.ForceLogoutUser:input_type -> superadmin.v1.ForceLogoutUserRequest
-	36, // 44: superadmin.v1.SystemUsersService.SetSystemAdmin:input_type -> superadmin.v1.SetSystemAdminRequest
-	32, // 45: superadmin.v1.SystemUsersService.ScheduleUserDeletion:input_type -> superadmin.v1.ScheduleUserDeletionRequest
-	34, // 46: superadmin.v1.SystemUsersService.CancelUserDeletion:input_type -> superadmin.v1.CancelUserDeletionRequest
-	7,  // 47: superadmin.v1.SystemOrganizationsService.ListOrganizations:output_type -> superadmin.v1.ListOrganizationsResponse
-	9,  // 48: superadmin.v1.SystemOrganizationsService.GetOrganization:output_type -> superadmin.v1.GetOrganizationResponse
-	11, // 49: superadmin.v1.SystemOrganizationsService.CreateOrganization:output_type -> superadmin.v1.CreateOrganizationResponse
-	13, // 50: superadmin.v1.SystemOrganizationsService.UpdateOrganization:output_type -> superadmin.v1.UpdateOrganizationResponse
-	15, // 51: superadmin.v1.SystemOrganizationsService.SuspendOrganization:output_type -> superadmin.v1.SuspendOrganizationResponse
-	17, // 52: superadmin.v1.SystemOrganizationsService.UnsuspendOrganization:output_type -> superadmin.v1.UnsuspendOrganizationResponse
-	19, // 53: superadmin.v1.SystemOrganizationsService.DeleteOrganization:output_type -> superadmin.v1.DeleteOrganizationResponse
-	21, // 54: superadmin.v1.SystemOrganizationsService.RestoreOrganization:output_type -> superadmin.v1.RestoreOrganizationResponse
-	23, // 55: superadmin.v1.SystemUsersService.ListUsers:output_type -> superadmin.v1.ListUsersResponse
-	29, // 56: superadmin.v1.SystemUsersService.GetUser:output_type -> superadmin.v1.GetUserResponse
-	25, // 57: superadmin.v1.SystemUsersService.CreateUser:output_type -> superadmin.v1.CreateUserResponse
-	27, // 58: superadmin.v1.SystemUsersService.UpdateUser:output_type -> superadmin.v1.UpdateUserResponse
-	31, // 59: superadmin.v1.SystemUsersService.ForceLogoutUser:output_type -> superadmin.v1.ForceLogoutUserResponse
-	37, // 60: superadmin.v1.SystemUsersService.SetSystemAdmin:output_type -> superadmin.v1.SetSystemAdminResponse
-	33, // 61: superadmin.v1.SystemUsersService.ScheduleUserDeletion:output_type -> superadmin.v1.ScheduleUserDeletionResponse
-	35, // 62: superadmin.v1.SystemUsersService.CancelUserDeletion:output_type -> superadmin.v1.CancelUserDeletionResponse
-	47, // [47:63] is the sub-list for method output_type
-	31, // [31:47] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	45, // 7: superadmin.v1.PlatformOrgOwner.joined_at:type_name -> google.protobuf.Timestamp
+	45, // 8: superadmin.v1.PlatformUserSummary.last_login_at:type_name -> google.protobuf.Timestamp
+	45, // 9: superadmin.v1.PlatformUserSummary.created_at:type_name -> google.protobuf.Timestamp
+	45, // 10: superadmin.v1.PlatformUserSummary.deletion_scheduled_for:type_name -> google.protobuf.Timestamp
+	45, // 11: superadmin.v1.PlatformUserSummary.erased_at:type_name -> google.protobuf.Timestamp
+	4,  // 12: superadmin.v1.PlatformUserSummary.deletion:type_name -> superadmin.v1.PlatformUserDeletion
+	45, // 13: superadmin.v1.PlatformUserDeletion.started_at:type_name -> google.protobuf.Timestamp
+	45, // 14: superadmin.v1.PlatformUserDeletion.held_at:type_name -> google.protobuf.Timestamp
+	3,  // 15: superadmin.v1.PlatformUserDetail.summary:type_name -> superadmin.v1.PlatformUserSummary
+	6,  // 16: superadmin.v1.PlatformUserDetail.memberships:type_name -> superadmin.v1.PlatformUserMembership
+	45, // 17: superadmin.v1.PlatformUserMembership.joined_at:type_name -> google.protobuf.Timestamp
+	45, // 18: superadmin.v1.PlatformUserMembership.deleted_at:type_name -> google.protobuf.Timestamp
+	0,  // 19: superadmin.v1.ListOrganizationsResponse.organizations:type_name -> superadmin.v1.PlatformOrganizationSummary
+	1,  // 20: superadmin.v1.GetOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	1,  // 21: superadmin.v1.CreateOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	1,  // 22: superadmin.v1.UpdateOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	1,  // 23: superadmin.v1.SuspendOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	1,  // 24: superadmin.v1.UnsuspendOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	1,  // 25: superadmin.v1.DeleteOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	1,  // 26: superadmin.v1.RestoreOrganizationResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	1,  // 27: superadmin.v1.TransferOrganizationOwnershipResponse.organization:type_name -> superadmin.v1.PlatformOrganizationDetail
+	3,  // 28: superadmin.v1.ListUsersResponse.users:type_name -> superadmin.v1.PlatformUserSummary
+	5,  // 29: superadmin.v1.CreateUserResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	5,  // 30: superadmin.v1.UpdateUserResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	5,  // 31: superadmin.v1.GetUserResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	5,  // 32: superadmin.v1.ScheduleUserDeletionResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	5,  // 33: superadmin.v1.CancelUserDeletionResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	5,  // 34: superadmin.v1.HoldUserDeletionResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	5,  // 35: superadmin.v1.ReleaseUserDeletionResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	5,  // 36: superadmin.v1.SetSystemAdminResponse.user:type_name -> superadmin.v1.PlatformUserDetail
+	7,  // 37: superadmin.v1.SystemOrganizationsService.ListOrganizations:input_type -> superadmin.v1.ListOrganizationsRequest
+	9,  // 38: superadmin.v1.SystemOrganizationsService.GetOrganization:input_type -> superadmin.v1.GetOrganizationRequest
+	11, // 39: superadmin.v1.SystemOrganizationsService.CreateOrganization:input_type -> superadmin.v1.CreateOrganizationRequest
+	13, // 40: superadmin.v1.SystemOrganizationsService.UpdateOrganization:input_type -> superadmin.v1.UpdateOrganizationRequest
+	15, // 41: superadmin.v1.SystemOrganizationsService.SuspendOrganization:input_type -> superadmin.v1.SuspendOrganizationRequest
+	17, // 42: superadmin.v1.SystemOrganizationsService.UnsuspendOrganization:input_type -> superadmin.v1.UnsuspendOrganizationRequest
+	19, // 43: superadmin.v1.SystemOrganizationsService.DeleteOrganization:input_type -> superadmin.v1.DeleteOrganizationRequest
+	21, // 44: superadmin.v1.SystemOrganizationsService.RestoreOrganization:input_type -> superadmin.v1.RestoreOrganizationRequest
+	23, // 45: superadmin.v1.SystemOrganizationsService.TransferOrganizationOwnership:input_type -> superadmin.v1.TransferOrganizationOwnershipRequest
+	25, // 46: superadmin.v1.SystemUsersService.ListUsers:input_type -> superadmin.v1.ListUsersRequest
+	31, // 47: superadmin.v1.SystemUsersService.GetUser:input_type -> superadmin.v1.GetUserRequest
+	27, // 48: superadmin.v1.SystemUsersService.CreateUser:input_type -> superadmin.v1.CreateUserRequest
+	29, // 49: superadmin.v1.SystemUsersService.UpdateUser:input_type -> superadmin.v1.UpdateUserRequest
+	33, // 50: superadmin.v1.SystemUsersService.ForceLogoutUser:input_type -> superadmin.v1.ForceLogoutUserRequest
+	43, // 51: superadmin.v1.SystemUsersService.SetSystemAdmin:input_type -> superadmin.v1.SetSystemAdminRequest
+	35, // 52: superadmin.v1.SystemUsersService.ScheduleUserDeletion:input_type -> superadmin.v1.ScheduleUserDeletionRequest
+	37, // 53: superadmin.v1.SystemUsersService.CancelUserDeletion:input_type -> superadmin.v1.CancelUserDeletionRequest
+	39, // 54: superadmin.v1.SystemUsersService.HoldUserDeletion:input_type -> superadmin.v1.HoldUserDeletionRequest
+	41, // 55: superadmin.v1.SystemUsersService.ReleaseUserDeletion:input_type -> superadmin.v1.ReleaseUserDeletionRequest
+	8,  // 56: superadmin.v1.SystemOrganizationsService.ListOrganizations:output_type -> superadmin.v1.ListOrganizationsResponse
+	10, // 57: superadmin.v1.SystemOrganizationsService.GetOrganization:output_type -> superadmin.v1.GetOrganizationResponse
+	12, // 58: superadmin.v1.SystemOrganizationsService.CreateOrganization:output_type -> superadmin.v1.CreateOrganizationResponse
+	14, // 59: superadmin.v1.SystemOrganizationsService.UpdateOrganization:output_type -> superadmin.v1.UpdateOrganizationResponse
+	16, // 60: superadmin.v1.SystemOrganizationsService.SuspendOrganization:output_type -> superadmin.v1.SuspendOrganizationResponse
+	18, // 61: superadmin.v1.SystemOrganizationsService.UnsuspendOrganization:output_type -> superadmin.v1.UnsuspendOrganizationResponse
+	20, // 62: superadmin.v1.SystemOrganizationsService.DeleteOrganization:output_type -> superadmin.v1.DeleteOrganizationResponse
+	22, // 63: superadmin.v1.SystemOrganizationsService.RestoreOrganization:output_type -> superadmin.v1.RestoreOrganizationResponse
+	24, // 64: superadmin.v1.SystemOrganizationsService.TransferOrganizationOwnership:output_type -> superadmin.v1.TransferOrganizationOwnershipResponse
+	26, // 65: superadmin.v1.SystemUsersService.ListUsers:output_type -> superadmin.v1.ListUsersResponse
+	32, // 66: superadmin.v1.SystemUsersService.GetUser:output_type -> superadmin.v1.GetUserResponse
+	28, // 67: superadmin.v1.SystemUsersService.CreateUser:output_type -> superadmin.v1.CreateUserResponse
+	30, // 68: superadmin.v1.SystemUsersService.UpdateUser:output_type -> superadmin.v1.UpdateUserResponse
+	34, // 69: superadmin.v1.SystemUsersService.ForceLogoutUser:output_type -> superadmin.v1.ForceLogoutUserResponse
+	44, // 70: superadmin.v1.SystemUsersService.SetSystemAdmin:output_type -> superadmin.v1.SetSystemAdminResponse
+	36, // 71: superadmin.v1.SystemUsersService.ScheduleUserDeletion:output_type -> superadmin.v1.ScheduleUserDeletionResponse
+	38, // 72: superadmin.v1.SystemUsersService.CancelUserDeletion:output_type -> superadmin.v1.CancelUserDeletionResponse
+	40, // 73: superadmin.v1.SystemUsersService.HoldUserDeletion:output_type -> superadmin.v1.HoldUserDeletionResponse
+	42, // 74: superadmin.v1.SystemUsersService.ReleaseUserDeletion:output_type -> superadmin.v1.ReleaseUserDeletionResponse
+	56, // [56:75] is the sub-list for method output_type
+	37, // [37:56] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_superadmin_v1_system_directory_proto_init() }
@@ -2890,17 +3379,19 @@ func file_superadmin_v1_system_directory_proto_init() {
 	file_superadmin_v1_system_directory_proto_msgTypes[1].OneofWrappers = []any{}
 	file_superadmin_v1_system_directory_proto_msgTypes[2].OneofWrappers = []any{}
 	file_superadmin_v1_system_directory_proto_msgTypes[3].OneofWrappers = []any{}
-	file_superadmin_v1_system_directory_proto_msgTypes[5].OneofWrappers = []any{}
-	file_superadmin_v1_system_directory_proto_msgTypes[12].OneofWrappers = []any{}
-	file_superadmin_v1_system_directory_proto_msgTypes[26].OneofWrappers = []any{}
-	file_superadmin_v1_system_directory_proto_msgTypes[32].OneofWrappers = []any{}
+	file_superadmin_v1_system_directory_proto_msgTypes[4].OneofWrappers = []any{}
+	file_superadmin_v1_system_directory_proto_msgTypes[6].OneofWrappers = []any{}
+	file_superadmin_v1_system_directory_proto_msgTypes[13].OneofWrappers = []any{}
+	file_superadmin_v1_system_directory_proto_msgTypes[23].OneofWrappers = []any{}
+	file_superadmin_v1_system_directory_proto_msgTypes[29].OneofWrappers = []any{}
+	file_superadmin_v1_system_directory_proto_msgTypes[35].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_superadmin_v1_system_directory_proto_rawDesc), len(file_superadmin_v1_system_directory_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   38,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

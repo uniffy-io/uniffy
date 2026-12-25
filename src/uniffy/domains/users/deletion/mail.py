@@ -31,7 +31,11 @@ async def enqueue_account_mail(
     deletion_id: UUID,
     user_id: UUID,
 ) -> bool:
-    """False when the queue refused the mail; the request it reports is already committed."""
+    """False when the queue refused the mail; the request it reports is already committed.
+
+    Each request sends a template once, so a caller that lost the answer may ask again.
+    """
+    message_id = f"{template}/{deletion_id}"
     try:
         await enqueue_job(
             SEND_EMAIL,
@@ -39,14 +43,17 @@ async def enqueue_account_mail(
             template,
             dumps_str(context),
             organization_id=None,
-            idempotency_key=f"{template}/{deletion_id}",
+            idempotency_key=message_id,
             user_id=str(user_id),
+            _job_id=message_id,
         )
-    except Exception:
-        logger.opt(exception=True).warning(
+    except Exception as exc:
+        # Neither the address nor an error that may quote it belongs in a log.
+        logger.warning(
             "account deletion mail was not queued",
             template=template,
             user_id=str(user_id),
+            error_type=type(exc).__name__,
         )
         return False
     return True

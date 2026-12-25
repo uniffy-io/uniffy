@@ -42,6 +42,8 @@ class AccountDeletionPending:
     restore_token: str
     scheduled_for: datetime
     second_factor_required: bool
+    # Restoring the account does not bring a paid plan back, so the offer says that one ended.
+    paid_plan_ended: bool
 
 
 AuthOutcome = AuthResult | MfaChallengeRequired | MfaEnrollmentRequired | AccountDeletionPending

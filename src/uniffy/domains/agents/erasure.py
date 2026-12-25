@@ -42,7 +42,9 @@ from uniffy.domains.agents.cache import (
 )
 from uniffy.domains.agents.memories.bridge import invalidate_personal_bridge
 from uniffy.domains.agents.memories.scope import MemoryScopeRef
+from uniffy.domains.agents.relabel import relabel_agent_content
 from uniffy.domains.agents.skills.erasure import SkillWorkErasure
+from uniffy.domains.agents.transcripts import TranscriptRedaction
 from uniffy.domains.bookmarks.purge import stage_bookmark_purge
 from uniffy.domains.permissions.purge import stage_grant_purge
 from uniffy.domains.permissions.requests.purge import stage_access_request_purge
@@ -79,7 +81,7 @@ class _AgentsErasure:
         # Conversations go first: a session row holds its agent in place.
         await self._destroy_sessions()
         skill_work = SkillWorkErasure(self._session, self._scope)
-        if self._scope.organization_continues:
+        if self._scope.organization_continues or self._scope.membership_ended:
             await self._hand_over_agents()
             await self._settle_cron_tasks()
             builders = await self._builders()
@@ -89,6 +91,15 @@ class _AgentsErasure:
             await skill_work.destroy()
             await self._destroy_agents()
         await self._blank_run_logs()
+        await TranscriptRedaction(
+            self._session, self._scope.organization_id, self._scope.user_id
+        ).run()
+        await relabel_agent_content(
+            self._session,
+            self._scope.organization_id,
+            self._scope.user_id,
+            self._search_indexer,
+        )
         await invalidate_memory_index(
             self._scope.organization_id, MemoryScopeRef.user(self._scope.user_id)
         )
@@ -100,7 +111,10 @@ class _AgentsErasure:
             AgentSession.organization_id == scope.organization_id,
             AgentSession.user_id == scope.user_id,
         ]
-        if scope.organization_continues:
+        if scope.membership_ended:
+            # The rest came out of the organization's agents and automations.
+            mine.append(AgentSession.kind == AgentSessionKind.DIRECT)
+        elif scope.organization_continues:
             mine.append(~self._holds_a_colleagues_work())
         while True:
             session_ids = await self._ids(select(AgentSession.id).where(*mine), AgentSession.id)
@@ -282,14 +296,16 @@ class _AgentsErasure:
         return self._builder_ids
 
     async def _settle_cron_tasks(self) -> None:
-        await self._destroy_cron_tasks(
-            AgentCronTask.owner_id == self._scope.user_id, AgentCronTask.is_deleted.is_(True)
-        )
         scope = self._scope
+        if not scope.membership_ended:
+            await self._destroy_cron_tasks(
+                AgentCronTask.owner_id == scope.user_id, AgentCronTask.is_deleted.is_(True)
+            )
         after: UUID | None = None
         while True:
             query = select(AgentCronTask.id).where(
                 AgentCronTask.organization_id == scope.organization_id,
+                AgentCronTask.is_deleted.is_(False),
                 self._cron_task_names_person(),
             )
             if after is not None:

@@ -377,7 +377,8 @@ class S3Storage:
             S3_OPERATION_DURATION.labels(operation="complete_multipart_upload").observe(
                 time.perf_counter() - start
             )
-            logger.info(f"Completed multipart upload {upload_id} for {key}")
+            # The key ends in the file's name, so only the debug line of its creation carries it.
+            logger.info("Completed multipart upload", upload_id=upload_id)
             return etag
         except Exception:
             S3_OPERATION_ERRORS_TOTAL.labels(operation="complete_multipart_upload").inc()
@@ -401,7 +402,7 @@ class S3Storage:
             S3_OPERATION_DURATION.labels(operation="abort_multipart_upload").observe(
                 time.perf_counter() - start
             )
-            logger.info(f"Aborted multipart upload {upload_id} for {key}")
+            logger.info("Aborted multipart upload", upload_id=upload_id)
         except Exception:
             S3_OPERATION_ERRORS_TOTAL.labels(operation="abort_multipart_upload").inc()
             raise

@@ -106,6 +106,7 @@ from uniffy.domains.billing.jobs.contracts import (
     BILLING_APPLY_EVENT_TIMEOUT_SECONDS,
     BILLING_CALL_RESULT_SECONDS,
     BILLING_CALL_WAIT_SECONDS,
+    BILLING_CUSTOMER_TIMEOUT_SECONDS,
     BILLING_JOB_REFS,
     BILLING_REAPPLY_CAPS_TIMEOUT_SECONDS,
     BILLING_RECONCILE_TIMEOUT_SECONDS,
@@ -123,8 +124,15 @@ from uniffy.domains.billing.jobs.contracts import (
     PREVIEW_CHANGE,
     REAPPLY_CAPS,
     RECONCILE_SCHEDULE,
+    SETTLE_CUSTOMER,
+    SYNC_CONTACT,
     SYNC_PRICES_SCHEDULE,
     UPDATE_SUBSCRIPTION,
+)
+from uniffy.domains.billing.jobs.customer import (
+    CUSTOMER_JOB_MAX_TRIES,
+    settle_customer,
+    sync_contact,
 )
 from uniffy.domains.billing.jobs.events import (
     EVENT_JOB_MAX_TRIES,
@@ -315,6 +323,7 @@ from uniffy.domains.scheduling.calendar.jobs.contracts import (
     CHECK_CALENDAR_REMINDERS_SCHEDULE,
     CLEANUP_CALENDAR_CONNECTION,
     CLEANUP_JOB_TIMEOUT_SECONDS,
+    CLEANUP_RETRY_DELAYS_SECONDS,
     COMPLETE_CALENDAR_CONNECTION,
     CONNECT_JOB_TIMEOUT_SECONDS,
     CONNECT_RESULT_SECONDS,
@@ -533,7 +542,7 @@ EGRESS_JOB_REGISTRATIONS = (
         cleanup_calendar_connection,
         timeout=CLEANUP_JOB_TIMEOUT_SECONDS + 5,
         keep_result=0,
-        max_tries=1,
+        max_tries=len(CLEANUP_RETRY_DELAYS_SECONDS) + 1,
     ),
     _bind(
         DISCOVER_CONNECTION_CALENDARS,
@@ -596,6 +605,20 @@ EGRESS_JOB_REGISTRATIONS = (
         timeout=BILLING_APPLY_EVENT_TIMEOUT_SECONDS,
         keep_result=0,
         max_tries=EVENT_JOB_MAX_TRIES,
+    ),
+    _bind(
+        SYNC_CONTACT,
+        sync_contact,
+        timeout=BILLING_CUSTOMER_TIMEOUT_SECONDS,
+        keep_result=0,
+        max_tries=CUSTOMER_JOB_MAX_TRIES,
+    ),
+    _bind(
+        SETTLE_CUSTOMER,
+        settle_customer,
+        timeout=BILLING_CUSTOMER_TIMEOUT_SECONDS,
+        keep_result=0,
+        max_tries=CUSTOMER_JOB_MAX_TRIES,
     ),
 )
 

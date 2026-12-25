@@ -8,8 +8,11 @@ PROCESS_ACCOUNT_DELETIONS_SCHEDULE = JobRef(
     workload=JobWorkload.CONTROL,
     reliability=JobReliability.DURABLE,
     recovery=JobRecovery(
-        fact="login_account_deletions rows in PENDING or ERASING status past scheduled_for",
-        trigger="the hourly cron:process_account_deletions run picks every due row again",
+        fact=(
+            "login_account_deletions rows in PENDING or ERASING status past scheduled_for, "
+            "and finished ones that still hold completion_address_encrypted"
+        ),
+        trigger="the hourly cron:process_account_deletions run picks every such row again",
     ),
 )
 

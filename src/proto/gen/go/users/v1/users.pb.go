@@ -593,6 +593,14 @@ type AccountDeletionOrganization struct {
 	Role                   string                             `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"` // MEMBER / ADMIN / OWNER
 	Outcome                AccountDeletionOrganizationOutcome `protobuf:"varint,5,opt,name=outcome,proto3,enum=users.v1.AccountDeletionOrganizationOutcome" json:"outcome,omitempty"`
 	OtherActiveMemberCount int32                              `protobuf:"varint,6,opt,name=other_active_member_count,json=otherActiveMemberCount,proto3" json:"other_active_member_count,omitempty"`
+	// The organization keeps what its members wrote, so “delete_authored_content“ does nothing
+	// there. Its administrators can change that until the account is erased.
+	AuthoredContentKept bool `protobuf:"varint,7,opt,name=authored_content_kept,json=authoredContentKept,proto3" json:"authored_content_kept,omitempty"`
+	// The outcome is DELETED and a paid plan ends with the request; a restore does not bring it back.
+	PaidPlanEnds bool `protobuf:"varint,8,opt,name=paid_plan_ends,json=paidPlanEnds,proto3" json:"paid_plan_ends,omitempty"`
+	// Integration connections the caller set up. They hold the caller's own credential and keep
+	// working for the organization until somebody removes them.
+	IntegrationConnections []string `protobuf:"bytes,9,rep,name=integration_connections,json=integrationConnections,proto3" json:"integration_connections,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -669,6 +677,27 @@ func (x *AccountDeletionOrganization) GetOtherActiveMemberCount() int32 {
 	return 0
 }
 
+func (x *AccountDeletionOrganization) GetAuthoredContentKept() bool {
+	if x != nil {
+		return x.AuthoredContentKept
+	}
+	return false
+}
+
+func (x *AccountDeletionOrganization) GetPaidPlanEnds() bool {
+	if x != nil {
+		return x.PaidPlanEnds
+	}
+	return false
+}
+
+func (x *AccountDeletionOrganization) GetIntegrationConnections() []string {
+	if x != nil {
+		return x.IntegrationConnections
+	}
+	return nil
+}
+
 type GetAccountDeletionPreviewRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -716,8 +745,11 @@ type GetAccountDeletionPreviewResponse struct {
 	PasswordSet bool `protobuf:"varint,5,opt,name=password_set,json=passwordSet,proto3" json:"password_set,omitempty"`
 	// The caller is the only active platform operator, which blocks the request.
 	LastSystemAdmin bool `protobuf:"varint,6,opt,name=last_system_admin,json=lastSystemAdmin,proto3" json:"last_system_admin,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Organizations the caller no longer belongs to. Work done there stays with them, without the
+	// caller's name.
+	FormerOrganizationNames []string `protobuf:"bytes,7,rep,name=former_organization_names,json=formerOrganizationNames,proto3" json:"former_organization_names,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *GetAccountDeletionPreviewResponse) Reset() {
@@ -792,6 +824,13 @@ func (x *GetAccountDeletionPreviewResponse) GetLastSystemAdmin() bool {
 	return false
 }
 
+func (x *GetAccountDeletionPreviewResponse) GetFormerOrganizationNames() []string {
+	if x != nil {
+		return x.FormerOrganizationNames
+	}
+	return nil
+}
+
 type DeleteMyAccountRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Password string                 `protobuf:"bytes,1,opt,name=password,proto3" json:"password,omitempty"`
@@ -800,7 +839,7 @@ type DeleteMyAccountRequest struct {
 	// "totp" (default) or "recovery_code".
 	SecondFactorMethod *string `protobuf:"bytes,3,opt,name=second_factor_method,json=secondFactorMethod,proto3,oneof" json:"second_factor_method,omitempty"`
 	// Also destroy the caller's own messages and comments in shared spaces of
-	// organizations that continue. Shared documents and projects are unaffected.
+	// organizations that continue and allow it. Shared documents and projects are unaffected.
 	DeleteAuthoredContent bool `protobuf:"varint,4,opt,name=delete_authored_content,json=deleteAuthoredContent,proto3" json:"delete_authored_content,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
@@ -961,15 +1000,18 @@ const file_users_v1_users_proto_rawDesc = "" +
 	"\n" +
 	"image_data\x18\x01 \x01(\fR\timageData\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\"\x15\n" +
-	"\x13DeleteAvatarRequest\"\x85\x02\n" +
+	"\x13DeleteAvatarRequest\"\x98\x03\n" +
 	"\x1bAccountDeletionOrganization\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04slug\x18\x03 \x01(\tR\x04slug\x12\x12\n" +
 	"\x04role\x18\x04 \x01(\tR\x04role\x12F\n" +
 	"\aoutcome\x18\x05 \x01(\x0e2,.users.v1.AccountDeletionOrganizationOutcomeR\aoutcome\x129\n" +
-	"\x19other_active_member_count\x18\x06 \x01(\x05R\x16otherActiveMemberCount\"\"\n" +
-	" GetAccountDeletionPreviewRequest\"\xd5\x02\n" +
+	"\x19other_active_member_count\x18\x06 \x01(\x05R\x16otherActiveMemberCount\x122\n" +
+	"\x15authored_content_kept\x18\a \x01(\bR\x13authoredContentKept\x12$\n" +
+	"\x0epaid_plan_ends\x18\b \x01(\bR\fpaidPlanEnds\x127\n" +
+	"\x17integration_connections\x18\t \x03(\tR\x16integrationConnections\"\"\n" +
+	" GetAccountDeletionPreviewRequest\"\x91\x03\n" +
 	"!GetAccountDeletionPreviewResponse\x12K\n" +
 	"\rorganizations\x18\x01 \x03(\v2%.users.v1.AccountDeletionOrganizationR\rorganizations\x12\x1d\n" +
 	"\n" +
@@ -977,7 +1019,8 @@ const file_users_v1_users_proto_rawDesc = "" +
 	"\rscheduled_for\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\fscheduledFor\x124\n" +
 	"\x16second_factor_required\x18\x04 \x01(\bR\x14secondFactorRequired\x12!\n" +
 	"\fpassword_set\x18\x05 \x01(\bR\vpasswordSet\x12*\n" +
-	"\x11last_system_admin\x18\x06 \x01(\bR\x0flastSystemAdmin\"\x86\x02\n" +
+	"\x11last_system_admin\x18\x06 \x01(\bR\x0flastSystemAdmin\x12:\n" +
+	"\x19former_organization_names\x18\a \x03(\tR\x17formerOrganizationNames\"\x86\x02\n" +
 	"\x16DeleteMyAccountRequest\x12\x1a\n" +
 	"\bpassword\x18\x01 \x01(\tR\bpassword\x121\n" +
 	"\x12second_factor_code\x18\x02 \x01(\tH\x00R\x10secondFactorCode\x88\x01\x01\x125\n" +

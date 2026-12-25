@@ -15,6 +15,7 @@ from uniffy.core.models.notes.note import Note
 from uniffy.core.models.realtime.yjs_snapshot import RealtimeYjsSnapshot
 from uniffy.core.realtime.adapter import register_realtime_adapter
 from uniffy.core.realtime.buffer import UpdateBuffer
+from uniffy.core.realtime.buffer_keys import buffer_keys
 from uniffy.core.realtime.checkpoint import CheckpointStatus, checkpoint_document
 from uniffy.core.realtime.job_contracts import PROJECT_REALTIME_DOCUMENT
 from uniffy.core.realtime.rename import RENAME_BATCH_DOCUMENTS
@@ -26,10 +27,12 @@ from uniffy.domains.search.jobs.contracts import REINDEX_RENAMED_CONTENT
 from uniffy.domains.search.metrics import RenameSkip
 from uniffy.domains.search.rename import propagate_rename
 from uniffy.infrastructure.database.session import open_session
+from uniffy.infrastructure.valkey.binary import get_binary_client
 from uniffy.tests.integration.access.realtime_live import (
     BUDGET,
     BufferedDocument,
     Recorder,
+    buffering_disabled,
     establish,
     live_note,  # noqa: F401 - fixture
     stored,
@@ -257,7 +260,7 @@ async def test_a_trashed_document_keeps_its_label_unless_the_caller_asks_for_all
     jobs = Recorder()
     async with open_session() as db:
         renamed = await propagate_rename(
-            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=jobs, include_trashed=True
+            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=jobs, everywhere=True
         )
 
     assert renamed.renamed == 2
@@ -306,7 +309,7 @@ async def test_unreachable_buffer_still_renames_documents_without_live_state(
     )
 
 
-async def test_one_unreadable_tail_is_skipped_while_the_rest_of_its_batch_is_renamed(
+async def test_an_unreadable_tail_never_holds_the_rename_back(
     access, valkey_namespace, org_snapshots
 ) -> None:
     urn = fresh_urn()
@@ -315,8 +318,7 @@ async def test_one_unreadable_tail_is_skipped_while_the_rest_of_its_batch_is_ren
     seeded = await mentioning_note(access, urn, seeded=True)
     healthy, _, _ = await pending_mention(buffer, access, urn)
     poisoned, head, garbage = await pending_mention(buffer, access, urn, b"not a yjs update")
-    snapshot = await stored(poisoned)
-    before = await columns(poisoned)
+    generation = (await stored(poisoned)).generation
     documents = skipped(RenameSkip.DOCUMENT)
     jobs = Recorder()
 
@@ -328,19 +330,103 @@ async def test_one_unreadable_tail_is_skipped_while_the_rest_of_its_batch_is_ren
             await asyncio.wait_for(lock_document(other, poisoned, access.org_id), timeout=5)
         await db.commit()
 
-    assert (renamed.renamed, renamed.skipped, renamed.complete) == (3, 1, False)
+    assert (renamed.renamed, renamed.skipped, renamed.unreadable) == (4, 0, 1)
+    assert renamed.complete is True
     relabelled = f"see {mention(urn, 'Renamed')}"
     assert await columns(plain, seeded, healthy, poisoned) == {
-        plain: (relabelled, 2),
-        seeded: (relabelled, 2),
-        healthy: (relabelled, 2),
-        poisoned: before[poisoned],
+        key: (relabelled, 2) for key in (plain, seeded, healthy, poisoned)
     }
     assert text_of((await stored(healthy)).updates) == f"{relabelled} pending"
-    assert checkpoint_of(await stored(poisoned)) == checkpoint_of(snapshot)
+    # The checkpoint is what a later projection or recovery starts from, so it is renamed too.
+    row = await stored(poisoned)
+    assert text_of(row.updates) == relabelled
+    assert (row.generation, row.buffer_epoch, row.checkpoint_seq) == (
+        generation,
+        head.scope.epoch,
+        head.checkpoint_seq,
+    )
+    assert b"Old" not in row.updates
+    assert row.rendered_revision == row.revision
     tail = await buffer.read_updates(head.scope, after=0, through=1)
     assert [(record.update_id, record.update) for record in tail] == [("u-pending", garbage)]
     assert [sorted(ids) for ids in reindexed(jobs)] == [
-        sorted(str(key[1]) for key in (plain, seeded, healthy))
+        sorted(str(key[1]) for key in (plain, seeded, healthy, poisoned))
     ]
     assert skipped(RenameSkip.DOCUMENT) == documents + 1
+
+
+async def test_a_record_that_does_not_unseal_never_holds_the_rename_back(
+    access, valkey_namespace, org_snapshots
+) -> None:
+    urn = fresh_urn()
+    buffer = UpdateBuffer(namespace=valkey_namespace, pending_budget_bytes=BUDGET)
+    broken, head, _ = await pending_mention(buffer, access, urn)
+    stream = buffer_keys(head.scope, valkey_namespace).stream
+    client = get_binary_client()
+    [(entry_id, fields)] = await client.xrange(stream)
+    await client.delete(stream)
+    sealed = fields[b"u"]
+    await client.xadd(stream, {**fields, b"u": sealed[:-1] + bytes([sealed[-1] ^ 1])}, id=entry_id)
+    # Another process never saw the record before it broke.
+    buffer.forget(broken)
+
+    async with open_session() as db:
+        renamed = await propagate_rename(
+            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=Recorder()
+        )
+
+    assert (renamed.renamed, renamed.unreadable, renamed.complete) == (1, 1, True)
+    assert (await columns(broken))[broken] == (f"see {mention(urn, 'Renamed')}", 2)
+
+
+async def test_only_a_document_that_may_name_the_target_waits_for_the_buffer(
+    access, valkey_namespace, org_snapshots
+) -> None:
+    """The scan works and the documents hold nothing pending, but none of them can be verified."""
+    urn = fresh_urn()
+    buffer = UpdateBuffer(namespace=valkey_namespace, pending_budget_bytes=BUDGET)
+    unrelated = await mentioning_note(access, fresh_urn(), seeded=True)
+    await establish(buffer, unrelated, access.org_id)
+    await unrender(unrelated)
+
+    async with buffering_disabled(), open_session() as db:
+        without_trace = await propagate_rename(
+            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=Recorder()
+        )
+    assert (without_trace.skipped, without_trace.complete) == (0, True)
+
+    # The mention reached the checkpoint and not the column yet.
+    ahead = await mentioning_note(access, urn, seeded=True)
+    await establish(buffer, ahead, access.org_id)
+    await unrender(ahead)
+    async with open_session() as db:
+        await db.execute(
+            update(Note)
+            .where(Note.id == ahead[1])
+            .values(content="see nobody", outgoing_references=[])
+        )
+        await db.commit()
+
+    async with buffering_disabled(), open_session() as db:
+        waiting = await propagate_rename(
+            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=Recorder()
+        )
+    assert (waiting.skipped, waiting.unreadable, waiting.complete) == (1, 0, False)
+
+    async with open_session() as db:
+        recovered = await propagate_rename(
+            db, access.org_id, urn, "Renamed", buffer=buffer, enqueue=Recorder()
+        )
+    assert recovered.complete is True
+    assert text_of((await stored(ahead)).updates) == f"see {mention(urn, 'Renamed')}"
+
+
+async def unrender(key: DocKey) -> None:
+    """The document counts as edited since its last projection."""
+    async with open_session() as db:
+        await db.execute(
+            update(RealtimeYjsSnapshot)
+            .where(RealtimeYjsSnapshot.content_id == key[1])
+            .values(revision=RealtimeYjsSnapshot.rendered_revision + 1)
+        )
+        await db.commit()

@@ -113,6 +113,7 @@ USER_COLUMNS: Mapping[str, Mapping[str, Disposition]] = MappingProxyType({
         "user_id": KEEP,
         "requested_by_user_id": KEEP,
         "cancelled_by_user_id": KEEP,
+        "held_by_user_id": KEEP,
     },
     "login_group_members": {"user_id": ERASE},
     "login_groups": {"created_by_user_id": KEEP, "lead_user_id": NULLIFY},
@@ -195,8 +196,12 @@ class ErasureScope:
     organization_id: UUID
     # False when nobody else is left: everything the person owned or wrote there is destroyed.
     organization_continues: bool
-    # The person also asked for their own messages and comments in shared spaces to go.
+    # The person asked for their own messages and comments in shared spaces to go, still belongs
+    # to the organization, and the organization allows it.
     delete_authored_content: bool
+    # The person had left before the erasure. What they made there is the organization's to keep:
+    # it loses their name and is never destroyed, reachable by a colleague or not.
+    membership_ended: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -23,6 +23,7 @@ from uniffy.core.users.erasure import (
     ErasureServices,
     register_organization_eraser,
 )
+from uniffy.core.users.relabel import relabel_content
 from uniffy.domains.bookmarks.purge import stage_bookmark_purge
 from uniffy.domains.comments.purge import stage_comment_purge
 from uniffy.domains.files.attachments.purge import purge_attachments_for_content
@@ -91,6 +92,7 @@ class _FilesErasure:
                 organization_id=scope.organization_id,
                 departed_owner_id=scope.user_id,
             )
+        if scope.organization_continues and not scope.membership_ended:
             await self._destroy_orphaned_attachments()
         await self._settle_files()
         if scope.organization_continues:
@@ -105,6 +107,13 @@ class _FilesErasure:
             )
         await self._settle_folders()
         await self._settle_usage()
+        await relabel_content(
+            self._session,
+            scope.organization_id,
+            scope.user_id,
+            File,
+            lambda file: self._reindex_file(file.id),
+        )
 
     async def _settle_files(self) -> None:
         """A live file that hangs on other content follows that content, so it is not judged here."""
@@ -146,7 +155,7 @@ class _FilesErasure:
     ) -> bool:
         """Trashed content takes no new owner, but someone who reaches it can still restore it."""
         scope = self._scope
-        if not scope.organization_continues:
+        if not scope.organization_continues and not scope.membership_ended:
             return False
         if changes_hands:
             successor_id = await self._succession.succeed_departed_owner(
@@ -154,7 +163,7 @@ class _FilesErasure:
             )
             if successor_id is not None:
                 return True
-        return await self._succession.others_can_reach(
+        return scope.membership_ended or await self._succession.others_can_reach(
             scope.organization_id,
             content_type,
             content_id,
@@ -382,7 +391,7 @@ class _FilesErasure:
                 await self._files._index_for_search(model=file)
         except Exception:
             logger.opt(exception=True).warning(
-                "File moved with a stale search projection", file_id=str(file_id)
+                "File kept a stale search projection", file_id=str(file_id)
             )
 
     async def _stage_dependent_removal(

@@ -10,8 +10,13 @@ from uniffy.core.content.references import replace_mention_label
 from uniffy.core.models.chat.channel import ChatChannel
 from uniffy.core.models.chat.message import ChatMessage
 from uniffy.core.models.chat.message_revision import ChatMessageRevision
+from uniffy.core.search.indexer import build_content_urn
+from uniffy.core.types import ContentType
+from uniffy.core.users.relabel import relabel_cut_preview, stage_preview_relabel
 
 _BATCH_SIZE = 200
+# How much of a message its notifications quote.
+_PREVIEW_LENGTH = 200
 
 
 async def relabel_mentions(
@@ -23,7 +28,7 @@ async def relabel_mentions(
     last_id: UUID | None = None
     while True:
         query = (
-            select(ChatMessage.id, ChatMessage.content)
+            select(ChatMessage.id, ChatMessage.channel_id, ChatMessage.content)
             .join(ChatChannel, ChatChannel.id == ChatMessage.channel_id)
             .where(
                 ChatChannel.organization_id == organization_id,
@@ -39,13 +44,23 @@ async def relabel_mentions(
         if not rows:
             return
         changed: list[UUID] = []
-        for message_id, content in rows:
+        for message_id, channel_id, content in rows:
             renamed = replace_mention_label(content, urn, label)
-            if renamed != content:
-                await session.execute(
-                    update(ChatMessage).where(ChatMessage.id == message_id).values(content=renamed)
+            if renamed == content:
+                continue
+            await session.execute(
+                update(ChatMessage).where(ChatMessage.id == message_id).values(content=renamed)
+            )
+            preview = relabel_cut_preview(content, _PREVIEW_LENGTH, urn)
+            if preview is not None:
+                await stage_preview_relabel(
+                    session,
+                    organization_id,
+                    build_content_urn(ContentType.CHAT, channel_id),
+                    previous=content[:_PREVIEW_LENGTH],
+                    renamed=preview,
                 )
-                changed.append(message_id)
+            changed.append(message_id)
         await session.commit()
         last_id = rows[-1][0]
         if changed:

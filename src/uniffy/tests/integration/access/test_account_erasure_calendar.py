@@ -182,7 +182,13 @@ async def _index(session, world: NS, *rows: Calendar | CalendarEvent) -> None:
 
 
 async def _erase(
-    session, access, world: NS, *, user_id: UUID | None = None, continues: bool = True
+    session,
+    access,
+    world: NS,
+    *,
+    user_id: UUID | None = None,
+    continues: bool = True,
+    membership_ended: bool = False,
 ) -> None:
     """The account is inactive long before its content is settled."""
     user_id = user_id or access.member_id
@@ -196,6 +202,7 @@ async def _erase(
             organization_id=organization_id,
             organization_continues=continues,
             delete_authored_content=False,
+            membership_ended=membership_ended,
         ),
         world.services,
     )
@@ -1006,6 +1013,24 @@ class TestConnectedAccounts:
         assert result["status"] == CleanupStatus.DONE
         assert providers.google.tokens.revoked
 
+    @pytest.mark.parametrize("continues", [True, False])
+    async def test_someone_who_had_left_still_takes_their_private_mirror_along(
+        self, session, access, world, providers, continues: bool
+    ) -> None:
+        providers.google.put_event(
+            providers.google.email, _google_event("evt-dentist", "Dentist", attendees=[])
+        )
+        member = await _connect(
+            session, access, providers, CalendarProvider.GOOGLE, access.member_id
+        )
+        await _mirror(session, member)
+        event_id = await _linked_event_id(session, member.connected_id, "evt-dentist")
+
+        await _erase(session, access, world, continues=continues, membership_ended=True)
+
+        assert await _fresh(session, CalendarConnection, member.connection_id) is None
+        assert await _fresh(session, CalendarEvent, event_id) is None
+
     async def test_an_interrupted_run_still_removes_the_mirror_without_cancelling_anything(
         self, session, access, world, providers
     ) -> None:
@@ -1045,6 +1070,25 @@ class TestConnectedAccounts:
         assert await _cancellations(session, access) == {}
         world.told.assert_not_awaited()
         assert len(providers.cleanups) == 1
+
+    async def test_an_account_connected_before_the_person_left_goes_and_their_calendar_stays(
+        self, session, access, world, providers
+    ) -> None:
+        member = await _connect(
+            session, access, providers, CalendarProvider.GOOGLE, access.member_id
+        )
+        own = _calendar(access, access.member_id, "Own")
+        await _seed(session, own)
+        planned = _event(own, access.member_id, "Planned here")
+        await _seed(session, planned)
+
+        await _erase(session, access, world, membership_ended=True)
+
+        assert await _fresh(session, CalendarConnection, member.connection_id) is None
+        assert await _fresh(session, ConnectedCalendar, member.connected_id) is None
+        assert len(providers.cleanups) == 1
+        assert await _fresh(session, Calendar, own.id) is not None
+        assert await _fresh(session, CalendarEvent, planned.id) is not None
 
     async def test_a_colleague_whose_account_holds_the_same_meeting_keeps_it(
         self, session, access, world, providers

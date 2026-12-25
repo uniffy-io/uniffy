@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from loguru import logger
 
 from uniffy.core.config import settings as config_settings
 from uniffy.core.config.push import (
@@ -93,6 +94,27 @@ async def test_configured_password_seeds_the_owner_and_the_default_organization(
     )
     seed_vapid.assert_awaited_once_with(session, "admin@example.com")
     session.commit.assert_awaited_once()
+
+
+async def test_seeding_logs_the_accounts_without_their_addresses(
+    environment: pytest.MonkeyPatch,
+) -> None:
+    environment.setenv("INITIAL_ADMIN_PASSWORD", "password")
+    environment.setenv("INITIAL_PLATFORM_ADMIN_EMAIL", "operator@example.com")
+    session = _session()
+    _install(environment, session)
+    lines: list[str] = []
+    sink = logger.add(lambda message: lines.append(f"{message} {message.record['extra']}"), level=0)
+    try:
+        await bootstrap._bootstrap_deployment_locked(MagicMock(spec=SearchIndexer))
+    finally:
+        logger.remove(sink)
+
+    accounts = [call.args[0] for call in session.add.call_args_list]
+    assert len(accounts) == 2
+    for account in accounts:
+        assert any(str(account.id) in line for line in lines)
+        assert not any(account.email in line for line in lines)
 
 
 @pytest.mark.parametrize("password", [None, "", "   "], ids=["unset", "empty", "blank"])

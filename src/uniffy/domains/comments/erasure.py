@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, exists, select
+from sqlalchemy import ColumnElement, delete, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.models.calendar.event import CalendarEvent
@@ -13,10 +13,15 @@ from uniffy.core.models.files.file import File
 from uniffy.core.models.notes.note import Note
 from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.task import Task
+from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import ContentType
 from uniffy.core.users.erasure import ErasureScope, ErasureServices, register_organization_eraser
+from uniffy.core.users.relabel import relabel_cut_preview, relabel_text, stage_preview_relabel
+from uniffy.infrastructure.database.session import allow_long_statements
 
 _BATCH = 200
+# How much of a comment its notifications quote.
+_SNIPPET_LENGTH = 140
 
 # Every type a comment can hang off; a comment whose target row is gone has nothing to show under.
 _TARGETS = (
@@ -33,10 +38,12 @@ async def erase_comments_content(
 ) -> None:
     del services  # comments keep nothing outside PostgreSQL
     await _remove_reactions(session, scope)
-    await _delete_orphaned_comments(session, scope)
-    # An organization nobody is left in keeps none of what the person wrote.
-    destroys_authored = scope.delete_authored_content or not scope.organization_continues
-    await _blank_comments(session, scope, include_live=destroys_authored)
+    if not scope.membership_ended:
+        await _delete_orphaned_comments(session, scope)
+        # An organization nobody is left in keeps none of what the person wrote.
+        destroys_authored = scope.delete_authored_content or not scope.organization_continues
+        await _blank_comments(session, scope, include_live=destroys_authored)
+    await _relabel_comments(session, scope)
 
 
 def _authored(scope: ErasureScope) -> tuple[ColumnElement[bool], ...]:
@@ -110,6 +117,52 @@ async def _blank_comments(session: AsyncSession, scope: ErasureScope, *, include
                 comment.is_deleted = True
                 comment.deleted_at = now
         await session.commit()
+
+
+async def _relabel_comments(session: AsyncSession, scope: ErasureScope) -> None:
+    """Anyone's comment that mentions the person, and the notifications that quote its start."""
+    urn = build_content_urn(ContentType.USER, scope.user_id)
+    last_id: UUID | None = None
+    while True:
+        await allow_long_statements(session)
+        query = (
+            select(Comment.id, Comment.content_type, Comment.content_id, Comment.body)
+            .where(
+                Comment.organization_id == scope.organization_id,
+                Comment.body.contains(urn, autoescape=True),
+            )
+            .order_by(Comment.id)
+            .limit(_BATCH)
+            .with_for_update()
+        )
+        if last_id is not None:
+            query = query.where(Comment.id > last_id)
+        comments = (await session.execute(query)).all()
+        if not comments:
+            await session.commit()
+            return
+        for comment in comments:
+            renamed = relabel_text(comment.body, urn)
+            if renamed == comment.body:
+                continue
+            await session.execute(
+                update(Comment)
+                .where(Comment.id == comment.id)
+                .values(body=renamed)
+                .execution_options(synchronize_session=False)
+            )
+            quoted = " ".join(comment.body.split())
+            preview = relabel_cut_preview(quoted, _SNIPPET_LENGTH, urn)
+            if preview is not None:
+                await stage_preview_relabel(
+                    session,
+                    scope.organization_id,
+                    build_content_urn(comment.content_type, comment.content_id),
+                    previous=f"{quoted[:_SNIPPET_LENGTH]}...",
+                    renamed=f"{preview}...",
+                )
+        await session.commit()
+        last_id = comments[-1].id
 
 
 def register_comments_erasure() -> None:

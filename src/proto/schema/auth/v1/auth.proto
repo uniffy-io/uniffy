@@ -173,6 +173,8 @@ message PendingAccountDeletion {
   // The account has two factor authentication on, so the restore asks for a code as the
   // deletion did.
   bool second_factor_required = 3;
+  // A paid plan ended when the deletion was requested; restoring does not bring it back.
+  bool paid_plan_ended = 4;
 }
 
 message RestoreAccountRequest {

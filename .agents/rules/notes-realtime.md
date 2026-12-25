@@ -579,6 +579,15 @@ document in a savepoint. Labels graft into live Y.Text and canvas text as a chec
 tail, without changing generation; projection follows. A document whose live state cannot be
 verified keeps its old label and is counted and logged. Publish after commit wakes resident caches.
 
+Live edits that can never be read (`LiveStateUnreadable`: the bytes are malformed) do not hold a
+rename back. The stored text and the committed checkpoint take the new label, and the tail and its
+epoch stay as they are for recovery. `LiveStateUnavailable` alone is retryable and counts as skipped.
+
+`propagate_rename(everywhere=True)` is for a caller that must leave no old label behind, today the
+account erasure. It also visits trashed documents and text whose references were never extracted,
+such as copies of recurring tasks and events, and it reads whole tables. Such a caller checks
+`RenameOutcome.complete` and runs again until it is true. An ordinary rename does neither.
+
 ## Authorization
 
 The permission model is defined in `permissions.md`. Active organization membership and live

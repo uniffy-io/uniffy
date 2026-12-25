@@ -17,6 +17,7 @@ from uniffy_proto.users.v1.users_pb import (
     UploadAvatarResponse,
 )
 
+from uniffy.core.auth.cookies import clear_browser_credentials
 from uniffy.core.auth.principal import current_user_id
 from uniffy.core.converters import datetime_to_timestamp
 from uniffy.core.errors import NotFoundError, ValidationError
@@ -152,4 +153,5 @@ class UsersHandlers:
                 ),
                 delete_authored_content=request.delete_authored_content,
             )
+        clear_browser_credentials(ctx)
         return DeleteMyAccountResponse(scheduled_for=datetime_to_timestamp(deletion.scheduled_for))

@@ -101,10 +101,19 @@ from uniffy.domains.organizations.lifecycle_handlers import OrganizationLifecycl
 from uniffy.domains.organizations.onboarding.handlers import OrganizationOnboardingHandlers
 from uniffy.domains.organizations.operations import OrganizationOperations
 from uniffy.domains.organizations.resolve import resolve_content_organization
-from uniffy.domains.organizations.security import SecurityOperations
+from uniffy.domains.organizations.security import SecurityOperations, SecuritySettings
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="organizations.handlers")
+
+
+def _security_settings_to_proto(settings: SecuritySettings) -> SecuritySettingsProto:
+    return SecuritySettingsProto(
+        password_reset_enabled=settings.password_reset_enabled,
+        mfa_required_for_members=settings.mfa_required_for_members,
+        mfa_required_for_admins=settings.mfa_required_for_admins,
+        authored_content_erasure_allowed=settings.authored_content_erasure_allowed,
+    )
 
 
 class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardingHandlers):
@@ -859,11 +868,7 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
                 await org_ops.require_org_admin(user_id, org_id)
                 settings = await SecurityOperations(session).get(org_id)
                 return GetSecuritySettingsResponse(
-                    settings=SecuritySettingsProto(
-                        password_reset_enabled=settings.password_reset_enabled,
-                        mfa_required_for_members=settings.mfa_required_for_members,
-                        mfa_required_for_admins=settings.mfa_required_for_admins,
-                    ),
+                    settings=_security_settings_to_proto(settings),
                 )
         except PermissionDeniedError as e:
             raise ConnectError(Code.PERMISSION_DENIED, str(e))
@@ -907,12 +912,14 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
                         required=request.mfa_required_for_admins,
                         actor_user_id=user_id,
                     )
+                if request.has_field("authored_content_erasure_allowed"):
+                    settings = await security_ops.set_authored_content_erasure_allowed(
+                        organization_id=org_id,
+                        allowed=request.authored_content_erasure_allowed,
+                        actor_user_id=user_id,
+                    )
                 return UpdateSecuritySettingsResponse(
-                    settings=SecuritySettingsProto(
-                        password_reset_enabled=settings.password_reset_enabled,
-                        mfa_required_for_members=settings.mfa_required_for_members,
-                        mfa_required_for_admins=settings.mfa_required_for_admins,
-                    ),
+                    settings=_security_settings_to_proto(settings),
                 )
         except PermissionDeniedError as e:
             raise ConnectError(Code.PERMISSION_DENIED, str(e))

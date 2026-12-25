@@ -138,6 +138,19 @@ class StripeClient:
     ) -> dict[str, Any]:
         return await self.post("/v1/customers", form, idempotency_key=idempotency_key)
 
+    async def retrieve_customer(self, customer_id: str) -> dict[str, Any] | None:
+        """None for one Stripe no longer has, which it reports as missing or as deleted."""
+        try:
+            customer = await self.get(_path("/v1/customers", customer_id))
+        except StripeError as exc:
+            if exc.not_found:
+                return None
+            raise
+        return None if customer.get("deleted") is True else customer
+
+    async def delete_customer(self, customer_id: str) -> dict[str, Any]:
+        return await self.delete(_path("/v1/customers", customer_id))
+
     async def update_customer(
         self, customer_id: str, form: Mapping[str, Any], *, idempotency_key: str
     ) -> dict[str, Any]:
@@ -243,6 +256,11 @@ class StripeClient:
             invoices[index] = completed
             budget -= spent
         return invoices
+
+    async def has_invoices(self, customer_id: str) -> bool:
+        """Any status counts, a draft included."""
+        body = await self.get("/v1/invoices", {"customer": customer_id, "limit": 1})
+        return bool(_rows(body))
 
     async def list_invoice_lines(
         self, invoice_id: str, *, starting_after: str | None = None

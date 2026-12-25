@@ -2,7 +2,7 @@
 {% block title %}You are now the owner of {{ org_name }}{% endblock %}
 {% block content %}
 <p style="margin:0 0 16px 0;font-size:16px;font-weight:600;">You are now the owner of {{ org_name }}.</p>
-<p style="margin:0 0 16px 0;">The previous owner's account was deleted without naming a new owner, so ownership of the workspace passed to you. As owner you manage its members, settings and billing.</p>
+<p style="margin:0 0 16px 0;">{% if by_operator %}A platform operator made you the owner, because the previous owner could not hand the workspace over.{% else %}The previous owner's account was deleted without naming a new owner, so ownership of the workspace passed to you.{% endif %} As owner you manage its members, settings and billing.</p>
 <p style="margin:0 0 16px 0;">To hand ownership to someone else, open the workspace's organization settings and choose a new owner.</p>
 <p style="margin:0;font-size:13px;color:#6b7280;">This change is recorded in your workspace audit log.</p>
 {% endblock %}

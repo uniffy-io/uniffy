@@ -1,12 +1,15 @@
 """Remove what identifies the erased person from the audit trail while keeping the events."""
 
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Uuid, bindparam, text
+from sqlalchemy import Uuid, bindparam, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.audit import email_hash
+from uniffy.core.audit.actions import Action
 from uniffy.core.models.audit.event import AuditResourceType
+from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.infrastructure.database.session import allow_long_statements
 
 # Keys that audit writers fill with an address.
@@ -27,8 +30,19 @@ _CHANGED_ADDRESS_HASH_KEYS = ("previous_email_hash", "new_email_hash")
 # Names of the account an event is about.
 _SUBJECT_NAME_KEYS = ("full_name", "username", "user_name")
 _ACTOR_NAME_KEY = "actor_name"
+# A refused registration names no account; only the address next to it says whose name it is.
+_ATTEMPTED_NAME_KEY = "username_attempted"
+_ATTEMPTED_ADDRESS_KEY = "email_attempted"
 # Free text that a mail server or an operator may have put the address into.
 _FREE_TEXT_KEYS = ("error", "reason")
+# What an operator wrote about deleting this account names its owner more often than not.
+_REASON_KEY = "reason"
+_DELETION_ACTIONS = (
+    Action.USER_DELETION_REQUESTED,
+    Action.USER_DELETION_CANCELLED,
+    Action.USER_DELETION_HELD,
+    Action.USER_DELETION_RELEASED,
+)
 
 # An address the account gave up survives only as its hash, on the event that changed it.
 _EARLIER_ADDRESS_HASHES = text(
@@ -77,6 +91,16 @@ _REDACTED_DETAILS = """
                     AND event.resource_id = :user_id
                 )
                 OR (detail.key = :actor_name_key AND event.actor_user_id = :user_id)
+                OR (
+                    detail.key = :reason_key
+                    AND event.action = ANY(CAST(:deletion_actions AS text[]))
+                    AND event.resource_type = :user_resource
+                    AND event.resource_id = :user_id
+                )
+                OR (
+                    detail.key = :attempted_name_key
+                    AND lower(event.details ->> CAST(:attempted_address_key AS text)) = :email
+                )
                 OR (
                     detail.key = ANY(CAST(:free_text_keys AS text[]))
                     AND position(:email IN lower(detail.value #>> '{}')) > 0
@@ -136,6 +160,13 @@ _ADDRESS_WINDOW = text(
     SET {_REDACTED_DETAILS}
     WHERE event.id > :after
       AND event.id <= :until
+      AND (
+          :everywhere
+          OR event.organization_id IN (
+              SELECT organization_id FROM login_organization_members WHERE user_id = :user_id
+          )
+          OR (:deployment_wide AND event.organization_id IS NULL)
+      )
       AND EXISTS (
           SELECT 1
           FROM jsonb_each_text(
@@ -175,13 +206,24 @@ async def _maintenance_transaction(session: AsyncSession) -> None:
     await session.execute(text("SET LOCAL uniffy.audit_maintenance = 'on'"))
 
 
-async def redact_audit_trail(session: AsyncSession, user_id: UUID, email: str) -> int:
+async def _belonged_anywhere(session: AsyncSession, user_id: UUID) -> bool:
+    membership = select(OrganizationMember.id).where(OrganizationMember.user_id == user_id)
+    return (await session.execute(membership.limit(1))).first() is not None
+
+
+async def redact_audit_trail(
+    session: AsyncSession, user_id: UUID, email: str, *, address_verified: bool
+) -> int:
     """The log is append-only by trigger; redaction is the one sanctioned edit, under its switch.
 
     Only what is about the erased person goes. Another person's address on an event the erased
     person performed stays, and so does the address a colleague acted from. An address the
-    account used before is found by its hash; free text that quotes one is not. Each batch
-    commits on its own and a repeated run changes nothing new, so an interrupted run restarts.
+    account used before is found by its hash; free text that quotes one is not. An address nobody
+    verified may be someone else's, so it is looked for only in the organizations the account
+    belonged to. That goes for every earlier address too, because nothing says whether one was
+    verified; beside a verified one it is also looked for in events of no organization. Each
+    batch commits on its own and a repeated run changes nothing new, so an interrupted run
+    restarts.
     """
     address = email.strip().lower()
     scope = {"user_id": user_id, "user_resource": AuditResourceType.USER.value}
@@ -204,8 +246,27 @@ async def redact_audit_trail(session: AsyncSession, user_id: UUID, email: str) -
         "hash_keys": list(_ADDRESS_HASH_KEYS),
         "subject_name_keys": list(_SUBJECT_NAME_KEYS),
         "actor_name_key": _ACTOR_NAME_KEY,
+        "reason_key": _REASON_KEY,
+        "deletion_actions": list(_DELETION_ACTIONS),
+        "attempted_name_key": _ATTEMPTED_NAME_KEY,
+        "attempted_address_key": _ATTEMPTED_ADDRESS_KEY,
         "free_text_keys": list(_FREE_TEXT_KEYS),
+        "deployment_wide": address_verified,
     }
+    redacted = await _redact_subject(session, values)
+    if address_verified:
+        everywhere = {"everywhere": True, "email_hashes": [current], "has_earlier": False}
+        redacted += await _redact_address(session, {**values, **everywhere})
+    search_nearby = (
+        bool(earlier - {current}) if address_verified else await _belonged_anywhere(session, user_id)
+    )
+    if search_nearby:
+        redacted += await _redact_address(session, {**values, "everywhere": False})
+    await session.commit()
+    return redacted
+
+
+async def _redact_subject(session: AsyncSession, values: dict[str, Any]) -> int:
     redacted = 0
     after = _SMALLEST_ID
     while True:
@@ -222,16 +283,18 @@ async def redact_audit_trail(session: AsyncSession, user_id: UUID, email: str) -
         await session.commit()
         redacted += len(ids)
         if len(ids) < _SUBJECT_BATCH_SIZE:
-            break
+            return redacted
         after = max(ids)
 
+
+async def _redact_address(session: AsyncSession, values: dict[str, Any]) -> int:
+    redacted = 0
     after = _SMALLEST_ID
     while True:
         until = (
             await session.execute(_WINDOW_END, {"after": after, "window": _ADDRESS_WINDOW_SIZE})
         ).scalar_one_or_none()
         if until is None:
-            await session.commit()
             return redacted
         await _maintenance_transaction(session)
         result = await session.execute(_ADDRESS_WINDOW, {**values, "after": after, "until": until})

@@ -62,6 +62,8 @@ class AccountDeletion(SQLModel, table=True):
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     )
+    # One of those organizations had a paid plan, which ended with the request for good.
+    ended_paid_plan: bool = Field(default=False, nullable=False)
     requested_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
@@ -88,7 +90,19 @@ class AccountDeletion(SQLModel, table=True):
         sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     )
     attempts: int = Field(default=0, nullable=False)
+    # The failed step and the kind of error, never its text: operators read this.
     last_error: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    # A legal hold keeps a due erasure from starting until an operator releases it.
+    held_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    held_by_user_id: UUID | None = Field(default=None, foreign_key="login_users.id", nullable=True)
+    hold_reason: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    # Where to confirm a finished erasure, sealed with the deployment cipher. It is staged with the
+    # erasure itself and cleared once the mail is queued, so it outlives the account for minutes.
+    completion_address_encrypted: str | None = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
 
 
 # A request that can still end in an erasure; at most one exists per account.

@@ -2,9 +2,7 @@
 
 from datetime import UTC, datetime
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from croniter import croniter
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +22,13 @@ from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType
 from uniffy.domains.agents.access import require_agents_builder
 from uniffy.domains.agents.agents.operations import AgentOperations
 from uniffy.domains.agents.cron.jobs.contracts import EXECUTE_SINGLE_AGENT_CRON_TASK
+from uniffy.domains.agents.cron.schedule import (
+    compute_next_run,
+    identity_can_run,
+    validate_cron_expression,
+    validate_minimum_interval,
+    validate_timezone,
+)
 from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.permissions.members import (
     ContentMembersOperations,
@@ -33,7 +38,6 @@ from uniffy.domains.permissions.members import (
 logger = logger.bind(component="agents.cron.operations")
 
 MAX_CRON_TASKS_PER_USER = 20
-MIN_INTERVAL_SECONDS = 300  # 5 minutes
 
 
 class CronTaskOperations(BaseContentOperations[AgentCronTask]):
@@ -96,11 +100,11 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
         await require_agents_builder(self.session, user_id, organization_id)
         await self._enforce_user_limit(user_id, organization_id)
 
-        _validate_cron_expression(cron_expression)
-        _validate_minimum_interval(cron_expression)
-        _validate_timezone(timezone)
+        validate_cron_expression(cron_expression)
+        validate_minimum_interval(cron_expression)
+        validate_timezone(timezone)
 
-        next_run = _compute_next_run(cron_expression, timezone)
+        next_run = compute_next_run(cron_expression, timezone)
 
         access_mode, baseline_role = await self._resolve_access_policy(
             organization_id, access_mode, baseline_role
@@ -233,12 +237,12 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
             task.prompt = prompt
 
         if cron_expression is not None:
-            _validate_cron_expression(cron_expression)
-            _validate_minimum_interval(cron_expression)
+            validate_cron_expression(cron_expression)
+            validate_minimum_interval(cron_expression)
             task.cron_expression = cron_expression
 
         if timezone is not None:
-            _validate_timezone(timezone)
+            validate_timezone(timezone)
             task.timezone = timezone
 
         if is_enabled is not None:
@@ -250,7 +254,7 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
         if is_enabled and not needs_next_run:
             needs_next_run = True
         if needs_next_run:
-            task.next_run_at = _compute_next_run(task.cron_expression, task.timezone)
+            task.next_run_at = compute_next_run(task.cron_expression, task.timezone)
 
         task.updated_at = datetime.now(UTC)
 
@@ -353,7 +357,9 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
 
         A deleted agent cannot answer, so its tasks are skipped here as well as
         disabled on delete: without the join, a schedule whose agent went away
-        would burn one failed run per tick.
+        would burn one failed run per tick. A task whose execution user cannot
+        act right now is skipped too, so a grace period or a deactivation costs
+        it no failures and it is still enabled when the person comes back.
         """
         now = datetime.now(UTC)
         result = await self.session.execute(
@@ -364,6 +370,7 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
                 AgentCronTask.is_deleted == False,  # noqa: E712
                 AgentCronTask.next_run_at <= now,
                 Agent.is_deleted == False,  # noqa: E712
+                identity_can_run(),
             )
             .order_by(AgentCronTask.next_run_at.asc())
             .limit(100)
@@ -398,7 +405,7 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
                 task.is_enabled = False
 
         if task.is_enabled:
-            task.next_run_at = _compute_next_run(task.cron_expression, task.timezone)
+            task.next_run_at = compute_next_run(task.cron_expression, task.timezone)
         else:
             task.next_run_at = None
 
@@ -551,49 +558,3 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
                 "limit",
                 f"Maximum of {MAX_CRON_TASKS_PER_USER} scheduled tasks per user",
             )
-
-
-def _validate_cron_expression(expr: str) -> None:
-    """Validate a 5-field cron expression."""
-    if not expr or not expr.strip():
-        raise ValidationError("cron_expression", "Cron expression cannot be empty")
-
-    if not croniter.is_valid(expr):
-        raise ValidationError("cron_expression", f"Invalid cron expression: {expr}")
-
-
-def _validate_minimum_interval(expr: str) -> None:
-    """Enforce the 5-minute minimum interval on cron expressions."""
-    now = datetime.now(UTC)
-    cron = croniter(expr, now)
-    first = cron.get_next(datetime)
-    second = cron.get_next(datetime)
-    interval = (second - first).total_seconds()
-
-    if interval < MIN_INTERVAL_SECONDS:
-        raise ValidationError(
-            "cron_expression",
-            f"Minimum interval is 5 minutes. This schedule runs every {int(interval)} seconds.",
-        )
-
-
-def _validate_timezone(tz: str) -> None:
-    """Validate an IANA timezone identifier."""
-    try:
-        ZoneInfo(tz)
-    except (ZoneInfoNotFoundError, KeyError) as exc:
-        raise ValidationError("timezone", f"Invalid timezone: {tz}") from exc
-
-
-def _compute_next_run(
-    cron_expression: str,
-    timezone: str,
-    after: datetime | None = None,
-) -> datetime:
-    """Compute the next run time for a cron expression, returned in UTC."""
-    tz = ZoneInfo(timezone)
-    base = after or datetime.now(UTC)
-    base_local = base.astimezone(tz)
-    cron = croniter(cron_expression, base_local)
-    next_local = cron.get_next(datetime)
-    return next_local.astimezone(UTC)

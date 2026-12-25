@@ -23,15 +23,19 @@ def deletion_preview_to_proto(preview: DeletionPreview) -> GetAccountDeletionPre
     return GetAccountDeletionPreviewResponse(
         organizations=[
             AccountDeletionOrganization(
-                organization_id=str(item.organization_id),
-                name=item.name,
-                slug=item.slug,
-                role=item.role.value,
-                outcome=_OUTCOME_TO_PROTO[item.outcome],
-                other_active_member_count=item.other_active_member_count,
+                organization_id=str(item.disposition.organization_id),
+                name=item.disposition.name,
+                slug=item.disposition.slug,
+                role=item.disposition.role.value,
+                outcome=_OUTCOME_TO_PROTO[item.disposition.outcome],
+                other_active_member_count=item.disposition.other_active_member_count,
+                authored_content_kept=item.authored_content_kept,
+                paid_plan_ends=item.paid_plan_ends,
+                integration_connections=list(item.integration_connections),
             )
             for item in preview.organizations
         ],
+        former_organization_names=preview.former_organization_names,
         grace_days=preview.grace_days,
         scheduled_for=datetime_to_timestamp(preview.scheduled_for),
         second_factor_required=preview.second_factor_required,

@@ -686,8 +686,10 @@ type PendingAccountDeletion struct {
 	// The account has two factor authentication on, so the restore asks for a code as the
 	// deletion did.
 	SecondFactorRequired bool `protobuf:"varint,3,opt,name=second_factor_required,json=secondFactorRequired,proto3" json:"second_factor_required,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// A paid plan ended when the deletion was requested; restoring does not bring it back.
+	PaidPlanEnded bool `protobuf:"varint,4,opt,name=paid_plan_ended,json=paidPlanEnded,proto3" json:"paid_plan_ended,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PendingAccountDeletion) Reset() {
@@ -737,6 +739,13 @@ func (x *PendingAccountDeletion) GetScheduledFor() *timestamppb.Timestamp {
 func (x *PendingAccountDeletion) GetSecondFactorRequired() bool {
 	if x != nil {
 		return x.SecondFactorRequired
+	}
+	return false
+}
+
+func (x *PendingAccountDeletion) GetPaidPlanEnded() bool {
+	if x != nil {
+		return x.PaidPlanEnded
 	}
 	return false
 }
@@ -2614,11 +2623,12 @@ const file_auth_v1_auth_proto_rawDesc = "" +
 	"\rmfa_challenge\x18\x02 \x01(\v2\x15.auth.v1.MfaChallengeH\x00R\fmfaChallenge\x12N\n" +
 	"\x13enrollment_required\x18\x03 \x01(\v2\x1b.auth.v1.EnrollmentRequiredH\x00R\x12enrollmentRequired\x12L\n" +
 	"\x10pending_deletion\x18\x04 \x01(\v2\x1f.auth.v1.PendingAccountDeletionH\x00R\x0fpendingDeletionB\b\n" +
-	"\x06result\"\xb4\x01\n" +
+	"\x06result\"\xdc\x01\n" +
 	"\x16PendingAccountDeletion\x12#\n" +
 	"\rrestore_token\x18\x01 \x01(\tR\frestoreToken\x12?\n" +
 	"\rscheduled_for\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fscheduledFor\x124\n" +
-	"\x16second_factor_required\x18\x03 \x01(\bR\x14secondFactorRequired\"\xd6\x01\n" +
+	"\x16second_factor_required\x18\x03 \x01(\bR\x14secondFactorRequired\x12&\n" +
+	"\x0fpaid_plan_ended\x18\x04 \x01(\bR\rpaidPlanEnded\"\xd6\x01\n" +
 	"\x15RestoreAccountRequest\x12#\n" +
 	"\rrestore_token\x18\x01 \x01(\tR\frestoreToken\x121\n" +
 	"\x12second_factor_code\x18\x02 \x01(\tH\x00R\x10secondFactorCode\x88\x01\x01\x125\n" +

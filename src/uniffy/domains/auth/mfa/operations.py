@@ -826,7 +826,8 @@ class MfaOperations:
             logger.warning(
                 "mfa.reset: mail dispatch failed (non-fatal)",
                 target_user_id=str(target.id),
-                error=str(exc),
+                # A mail server's reply quotes the recipient, so only its kind is logged.
+                error_type=type(exc).__name__,
             )
 
     async def _verify_totp(self, mfa: UserMfa, code: str) -> bool:

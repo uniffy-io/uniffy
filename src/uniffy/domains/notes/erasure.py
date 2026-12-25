@@ -101,7 +101,7 @@ class _NotesErasure:
     async def _stays(self, note_id: UUID, *, trashed: bool, access_mode: AccessMode | None) -> bool:
         """A trashed note takes no new owner, but someone who reaches it can still restore it."""
         scope = self._scope
-        if not scope.organization_continues:
+        if not scope.organization_continues and not scope.membership_ended:
             return False
         if not trashed:
             successor_id = await self._succession.succeed_departed_owner(
@@ -112,7 +112,7 @@ class _NotesErasure:
             )
             if successor_id is not None:
                 return True
-        return await self._succession.others_can_reach(
+        return scope.membership_ended or await self._succession.others_can_reach(
             scope.organization_id,
             ContentType.NOTE,
             note_id,

@@ -60,11 +60,7 @@ from uniffy_proto.auth.v1.auth_pb import (
 )
 
 from uniffy.core.audit import audit_ip_var
-from uniffy.core.auth.cookies import (
-    attach_asset_cookie,
-    build_clear_cookie,
-    resolve_asset_cookie_config,
-)
+from uniffy.core.auth.cookies import attach_asset_cookie, clear_browser_credentials
 from uniffy.core.auth.devices import request_user_agent
 from uniffy.core.auth.identity import get_user_by_id, require_system_admin
 from uniffy.core.auth.principal import current_session_id, current_user_id
@@ -175,16 +171,6 @@ def _set_asset_cookie(ctx: RequestContext, result: AuthResult) -> str:
     )
 
 
-def _clear_asset_cookie(ctx: RequestContext) -> None:
-    ctx.response_headers.add("set-cookie", build_clear_cookie(resolve_asset_cookie_config()))
-
-
-def _clear_browser_cache(ctx: RequestContext) -> None:
-    # Versioned thumbnails stay in the HTTP cache for a day, so the next account in this browser
-    # profile could replay one by URL. Only the cache: cookies, storage and service workers stay.
-    ctx.response_headers.add("clear-site-data", '"cache"')
-
-
 def _login_outcome_to_proto(outcome: AuthOutcome) -> LoginResponse:
     """Map the operations-layer union into the wire-level oneof."""
     if isinstance(outcome, AccountDeletionPending):
@@ -195,6 +181,7 @@ def _login_outcome_to_proto(outcome: AuthOutcome) -> LoginResponse:
                     restore_token=outcome.restore_token,
                     scheduled_for=datetime_to_timestamp(outcome.scheduled_for),
                     second_factor_required=outcome.second_factor_required,
+                    paid_plan_ended=outcome.paid_plan_ended,
                 ),
             )
         )
@@ -402,8 +389,7 @@ class AuthHandlers:
                     auth_ops = AuthOperations(session, self.call_lifecycle)
                     await auth_ops.logout_session(user_id, session_id)
 
-            _clear_asset_cookie(ctx)
-            _clear_browser_cache(ctx)
+            clear_browser_credentials(ctx)
             return LogoutResponse(success=True)
         except Exception as e:
             # Logout never surfaces failure to the user; log a single line
@@ -703,7 +689,8 @@ class AuthHandlers:
         except Exception as e:
             # Swallowed by design (no enumeration); log one line, not a
             # traceback that fills ops dashboards with routine SMTP hiccups.
-            logger.warning(f"Password reset request error: {e}")
+            # The error's kind only: a database error quotes the address it was looking up.
+            logger.warning("Password reset request failed: {}", type(e).__name__)
         return SendPasswordResetResponse()
 
     async def verify_password_reset_token(

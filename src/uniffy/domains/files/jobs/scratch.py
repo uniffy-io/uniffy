@@ -36,5 +36,5 @@ async def upload_video(
         try:
             await storage.abort_multipart_upload(key, upload_id)
         except Exception:
-            logger.warning("Multipart abort deferred to media cleanup", key=key)
+            logger.warning("Multipart abort deferred to media cleanup", upload_id=upload_id)
         raise

@@ -67,6 +67,7 @@ _async_session_maker: async_sessionmaker[AsyncSession] | None = None
 
 _CHECKED_IN_AT = "uniffy_checked_in_at"
 _IDLE_PING_TIMEOUT_SECONDS = 5.0
+_MAINTENANCE_APPLICATION_NAME = "uniffy-maintenance"
 
 
 class PoolLiveness:
@@ -160,36 +161,16 @@ async def run_migrations() -> None:
     logger.info("Migrations completed successfully")
 
 
-async def init_db(*, skip_migrations: bool = False, application_name: str = "uniffy") -> None:
-    """Initialize database resources; workers skip migrations owned by backend startup."""
-    global _engine, _async_session_maker
-
-    logger.info("Initializing database...")
-
-    database_url = get_database_url()
-    logger.info(f"Connecting to database: {database_url.split('@')[1]}")
-
-    pool_size = int(os.getenv("DB_POOL_SIZE", "10"))
-    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "20"))
-    pool_recycle_seconds = int(os.getenv("DB_POOL_RECYCLE", "1800"))
-    pool_timeout_seconds = int(os.getenv("DB_POOL_TIMEOUT", "30"))
-    pre_ping = os.getenv("DB_POOL_PRE_PING", "false").lower() == "true"  # noqa: PLR2004
-    idle_ping_seconds = float(os.getenv("DB_POOL_PING_IDLE_SECONDS", "30"))
-
+def _create_engine(
+    *, application_name: str, command_timeout_seconds: int | None, **options: Any
+) -> AsyncEngine:
     statement_timeout_ms = int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "30000"))
-    command_timeout_seconds = int(os.getenv("DB_COMMAND_TIMEOUT", "30"))
-
-    _engine = create_async_engine(
-        database_url,
+    return create_async_engine(
+        get_database_url(),
         echo=os.getenv("SQL_ECHO", "false").lower() == "true",  # noqa: PLR2004
         json_serializer=dumps_str,
         json_deserializer=loads,
         poolclass=AsyncAdaptedQueuePool,
-        pool_pre_ping=pre_ping,
-        pool_size=pool_size,
-        max_overflow=max_overflow,
-        pool_recycle=pool_recycle_seconds,
-        pool_timeout=pool_timeout_seconds,
         connect_args={
             "command_timeout": command_timeout_seconds,
             # TCP keepalive catches dead connections through firewalls/LBs.
@@ -208,6 +189,34 @@ async def init_db(*, skip_migrations: bool = False, application_name: str = "uni
                 "tcp_keepalives_count": "3",
             },
         },
+        **options,
+    )
+
+
+async def init_db(*, skip_migrations: bool = False, application_name: str = "uniffy") -> None:
+    """Initialize database resources; workers skip migrations owned by backend startup."""
+    global _engine, _async_session_maker
+
+    logger.info("Initializing database...")
+
+    database_url = get_database_url()
+    logger.info(f"Connecting to database: {database_url.split('@')[1]}")
+
+    pool_size = int(os.getenv("DB_POOL_SIZE", "10"))
+    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "20"))
+    pool_recycle_seconds = int(os.getenv("DB_POOL_RECYCLE", "1800"))
+    pool_timeout_seconds = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+    pre_ping = os.getenv("DB_POOL_PRE_PING", "false").lower() == "true"  # noqa: PLR2004
+    idle_ping_seconds = float(os.getenv("DB_POOL_PING_IDLE_SECONDS", "30"))
+
+    _engine = _create_engine(
+        application_name=application_name,
+        command_timeout_seconds=int(os.getenv("DB_COMMAND_TIMEOUT", "30")),
+        pool_pre_ping=pre_ping,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_recycle=pool_recycle_seconds,
+        pool_timeout=pool_timeout_seconds,
     )
 
     if not pre_ping:
@@ -297,10 +306,34 @@ async def close_db() -> None:
         logger.info("Database connection closed")
 
 
-async def allow_long_statements(session: AsyncSession) -> None:
-    """Lift the statement timeout for the rest of this transaction.
+@asynccontextmanager
+async def open_maintenance_session() -> AsyncGenerator[AsyncSession]:
+    """A session on a connection of its own, for worker jobs that read whole tables by design.
 
-    For maintenance that reads a whole table by design, in a worker whose own time budget
-    bounds it. Never on a request path.
+    A pooled connection gives up after `DB_COMMAND_TIMEOUT` whatever the server allows. This one
+    leaves that to the server, whose statement timeout still applies until `allow_long_statements`
+    lifts it, so the caller must bound the work with a time budget of its own.
+    """
+    engine = _create_engine(
+        application_name=_MAINTENANCE_APPLICATION_NAME,
+        command_timeout_seconds=None,
+        pool_pre_ping=True,
+        pool_size=1,
+        max_overflow=0,
+        # A failed statement is logged with its text, and here its values are personal data.
+        hide_parameters=True,
+    )
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            yield session
+    finally:
+        await engine.dispose()
+
+
+async def allow_long_statements(session: AsyncSession) -> None:
+    """Lift the server's statement timeout for the rest of this transaction.
+
+    Only a session from `open_maintenance_session` gains from it: on any other the driver still
+    ends the statement after `DB_COMMAND_TIMEOUT`.
     """
     await session.execute(text("SET LOCAL statement_timeout = 0"))

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from botocore.exceptions import ClientError
+from loguru import logger
 
 from uniffy.core.storage import ObjectNotFoundError
 from uniffy.infrastructure.storage.s3 import S3Config, S3Storage
@@ -21,6 +22,12 @@ class _FakeClient:
         self.get_calls += 1
         await asyncio.sleep(0)
         return {"Body": _FakeBody()}
+
+    async def complete_multipart_upload(self, **_kwargs: Any) -> dict[str, Any]:
+        return {"ETag": "etag"}
+
+    async def abort_multipart_upload(self, **_kwargs: Any) -> dict[str, Any]:
+        return {}
 
 
 class _FakeBody:
@@ -128,3 +135,24 @@ async def test_a_missing_key_reads_as_object_not_found(
     expected = ObjectNotFoundError if missing else ClientError
     with pytest.raises(expected):
         await storage.download_bytes("thumbs/gone.jpg")
+
+
+async def test_finishing_an_upload_logs_its_id_and_never_the_file_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage, _factory = _storage(monkeypatch)
+    lines: list[str] = []
+    sink = logger.add(lambda message: lines.append(str(message)), level="INFO", serialize=True)
+    try:
+        for finish in (
+            storage.complete_multipart_upload("org/files/Dismissal J Doe.pdf", "upload-1", []),
+            storage.abort_multipart_upload("org/files/Dismissal J Doe.pdf", "upload-2"),
+        ):
+            await finish
+    finally:
+        logger.remove(sink)
+
+    logged = "".join(lines)
+    assert "upload-1" in logged
+    assert "upload-2" in logged
+    assert "Dismissal" not in logged

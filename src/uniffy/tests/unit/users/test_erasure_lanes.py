@@ -18,7 +18,7 @@ class _Due:
         self.organizations = organizations
         self.erased: set[UUID] = set()
 
-    async def batch(self, attempted: set[UUID]) -> list[UUID]:
+    async def batch(self, attempted: set[UUID], *, only_started: bool) -> list[UUID]:
         return [i for i in self.organizations if i not in attempted and i not in self.erased]
 
     async def organizations_of(self, deletion_id: UUID) -> set[UUID]:

@@ -48,6 +48,11 @@ service SystemOrganizationsService {
 
   // Clear ``deleted_at`` and bring the org back.
   rpc RestoreOrganization(RestoreOrganizationRequest) returns (RestoreOrganizationResponse) {}
+
+  // Give an organization to another of its active members when its owner cannot do it. Works on a
+  // suspended organization. The operator proves their own account again, and the change is
+  // recorded in the organization's audit log. The operator gains no access to its content.
+  rpc TransferOrganizationOwnership(TransferOrganizationOwnershipRequest) returns (TransferOrganizationOwnershipResponse) {}
 }
 
 service SystemUsersService {
@@ -85,6 +90,13 @@ service SystemUsersService {
   // Cancel a scheduled erasure and reactivate the account. Has no effect once
   // the account is erased.
   rpc CancelUserDeletion(CancelUserDeletionRequest) returns (CancelUserDeletionResponse) {}
+
+  // Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+  // date passes without effect until the hold is released. Refused once the erasure has started.
+  rpc HoldUserDeletion(HoldUserDeletionRequest) returns (HoldUserDeletionResponse) {}
+
+  // Release the hold. An erasure whose date has passed starts with the next run.
+  rpc ReleaseUserDeletion(ReleaseUserDeletionRequest) returns (ReleaseUserDeletionResponse) {}
 }
 
 // One row in the cross-tenant organizations table.
@@ -171,6 +183,22 @@ message PlatformUserSummary {
   optional google.protobuf.Timestamp deletion_scheduled_for = 12;
   // Set once the account is erased; the row is an anonymous placeholder.
   optional google.protobuf.Timestamp erased_at = 13;
+  // Set together with ``deletion_scheduled_for``.
+  optional PlatformUserDeletion deletion = 14;
+}
+
+message PlatformUserDeletion {
+  // The erasure has started, so it can no longer be cancelled or held.
+  bool erasing = 1;
+  optional google.protobuf.Timestamp started_at = 2;
+  int32 attempts = 3;
+  // The step that failed last and the kind of error, never the error's text: that can quote
+  // tenant content.
+  optional string last_failure = 4;
+  // The date has passed by more than a day and no hold explains it.
+  bool overdue = 5;
+  optional google.protobuf.Timestamp held_at = 6;
+  optional string hold_reason = 7;
 }
 
 message PlatformUserDetail {
@@ -292,6 +320,23 @@ message RestoreOrganizationResponse {
   PlatformOrganizationDetail organization = 1;
 }
 
+message TransferOrganizationOwnershipRequest {
+  string organization_id = 1;
+  string new_owner_user_id = 2;
+  string reason = 3;
+  // The operator's own password. A wrong password or code answers PERMISSION_DENIED with reason
+  // ``reauth_failed``.
+  string password = 4;
+  // Required when the operator has two-factor authentication enabled.
+  optional string second_factor_code = 5;
+  // "totp" (default) or "recovery_code".
+  optional string second_factor_method = 6;
+}
+
+message TransferOrganizationOwnershipResponse {
+  PlatformOrganizationDetail organization = 1;
+}
+
 message ListUsersRequest {
   int32 page = 1;
   int32 page_size = 2;
@@ -394,6 +439,24 @@ message CancelUserDeletionRequest {
 }
 
 message CancelUserDeletionResponse {
+  PlatformUserDetail user = 1;
+}
+
+message HoldUserDeletionRequest {
+  string user_id = 1;
+  string reason = 2;
+}
+
+message HoldUserDeletionResponse {
+  PlatformUserDetail user = 1;
+}
+
+message ReleaseUserDeletionRequest {
+  string user_id = 1;
+  string reason = 2;
+}
+
+message ReleaseUserDeletionResponse {
   PlatformUserDetail user = 1;
 }
 

@@ -424,6 +424,9 @@ message SecuritySettings {
   bool mfa_required_for_members = 2;
   // When true, OWNER / ADMIN role members must have MFA enabled.
   bool mfa_required_for_admins = 3;
+  // When true (the default), a member who deletes their account may have their own messages and
+  // comments here erased with it. When false they stay and show no author.
+  bool authored_content_erasure_allowed = 4;
 }
 
 message GetSecuritySettingsRequest {
@@ -442,6 +445,7 @@ message UpdateSecuritySettingsRequest {
   optional bool password_reset_enabled = 2;
   optional bool mfa_required_for_members = 3;
   optional bool mfa_required_for_admins = 4;
+  optional bool authored_content_erasure_allowed = 5;
 }
 
 message UpdateSecuritySettingsResponse {

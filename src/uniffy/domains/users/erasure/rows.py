@@ -14,13 +14,29 @@ _LIMIT = "batch"
 # Rows changed per transaction, so no erasure holds locks on a large share of a hot table.
 _BATCH_SIZE = 1000
 _ROW_DISPOSITIONS = (Disposition.ERASE, Disposition.NULLIFY, Disposition.STRIP)
+# No organization eraser looks at these. Others do matter to one: a draft shows which conversations
+# carried the person's name, and an attendee row which search documents to refresh.
+_READ_BY_NO_ERASER = frozenset({
+    "bookmarks",
+    "files_saved_filters",
+    "notification_email_deliveries",
+    "notifications",
+    "people_collaborator_scores",
+    "people_identity_links",
+    "people_profiles",
+    "push_subscriptions",
+    "settings_profiles",
+    "tags_saved_filters",
+})
 
 
-def personal_columns() -> list[tuple[str, str, Disposition]]:
+def personal_columns(*, settled: bool) -> list[tuple[str, str, Disposition]]:
+    """While an organization is unsettled, only what its erasers will not miss on their next try."""
     return [
         (table, column, disposition)
         for disposition in _ROW_DISPOSITIONS
         for table, column in columns_with(disposition)
+        if settled or table in _READ_BY_NO_ERASER
     ]
 
 

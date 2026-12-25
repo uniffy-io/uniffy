@@ -98,6 +98,14 @@ message AccountDeletionOrganization {
   string role = 4; // MEMBER / ADMIN / OWNER
   AccountDeletionOrganizationOutcome outcome = 5;
   int32 other_active_member_count = 6;
+  // The organization keeps what its members wrote, so ``delete_authored_content`` does nothing
+  // there. Its administrators can change that until the account is erased.
+  bool authored_content_kept = 7;
+  // The outcome is DELETED and a paid plan ends with the request; a restore does not bring it back.
+  bool paid_plan_ends = 8;
+  // Integration connections the caller set up. They hold the caller's own credential and keep
+  // working for the organization until somebody removes them.
+  repeated string integration_connections = 9;
 }
 
 message GetAccountDeletionPreviewRequest {}
@@ -112,6 +120,9 @@ message GetAccountDeletionPreviewResponse {
   bool password_set = 5;
   // The caller is the only active platform operator, which blocks the request.
   bool last_system_admin = 6;
+  // Organizations the caller no longer belongs to. Work done there stays with them, without the
+  // caller's name.
+  repeated string former_organization_names = 7;
 }
 
 message DeleteMyAccountRequest {
@@ -121,7 +132,7 @@ message DeleteMyAccountRequest {
   // "totp" (default) or "recovery_code".
   optional string second_factor_method = 3;
   // Also destroy the caller's own messages and comments in shared spaces of
-  // organizations that continue. Shared documents and projects are unaffected.
+  // organizations that continue and allow it. Shared documents and projects are unaffected.
   bool delete_authored_content = 4;
 }
 

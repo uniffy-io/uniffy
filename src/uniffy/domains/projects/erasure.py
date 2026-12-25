@@ -25,6 +25,7 @@ from uniffy.core.users.erasure import (
     ErasureServices,
     register_organization_eraser,
 )
+from uniffy.core.users.relabel import relabel_content
 from uniffy.domains.bookmarks.purge import stage_bookmark_purge
 from uniffy.domains.comments.purge import stage_comment_purge
 from uniffy.domains.permissions.purge import stage_grant_purge
@@ -65,9 +66,17 @@ class _ProjectsErasure:
 
     async def run(self) -> None:
         await self._settle_projects()
-        await self._destroy_trashed_tasks()
+        if not self._scope.membership_ended:
+            await self._destroy_trashed_tasks()
         await self._settle_views()
         await self._leave_assignments()
+        await relabel_content(
+            self._session,
+            self._scope.organization_id,
+            self._scope.user_id,
+            Project,
+            self._projects._index_for_search,
+        )
 
     async def _settle_projects(self) -> None:
         scope = self._scope
@@ -97,11 +106,11 @@ class _ProjectsErasure:
     ) -> bool:
         """A trashed project has no restore path, so only its time records can hold it."""
         scope = self._scope
-        if not scope.organization_continues:
+        if not scope.organization_continues and not scope.membership_ended:
             return False
         if not trashed and await self._hand_over(project_id):
             return True
-        if await self._holds_time_records(project_id):
+        if scope.membership_ended or await self._holds_time_records(project_id):
             return True
         return not trashed and await self._succession.others_can_reach(
             scope.organization_id,

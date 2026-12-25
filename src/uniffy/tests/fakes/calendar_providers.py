@@ -42,6 +42,8 @@ class _Tokens:
     access_tokens: set[str] = field(default_factory=set)
     refresh_calls: int = 0
     revoked: list[str] = field(default_factory=list)
+    # Answers the next revokes get instead of a success, one each: a status and its headers.
+    revoke_failures: list[tuple[int, dict[str, str]]] = field(default_factory=list)
 
     def issue(self) -> dict[str, Any]:
         access = f"access-{secrets.token_hex(8)}"
@@ -126,6 +128,9 @@ class FakeGoogle:
 
         @app.post("/revoke")
         async def revoke(request: Request) -> Response:
+            if fake.tokens.revoke_failures:
+                status, headers = fake.tokens.revoke_failures.pop(0)
+                return JSONResponse({"error": "refused"}, status_code=status, headers=headers)
             fake.tokens.revoked.append(str((await request.form()).get("token")))
             return Response(status_code=200)
 

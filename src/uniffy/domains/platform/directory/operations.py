@@ -30,7 +30,6 @@ from uniffy.core.mail.config import MAIL_FROM_ADDRESS_KEY, MAIL_NAMESPACE, MailC
 from uniffy.core.models.audit.event import AuditEvent, AuditResourceType
 from uniffy.core.models.calls import CallEndReason
 from uniffy.core.models.crypto.org_encryption_key import OrgEncryptionKey
-from uniffy.core.models.login.account_deletion import OPEN_DELETION_STATUSES, AccountDeletion
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import (
     OrganizationMember,
@@ -44,7 +43,6 @@ from uniffy.core.realtime.publisher import publish_membership_revoke_safe, publi
 from uniffy.core.search import SearchIndexer
 from uniffy.core.users.cache import invalidate_user_profile
 from uniffy.core.users.deletion import open_account_deletion
-from uniffy.domains.auth.reauth import verify_reauthentication
 from uniffy.domains.billing.catalog import FREE_PLAN_ID
 from uniffy.domains.billing.entitlements import require_caps_not_billing_managed
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
@@ -62,7 +60,15 @@ from uniffy.domains.organizations.naming import (
     normalize_slug,
 )
 from uniffy.domains.organizations.operations import OrganizationOperations
-from uniffy.domains.users.deletion.operations import AccountDeletionOperations
+from uniffy.domains.platform.directory.deletion_state import (
+    PlatformUserDeletion,
+    fetch_open_deletions,
+)
+from uniffy.domains.platform.directory.throttle import (
+    PLATFORM_MUTATION_LIMIT,
+    PLATFORM_MUTATION_WINDOW_SECONDS,
+    operator_mutation_key,
+)
 from uniffy.domains.users.operations import UserOperations
 
 logger = logger.bind(component="platform.directory.operations")
@@ -86,15 +92,9 @@ async def _safe_publish_token_revoke(user_id: UUID, version: int) -> None:
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 
-# Per-operator throughput caps; well above legitimate hand-driven use.
-_PLATFORM_MUTATION_LIMIT = 20
-_PLATFORM_MUTATION_WINDOW_SECONDS = 60
+# Creating, suspending and deleting organizations is rarer than any other operator change.
 _PLATFORM_SUSPEND_LIMIT = 10
 _PLATFORM_SUSPEND_WINDOW_SECONDS = 60
-
-
-def _operator_mutation_key(user_id: UUID, scope: str) -> str:
-    return f"rl:platform:{scope}:{user_id}"
 
 
 class PlatformOrgSummary(NamedTuple):
@@ -149,8 +149,8 @@ class PlatformUserSummary(NamedTuple):
     org_memberships_count: int
     last_login_at: datetime | None
     created_at: datetime
-    deletion_scheduled_for: datetime | None = None
     erased_at: datetime | None = None
+    deletion: PlatformUserDeletion | None = None
 
 
 class PlatformUserMembership(NamedTuple):
@@ -384,7 +384,7 @@ class PlatformDirectoryOperations:
         """Use the shared organization bootstrap so operator-created tenants get all defaults."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "create_org"),
+            key=operator_mutation_key(user_id, "create_org"),
             limit=_PLATFORM_SUSPEND_LIMIT,
             window_seconds=_PLATFORM_SUSPEND_WINDOW_SECONDS,
             resource="platform organization creations",
@@ -436,9 +436,9 @@ class PlatformDirectoryOperations:
         """
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "update_org"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "update_org"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform organization updates",
         )
         reason = reason.strip()
@@ -502,7 +502,7 @@ class PlatformDirectoryOperations:
         """Cut every member off from this org only; their sessions in other orgs stay valid."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "suspend"),
+            key=operator_mutation_key(user_id, "suspend"),
             limit=_PLATFORM_SUSPEND_LIMIT,
             window_seconds=_PLATFORM_SUSPEND_WINDOW_SECONDS,
             resource="platform organization suspensions",
@@ -590,7 +590,7 @@ class PlatformDirectoryOperations:
         """Soft-delete; ARQ purges rows after the grace window."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "delete_org"),
+            key=operator_mutation_key(user_id, "delete_org"),
             limit=_PLATFORM_SUSPEND_LIMIT,
             window_seconds=_PLATFORM_SUSPEND_WINDOW_SECONDS,
             resource="platform organization deletions",
@@ -698,7 +698,7 @@ class PlatformDirectoryOperations:
         membership_counts = await self._fetch_membership_counts(user_ids)
         last_logins = await self._fetch_user_last_logins(user_ids)
         mfa_enabled_ids = await self._fetch_mfa_enabled(user_ids)
-        scheduled_deletions = await self._fetch_scheduled_deletions(user_ids)
+        deletions = await fetch_open_deletions(self._session, user_ids)
 
         rows: list[PlatformUserSummary] = []
         for u in users:
@@ -715,8 +715,8 @@ class PlatformDirectoryOperations:
                     org_memberships_count=membership_counts.get(u.id, 0),
                     last_login_at=last_logins.get(u.id),
                     created_at=u.created_at,
-                    deletion_scheduled_for=scheduled_deletions.get(u.id),
                     erased_at=u.erased_at,
+                    deletion=deletions.get(u.id),
                 )
             )
         return PlatformUserPage(rows=rows, total_count=int(total), page=page, page_size=page_size)
@@ -741,9 +741,9 @@ class PlatformDirectoryOperations:
         """
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "create_user"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "create_user"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform user creations",
         )
         reason = reason.strip()
@@ -879,10 +879,8 @@ class PlatformDirectoryOperations:
             org_memberships_count=len(memberships),
             last_login_at=last_logins.get(target.id),
             created_at=target.created_at,
-            deletion_scheduled_for=(await self._fetch_scheduled_deletions([target.id])).get(
-                target.id
-            ),
             erased_at=target.erased_at,
+            deletion=(await fetch_open_deletions(self._session, [target.id])).get(target.id),
         )
         return PlatformUserDetail(summary=summary, memberships=memberships)
 
@@ -904,9 +902,9 @@ class PlatformDirectoryOperations:
         """
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "update_user"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "update_user"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform user updates",
         )
         reason = reason.strip()
@@ -1069,85 +1067,6 @@ class PlatformDirectoryOperations:
 
         return await self.get_user(user_id=user_id, target_user_id=target_user_id)
 
-    async def schedule_user_deletion(
-        self,
-        *,
-        user_id: UUID,
-        target_user_id: UUID,
-        reason: str,
-        skip_grace: bool,
-        delete_authored_content: bool,
-        password: str | None = None,
-        second_factor_code: str | None = None,
-        second_factor_method: str | None = None,
-    ) -> PlatformUserDetail:
-        """For erasure requests that reach the operator outside the app."""
-        operator = await self._user_ops.require_system_admin(user_id)
-        await check_rate_limit(
-            key=_operator_mutation_key(user_id, "schedule_user_deletion"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
-            resource="platform account deletions",
-        )
-        reason = reason.strip()
-        if not reason:
-            raise ValidationError("reason", "reason is required")
-        # Self-deletion goes through the account settings, where it is re-authenticated.
-        if target_user_id == user_id:
-            raise PermissionDeniedError("Cannot schedule your own account for deletion here")
-        if skip_grace:
-            # Without a grace period nobody can take the erasure back, so a signed-in session
-            # alone does not authorize it: the operator proves the account again.
-            await verify_reauthentication(
-                self._session,
-                operator,
-                password=password or "",
-                second_factor_code=second_factor_code,
-                second_factor_method=second_factor_method,
-                call_lifecycle=self._call_lifecycle,
-            )
-
-        await AccountDeletionOperations(self._session, self._call_lifecycle).schedule_for_user(
-            target_user_id,
-            operator_user_id=user_id,
-            reason=reason,
-            skip_grace=skip_grace,
-            delete_authored_content=delete_authored_content,
-        )
-        return await self.get_user(user_id=user_id, target_user_id=target_user_id)
-
-    async def cancel_user_deletion(
-        self, *, user_id: UUID, target_user_id: UUID, reason: str
-    ) -> PlatformUserDetail:
-        await self._user_ops.require_system_admin(user_id)
-        await check_rate_limit(
-            key=_operator_mutation_key(user_id, "cancel_user_deletion"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
-            resource="platform account deletion cancellations",
-        )
-        reason = reason.strip()
-        if not reason:
-            raise ValidationError("reason", "reason is required")
-
-        await AccountDeletionOperations(self._session, self._call_lifecycle).cancel(
-            target_user_id, actor_user_id=user_id, by_operator=True, reason=reason
-        )
-        return await self.get_user(user_id=user_id, target_user_id=target_user_id)
-
-    async def _fetch_scheduled_deletions(self, user_ids: list[UUID]) -> dict[UUID, datetime]:
-        if not user_ids:
-            return {}
-        rows = (
-            await self._session.execute(
-                select(AccountDeletion.user_id, AccountDeletion.scheduled_for).where(
-                    AccountDeletion.user_id.in_(user_ids),
-                    AccountDeletion.status.in_(OPEN_DELETION_STATUSES),
-                )
-            )
-        ).all()
-        return {row[0]: row[1] for row in rows}
-
     async def _require_another_active_sysadmin(self, excluding_id: UUID) -> None:
         remaining = (
             await self._session.execute(
@@ -1165,9 +1084,9 @@ class PlatformDirectoryOperations:
         """Bumping ``token_version`` kills every existing JWT."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "force_logout"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "force_logout"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform force-logout",
         )
         reason = reason.strip()
@@ -1212,9 +1131,9 @@ class PlatformDirectoryOperations:
         """Operators cannot demote themselves; the last active sysadmin cannot be demoted."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "set_system_admin"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "set_system_admin"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform sysadmin role changes",
         )
         reason = reason.strip()

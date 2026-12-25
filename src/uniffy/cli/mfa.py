@@ -172,8 +172,8 @@ async def _reset(email: str, reason: str, *, operator: str) -> None:
         )
 
     logger.info(
-        "mfa.break_glass: reset {email} by operator {operator}",
-        email=email,
+        "mfa.break_glass: reset {user_id} by operator {operator}",
+        user_id=str(user.id),
         operator=operator,
     )
     print(f"MFA disabled on {email} by operator {operator}. Audit row written.")

@@ -60,6 +60,9 @@ const (
 	// SystemOrganizationsServiceRestoreOrganizationProcedure is the fully-qualified name of the
 	// SystemOrganizationsService's RestoreOrganization RPC.
 	SystemOrganizationsServiceRestoreOrganizationProcedure = "/superadmin.v1.SystemOrganizationsService/RestoreOrganization"
+	// SystemOrganizationsServiceTransferOrganizationOwnershipProcedure is the fully-qualified name of
+	// the SystemOrganizationsService's TransferOrganizationOwnership RPC.
+	SystemOrganizationsServiceTransferOrganizationOwnershipProcedure = "/superadmin.v1.SystemOrganizationsService/TransferOrganizationOwnership"
 	// SystemUsersServiceListUsersProcedure is the fully-qualified name of the SystemUsersService's
 	// ListUsers RPC.
 	SystemUsersServiceListUsersProcedure = "/superadmin.v1.SystemUsersService/ListUsers"
@@ -84,6 +87,12 @@ const (
 	// SystemUsersServiceCancelUserDeletionProcedure is the fully-qualified name of the
 	// SystemUsersService's CancelUserDeletion RPC.
 	SystemUsersServiceCancelUserDeletionProcedure = "/superadmin.v1.SystemUsersService/CancelUserDeletion"
+	// SystemUsersServiceHoldUserDeletionProcedure is the fully-qualified name of the
+	// SystemUsersService's HoldUserDeletion RPC.
+	SystemUsersServiceHoldUserDeletionProcedure = "/superadmin.v1.SystemUsersService/HoldUserDeletion"
+	// SystemUsersServiceReleaseUserDeletionProcedure is the fully-qualified name of the
+	// SystemUsersService's ReleaseUserDeletion RPC.
+	SystemUsersServiceReleaseUserDeletionProcedure = "/superadmin.v1.SystemUsersService/ReleaseUserDeletion"
 )
 
 // SystemOrganizationsServiceClient is a client for the superadmin.v1.SystemOrganizationsService
@@ -118,6 +127,10 @@ type SystemOrganizationsServiceClient interface {
 	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
 	// Clear ``deleted_at`` and bring the org back.
 	RestoreOrganization(context.Context, *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error)
+	// Give an organization to another of its active members when its owner cannot do it. Works on a
+	// suspended organization. The operator proves their own account again, and the change is
+	// recorded in the organization's audit log. The operator gains no access to its content.
+	TransferOrganizationOwnership(context.Context, *connect.Request[v1.TransferOrganizationOwnershipRequest]) (*connect.Response[v1.TransferOrganizationOwnershipResponse], error)
 }
 
 // NewSystemOrganizationsServiceClient constructs a client for the
@@ -179,19 +192,26 @@ func NewSystemOrganizationsServiceClient(httpClient connect.HTTPClient, baseURL 
 			connect.WithSchema(systemOrganizationsServiceMethods.ByName("RestoreOrganization")),
 			connect.WithClientOptions(opts...),
 		),
+		transferOrganizationOwnership: connect.NewClient[v1.TransferOrganizationOwnershipRequest, v1.TransferOrganizationOwnershipResponse](
+			httpClient,
+			baseURL+SystemOrganizationsServiceTransferOrganizationOwnershipProcedure,
+			connect.WithSchema(systemOrganizationsServiceMethods.ByName("TransferOrganizationOwnership")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // systemOrganizationsServiceClient implements SystemOrganizationsServiceClient.
 type systemOrganizationsServiceClient struct {
-	listOrganizations     *connect.Client[v1.ListOrganizationsRequest, v1.ListOrganizationsResponse]
-	getOrganization       *connect.Client[v1.GetOrganizationRequest, v1.GetOrganizationResponse]
-	createOrganization    *connect.Client[v1.CreateOrganizationRequest, v1.CreateOrganizationResponse]
-	updateOrganization    *connect.Client[v1.UpdateOrganizationRequest, v1.UpdateOrganizationResponse]
-	suspendOrganization   *connect.Client[v1.SuspendOrganizationRequest, v1.SuspendOrganizationResponse]
-	unsuspendOrganization *connect.Client[v1.UnsuspendOrganizationRequest, v1.UnsuspendOrganizationResponse]
-	deleteOrganization    *connect.Client[v1.DeleteOrganizationRequest, v1.DeleteOrganizationResponse]
-	restoreOrganization   *connect.Client[v1.RestoreOrganizationRequest, v1.RestoreOrganizationResponse]
+	listOrganizations             *connect.Client[v1.ListOrganizationsRequest, v1.ListOrganizationsResponse]
+	getOrganization               *connect.Client[v1.GetOrganizationRequest, v1.GetOrganizationResponse]
+	createOrganization            *connect.Client[v1.CreateOrganizationRequest, v1.CreateOrganizationResponse]
+	updateOrganization            *connect.Client[v1.UpdateOrganizationRequest, v1.UpdateOrganizationResponse]
+	suspendOrganization           *connect.Client[v1.SuspendOrganizationRequest, v1.SuspendOrganizationResponse]
+	unsuspendOrganization         *connect.Client[v1.UnsuspendOrganizationRequest, v1.UnsuspendOrganizationResponse]
+	deleteOrganization            *connect.Client[v1.DeleteOrganizationRequest, v1.DeleteOrganizationResponse]
+	restoreOrganization           *connect.Client[v1.RestoreOrganizationRequest, v1.RestoreOrganizationResponse]
+	transferOrganizationOwnership *connect.Client[v1.TransferOrganizationOwnershipRequest, v1.TransferOrganizationOwnershipResponse]
 }
 
 // ListOrganizations calls superadmin.v1.SystemOrganizationsService.ListOrganizations.
@@ -234,6 +254,12 @@ func (c *systemOrganizationsServiceClient) RestoreOrganization(ctx context.Conte
 	return c.restoreOrganization.CallUnary(ctx, req)
 }
 
+// TransferOrganizationOwnership calls
+// superadmin.v1.SystemOrganizationsService.TransferOrganizationOwnership.
+func (c *systemOrganizationsServiceClient) TransferOrganizationOwnership(ctx context.Context, req *connect.Request[v1.TransferOrganizationOwnershipRequest]) (*connect.Response[v1.TransferOrganizationOwnershipResponse], error) {
+	return c.transferOrganizationOwnership.CallUnary(ctx, req)
+}
+
 // SystemOrganizationsServiceHandler is an implementation of the
 // superadmin.v1.SystemOrganizationsService service.
 type SystemOrganizationsServiceHandler interface {
@@ -266,6 +292,10 @@ type SystemOrganizationsServiceHandler interface {
 	DeleteOrganization(context.Context, *connect.Request[v1.DeleteOrganizationRequest]) (*connect.Response[v1.DeleteOrganizationResponse], error)
 	// Clear ``deleted_at`` and bring the org back.
 	RestoreOrganization(context.Context, *connect.Request[v1.RestoreOrganizationRequest]) (*connect.Response[v1.RestoreOrganizationResponse], error)
+	// Give an organization to another of its active members when its owner cannot do it. Works on a
+	// suspended organization. The operator proves their own account again, and the change is
+	// recorded in the organization's audit log. The operator gains no access to its content.
+	TransferOrganizationOwnership(context.Context, *connect.Request[v1.TransferOrganizationOwnershipRequest]) (*connect.Response[v1.TransferOrganizationOwnershipResponse], error)
 }
 
 // NewSystemOrganizationsServiceHandler builds an HTTP handler from the service implementation. It
@@ -323,6 +353,12 @@ func NewSystemOrganizationsServiceHandler(svc SystemOrganizationsServiceHandler,
 		connect.WithSchema(systemOrganizationsServiceMethods.ByName("RestoreOrganization")),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemOrganizationsServiceTransferOrganizationOwnershipHandler := connect.NewUnaryHandler(
+		SystemOrganizationsServiceTransferOrganizationOwnershipProcedure,
+		svc.TransferOrganizationOwnership,
+		connect.WithSchema(systemOrganizationsServiceMethods.ByName("TransferOrganizationOwnership")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/superadmin.v1.SystemOrganizationsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemOrganizationsServiceListOrganizationsProcedure:
@@ -341,6 +377,8 @@ func NewSystemOrganizationsServiceHandler(svc SystemOrganizationsServiceHandler,
 			systemOrganizationsServiceDeleteOrganizationHandler.ServeHTTP(w, r)
 		case SystemOrganizationsServiceRestoreOrganizationProcedure:
 			systemOrganizationsServiceRestoreOrganizationHandler.ServeHTTP(w, r)
+		case SystemOrganizationsServiceTransferOrganizationOwnershipProcedure:
+			systemOrganizationsServiceTransferOrganizationOwnershipHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -382,6 +420,10 @@ func (UnimplementedSystemOrganizationsServiceHandler) RestoreOrganization(contex
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemOrganizationsService.RestoreOrganization is not implemented"))
 }
 
+func (UnimplementedSystemOrganizationsServiceHandler) TransferOrganizationOwnership(context.Context, *connect.Request[v1.TransferOrganizationOwnershipRequest]) (*connect.Response[v1.TransferOrganizationOwnershipResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemOrganizationsService.TransferOrganizationOwnership is not implemented"))
+}
+
 // SystemUsersServiceClient is a client for the superadmin.v1.SystemUsersService service.
 type SystemUsersServiceClient interface {
 	// Paginated list of every user account in the deployment.
@@ -411,6 +453,11 @@ type SystemUsersServiceClient interface {
 	// Cancel a scheduled erasure and reactivate the account. Has no effect once
 	// the account is erased.
 	CancelUserDeletion(context.Context, *connect.Request[v1.CancelUserDeletionRequest]) (*connect.Response[v1.CancelUserDeletionResponse], error)
+	// Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+	// date passes without effect until the hold is released. Refused once the erasure has started.
+	HoldUserDeletion(context.Context, *connect.Request[v1.HoldUserDeletionRequest]) (*connect.Response[v1.HoldUserDeletionResponse], error)
+	// Release the hold. An erasure whose date has passed starts with the next run.
+	ReleaseUserDeletion(context.Context, *connect.Request[v1.ReleaseUserDeletionRequest]) (*connect.Response[v1.ReleaseUserDeletionResponse], error)
 }
 
 // NewSystemUsersServiceClient constructs a client for the superadmin.v1.SystemUsersService service.
@@ -472,6 +519,18 @@ func NewSystemUsersServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(systemUsersServiceMethods.ByName("CancelUserDeletion")),
 			connect.WithClientOptions(opts...),
 		),
+		holdUserDeletion: connect.NewClient[v1.HoldUserDeletionRequest, v1.HoldUserDeletionResponse](
+			httpClient,
+			baseURL+SystemUsersServiceHoldUserDeletionProcedure,
+			connect.WithSchema(systemUsersServiceMethods.ByName("HoldUserDeletion")),
+			connect.WithClientOptions(opts...),
+		),
+		releaseUserDeletion: connect.NewClient[v1.ReleaseUserDeletionRequest, v1.ReleaseUserDeletionResponse](
+			httpClient,
+			baseURL+SystemUsersServiceReleaseUserDeletionProcedure,
+			connect.WithSchema(systemUsersServiceMethods.ByName("ReleaseUserDeletion")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -485,6 +544,8 @@ type systemUsersServiceClient struct {
 	setSystemAdmin       *connect.Client[v1.SetSystemAdminRequest, v1.SetSystemAdminResponse]
 	scheduleUserDeletion *connect.Client[v1.ScheduleUserDeletionRequest, v1.ScheduleUserDeletionResponse]
 	cancelUserDeletion   *connect.Client[v1.CancelUserDeletionRequest, v1.CancelUserDeletionResponse]
+	holdUserDeletion     *connect.Client[v1.HoldUserDeletionRequest, v1.HoldUserDeletionResponse]
+	releaseUserDeletion  *connect.Client[v1.ReleaseUserDeletionRequest, v1.ReleaseUserDeletionResponse]
 }
 
 // ListUsers calls superadmin.v1.SystemUsersService.ListUsers.
@@ -527,6 +588,16 @@ func (c *systemUsersServiceClient) CancelUserDeletion(ctx context.Context, req *
 	return c.cancelUserDeletion.CallUnary(ctx, req)
 }
 
+// HoldUserDeletion calls superadmin.v1.SystemUsersService.HoldUserDeletion.
+func (c *systemUsersServiceClient) HoldUserDeletion(ctx context.Context, req *connect.Request[v1.HoldUserDeletionRequest]) (*connect.Response[v1.HoldUserDeletionResponse], error) {
+	return c.holdUserDeletion.CallUnary(ctx, req)
+}
+
+// ReleaseUserDeletion calls superadmin.v1.SystemUsersService.ReleaseUserDeletion.
+func (c *systemUsersServiceClient) ReleaseUserDeletion(ctx context.Context, req *connect.Request[v1.ReleaseUserDeletionRequest]) (*connect.Response[v1.ReleaseUserDeletionResponse], error) {
+	return c.releaseUserDeletion.CallUnary(ctx, req)
+}
+
 // SystemUsersServiceHandler is an implementation of the superadmin.v1.SystemUsersService service.
 type SystemUsersServiceHandler interface {
 	// Paginated list of every user account in the deployment.
@@ -556,6 +627,11 @@ type SystemUsersServiceHandler interface {
 	// Cancel a scheduled erasure and reactivate the account. Has no effect once
 	// the account is erased.
 	CancelUserDeletion(context.Context, *connect.Request[v1.CancelUserDeletionRequest]) (*connect.Response[v1.CancelUserDeletionResponse], error)
+	// Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+	// date passes without effect until the hold is released. Refused once the erasure has started.
+	HoldUserDeletion(context.Context, *connect.Request[v1.HoldUserDeletionRequest]) (*connect.Response[v1.HoldUserDeletionResponse], error)
+	// Release the hold. An erasure whose date has passed starts with the next run.
+	ReleaseUserDeletion(context.Context, *connect.Request[v1.ReleaseUserDeletionRequest]) (*connect.Response[v1.ReleaseUserDeletionResponse], error)
 }
 
 // NewSystemUsersServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -613,6 +689,18 @@ func NewSystemUsersServiceHandler(svc SystemUsersServiceHandler, opts ...connect
 		connect.WithSchema(systemUsersServiceMethods.ByName("CancelUserDeletion")),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemUsersServiceHoldUserDeletionHandler := connect.NewUnaryHandler(
+		SystemUsersServiceHoldUserDeletionProcedure,
+		svc.HoldUserDeletion,
+		connect.WithSchema(systemUsersServiceMethods.ByName("HoldUserDeletion")),
+		connect.WithHandlerOptions(opts...),
+	)
+	systemUsersServiceReleaseUserDeletionHandler := connect.NewUnaryHandler(
+		SystemUsersServiceReleaseUserDeletionProcedure,
+		svc.ReleaseUserDeletion,
+		connect.WithSchema(systemUsersServiceMethods.ByName("ReleaseUserDeletion")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/superadmin.v1.SystemUsersService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemUsersServiceListUsersProcedure:
@@ -631,6 +719,10 @@ func NewSystemUsersServiceHandler(svc SystemUsersServiceHandler, opts ...connect
 			systemUsersServiceScheduleUserDeletionHandler.ServeHTTP(w, r)
 		case SystemUsersServiceCancelUserDeletionProcedure:
 			systemUsersServiceCancelUserDeletionHandler.ServeHTTP(w, r)
+		case SystemUsersServiceHoldUserDeletionProcedure:
+			systemUsersServiceHoldUserDeletionHandler.ServeHTTP(w, r)
+		case SystemUsersServiceReleaseUserDeletionProcedure:
+			systemUsersServiceReleaseUserDeletionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -670,4 +762,12 @@ func (UnimplementedSystemUsersServiceHandler) ScheduleUserDeletion(context.Conte
 
 func (UnimplementedSystemUsersServiceHandler) CancelUserDeletion(context.Context, *connect.Request[v1.CancelUserDeletionRequest]) (*connect.Response[v1.CancelUserDeletionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemUsersService.CancelUserDeletion is not implemented"))
+}
+
+func (UnimplementedSystemUsersServiceHandler) HoldUserDeletion(context.Context, *connect.Request[v1.HoldUserDeletionRequest]) (*connect.Response[v1.HoldUserDeletionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemUsersService.HoldUserDeletion is not implemented"))
+}
+
+func (UnimplementedSystemUsersServiceHandler) ReleaseUserDeletion(context.Context, *connect.Request[v1.ReleaseUserDeletionRequest]) (*connect.Response[v1.ReleaseUserDeletionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemUsersService.ReleaseUserDeletion is not implemented"))
 }

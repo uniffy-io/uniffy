@@ -89,3 +89,13 @@ def build_clear_cookie(config: AssetCookieConfig) -> str:
     if config.secure:
         parts.append("Secure")
     return "; ".join(parts)
+
+
+def clear_browser_credentials(ctx: RequestContext) -> None:
+    """For every answer after which this browser is signed out.
+
+    Versioned thumbnails stay in the HTTP cache for a day, so the next account in this browser
+    profile could replay one by URL. Only the cache goes: cookies, storage and service workers stay.
+    """
+    ctx.response_headers.add("set-cookie", build_clear_cookie(resolve_asset_cookie_config()))
+    ctx.response_headers.add("clear-site-data", '"cache"')
