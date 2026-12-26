@@ -31,7 +31,7 @@ The primary store. Uniffy targets PostgreSQL 18 and requires async (`asyncpg`).
 | `POSTGRES_USER` | `uniffy` | Database role. |
 | `POSTGRES_PASSWORD` | `uniffy` | Role password. Override outside development. |
 | `POSTGRES_DB` | `uniffy` | Database name. |
-| `SQL_ECHO` | `false` | Echo every SQL statement to logs. Debug only. |
+| `SQL_ECHO` | `false` | Echo every SQL statement to logs, without the values in it. Debug only. |
 | `DB_POOL_SIZE` | `30` | Base connection pool per process. |
 | `DB_MAX_OVERFLOW` | `70` | Additional connections allowed beyond the pool under load. |
 | `DB_POOL_RECYCLE` | `1800` | Seconds before a pooled connection is replaced. Prevents stale connections. |
@@ -82,6 +82,24 @@ FROM pg_stat_statements
 ORDER BY total_exec_time DESC
 LIMIT 20;
 ```
+
+### Personal data in the PostgreSQL log
+
+Uniffy keeps mail addresses and other typed values out of its own logs. PostgreSQL writes a log too, and it is less careful. When it refuses a row, it logs the row.
+
+Say two people sign up with the same address at the same moment. The second one is refused, and the address lands in the PostgreSQL log. It stays there after the account is erased, for as long as you keep that log.
+
+You can switch this off for the role Uniffy connects with. Run this once as a superuser, with your own role name:
+
+```sql
+ALTER ROLE uniffy SET log_min_messages = 'log';
+```
+
+It applies to new connections, so restart the backend and the workers afterwards. On the bundled database, open `psql` inside the primary PostgreSQL pod. You are the superuser there.
+
+You lose little. Uniffy logs every failure it did not expect, with the statement and the constraint but without the values. Errors from PostgreSQL's own background work still show up, because they do not run under that role.
+
+Do not count on `log_error_verbosity = terse` for this. It cleans the plain text log only. The CSV and JSON logs still print the whole row, and CloudNativePG uses CSV.
 
 ## Authentication and encryption
 

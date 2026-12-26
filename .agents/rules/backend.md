@@ -222,6 +222,10 @@ Configured in `infrastructure/observability/`; console by default, structured JS
   ```
   A runtime patcher rescues stray `exc_info=True`, but it is a safety net - write the correct idiom.
 - **A call with arguments or keyword fields takes a string literal as its message.** Loguru then runs `str.format` on the message, so an f-string or variable holding a request path, an exception or a user value raises on a `{` (a braced URL once turned a 404 into a 500). Runtime text goes in as an argument: `logger.warning("access denied {}", path, user_id=...)`. `lint/capabilities.py` enforces this on `logger`, `log` and `_logger` receivers outside `vendor/`. `AccessLog.info` is exempt: it never formats its message.
+- **Every engine comes from `create_database_engine`** (`infrastructure/database/session.py`). It hides
+  bound parameters and registers `withhold_values` (`infrastructure/database/errors.py`), because a
+  database error quotes the conflicting key, the failing row or the value that did not parse, and that
+  text reaches logs, job results and stored failures. The constraint, the SQLSTATE and the statement stay.
 - **Per-request lines use `AccessLog`** (`infrastructure/observability/logger.py`). It writes the INFO line in either format without building a loguru record: about 27 µs inside a request against 110 µs through loguru. Output is identical, and it hands the line to loguru whenever a sink was added after `configure_logging` or a `logger.contextualize` block is active. Core and domains cannot import it (import contract), so per-request lines stay in transport.
 
 ## Settings and configuration

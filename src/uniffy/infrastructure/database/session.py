@@ -19,6 +19,7 @@ from sqlalchemy.sql import text
 from sqlalchemy.util import await_, greenlet_spawn
 
 from uniffy.core.json_codec import dumps_str, loads
+from uniffy.infrastructure.database.errors import withhold_values
 from uniffy.infrastructure.database.metrics import DB_POOL_TIMEOUT_TOTAL
 
 logger = logger.bind(component="infrastructure.database.session")
@@ -34,9 +35,7 @@ ALEMBIC_INI_PATH = os.path.join(
 @asynccontextmanager
 async def startup_advisory_lock(lock_id: int, name: str) -> AsyncGenerator[None]:
     """Hold a dedicated session lock without blocking the event loop or concurrent DDL."""
-    engine = create_async_engine(
-        get_database_url(), poolclass=NullPool, isolation_level="AUTOCOMMIT"
-    )
+    engine = create_database_engine(poolclass=NullPool, isolation_level="AUTOCOMMIT")
     try:
         async with engine.connect() as connection:
             attempt = 0
@@ -144,8 +143,7 @@ async def run_migrations() -> None:
         alembic_cfg.attributes["connection"] = connection
         command.upgrade(alembic_cfg, "head")
 
-    engine = create_async_engine(
-        get_database_url(),
+    engine = create_database_engine(
         poolclass=NullPool,
         connect_args={"server_settings": {"TimeZone": "UTC"}},
     )
@@ -161,12 +159,18 @@ async def run_migrations() -> None:
     logger.info("Migrations completed successfully")
 
 
+def create_database_engine(**options: Any) -> AsyncEngine:
+    """Every engine comes from here, so that no database error quotes what people typed."""
+    engine = create_async_engine(get_database_url(), hide_parameters=True, **options)
+    event.listen(engine.sync_engine, "handle_error", withhold_values)
+    return engine
+
+
 def _create_engine(
     *, application_name: str, command_timeout_seconds: int | None, **options: Any
 ) -> AsyncEngine:
     statement_timeout_ms = int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "30000"))
-    return create_async_engine(
-        get_database_url(),
+    return create_database_engine(
         echo=os.getenv("SQL_ECHO", "false").lower() == "true",  # noqa: PLR2004
         json_serializer=dumps_str,
         json_deserializer=loads,
@@ -320,8 +324,6 @@ async def open_maintenance_session() -> AsyncGenerator[AsyncSession]:
         pool_pre_ping=True,
         pool_size=1,
         max_overflow=0,
-        # A failed statement is logged with its text, and here its values are personal data.
-        hide_parameters=True,
     )
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
