@@ -14,7 +14,7 @@ Back up three things to restore Uniffy: PostgreSQL, object storage, and `APP_MAS
 |---|---|---|
 | PostgreSQL | Every note, message, task, permission, and setting | Back up continuously. This page. |
 | `APP_MASTER_KEY` | The key wrapping every tenant secret | One copy, offline, once. Below. |
-| Object storage | Originals, retained versions, thumbnails, and completed video copies | Protect the bucket with a backup or versioning and recovery policy. On a VM, back up the file store volume too. |
+| Object storage | Originals, retained versions, thumbnails, completed video copies, and the [deletion ledger](#deleted-accounts-after-a-restore) | Protect the bucket with a backup or versioning and recovery policy. On a VM, back up the file store volume too. |
 | Media scratch | Temporary conversion outputs | No backup. Disk backed `emptyDir` can be discarded when a pod is removed. |
 | Meilisearch | Search index | Nothing. Rebuilt from Postgres by a background job. |
 | Valkey | Queues, caches, and edits accepted in the last few seconds that PostgreSQL does not hold yet | Choose its persistence and keep its data volume on durable storage. Persistence decides what a crash costs; a file backup is optional and returns little. [Below](#valkey-and-edits-not-yet-saved). |
@@ -85,6 +85,32 @@ Local dumps under `/var/backups/uniffy/` live on the same disk as the database. 
 
 Back up the bundled object store separately through volume snapshots or a file bucket backup. Keep those backups off the VM too. PostgreSQL archiving does not include uploaded files or completed playback copies. A media worker's temporary scratch volume needs no snapshot.
 
+## Backups remember deleted accounts
+
+Erasing an account removes it from the running system, not from the backups you already took. It is gone from those once the last one that holds it expires. So give every kind of copy an end date.
+
+PostgreSQL backups have one through `retention` above. Your file bucket needs its own.
+
+If the bucket keeps versions, a deleted file is only hidden behind a delete marker. Add a lifecycle rule that expires noncurrent versions, or erased files stay in the bucket for good. On AWS S3 the rule looks like this. Other providers use the same names or have a setting for it.
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "expire-noncurrent-versions",
+      "Status": "Enabled",
+      "Filter": {},
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 30 },
+      "Expiration": { "ExpiredObjectDeleteMarker": true }
+    }
+  ]
+}
+```
+
+Pick the number of days to match your database retention. Longer buys nothing, because a file is no use without its row.
+
+On a VM, look at the upgrade dumps too. [Upgrades](/docs/deployment/upgrades/#old-dumps-hold-old-data) shows how to give them an age limit.
+
 ## The master key
 
 `APP_MASTER_KEY` never changes after install, so backing it up is a one time ritual:
@@ -112,6 +138,35 @@ postgres:
 
 Install with these values, the same `uniffy-secret` including the same `APP_MASTER_KEY`, and the same backup credentials secret. CloudNativePG replays the base backup plus the archived logs up to the target, and the app comes up against the recovered database. Search returns as the reindex job rebuilds Meilisearch; nobody has to do anything for that beyond waiting.
 
+### Deleted accounts after a restore
+
+A restored database does not know what happened after the backup was taken. Accounts erased since then are back. Deletions that were cancelled since then look pending again.
+
+Uniffy keeps a **deletion ledger** for this moment. It is a set of small files in the file bucket, outside the database. They hold ids, dates, who asked, whether messages go too, and which deletions are on legal hold. There is no name, no mail address and no written reason in them.
+
+| Prefix in the file bucket | What it records |
+|---|---|
+| `system/account-erasures/` | Accounts that were erased |
+| `system/account-deletions/open/` | Deletions that are scheduled |
+| `system/account-deletions/cancelled/` | Deletions that were cancelled |
+| `system/account-deletions/held/` | Deletions on [legal hold](/docs/deployment/admins-and-operators/#legal-holds) |
+
+The first hourly run of the core worker after the restore reads the ledger before it erases anything. It cancels the deletions that had been cancelled, erases again the accounts that had been erased, and recreates requests the database lost, with their original date. A hold the database lost is put back before anything else can start. A request whose date has passed, and that nobody holds, is carried out in that same run.
+
+If the bucket cannot be read, no new erasure starts until it can. An empty bucket is different. It reads as a ledger with nothing in it.
+
+So the ledger is only as good as its bucket. Restore the database alone, and the ledger does its job. Roll the bucket back to the same moment, and the ledger forgets the same things the database did. A snapshot of a whole VM does exactly that. Erased accounts then come back and stay, and an account whose owner had cancelled can be erased.
+
+That is why these prefixes always come from their **newest copy**, whatever the age of the rest. Restore in this order:
+
+1. Keep the core worker stopped. An install starts it with everything else, so scale it down right away with `kubectl -n uniffy scale deploy/uniffy-worker-core --replicas=0`.
+2. Restore the database, and the file bucket if you need to.
+3. Put the newest `system/account-erasures/` and `system/account-deletions/` into the file bucket. Take them from the bucket you are replacing if you can still read it.
+4. If you could not bring the newest prefixes over, place your [legal holds](/docs/deployment/admins-and-operators/#legal-holds) again now, from your own list. After the next step it is too late.
+5. Start the core worker, then read its log. When the run changed anything, it logs `account deletions were changed to match the ledger` with the number of deletions it cancelled, scheduled again, recreated and put back on hold. A hold it put back shows `On hold before the database was restored` as its reason.
+
+Cancellations, erasures and holds reach the ledger within seconds. A new request reaches it with the next hourly run. If the database was lost in between, the request is lost as well. That account is active again, and its owner has to ask once more.
+
 ### After a bad upgrade
 
 The pre upgrade dump is the faster path when the database is minutes old and the archive is overkill. The [Upgrades](/docs/deployment/upgrades/) page carries that procedure and the reasons rollback without a restore is not offered.
@@ -121,3 +176,13 @@ The pre upgrade dump is the faster path when the database is minutes old and the
 `kubectl -n uniffy get backups` shows the base backups CloudNativePG has taken and whether the last one completed. Check it after turning on backups, then schedule a quarterly restore drill in a separate namespace or VM.
 
 Log in, open a note, download a stored file, and play a video from the restored object store. Check an encrypted credential too.
+
+### Keep the drill away from the real thing
+
+A copied database is a working Uniffy the moment its workers start. It sends the mail that was due, syncs connected calendars, runs automations, and erases accounts whose date has passed. Pointed at your real services, it does that to real people.
+
+Give a drill or a copied database its own file bucket, its own mail relay, and its own Stripe account if billing is connected. Never the live ones. An erasure it runs against the live bucket can delete files that are still in use.
+
+Changing the environment variables is not enough. Mail servers and calendar apps that were set in the admin pages live in the database, and they came along with the copy. So put the drill on a network that reaches its own services and nothing else.
+
+Ask two questions after every drill. Did everything come back? And did anything get out?

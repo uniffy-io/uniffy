@@ -1,0 +1,7 @@
+{% extends "base.html.j2" %}
+{% block title %}Your account was restored{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px 0;font-size:16px;font-weight:600;">The deletion of your Uniffy account was cancelled.</p>
+<p style="margin:0 0 16px 0;">{% if by_operator %}A platform operator cancelled the scheduled deletion.{% else %}The account was restored by signing in.{% endif %} Nothing was erased{% if active %} and you can sign in as usual{% endif %}.</p>
+<p style="margin:0;font-size:13px;color:#6b7280;">If you did not restore the account yourself, change your password now.</p>
+{% endblock %}

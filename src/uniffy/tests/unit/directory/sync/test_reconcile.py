@@ -26,6 +26,7 @@ from uniffy.domains.directory.sync.local import LocalDirectoryProvider
 from uniffy.domains.directory.sync.registry import (
     capabilities_for,
     has_provider,
+    identity_managing_kinds,
     parse_source_config,
 )
 from uniffy.domains.directory.sync.types import (
@@ -90,6 +91,17 @@ class TestRegistry:
 
     def test_ldap_is_enumerable(self) -> None:
         assert capabilities_for(IdentitySourceKind.LDAP).supports_pull_users
+
+    @pytest.mark.parametrize(
+        "kind", [IdentitySourceKind.SCIM, IdentitySourceKind.LDAP, IdentitySourceKind.OIDC]
+    )
+    def test_an_external_kind_manages_the_accounts_it_holds(self, kind) -> None:
+        assert capabilities_for(kind).manages_identity
+        assert kind in identity_managing_kinds()
+
+    def test_the_local_source_manages_no_one(self) -> None:
+        assert not capabilities_for(IdentitySourceKind.LOCAL).manages_identity
+        assert IdentitySourceKind.LOCAL not in identity_managing_kinds()
 
     def test_only_local_has_a_provider(self) -> None:
         assert has_provider(IdentitySourceKind.LOCAL)

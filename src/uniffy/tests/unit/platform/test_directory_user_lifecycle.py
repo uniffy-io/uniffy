@@ -1,5 +1,6 @@
 """Operator-side account lifecycle: activation, identity edits, org shutdown, member caps."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
@@ -16,6 +17,16 @@ from uniffy.domains.platform.directory.operations import PlatformDirectoryOperat
 
 _OLD_EMAIL = "old@example.com"
 _NEW_EMAIL = "new@example.com"
+
+
+@pytest.fixture(autouse=True)
+def no_scheduled_deletion() -> Iterator[None]:
+    """These accounts have no deletion scheduled; that state has its own integration tests."""
+    with patch(
+        "uniffy.domains.platform.directory.operations.open_account_deletion",
+        AsyncMock(return_value=None),
+    ):
+        yield
 
 
 def _make_user(**overrides) -> User:

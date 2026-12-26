@@ -12,16 +12,25 @@ import {
   Info,
   SignOut,
   CaretRight,
+  Trash,
 } from "phosphor-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, type Href } from "expo-router";
+import Constants from "expo-constants";
 import { useTheme } from "@shared/hooks/useTheme";
+import { getServerUrl, isHostedServer } from "@core/config/serverUrl";
 import { useAuth } from "@core/providers/AuthContext";
 import { useMyOrganizations } from "@features/auth/useMyOrganizations";
 import { useSignOut } from "@features/auth/useSignOut";
 import { useSessions } from "@features/you/useSessions";
 import { Avatar } from "@shared/components/Avatar";
 import { DomainHeader } from "@shared/components/DomainHeader";
+import {
+  DOCS_URL,
+  WEBSITE_URL,
+  composeSupportEmail,
+  openExternalLink,
+} from "@shared/lib/externalLinks";
 import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
 
@@ -39,6 +48,7 @@ export function YouScreen() {
   const userEmail = user?.email || "";
   const sessionCount = sessions.length;
   const organizationName = organizations?.find((org) => org.id === organizationId)?.name;
+  const appVersion = Constants.expoConfig?.version;
 
   return (
     <View style={[styles.container, { backgroundColor: T.pageBg }]}>
@@ -120,7 +130,10 @@ export function YouScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.settingRow}
+              style={[
+                styles.settingRow,
+                { borderBottomColor: T.border, borderBottomWidth: StyleSheet.hairlineWidth },
+              ]}
               activeOpacity={0.7}
               onPress={() => router.push("/you/notifications" as any)}
             >
@@ -130,6 +143,25 @@ export function YouScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.settingLabel, { color: T.textBright }]}>Notifications</Text>
                 <Text style={[styles.settingSub, { color: T.textDim }]}>Manage alerts</Text>
+              </View>
+              <CaretRight size={15} color={T.textDim} weight="regular" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.settingRow}
+              activeOpacity={0.7}
+              onPress={() => router.push("/you/delete-account" as Href)}
+              accessibilityRole="button"
+              accessibilityLabel="Delete account"
+            >
+              <View style={[styles.settingIcon, { backgroundColor: T.red + "1F" }]}>
+                <Trash size={15} color={T.red} weight="regular" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.settingLabel, { color: T.red }]}>Delete account</Text>
+                <Text style={[styles.settingSub, { color: T.textDim }]}>
+                  Erase your account and your data
+                </Text>
               </View>
               <CaretRight size={15} color={T.textDim} weight="regular" />
             </TouchableOpacity>
@@ -187,6 +219,7 @@ export function YouScreen() {
                 { borderBottomColor: T.border, borderBottomWidth: StyleSheet.hairlineWidth },
               ]}
               activeOpacity={0.7}
+              onPress={() => openExternalLink(DOCS_URL)}
             >
               <View style={[styles.settingIcon, { backgroundColor: T.surfaceHover }]}>
                 <Question size={15} color={T.text} weight="regular" />
@@ -197,29 +230,38 @@ export function YouScreen() {
               <CaretRight size={15} color={T.textDim} weight="regular" />
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[
-                styles.settingRow,
-                { borderBottomColor: T.border, borderBottomWidth: StyleSheet.hairlineWidth },
-              ]}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.settingIcon, { backgroundColor: T.surfaceHover }]}>
-                <ChatText size={15} color={T.text} weight="regular" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.settingLabel, { color: T.textBright }]}>Send Feedback</Text>
-              </View>
-              <CaretRight size={15} color={T.textDim} weight="regular" />
-            </TouchableOpacity>
+            {isHostedServer(getServerUrl()) && (
+              <TouchableOpacity
+                style={[
+                  styles.settingRow,
+                  { borderBottomColor: T.border, borderBottomWidth: StyleSheet.hairlineWidth },
+                ]}
+                activeOpacity={0.7}
+                onPress={() => composeSupportEmail("Uniffy mobile feedback")}
+              >
+                <View style={[styles.settingIcon, { backgroundColor: T.surfaceHover }]}>
+                  <ChatText size={15} color={T.text} weight="regular" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.settingLabel, { color: T.textBright }]}>Send Feedback</Text>
+                </View>
+                <CaretRight size={15} color={T.textDim} weight="regular" />
+              </TouchableOpacity>
+            )}
 
-            <TouchableOpacity style={styles.settingRow} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.settingRow}
+              activeOpacity={0.7}
+              onPress={() => openExternalLink(WEBSITE_URL)}
+            >
               <View style={[styles.settingIcon, { backgroundColor: T.surfaceHover }]}>
                 <Info size={15} color={T.text} weight="regular" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.settingLabel, { color: T.textBright }]}>About Uniffy</Text>
-                <Text style={[styles.settingSub, { color: T.textDim }]}>v1.0.0</Text>
+                {appVersion ? (
+                  <Text style={[styles.settingSub, { color: T.textDim }]}>v{appVersion}</Text>
+                ) : null}
               </View>
               <CaretRight size={15} color={T.textDim} weight="regular" />
             </TouchableOpacity>

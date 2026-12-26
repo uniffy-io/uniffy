@@ -9,6 +9,7 @@ import {
   Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { router } from "expo-router";
 import { Buildings, SignOut } from "phosphor-react-native";
 import { useAuth } from "@core/providers/AuthContext";
 import { CreateOrganizationRow } from "@features/auth/components/CreateOrganizationRow";
@@ -124,16 +125,23 @@ export function SelectOrgScreen() {
       )}
 
       <TouchableOpacity
-        style={[
-          styles.logoutButton,
-          { borderColor: "#FA525240", marginBottom: insets.bottom + 16 },
-        ]}
+        style={[styles.logoutButton, { borderColor: "#FA525240" }]}
         onPress={() => void signOut()}
         disabled={signingOut}
         activeOpacity={0.7}
       >
         <SignOut size={15} color="#FA5252" weight="bold" />
         <Text style={styles.logoutText}>{signingOut ? "Signing out..." : "Sign out"}</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.deleteAccountLink, { marginBottom: insets.bottom + 8 }]}
+        onPress={() => router.push("/you/delete-account" as any)}
+        disabled={signingOut}
+        activeOpacity={0.7}
+        accessibilityRole="link"
+      >
+        <Text style={[styles.deleteAccountText, { color: T.textDim }]}>Delete account</Text>
       </TouchableOpacity>
     </Animated.View>
   );
@@ -206,5 +214,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: FONT.medium,
     color: "#FA5252",
+  },
+  deleteAccountLink: {
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    marginTop: 4,
+  },
+  deleteAccountText: {
+    fontSize: 13,
+    fontFamily: FONT.medium,
+    textDecorationLine: "underline",
   },
 });

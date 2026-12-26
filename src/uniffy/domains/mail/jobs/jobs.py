@@ -69,7 +69,7 @@ async def send_email(
         logger.warning(
             "send_email: provider error, retrying",
             template=template_name,
-            recipient=recipient_email,
+            user_id=user_id,
             error=exc.message,
         )
         raise Retry(defer=ctx["job_try"] * 60)

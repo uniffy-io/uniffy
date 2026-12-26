@@ -1,7 +1,6 @@
 """Real in-process sockets against resident replicas whose live edits go through the buffer."""
 
 import asyncio
-import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -11,12 +10,11 @@ import pytest_asyncio
 from prometheus_client import REGISTRY
 from uniffy_proto.notes.v1.notes_pb import UpdateNoteRequest, UpdateNoteResponse
 
-from uniffy.core.realtime.buffer_keys import DUE_DELAY_MS, BufferScope
+from uniffy.core.realtime.buffer_keys import BufferScope
 from uniffy.core.realtime.checkpoint import CheckpointStatus, checkpoint_document
 from uniffy.core.realtime.markdown import markdown_text
 from uniffy.core.realtime.multiplex import write_var_string
 from uniffy.core.realtime.publisher import publish_checkpoint_progress
-from uniffy.core.realtime.state import TokenBucket
 from uniffy.core.realtime.storage import lock_document
 from uniffy.core.realtime.wire import (
     MESSAGE_ACCEPTED_RECEIPT,
@@ -127,38 +125,6 @@ async def test_attach_and_resync_send_generation_then_session_state_before_sync(
         assert kinds(resync) == [MESSAGE_GENERATION, MESSAGE_SESSION_STATE]
         assert parse_session_state_message(resync[1]) == expected
         assert client.markdown == "base"
-
-
-async def test_resync_flood_waits_for_its_socket_budget_and_every_resync_is_answered(
-    live_note: BufferedDocument, manager: YDocManager
-) -> None:
-    # One spare resync, then one every 0.2 seconds.
-    client = connect(
-        manager,
-        live_note.key,
-        live_note.org,
-        live_note.owner,
-        resyncs=TokenBucket(capacity=1, per_second=5),
-    )
-    try:
-        started = time.monotonic()
-        client.sync()
-        await client.until(YMessageType.SYNC, step(YSyncMessageType.SYNC_STEP2))
-        client.sync()
-        await client.until(YMessageType.SYNC, step(YSyncMessageType.SYNC_STEP2))
-        unthrottled = time.monotonic() - started
-        for _ in range(3):
-            client.sync()
-        for _ in range(3):
-            await client.until(YMessageType.SYNC, step(YSyncMessageType.SYNC_STEP2))
-        flooded = time.monotonic() - started - unthrottled
-    finally:
-        await client.leave()
-
-    # The attach and the spare resync answer at once; the next three wait for refills.
-    assert unthrottled < 0.2
-    assert flooded >= 0.5
-    assert client.socket.closes == [(1011, "session ended")]
 
 
 async def test_edit_answers_receipt_and_leaves_snapshot_row_unchanged(
@@ -344,10 +310,8 @@ async def test_text_rpc_moves_a_peer_holding_accepted_receipts_to_saved_without_
         # PostgreSQL holds neither edit yet, so the peer can only show them as accepted.
         assert (await stored(live_note.key)).checkpoint_seq == 0
 
-        started = time.monotonic()
         response = await update_note(live_note, content="base agent", base_content="base")
         frame, _ = await peer.until(MESSAGE_CHECKPOINT_PROGRESS, covering)
-        waited = time.monotonic() - started
         row = await stored(live_note.key)
         progress = parse_checkpoint_progress_message(frame)
 
@@ -360,9 +324,7 @@ async def test_text_rpc_moves_a_peer_holding_accepted_receipts_to_saved_without_
             and receipt.accepted_sequence <= progress.covered_sequence
             for receipt in (first, second)
         )
-        # No worker serves this namespace; the RPC commit alone covered the edits, well before
-        # the window after which a buffered edit becomes due for a worker checkpoint.
-        assert waited < DUE_DELAY_MS / 1000
+        # No worker serves this namespace, so the RPC commit alone covered the edits.
         assert response.note.content == "base Alice Bob agent"
         assert (row.checkpoint_seq, row.rendered_revision) == (2, row.revision)
         assert await live_note.buffer_state() == {

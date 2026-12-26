@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import system_directory_pb
-from .system_directory_pb import CreateOrganizationRequest, CreateOrganizationResponse, CreateUserRequest, CreateUserResponse, DeleteOrganizationRequest, DeleteOrganizationResponse, ForceLogoutUserRequest, ForceLogoutUserResponse, GetOrganizationRequest, GetOrganizationResponse, GetUserRequest, GetUserResponse, ListOrganizationsRequest, ListOrganizationsResponse, ListUsersRequest, ListUsersResponse, RestoreOrganizationRequest, RestoreOrganizationResponse, SetSystemAdminRequest, SetSystemAdminResponse, SuspendOrganizationRequest, SuspendOrganizationResponse, UnsuspendOrganizationRequest, UnsuspendOrganizationResponse, UpdateOrganizationRequest, UpdateOrganizationResponse, UpdateUserRequest, UpdateUserResponse
+from .system_directory_pb import CancelUserDeletionRequest, CancelUserDeletionResponse, CreateOrganizationRequest, CreateOrganizationResponse, CreateUserRequest, CreateUserResponse, DeleteOrganizationRequest, DeleteOrganizationResponse, ForceLogoutUserRequest, ForceLogoutUserResponse, GetOrganizationRequest, GetOrganizationResponse, GetUserRequest, GetUserResponse, HoldUserDeletionRequest, HoldUserDeletionResponse, ListOrganizationsRequest, ListOrganizationsResponse, ListUsersRequest, ListUsersResponse, ReleaseUserDeletionRequest, ReleaseUserDeletionResponse, RestoreOrganizationRequest, RestoreOrganizationResponse, ScheduleUserDeletionRequest, ScheduleUserDeletionResponse, SetSystemAdminRequest, SetSystemAdminResponse, SuspendOrganizationRequest, SuspendOrganizationResponse, TransferOrganizationOwnershipRequest, TransferOrganizationOwnershipResponse, UnsuspendOrganizationRequest, UnsuspendOrganizationResponse, UpdateOrganizationRequest, UpdateOrganizationResponse, UpdateUserRequest, UpdateUserResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -96,6 +96,14 @@ class SystemOrganizationsService(Protocol):
     async def restore_organization(self, request: RestoreOrganizationRequest, ctx: RequestContext[RestoreOrganizationRequest, RestoreOrganizationResponse], /) -> RestoreOrganizationResponse:
         """
         Clear ``deleted_at`` and bring the org back.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def transfer_organization_ownership(self, request: TransferOrganizationOwnershipRequest, ctx: RequestContext[TransferOrganizationOwnershipRequest, TransferOrganizationOwnershipResponse], /) -> TransferOrganizationOwnershipResponse:
+        """
+        Give an organization to another of its active members when its owner cannot do it. Works on a
+        suspended organization. The operator proves their own account again, and the change is
+        recorded in the organization's audit log. The operator gains no access to its content.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -337,6 +345,31 @@ class SystemOrganizationsServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def transfer_organization_ownership(
+        self,
+        request: TransferOrganizationOwnershipRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> TransferOrganizationOwnershipResponse:
+        """
+        Give an organization to another of its active members when its owner cannot do it. Works on a
+        suspended organization. The operator proves their own account again, and the change is
+        recorded in the organization's audit log. The operator gains no access to its content.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="TransferOrganizationOwnership",
+                service_name="superadmin.v1.SystemOrganizationsService",
+                input=TransferOrganizationOwnershipRequest,
+                output=TransferOrganizationOwnershipResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class SystemOrganizationsServiceSync(Protocol):
     """
@@ -404,6 +437,14 @@ class SystemOrganizationsServiceSync(Protocol):
     def restore_organization(self, request: RestoreOrganizationRequest, ctx: RequestContext[RestoreOrganizationRequest, RestoreOrganizationResponse], /) -> RestoreOrganizationResponse:
         """
         Clear ``deleted_at`` and bring the org back.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def transfer_organization_ownership(self, request: TransferOrganizationOwnershipRequest, ctx: RequestContext[TransferOrganizationOwnershipRequest, TransferOrganizationOwnershipResponse], /) -> TransferOrganizationOwnershipResponse:
+        """
+        Give an organization to another of its active members when its owner cannot do it. Works on a
+        suspended organization. The operator proves their own account again, and the change is
+        recorded in the organization's audit log. The operator gains no access to its content.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -639,6 +680,31 @@ class SystemOrganizationsServiceClientSync(ConnectClientSync):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    def transfer_organization_ownership(
+        self,
+        request: TransferOrganizationOwnershipRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> TransferOrganizationOwnershipResponse:
+        """
+        Give an organization to another of its active members when its owner cannot do it. Works on a
+        suspended organization. The operator proves their own account again, and the change is
+        recorded in the organization's audit log. The operator gains no access to its content.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="TransferOrganizationOwnership",
+                service_name="superadmin.v1.SystemOrganizationsService",
+                input=TransferOrganizationOwnershipRequest,
+                output=TransferOrganizationOwnershipResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 class SystemUsersService(Protocol):
     async def list_users(self, request: ListUsersRequest, ctx: RequestContext[ListUsersRequest, ListUsersResponse], /) -> ListUsersResponse:
         """
@@ -680,6 +746,35 @@ class SystemUsersService(Protocol):
         Toggle ``is_system_admin`` on one user. Granting promotes them to
         a platform operator; revoking demotes back to a regular user.
         Cannot revoke from yourself.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def schedule_user_deletion(self, request: ScheduleUserDeletionRequest, ctx: RequestContext[ScheduleUserDeletionRequest, ScheduleUserDeletionResponse], /) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def cancel_user_deletion(self, request: CancelUserDeletionRequest, ctx: RequestContext[CancelUserDeletionRequest, CancelUserDeletionResponse], /) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def hold_user_deletion(self, request: HoldUserDeletionRequest, ctx: RequestContext[HoldUserDeletionRequest, HoldUserDeletionResponse], /) -> HoldUserDeletionResponse:
+        """
+        Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+        date passes without effect until the hold is released. Refused once the erasure has started.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def release_user_deletion(self, request: ReleaseUserDeletionRequest, ctx: RequestContext[ReleaseUserDeletionRequest, ReleaseUserDeletionResponse], /) -> ReleaseUserDeletionResponse:
+        """
+        Release the hold. An erasure whose date has passed starts with the next run.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -862,6 +957,103 @@ class SystemUsersServiceClient(ConnectClient):
             headers=headers,
             timeout_ms=timeout_ms,
         )
+    async def schedule_user_deletion(
+        self,
+        request: ScheduleUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ScheduleUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=ScheduleUserDeletionRequest,
+                output=ScheduleUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def cancel_user_deletion(
+        self,
+        request: CancelUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CancelUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=CancelUserDeletionRequest,
+                output=CancelUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def hold_user_deletion(
+        self,
+        request: HoldUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> HoldUserDeletionResponse:
+        """
+        Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+        date passes without effect until the hold is released. Refused once the erasure has started.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="HoldUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=HoldUserDeletionRequest,
+                output=HoldUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def release_user_deletion(
+        self,
+        request: ReleaseUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> ReleaseUserDeletionResponse:
+        """
+        Release the hold. An erasure whose date has passed starts with the next run.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ReleaseUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=ReleaseUserDeletionRequest,
+                output=ReleaseUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
 
 class SystemUsersServiceSync(Protocol):
     def list_users(self, request: ListUsersRequest, ctx: RequestContext[ListUsersRequest, ListUsersResponse], /) -> ListUsersResponse:
@@ -904,6 +1096,35 @@ class SystemUsersServiceSync(Protocol):
         Toggle ``is_system_admin`` on one user. Granting promotes them to
         a platform operator; revoking demotes back to a regular user.
         Cannot revoke from yourself.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def schedule_user_deletion(self, request: ScheduleUserDeletionRequest, ctx: RequestContext[ScheduleUserDeletionRequest, ScheduleUserDeletionResponse], /) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def cancel_user_deletion(self, request: CancelUserDeletionRequest, ctx: RequestContext[CancelUserDeletionRequest, CancelUserDeletionResponse], /) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def hold_user_deletion(self, request: HoldUserDeletionRequest, ctx: RequestContext[HoldUserDeletionRequest, HoldUserDeletionResponse], /) -> HoldUserDeletionResponse:
+        """
+        Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+        date passes without effect until the hold is released. Refused once the erasure has started.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def release_user_deletion(self, request: ReleaseUserDeletionRequest, ctx: RequestContext[ReleaseUserDeletionRequest, ReleaseUserDeletionResponse], /) -> ReleaseUserDeletionResponse:
+        """
+        Release the hold. An erasure whose date has passed starts with the next run.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -1074,6 +1295,103 @@ class SystemUsersServiceClientSync(ConnectClientSync):
                 service_name="superadmin.v1.SystemUsersService",
                 input=SetSystemAdminRequest,
                 output=SetSystemAdminResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def schedule_user_deletion(
+        self,
+        request: ScheduleUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> ScheduleUserDeletionResponse:
+        """
+        Schedule one account for erasure on the person's behalf, for requests that
+        arrive outside the app. Locks the account and kills its tokens at once.
+        ``skip_grace`` erases at the next worker run instead of after the grace
+        period. Refuses the caller's own account and the last active operator.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ScheduleUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=ScheduleUserDeletionRequest,
+                output=ScheduleUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def cancel_user_deletion(
+        self,
+        request: CancelUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> CancelUserDeletionResponse:
+        """
+        Cancel a scheduled erasure and reactivate the account. Has no effect once
+        the account is erased.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="CancelUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=CancelUserDeletionRequest,
+                output=CancelUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def hold_user_deletion(
+        self,
+        request: HoldUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> HoldUserDeletionResponse:
+        """
+        Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+        date passes without effect until the hold is released. Refused once the erasure has started.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="HoldUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=HoldUserDeletionRequest,
+                output=HoldUserDeletionResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def release_user_deletion(
+        self,
+        request: ReleaseUserDeletionRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> ReleaseUserDeletionResponse:
+        """
+        Release the hold. An erasure whose date has passed starts with the next run.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="ReleaseUserDeletion",
+                service_name="superadmin.v1.SystemUsersService",
+                input=ReleaseUserDeletionRequest,
+                output=ReleaseUserDeletionResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

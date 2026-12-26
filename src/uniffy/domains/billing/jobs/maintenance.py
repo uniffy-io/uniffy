@@ -18,6 +18,7 @@ from uniffy.core.models.login.organization import Organization
 from uniffy.domains.billing.accounts import lock_billing_account
 from uniffy.domains.billing.catalog import BILLING_CATALOG
 from uniffy.domains.billing.config import load_billing_config
+from uniffy.domains.billing.contact import due_contacts, due_settlements
 from uniffy.domains.billing.entitlements import ENDED_STATUSES
 from uniffy.domains.billing.expiry import stage_comp_expiry, stage_special_terms_expiry
 from uniffy.domains.billing.jobs.common import stripe_client
@@ -26,10 +27,16 @@ from uniffy.domains.billing.jobs.contracts import (
     BILLING_RECONCILE_TIMEOUT_SECONDS,
     BILLING_SYNC_PRICES_TIMEOUT_SECONDS,
     CANCEL_FOR_DELETED_ORG,
+    SETTLE_CUSTOMER,
+    SYNC_CONTACT,
     ApplyEventArgs,
     CancelForDeletedOrgArgs,
+    SettleCustomerArgs,
+    SyncContactArgs,
     apply_event_job_id,
     cancel_job_id,
+    contact_job_id,
+    settle_job_id,
 )
 from uniffy.domains.billing.jobs.reapply import queue_caps_reapply
 from uniffy.domains.billing.metrics import BILLING_OLDEST_UNPROCESSED_EVENT_AGE
@@ -92,7 +99,8 @@ async def reconcile_billing(ctx: dict[str, Any]) -> dict[str, int | str]:
         sweeps = 0
         for plan, terms_id, cursor in unswept:
             sweeps += await queue_caps_reapply(plan, terms_id, after=cursor)
-    if queued_events or queued_cancels or expired or expired_special or sweeps:
+        customers = await queue_due_customers(now)
+    if queued_events or queued_cancels or expired or expired_special or sweeps or customers:
         logger.info(
             "Billing reconcile pass",
             events=queued_events,
@@ -100,6 +108,7 @@ async def reconcile_billing(ctx: dict[str, Any]) -> dict[str, int | str]:
             expired_comps=expired,
             expired_special_terms=expired_special,
             caps_sweeps=sweeps,
+            customers=customers,
         )
     return {
         "events": queued_events,
@@ -107,7 +116,31 @@ async def reconcile_billing(ctx: dict[str, Any]) -> dict[str, int | str]:
         "expired_comps": expired,
         "expired_special_terms": expired_special,
         "caps_sweeps": sweeps,
+        "customers": customers,
     }
+
+
+async def queue_due_customers(now: datetime) -> int:
+    """Finds the Stripe customers whose address no longer is their owner's and the ones to end
+    before a purge, also when the job that should have done it was lost.
+    """
+    async with open_session() as session:
+        contacts = await due_contacts(session, now, limit=_BATCH)
+        settlements = await due_settlements(session, now, limit=_BATCH)
+    queued = 0
+    for organization_id in contacts:
+        queued += await _enqueue(
+            SYNC_CONTACT,
+            contact_job_id(organization_id),
+            SyncContactArgs(organization_id=str(organization_id)),
+        )
+    for organization_id in settlements:
+        queued += await _enqueue(
+            SETTLE_CUSTOMER,
+            settle_job_id(organization_id),
+            SettleCustomerArgs(organization_id=str(organization_id)),
+        )
+    return queued
 
 
 async def sync_billing_prices(ctx: dict[str, Any]) -> dict[str, int | str]:

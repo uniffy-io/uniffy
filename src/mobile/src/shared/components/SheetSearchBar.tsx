@@ -26,6 +26,7 @@ export function SheetSearchBar({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={T.textDim}
+        accessibilityLabel={placeholder}
         autoCapitalize={autoCapitalize}
         autoCorrect={false}
         returnKeyType="done"
@@ -33,7 +34,9 @@ export function SheetSearchBar({
       {value.length > 0 && (
         <TouchableOpacity
           onPress={() => onChangeText("")}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={styles.clear}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
         >
           <X size={15} color={T.textDim} weight="bold" />
         </TouchableOpacity>
@@ -49,10 +52,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginHorizontal: 16,
     marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingLeft: 12,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  input: { flex: 1, fontSize: 15, fontFamily: FONT.regular, padding: 0 },
+  input: { flex: 1, fontSize: 15, fontFamily: FONT.regular, paddingHorizontal: 0, minHeight: 44 },
+  clear: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
 });

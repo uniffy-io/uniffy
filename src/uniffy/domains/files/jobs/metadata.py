@@ -16,7 +16,8 @@ from uniffy.core.models.files.file import ExtractionStatus, File
 from uniffy.core.models.files.media_info import FileMediaInfo
 from uniffy.core.storage import OBJECT_STORAGE_CTX_KEY, ObjectStorage
 from uniffy.domains.files.jobs.processing import commit_processing
-from uniffy.domains.files.jobs.thumbnails import _create_thumbnail, get_thumbnail_key
+from uniffy.domains.files.jobs.thumbnails import _create_thumbnail
+from uniffy.domains.files.thumbnails import get_thumbnail_key
 from uniffy.infrastructure.database.session import open_session
 from uniffy.vendor.arq import Retry
 

@@ -135,7 +135,7 @@ async def setup_deployment(
 
     logger.info(
         "Deployment setup completed",
-        email_hash=email_hash(email),
+        user_id=str(result.user_id),
         organization_id=str(result.organization_id),
         slug=slug,
     )

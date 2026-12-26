@@ -11,6 +11,8 @@ from uniffy_proto.superadmin.v1.system_config_pb import (
     GetRealtimeBufferStatusResponse,
     GetSystemConfigRequest,
     GetSystemConfigResponse,
+    SetAccountDeletionGraceDaysRequest,
+    SetAccountDeletionGraceDaysResponse,
     SetMfaPolicyRequest,
     SetMfaPolicyResponse,
     SetOrgCreationPolicyRequest,
@@ -110,6 +112,32 @@ class SystemConfigHandlers:
         except Exception as exc:
             raise _map_domain_error(exc) from exc
         return SetOrgCreationPolicyResponse(config=config_to_proto(state))
+
+    async def set_account_deletion_grace_days(
+        self,
+        request: SetAccountDeletionGraceDaysRequest,
+        ctx: RequestContext,
+    ) -> SetAccountDeletionGraceDaysResponse:
+        user_id = current_user_id()
+        if request.has_field("days") == request.use_server_default:
+            raise ConnectError(
+                Code.INVALID_ARGUMENT, "set either days or use_server_default, not both"
+            )
+        try:
+            async with open_session() as session:
+                operations = SystemConfigOperations(session)
+                if request.use_server_default:
+                    state = await operations.reset_account_deletion_grace_days(user_id=user_id)
+                else:
+                    state = await operations.set_account_deletion_grace_days(
+                        user_id=user_id,
+                        days=request.days,
+                    )
+        except ConnectError:
+            raise
+        except Exception as exc:
+            raise _map_domain_error(exc) from exc
+        return SetAccountDeletionGraceDaysResponse(config=config_to_proto(state))
 
     async def get_mfa_policy(
         self,

@@ -106,6 +106,7 @@ from uniffy.domains.billing.jobs.contracts import (
     BILLING_APPLY_EVENT_TIMEOUT_SECONDS,
     BILLING_CALL_RESULT_SECONDS,
     BILLING_CALL_WAIT_SECONDS,
+    BILLING_CUSTOMER_TIMEOUT_SECONDS,
     BILLING_JOB_REFS,
     BILLING_REAPPLY_CAPS_TIMEOUT_SECONDS,
     BILLING_RECONCILE_TIMEOUT_SECONDS,
@@ -123,8 +124,15 @@ from uniffy.domains.billing.jobs.contracts import (
     PREVIEW_CHANGE,
     REAPPLY_CAPS,
     RECONCILE_SCHEDULE,
+    SETTLE_CUSTOMER,
+    SYNC_CONTACT,
     SYNC_PRICES_SCHEDULE,
     UPDATE_SUBSCRIPTION,
+)
+from uniffy.domains.billing.jobs.customer import (
+    CUSTOMER_JOB_MAX_TRIES,
+    settle_customer,
+    sync_contact,
 )
 from uniffy.domains.billing.jobs.events import (
     EVENT_JOB_MAX_TRIES,
@@ -315,6 +323,7 @@ from uniffy.domains.scheduling.calendar.jobs.contracts import (
     CHECK_CALENDAR_REMINDERS_SCHEDULE,
     CLEANUP_CALENDAR_CONNECTION,
     CLEANUP_JOB_TIMEOUT_SECONDS,
+    CLEANUP_RETRY_DELAYS_SECONDS,
     COMPLETE_CALENDAR_CONNECTION,
     CONNECT_JOB_TIMEOUT_SECONDS,
     CONNECT_RESULT_SECONDS,
@@ -369,6 +378,16 @@ from uniffy.domains.tags.jobs.contracts import (
     TAG_SCHEDULED_JOB_REFS,
 )
 from uniffy.domains.tags.jobs.jobs import reindex_tag_doc, reindex_tag_urns
+from uniffy.domains.users.jobs.contracts import (
+    ERASE_DUE_ACCOUNTS,
+    PROCESS_ACCOUNT_DELETIONS_SCHEDULE,
+    USERS_JOB_REFS,
+    USERS_SCHEDULED_JOB_REFS,
+)
+from uniffy.domains.users.jobs.jobs import (
+    PROCESS_ACCOUNT_DELETIONS_JOB_TIMEOUT_SECONDS,
+    process_account_deletions,
+)
 from uniffy.workers.registration import (
     JobHandler,
     JobRegistration,
@@ -429,6 +448,12 @@ CORE_JOB_REGISTRATIONS = (
         timeout=REAP_MULTIPART_UPLOADS_JOB_TIMEOUT_SECONDS,
     ),
     _bind(REINDEX_ORG_CONTENT_FOR_DEFAULTS, reindex_org_content_for_defaults),
+    _bind(
+        ERASE_DUE_ACCOUNTS,
+        process_account_deletions,
+        timeout=PROCESS_ACCOUNT_DELETIONS_JOB_TIMEOUT_SECONDS,
+        keep_result=0,
+    ),
     # No kept result, so the reconcile schedule can restart a sweep as soon as a run ends.
     _bind(
         REAPPLY_CAPS,
@@ -517,7 +542,7 @@ EGRESS_JOB_REGISTRATIONS = (
         cleanup_calendar_connection,
         timeout=CLEANUP_JOB_TIMEOUT_SECONDS + 5,
         keep_result=0,
-        max_tries=1,
+        max_tries=len(CLEANUP_RETRY_DELAYS_SECONDS) + 1,
     ),
     _bind(
         DISCOVER_CONNECTION_CALENDARS,
@@ -580,6 +605,20 @@ EGRESS_JOB_REGISTRATIONS = (
         timeout=BILLING_APPLY_EVENT_TIMEOUT_SECONDS,
         keep_result=0,
         max_tries=EVENT_JOB_MAX_TRIES,
+    ),
+    _bind(
+        SYNC_CONTACT,
+        sync_contact,
+        timeout=BILLING_CUSTOMER_TIMEOUT_SECONDS,
+        keep_result=0,
+        max_tries=CUSTOMER_JOB_MAX_TRIES,
+    ),
+    _bind(
+        SETTLE_CUSTOMER,
+        settle_customer,
+        timeout=BILLING_CUSTOMER_TIMEOUT_SECONDS,
+        keep_result=0,
+        max_tries=CUSTOMER_JOB_MAX_TRIES,
     ),
 )
 
@@ -704,6 +743,12 @@ CORE_SCHEDULED_REGISTRATIONS = (
         timeout=NOTIFY_PENDING_ORG_PURGES_JOB_TIMEOUT_SECONDS,
     ),
     _bind_schedule(
+        PROCESS_ACCOUNT_DELETIONS_SCHEDULE,
+        process_account_deletions,
+        minute=20,
+        timeout=PROCESS_ACCOUNT_DELETIONS_JOB_TIMEOUT_SECONDS,
+    ),
+    _bind_schedule(
         EXPIRE_SUPPORT_SESSIONS_SCHEDULE,
         expire_support_sessions,
         timeout=EXPIRE_SUPPORT_SESSIONS_JOB_TIMEOUT_SECONDS,
@@ -781,6 +826,7 @@ _JOB_REFS = (
     *COLLABORATOR_JOB_REFS,
     *PERMISSION_JOB_REFS,
     *PLATFORM_JOB_REFS,
+    *USERS_JOB_REFS,
     *SUPPORT_SESSION_JOB_REFS,
     *PROJECT_JOB_REFS,
     *REALTIME_JOB_REFS,
@@ -807,6 +853,7 @@ _SCHEDULED_JOB_REFS = (
     *COLLABORATOR_SCHEDULED_JOB_REFS,
     *PERMISSION_SCHEDULED_JOB_REFS,
     *PLATFORM_SCHEDULED_JOB_REFS,
+    *USERS_SCHEDULED_JOB_REFS,
     *SUPPORT_SESSION_SCHEDULED_JOB_REFS,
     *PROJECT_SCHEDULED_JOB_REFS,
     *REALTIME_SCHEDULED_JOB_REFS,

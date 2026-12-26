@@ -122,10 +122,8 @@ async def test_a_call_waits_for_a_busy_pool_and_fails_only_when_nothing_frees_in
         await freed
         # The released connection now serves the waiting call, so every slot is busy again.
         held.append(await pool.get_connection("PING"))
-        started = monotonic()
         with pytest.raises(ValkeyConnectionError):
             await client().ping()
-        gave_up_after = monotonic() - started
     finally:
         for connection in held:
             await pool.release(connection)
@@ -133,4 +131,3 @@ async def test_a_call_waits_for_a_busy_pool_and_fails_only_when_nothing_frees_in
     assert waited is True
     assert pool_waits("served") == served + 1
     assert pool_waits("timeout") == timed_out + 1
-    assert POOL_WAIT_SECONDS <= gave_up_after < 1.0

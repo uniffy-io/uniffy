@@ -1,10 +1,24 @@
 """Producer-facing calendar background-job contracts."""
 
+from enum import StrEnum
+
 from uniffy.core.jobs import JobRecovery, JobRef, JobReliability, JobWorkload, QueueName
 
 CONNECT_JOB_TIMEOUT_SECONDS = 60
 CONNECT_RESULT_SECONDS = 120
 CLEANUP_JOB_TIMEOUT_SECONDS = 120
+# The waits between attempts to withdraw a grant, about ten hours in all.
+CLEANUP_RETRY_DELAYS_SECONDS = (30, 120, 600, 3600, 3 * 3600, 6 * 3600)
+# The sealed tokens leave the queue after this, whatever became of the attempts.
+CLEANUP_LIFETIME_SECONDS = 24 * 3600
+
+
+class CleanupSeal(StrEnum):
+    """Whose key a queued cleanup payload is sealed with."""
+
+    ORGANIZATION = "organization"
+    DEPLOYMENT = "deployment"
+
 
 COMPLETE_CALENDAR_CONNECTION = JobRef(
     name="complete_calendar_connection",
@@ -13,6 +27,8 @@ COMPLETE_CALENDAR_CONNECTION = JobRef(
     reliability=JobReliability.BEST_EFFORT,
 )
 
+# Losing it leaves a grant the member can still withdraw at the provider; our copy of the tokens
+# is gone either way.
 CLEANUP_CALENDAR_CONNECTION = JobRef(
     name="cleanup_calendar_connection",
     queue=QueueName.EGRESS,

@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.auth.emails import normalize_email
+from uniffy.core.errors import FailedPreconditionError
 from uniffy.core.models.login.group import Group
 from uniffy.core.models.login.group_member import GroupMember, GroupRole
 from uniffy.core.models.login.organization_member import OrganizationMemberSource
@@ -14,6 +15,7 @@ from uniffy.core.models.login.user import User
 from uniffy.core.models.people.identity import IdentityLink, IdentitySource
 from uniffy.core.models.people.profile import PeopleProfile
 from uniffy.core.types import SubjectType, generate_id
+from uniffy.core.users.deletion import open_account_deletion
 from uniffy.domains.directory.groups.naming import dedupe_name, resolve_slug
 from uniffy.domains.directory.sync.registry import capabilities_for
 from uniffy.domains.directory.sync.types import (
@@ -27,6 +29,19 @@ from uniffy.domains.organizations.operations import (
 )
 
 logger = logger.bind(component="directory.sync.records")
+
+
+class AccountBeingDeletedError(FailedPreconditionError):
+    """The record names an account whose erasure is scheduled or done.
+
+    Its memberships stay exactly as they are: the erasure settles them, or a restore keeps them.
+    """
+
+    error_reason = "account_being_deleted"
+
+    def __init__(self) -> None:
+        super().__init__("This account is being deleted")
+
 
 CHUNK_SIZE = 500
 
@@ -174,6 +189,16 @@ async def upsert_user(
                 report.users_skipped += 1
                 return None
             user = by_email
+
+    if user is not None and (
+        user.erased_at is not None or await open_account_deletion(session, user.id) is not None
+    ):
+        logger.warning(
+            "directory sync: record {} matches an account being deleted; left as it is",
+            record.external_id,
+            user_id=str(user.id),
+        )
+        raise AccountBeingDeletedError
 
     created = user is None
     global_drift = False

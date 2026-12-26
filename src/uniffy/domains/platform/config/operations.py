@@ -9,6 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
+from uniffy.core.config.account_deletion import (
+    ACCOUNT_DELETION_GRACE_KEY,
+    ACCOUNT_DELETION_NAMESPACE,
+    MAX_ACCOUNT_DELETION_GRACE_DAYS,
+    AccountDeletionGrace,
+    resolve_account_deletion_grace,
+    server_default_account_deletion_grace,
+)
 from uniffy.core.config.org_creation import (
     ORG_CREATION_KEY,
     ORG_CREATION_NAMESPACE,
@@ -23,6 +31,7 @@ from uniffy.core.config.registration import (
     resolve_public_registration,
 )
 from uniffy.core.config.settings import DeploymentSettingsOperations
+from uniffy.core.errors import ValidationError
 from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.domains.users.operations import UserOperations
 
@@ -31,6 +40,8 @@ from uniffy.domains.users.operations import UserOperations
 class SystemConfigState:
     public_registration: PublicRegistrationState
     org_creation: OrgCreationState
+    account_deletion_grace: AccountDeletionGrace
+    account_deletion_grace_server_default: AccountDeletionGrace
 
 
 class SystemConfigOperations:
@@ -44,6 +55,8 @@ class SystemConfigOperations:
         return SystemConfigState(
             public_registration=await resolve_public_registration(self._session),
             org_creation=await resolve_org_creation(self._session),
+            account_deletion_grace=await resolve_account_deletion_grace(self._session),
+            account_deletion_grace_server_default=server_default_account_deletion_grace(),
         )
 
     async def set_public_registration(
@@ -107,5 +120,67 @@ class SystemConfigOperations:
                 "previous_source": previous.source.value,
             },
         )
+        await self._session.commit()
+        return await self.get_state(user_id=user_id)
+
+    async def set_account_deletion_grace_days(
+        self,
+        *,
+        user_id: UUID,
+        days: int,
+    ) -> SystemConfigState:
+        """Deletions already scheduled keep the date their owner was told."""
+        await self._user_ops.require_system_admin(user_id)
+        if not 0 <= days <= MAX_ACCOUNT_DELETION_GRACE_DAYS:
+            raise ValidationError("days", f"must be between 0 and {MAX_ACCOUNT_DELETION_GRACE_DAYS}")
+        previous = await resolve_account_deletion_grace(self._session)
+        await self._settings.set(
+            namespace=ACCOUNT_DELETION_NAMESPACE,
+            key=ACCOUNT_DELETION_GRACE_KEY,
+            value=days,
+            is_secret=False,
+            updated_by_user_id=user_id,
+        )
+        await write_audit_event(
+            self._session,
+            organization_id=None,
+            actor_user_id=user_id,
+            action=Action.SYSTEM_ACCOUNT_DELETION_GRACE_CHANGED,
+            resource_type=AuditResourceType.SYSTEM_FLAG,
+            resource_id=None,
+            details={
+                "key": ACCOUNT_DELETION_GRACE_KEY,
+                "days": days,
+                "previous_days": previous.days,
+                "previous_source": previous.source.value,
+            },
+        )
+        await self._session.commit()
+        return await self.get_state(user_id=user_id)
+
+    async def reset_account_deletion_grace_days(self, *, user_id: UUID) -> SystemConfigState:
+        """Drops the operator's value, so a change to the environment setting takes effect again."""
+        await self._user_ops.require_system_admin(user_id)
+        previous = await resolve_account_deletion_grace(self._session)
+        removed = await self._settings.delete_key(
+            namespace=ACCOUNT_DELETION_NAMESPACE, key=ACCOUNT_DELETION_GRACE_KEY
+        )
+        if removed:
+            restored = server_default_account_deletion_grace()
+            await write_audit_event(
+                self._session,
+                organization_id=None,
+                actor_user_id=user_id,
+                action=Action.SYSTEM_ACCOUNT_DELETION_GRACE_CHANGED,
+                resource_type=AuditResourceType.SYSTEM_FLAG,
+                resource_id=None,
+                details={
+                    "key": ACCOUNT_DELETION_GRACE_KEY,
+                    "days": restored.days,
+                    "source": restored.source.value,
+                    "previous_days": previous.days,
+                    "previous_source": previous.source.value,
+                },
+            )
         await self._session.commit()
         return await self.get_state(user_id=user_id)

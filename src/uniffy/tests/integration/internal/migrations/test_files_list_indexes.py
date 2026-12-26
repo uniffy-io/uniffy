@@ -7,7 +7,6 @@ from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from uniffy.core.models.files.file import File
-from uniffy.core.models.login.user import User
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_files_updated_at_required import (
     CREATED,
@@ -16,6 +15,7 @@ from uniffy.tests.integration.internal.migrations.test_files_updated_at_required
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -63,13 +63,12 @@ async def test_listing_indexes_replace_a_failed_build_and_drop_on_downgrade(
     engine = create_async_engine(get_database_url())
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            user = User(username="lister", email="lister@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="lister", email="lister@example.test")
             await session.flush()
             org_id = await _insert_organization(session, name="Lists", slug="lists")
             for _ in range(2):
                 await _insert_file(
-                    session, organization_id=org_id, owner_id=user.id, updated_at=CREATED
+                    session, organization_id=org_id, owner_id=user_id, updated_at=CREATED
                 )
             await session.commit()
     finally:

@@ -58,6 +58,27 @@ def invitation_notifications(
     return events
 
 
+def cancellation_notification(
+    event: CalendarEvent,
+    actor_id: UUID | None,
+    recipient_ids: list[UUID],
+    occurrence_date: date | None = None,
+    *,
+    removed: bool = False,
+) -> NotificationEvent:
+    suffix = f" ({occurrence_date.isoformat()})" if occurrence_date else ""
+    return NotificationEvent(
+        notification_type=NotificationType.CALENDAR_CANCELLED,
+        organization_id=event.organization_id,
+        actor_id=actor_id,
+        title=f"Cancelled: {event.title}{suffix}",
+        # Delivery drops recipients who cannot view the linked event, and nobody can view a
+        # removed one, so that notice carries no link.
+        source_urn=None if removed else build_content_urn(ContentType.CALENDAR_EVENT, event.id),
+        target_user_ids=recipient_ids,
+    )
+
+
 async def publish_event_change(event: CalendarEvent, *, access_changed: bool = False) -> None:
     try:
         if access_changed:
@@ -95,16 +116,8 @@ class EventNotifications:
         recipients = [uid for uid in result.scalars().all() if uid != actor_id]
         if not recipients:
             return
-        suffix = f" ({occurrence_date.isoformat()})" if occurrence_date else ""
         await emit_notification(
-            NotificationEvent(
-                notification_type=NotificationType.CALENDAR_CANCELLED,
-                organization_id=organization_id,
-                actor_id=actor_id,
-                title=f"Cancelled: {event.title}{suffix}",
-                source_urn=build_content_urn(ContentType.CALENDAR_EVENT, event.id),
-                target_user_ids=recipients,
-            )
+            cancellation_notification(event, actor_id, recipients, occurrence_date)
         )
 
     async def emit_mention_notifications(

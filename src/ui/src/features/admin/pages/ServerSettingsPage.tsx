@@ -6,6 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { friendlyErrorMessage } from "@/config";
+import {
+  accountDeletionGraceOptions,
+  graceChoice,
+  type GraceChoice,
+  type GraceSetting,
+} from "@/features/platform/api/accountDeletionGrace";
 import { ORG_CREATION_POLICY_OPTIONS } from "@/features/platform/api/orgCreationPolicies";
 import { systemConfigApi } from "@/features/platform/api/systemConfigApi";
 import { OrgCreationPolicy } from "@uniffy/proto/superadmin/v1/system_config_pb";
@@ -14,6 +20,7 @@ import {
   HardDrives,
   ShieldCheck,
   UsersThree,
+  UserMinus,
   Bell,
   PaintBrush,
   Envelope,
@@ -97,6 +104,9 @@ export function ServerSettingsPage() {
   const [publicRegistration, setPublicRegistrationState] = useState(false);
   const [publicRegistrationSource, setPublicRegistrationSource] = useState<string>("default");
   const [systemConfigLoading, setSystemConfigLoading] = useState(true);
+  // A failed load leaves the controls showing placeholders, and saving one would overwrite a
+  // value the operator never saw.
+  const [systemConfigFailed, setSystemConfigFailed] = useState(false);
   const [publicRegistrationSaving, setPublicRegistrationSaving] = useState(false);
 
   const [orgCreationPolicy, setOrgCreationPolicyState] = useState<OrgCreationPolicy>(
@@ -104,6 +114,9 @@ export function ServerSettingsPage() {
   );
   const [orgCreationSource, setOrgCreationSource] = useState<string>("default");
   const [orgCreationSaving, setOrgCreationSaving] = useState(false);
+
+  const [deletionGrace, setDeletionGrace] = useState<GraceSetting | undefined>(undefined);
+  const [deletionGraceSaving, setDeletionGraceSaving] = useState(false);
 
   // Visual-only placeholder toggles; not persisted.
   const [maintenanceMode, setMaintenanceMode] = useState(false);
@@ -115,11 +128,16 @@ export function ServerSettingsPage() {
   const [mfaPolicyLoading, setMfaPolicyLoading] = useState(true);
   const [mfaPolicySaving, setMfaPolicySaving] = useState(false);
 
+  const systemConfigUnavailable = systemConfigLoading || systemConfigFailed;
+  const systemConfigBadge = (loaded: string) =>
+    systemConfigLoading ? "Loading" : systemConfigFailed ? "Unavailable" : loaded;
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       setSystemConfigLoading(true);
       setMfaPolicyLoading(true);
+      setSystemConfigFailed(false);
       try {
         const [systemResponse, mfaResponse] = await Promise.all([
           systemConfigApi.getSystemConfig({}),
@@ -135,11 +153,20 @@ export function ServerSettingsPage() {
           setOrgCreationPolicyState(orgCreation.policy);
           setOrgCreationSource(orgCreation.source || "default");
         }
+        const loadedGrace = systemResponse.config?.accountDeletionGrace;
+        if (!cancelled && loadedGrace) {
+          setDeletionGrace({
+            days: loadedGrace.days,
+            source: loadedGrace.source || "default",
+            serverDefaultDays: loadedGrace.serverDefaultDays,
+          });
+        }
         const policy = mfaResponse.policy;
         if (!cancelled && policy) {
           setMfaRequiredForAdmins(policy.requiredForSystemAdmins);
         }
       } catch (err) {
+        if (!cancelled) setSystemConfigFailed(true);
         const friendly = friendlyErrorMessage((err as Error).message);
         if (friendly) toast.error(friendly);
       } finally {
@@ -227,6 +254,31 @@ export function ServerSettingsPage() {
     [orgCreationPolicy],
   );
 
+  const handleDeletionGraceChange = useCallback(
+    async (choice: GraceChoice) => {
+      if (choice === graceChoice(deletionGrace)) return;
+      setDeletionGraceSaving(true);
+      try {
+        const response = await systemConfigApi.setAccountDeletionGrace(choice);
+        const saved = response.config?.accountDeletionGrace;
+        if (saved) {
+          setDeletionGrace({
+            days: saved.days,
+            source: saved.source || "default",
+            serverDefaultDays: saved.serverDefaultDays,
+          });
+        }
+        toast.success("Account deletion grace period updated");
+      } catch (err) {
+        const friendly = friendlyErrorMessage((err as Error).message);
+        if (friendly) toast.error(friendly);
+      } finally {
+        setDeletionGraceSaving(false);
+      }
+    },
+    [deletionGrace],
+  );
+
   return (
     <div className="flex flex-col gap-6 max-w-3xl w-full mx-auto">
       <div className="flex items-start gap-3">
@@ -307,14 +359,14 @@ export function ServerSettingsPage() {
             description="Allow new users to create accounts without an invite"
             enabled={publicRegistration}
             onChange={(value) => void handlePublicRegistrationChange(value)}
-            disabled={systemConfigLoading || publicRegistrationSaving}
-            badge={systemConfigLoading ? "Loading" : publicRegistrationSource}
+            disabled={systemConfigUnavailable || publicRegistrationSaving}
+            badge={systemConfigBadge(publicRegistrationSource)}
           />
           <SettingShell
             icon={Buildings}
             title="Organization creation"
             description="Who may create organizations from the app."
-            badge={systemConfigLoading ? "Loading" : orgCreationSource}
+            badge={systemConfigBadge(orgCreationSource)}
             stackOnMobile
             control={
               <Select
@@ -326,11 +378,31 @@ export function ServerSettingsPage() {
                 onChange={(value) => void handleOrgCreationPolicyChange(value)}
                 options={ORG_CREATION_POLICY_OPTIONS}
                 placeholder={systemConfigLoading ? "Loading..." : "Choose who may create"}
-                disabled={systemConfigLoading || orgCreationSaving}
+                disabled={systemConfigUnavailable || orgCreationSaving}
                 className="w-full shrink-0 sm:w-auto"
                 triggerClassName="w-full sm:w-64"
                 menuMinWidth={256}
                 ariaLabel="Organization creation"
+              />
+            }
+          />
+          <SettingShell
+            icon={UserMinus}
+            title="Account deletion grace period"
+            description="How long a deleted account stays restorable before it is erased. Deletions already scheduled keep their date. Server default follows the server's environment setting."
+            badge={systemConfigBadge(deletionGrace?.source ?? "default")}
+            stackOnMobile
+            control={
+              <Select
+                value={graceChoice(deletionGrace)}
+                onChange={(value) => void handleDeletionGraceChange(value)}
+                options={accountDeletionGraceOptions(deletionGrace)}
+                placeholder={systemConfigLoading ? "Loading..." : "Choose a period"}
+                disabled={systemConfigUnavailable || !deletionGrace || deletionGraceSaving}
+                className="w-full shrink-0 sm:w-auto"
+                triggerClassName="w-full sm:w-64"
+                menuMinWidth={256}
+                ariaLabel="Account deletion grace period"
               />
             }
           />
@@ -340,8 +412,8 @@ export function ServerSettingsPage() {
             description="Every platform admin must enrol an authenticator app. Takes effect on the next sign in."
             enabled={mfaRequiredForAdmins}
             onChange={(value) => void updateMfaPolicy(value)}
-            disabled={mfaPolicyLoading || mfaPolicySaving}
-            badge={mfaPolicyLoading ? "Loading" : undefined}
+            disabled={mfaPolicyLoading || systemConfigFailed || mfaPolicySaving}
+            badge={mfaPolicyLoading ? "Loading" : systemConfigFailed ? "Unavailable" : undefined}
           />
         </div>
       </div>

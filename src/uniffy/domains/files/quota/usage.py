@@ -5,13 +5,14 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import BigInteger, exists, func, select
+from sqlalchemy import BigInteger, ColumnElement, case, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.models.files.file import File
 from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.storage_usage import StorageUsage
+from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 
 logger = logger.bind(component="files.quota.usage")
@@ -49,20 +50,34 @@ async def stage_usage_change(
     )
 
 
+def _erased(departed_user_id: UUID | None) -> ColumnElement[bool]:
+    """An account being erased counts as erased before its row says so."""
+    erased = User.erased_at.is_not(None)
+    if departed_user_id is None:
+        return erased
+    return or_(erased, User.id == departed_user_id)
+
+
 async def _stored_totals(
-    session: AsyncSession, organization_id: UUID, user_id: UUID | None
+    session: AsyncSession,
+    organization_id: UUID,
+    user_id: UUID | None,
+    departed_user_id: UUID | None,
 ) -> dict[UUID, tuple[int, int]]:
     """Mirrors what the counters add: every stored version counts for whoever uploaded it and
-    every file for its owner, trash included, since both hold storage until purged.
+    every file for its owner, trash included, since both hold storage until purged. Versions an
+    erased account uploaded count for the file's owner, who is the one still storing them.
     """
+    accountable = case((_erased(departed_user_id), File.owner_id), else_=FileVersion.uploaded_by)
     version_bytes = (
         select(
-            FileVersion.uploaded_by.label("user_id"),
+            accountable.label("user_id"),
             func.sum(FileVersion.size_bytes.cast(BigInteger)).label("bytes"),
         )
         .join(File, File.id == FileVersion.file_id)
+        .join(User, User.id == FileVersion.uploaded_by)
         .where(File.organization_id == organization_id)
-        .group_by(FileVersion.uploaded_by)
+        .group_by(accountable)
     )
     # A file stored before versions existed has no version row; its own size stands in.
     unversioned_bytes = (
@@ -82,7 +97,7 @@ async def _stored_totals(
         .group_by(File.owner_id)
     )
     if user_id is not None:
-        version_bytes = version_bytes.where(FileVersion.uploaded_by == user_id)
+        version_bytes = version_bytes.where(accountable == user_id)
         unversioned_bytes = unversioned_bytes.where(File.owner_id == user_id)
         file_counts = file_counts.where(File.owner_id == user_id)
 
@@ -97,13 +112,34 @@ async def _stored_totals(
     return totals
 
 
+async def _erased_without_storage(
+    session: AsyncSession,
+    candidates: set[UUID],
+    totals: dict[UUID, tuple[int, int]],
+    departed_user_id: UUID | None,
+) -> set[UUID]:
+    idle = [owner for owner in candidates if totals.get(owner, (0, 0)) == (0, 0)]
+    if not idle:
+        return set()
+    return set(
+        (await session.execute(select(User.id).where(User.id.in_(idle), _erased(departed_user_id))))
+        .scalars()
+        .all()
+    )
+
+
 async def stage_usage_recount(
-    session: AsyncSession, organization_id: UUID, user_id: UUID | None = None
+    session: AsyncSession,
+    organization_id: UUID,
+    user_id: UUID | None = None,
+    *,
+    departed_user_id: UUID | None = None,
 ) -> Sequence[StorageUsage]:
     """Rebuilds the counters of one organization, or of one person in it, from what is stored.
-    Counters of people who no longer store anything drop to zero.
+    Counters of people who no longer store anything drop to zero, and an erased account that
+    stores nothing keeps no counter at all.
     """
-    totals = await _stored_totals(session, organization_id, user_id)
+    totals = await _stored_totals(session, organization_id, user_id, departed_user_id)
     query = select(StorageUsage).where(StorageUsage.organization_id == organization_id)
     if user_id is not None:
         query = query.where(StorageUsage.user_id == user_id)
@@ -113,6 +149,12 @@ async def stage_usage_recount(
     owners = set(totals) | set(rows)
     if user_id is not None:
         owners.add(user_id)
+    for owner in await _erased_without_storage(
+        session, owners - {user_id}, totals, departed_user_id
+    ):
+        owners.discard(owner)
+        if owner in rows:
+            await session.delete(rows.pop(owner))
     for owner in owners:
         used, files = totals.get(owner, (0, 0))
         row = rows.get(owner)

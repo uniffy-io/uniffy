@@ -35,7 +35,18 @@ class MfaEnrollmentRequired:
     grace_expires_at: datetime | None
 
 
-AuthOutcome = AuthResult | MfaChallengeRequired | MfaEnrollmentRequired
+@dataclass(frozen=True)
+class AccountDeletionPending:
+    """Login outcome when the password was right but the account is locked awaiting erasure."""
+
+    restore_token: str
+    scheduled_for: datetime
+    second_factor_required: bool
+    # Restoring the account does not bring a paid plan back, so the offer says that one ended.
+    paid_plan_ended: bool
+
+
+AuthOutcome = AuthResult | MfaChallengeRequired | MfaEnrollmentRequired | AccountDeletionPending
 
 
 @dataclass(frozen=True)

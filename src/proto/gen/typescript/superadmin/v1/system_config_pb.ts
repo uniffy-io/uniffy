@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file superadmin/v1/system_config.proto.
  */
 export const file_superadmin_v1_system_config: GenFile = /*@__PURE__*/
-  fileDesc("CiFzdXBlcmFkbWluL3YxL3N5c3RlbV9jb25maWcucHJvdG8SDXN1cGVyYWRtaW4udjEiLQoKU3lzdGVtRmxhZxIPCgdlbmFibGVkGAEgASgIEg4KBnNvdXJjZRgCIAEoCSJWChJPcmdDcmVhdGlvblNldHRpbmcSMAoGcG9saWN5GAEgASgOMiAuc3VwZXJhZG1pbi52MS5PcmdDcmVhdGlvblBvbGljeRIOCgZzb3VyY2UYAiABKAkifwoMU3lzdGVtQ29uZmlnEjYKE3B1YmxpY19yZWdpc3RyYXRpb24YASABKAsyGS5zdXBlcmFkbWluLnYxLlN5c3RlbUZsYWcSNwoMb3JnX2NyZWF0aW9uGAIgASgLMiEuc3VwZXJhZG1pbi52MS5PcmdDcmVhdGlvblNldHRpbmciTwobU2V0T3JnQ3JlYXRpb25Qb2xpY3lSZXF1ZXN0EjAKBnBvbGljeRgBIAEoDjIgLnN1cGVyYWRtaW4udjEuT3JnQ3JlYXRpb25Qb2xpY3kiSwocU2V0T3JnQ3JlYXRpb25Qb2xpY3lSZXNwb25zZRIrCgZjb25maWcYASABKAsyGy5zdXBlcmFkbWluLnYxLlN5c3RlbUNvbmZpZyIYChZHZXRTeXN0ZW1Db25maWdSZXF1ZXN0IkYKF0dldFN5c3RlbUNvbmZpZ1Jlc3BvbnNlEisKBmNvbmZpZxgBIAEoCzIbLnN1cGVyYWRtaW4udjEuU3lzdGVtQ29uZmlnIi8KHFNldFB1YmxpY1JlZ2lzdHJhdGlvblJlcXVlc3QSDwoHZW5hYmxlZBgBIAEoCCJMCh1TZXRQdWJsaWNSZWdpc3RyYXRpb25SZXNwb25zZRIrCgZjb25maWcYASABKAsyGy5zdXBlcmFkbWluLnYxLlN5c3RlbUNvbmZpZyIvCglNZmFQb2xpY3kSIgoacmVxdWlyZWRfZm9yX3N5c3RlbV9hZG1pbnMYASABKAgiFQoTR2V0TWZhUG9saWN5UmVxdWVzdCJAChRHZXRNZmFQb2xpY3lSZXNwb25zZRIoCgZwb2xpY3kYASABKAsyGC5zdXBlcmFkbWluLnYxLk1mYVBvbGljeSI5ChNTZXRNZmFQb2xpY3lSZXF1ZXN0EiIKGnJlcXVpcmVkX2Zvcl9zeXN0ZW1fYWRtaW5zGAEgASgIIkAKFFNldE1mYVBvbGljeVJlc3BvbnNlEigKBnBvbGljeRgBIAEoCzIYLnN1cGVyYWRtaW4udjEuTWZhUG9saWN5ItQCChdSZWFsdGltZUJ1ZmZlclByZWZsaWdodBIcCg9ldmljdGlvbl9wb2xpY3kYASABKAlIAIgBARIcCg9tYXhtZW1vcnlfYnl0ZXMYAiABKANIAYgBARIYCgthb2ZfZW5hYmxlZBgDIAEoCEgCiAEBEiUKGHJkYl9zbmFwc2hvdHNfY29uZmlndXJlZBgEIAEoCEgDiAEBEhMKC2xvc3Nfd2luZG93GAUgASgJEhYKDnZhbGtleV92ZXJzaW9uGAYgASgJEhwKFHZhbGtleV9ydW5faWRfcHJlZml4GAcgASgJEhwKFHBlbmRpbmdfYnVkZ2V0X2J5dGVzGAggASgDQhIKEF9ldmljdGlvbl9wb2xpY3lCEgoQX21heG1lbW9yeV9ieXRlc0IOCgxfYW9mX2VuYWJsZWRCGwoZX3JkYl9zbmFwc2hvdHNfY29uZmlndXJlZCKBAQoUUmVhbHRpbWVCdWZmZXJUb3RhbHMSFQoNcGVuZGluZ19ieXRlcxgBIAEoAxIXCg9wZW5kaW5nX3JlY29yZHMYAiABKAMSGQoRcGVuZGluZ19kb2N1bWVudHMYAyABKAMSHgoWb2xkZXN0X3BlbmRpbmdfc2Vjb25kcxgEIAEoASKOBAoUUmVhbHRpbWVCdWZmZXJTdGF0dXMSNQoHdmVyZGljdBgBIAEoDjIkLnN1cGVyYWRtaW4udjEuUmVhbHRpbWVCdWZmZXJWZXJkaWN0EhYKDnByZWZsaWdodF9tb2RlGAIgASgJEh8KF3BlbmRpbmdfYnVkZ2V0X2Zyb21fZW52GAMgASgIEjkKCXByZWZsaWdodBgEIAEoCzImLnN1cGVyYWRtaW4udjEuUmVhbHRpbWVCdWZmZXJQcmVmbGlnaHQSMwoGdG90YWxzGAUgASgLMiMuc3VwZXJhZG1pbi52MS5SZWFsdGltZUJ1ZmZlclRvdGFscxJKCgxlcG9jaF9yZXNldHMYBiADKAsyNC5zdXBlcmFkbWluLnYxLlJlYWx0aW1lQnVmZmVyU3RhdHVzLkVwb2NoUmVzZXRzRW50cnkSWgoUcG9pc29uZWRfY2hlY2twb2ludHMYByADKAsyPC5zdXBlcmFkbWluLnYxLlJlYWx0aW1lQnVmZmVyU3RhdHVzLlBvaXNvbmVkQ2hlY2twb2ludHNFbnRyeRoyChBFcG9jaFJlc2V0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoAzoCOAEaOgoYUG9pc29uZWRDaGVja3BvaW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoAzoCOAEiIAoeR2V0UmVhbHRpbWVCdWZmZXJTdGF0dXNSZXF1ZXN0IlYKH0dldFJlYWx0aW1lQnVmZmVyU3RhdHVzUmVzcG9uc2USMwoGc3RhdHVzGAEgASgLMiMuc3VwZXJhZG1pbi52MS5SZWFsdGltZUJ1ZmZlclN0YXR1cyrPAQoRT3JnQ3JlYXRpb25Qb2xpY3kSIwofT1JHX0NSRUFUSU9OX1BPTElDWV9VTlNQRUNJRklFRBAAEiYKIk9SR19DUkVBVElPTl9QT0xJQ1lfT1BFUkFUT1JTX09OTFkQARIsCihPUkdfQ1JFQVRJT05fUE9MSUNZX09QRVJBVE9SU19BTkRfT1dORVJTEAISHwobT1JHX0NSRUFUSU9OX1BPTElDWV9NRU1CRVJTEAMSHgoaT1JHX0NSRUFUSU9OX1BPTElDWV9BTllPTkUQBCrVAQoVUmVhbHRpbWVCdWZmZXJWZXJkaWN0EicKI1JFQUxUSU1FX0JVRkZFUl9WRVJESUNUX1VOU1BFQ0lGSUVEEAASIwofUkVBTFRJTUVfQlVGRkVSX1ZFUkRJQ1RfTk9UX1JVThABEiMKH1JFQUxUSU1FX0JVRkZFUl9WRVJESUNUX0VOQUJMRUQQAhIkCiBSRUFMVElNRV9CVUZGRVJfVkVSRElDVF9ESVNBQkxFRBADEiMKH1JFQUxUSU1FX0JVRkZFUl9WRVJESUNUX1VOS05PV04QBDKUBQoTU3lzdGVtQ29uZmlnU2VydmljZRJiCg9HZXRTeXN0ZW1Db25maWcSJS5zdXBlcmFkbWluLnYxLkdldFN5c3RlbUNvbmZpZ1JlcXVlc3QaJi5zdXBlcmFkbWluLnYxLkdldFN5c3RlbUNvbmZpZ1Jlc3BvbnNlIgASdAoVU2V0UHVibGljUmVnaXN0cmF0aW9uEisuc3VwZXJhZG1pbi52MS5TZXRQdWJsaWNSZWdpc3RyYXRpb25SZXF1ZXN0Giwuc3VwZXJhZG1pbi52MS5TZXRQdWJsaWNSZWdpc3RyYXRpb25SZXNwb25zZSIAEnEKFFNldE9yZ0NyZWF0aW9uUG9saWN5Eiouc3VwZXJhZG1pbi52MS5TZXRPcmdDcmVhdGlvblBvbGljeVJlcXVlc3QaKy5zdXBlcmFkbWluLnYxLlNldE9yZ0NyZWF0aW9uUG9saWN5UmVzcG9uc2UiABJZCgxHZXRNZmFQb2xpY3kSIi5zdXBlcmFkbWluLnYxLkdldE1mYVBvbGljeVJlcXVlc3QaIy5zdXBlcmFkbWluLnYxLkdldE1mYVBvbGljeVJlc3BvbnNlIgASWQoMU2V0TWZhUG9saWN5EiIuc3VwZXJhZG1pbi52MS5TZXRNZmFQb2xpY3lSZXF1ZXN0GiMuc3VwZXJhZG1pbi52MS5TZXRNZmFQb2xpY3lSZXNwb25zZSIAEnoKF0dldFJlYWx0aW1lQnVmZmVyU3RhdHVzEi0uc3VwZXJhZG1pbi52MS5HZXRSZWFsdGltZUJ1ZmZlclN0YXR1c1JlcXVlc3QaLi5zdXBlcmFkbWluLnYxLkdldFJlYWx0aW1lQnVmZmVyU3RhdHVzUmVzcG9uc2UiAEJBWj9naXRodWIuY29tL3VuaWZmeS1pby91bmlmZnktcHJvdG8tZ28vc3VwZXJhZG1pbi92MTtzdXBlcmFkbWludjFiBnByb3RvMw");
+  fileDesc("CiFzdXBlcmFkbWluL3YxL3N5c3RlbV9jb25maWcucHJvdG8SDXN1cGVyYWRtaW4udjEiLQoKU3lzdGVtRmxhZxIPCgdlbmFibGVkGAEgASgIEg4KBnNvdXJjZRgCIAEoCSJWChJPcmdDcmVhdGlvblNldHRpbmcSMAoGcG9saWN5GAEgASgOMiAuc3VwZXJhZG1pbi52MS5PcmdDcmVhdGlvblBvbGljeRIOCgZzb3VyY2UYAiABKAkiWAobQWNjb3VudERlbGV0aW9uR3JhY2VTZXR0aW5nEgwKBGRheXMYASABKAUSDgoGc291cmNlGAIgASgJEhsKE3NlcnZlcl9kZWZhdWx0X2RheXMYAyABKAUiywEKDFN5c3RlbUNvbmZpZxI2ChNwdWJsaWNfcmVnaXN0cmF0aW9uGAEgASgLMhkuc3VwZXJhZG1pbi52MS5TeXN0ZW1GbGFnEjcKDG9yZ19jcmVhdGlvbhgCIAEoCzIhLnN1cGVyYWRtaW4udjEuT3JnQ3JlYXRpb25TZXR0aW5nEkoKFmFjY291bnRfZGVsZXRpb25fZ3JhY2UYAyABKAsyKi5zdXBlcmFkbWluLnYxLkFjY291bnREZWxldGlvbkdyYWNlU2V0dGluZyJcCiJTZXRBY2NvdW50RGVsZXRpb25HcmFjZURheXNSZXF1ZXN0EhEKBGRheXMYASABKAVIAIgBARIaChJ1c2Vfc2VydmVyX2RlZmF1bHQYAiABKAhCBwoFX2RheXMiUgojU2V0QWNjb3VudERlbGV0aW9uR3JhY2VEYXlzUmVzcG9uc2USKwoGY29uZmlnGAEgASgLMhsuc3VwZXJhZG1pbi52MS5TeXN0ZW1Db25maWciTwobU2V0T3JnQ3JlYXRpb25Qb2xpY3lSZXF1ZXN0EjAKBnBvbGljeRgBIAEoDjIgLnN1cGVyYWRtaW4udjEuT3JnQ3JlYXRpb25Qb2xpY3kiSwocU2V0T3JnQ3JlYXRpb25Qb2xpY3lSZXNwb25zZRIrCgZjb25maWcYASABKAsyGy5zdXBlcmFkbWluLnYxLlN5c3RlbUNvbmZpZyIYChZHZXRTeXN0ZW1Db25maWdSZXF1ZXN0IkYKF0dldFN5c3RlbUNvbmZpZ1Jlc3BvbnNlEisKBmNvbmZpZxgBIAEoCzIbLnN1cGVyYWRtaW4udjEuU3lzdGVtQ29uZmlnIi8KHFNldFB1YmxpY1JlZ2lzdHJhdGlvblJlcXVlc3QSDwoHZW5hYmxlZBgBIAEoCCJMCh1TZXRQdWJsaWNSZWdpc3RyYXRpb25SZXNwb25zZRIrCgZjb25maWcYASABKAsyGy5zdXBlcmFkbWluLnYxLlN5c3RlbUNvbmZpZyIvCglNZmFQb2xpY3kSIgoacmVxdWlyZWRfZm9yX3N5c3RlbV9hZG1pbnMYASABKAgiFQoTR2V0TWZhUG9saWN5UmVxdWVzdCJAChRHZXRNZmFQb2xpY3lSZXNwb25zZRIoCgZwb2xpY3kYASABKAsyGC5zdXBlcmFkbWluLnYxLk1mYVBvbGljeSI5ChNTZXRNZmFQb2xpY3lSZXF1ZXN0EiIKGnJlcXVpcmVkX2Zvcl9zeXN0ZW1fYWRtaW5zGAEgASgIIkAKFFNldE1mYVBvbGljeVJlc3BvbnNlEigKBnBvbGljeRgBIAEoCzIYLnN1cGVyYWRtaW4udjEuTWZhUG9saWN5ItQCChdSZWFsdGltZUJ1ZmZlclByZWZsaWdodBIcCg9ldmljdGlvbl9wb2xpY3kYASABKAlIAIgBARIcCg9tYXhtZW1vcnlfYnl0ZXMYAiABKANIAYgBARIYCgthb2ZfZW5hYmxlZBgDIAEoCEgCiAEBEiUKGHJkYl9zbmFwc2hvdHNfY29uZmlndXJlZBgEIAEoCEgDiAEBEhMKC2xvc3Nfd2luZG93GAUgASgJEhYKDnZhbGtleV92ZXJzaW9uGAYgASgJEhwKFHZhbGtleV9ydW5faWRfcHJlZml4GAcgASgJEhwKFHBlbmRpbmdfYnVkZ2V0X2J5dGVzGAggASgDQhIKEF9ldmljdGlvbl9wb2xpY3lCEgoQX21heG1lbW9yeV9ieXRlc0IOCgxfYW9mX2VuYWJsZWRCGwoZX3JkYl9zbmFwc2hvdHNfY29uZmlndXJlZCKBAQoUUmVhbHRpbWVCdWZmZXJUb3RhbHMSFQoNcGVuZGluZ19ieXRlcxgBIAEoAxIXCg9wZW5kaW5nX3JlY29yZHMYAiABKAMSGQoRcGVuZGluZ19kb2N1bWVudHMYAyABKAMSHgoWb2xkZXN0X3BlbmRpbmdfc2Vjb25kcxgEIAEoASKOBAoUUmVhbHRpbWVCdWZmZXJTdGF0dXMSNQoHdmVyZGljdBgBIAEoDjIkLnN1cGVyYWRtaW4udjEuUmVhbHRpbWVCdWZmZXJWZXJkaWN0EhYKDnByZWZsaWdodF9tb2RlGAIgASgJEh8KF3BlbmRpbmdfYnVkZ2V0X2Zyb21fZW52GAMgASgIEjkKCXByZWZsaWdodBgEIAEoCzImLnN1cGVyYWRtaW4udjEuUmVhbHRpbWVCdWZmZXJQcmVmbGlnaHQSMwoGdG90YWxzGAUgASgLMiMuc3VwZXJhZG1pbi52MS5SZWFsdGltZUJ1ZmZlclRvdGFscxJKCgxlcG9jaF9yZXNldHMYBiADKAsyNC5zdXBlcmFkbWluLnYxLlJlYWx0aW1lQnVmZmVyU3RhdHVzLkVwb2NoUmVzZXRzRW50cnkSWgoUcG9pc29uZWRfY2hlY2twb2ludHMYByADKAsyPC5zdXBlcmFkbWluLnYxLlJlYWx0aW1lQnVmZmVyU3RhdHVzLlBvaXNvbmVkQ2hlY2twb2ludHNFbnRyeRoyChBFcG9jaFJlc2V0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoAzoCOAEaOgoYUG9pc29uZWRDaGVja3BvaW50c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoAzoCOAEiIAoeR2V0UmVhbHRpbWVCdWZmZXJTdGF0dXNSZXF1ZXN0IlYKH0dldFJlYWx0aW1lQnVmZmVyU3RhdHVzUmVzcG9uc2USMwoGc3RhdHVzGAEgASgLMiMuc3VwZXJhZG1pbi52MS5SZWFsdGltZUJ1ZmZlclN0YXR1cyrPAQoRT3JnQ3JlYXRpb25Qb2xpY3kSIwofT1JHX0NSRUFUSU9OX1BPTElDWV9VTlNQRUNJRklFRBAAEiYKIk9SR19DUkVBVElPTl9QT0xJQ1lfT1BFUkFUT1JTX09OTFkQARIsCihPUkdfQ1JFQVRJT05fUE9MSUNZX09QRVJBVE9SU19BTkRfT1dORVJTEAISHwobT1JHX0NSRUFUSU9OX1BPTElDWV9NRU1CRVJTEAMSHgoaT1JHX0NSRUFUSU9OX1BPTElDWV9BTllPTkUQBCrVAQoVUmVhbHRpbWVCdWZmZXJWZXJkaWN0EicKI1JFQUxUSU1FX0JVRkZFUl9WRVJESUNUX1VOU1BFQ0lGSUVEEAASIwofUkVBTFRJTUVfQlVGRkVSX1ZFUkRJQ1RfTk9UX1JVThABEiMKH1JFQUxUSU1FX0JVRkZFUl9WRVJESUNUX0VOQUJMRUQQAhIkCiBSRUFMVElNRV9CVUZGRVJfVkVSRElDVF9ESVNBQkxFRBADEiMKH1JFQUxUSU1FX0JVRkZFUl9WRVJESUNUX1VOS05PV04QBDKdBgoTU3lzdGVtQ29uZmlnU2VydmljZRJiCg9HZXRTeXN0ZW1Db25maWcSJS5zdXBlcmFkbWluLnYxLkdldFN5c3RlbUNvbmZpZ1JlcXVlc3QaJi5zdXBlcmFkbWluLnYxLkdldFN5c3RlbUNvbmZpZ1Jlc3BvbnNlIgASdAoVU2V0UHVibGljUmVnaXN0cmF0aW9uEisuc3VwZXJhZG1pbi52MS5TZXRQdWJsaWNSZWdpc3RyYXRpb25SZXF1ZXN0Giwuc3VwZXJhZG1pbi52MS5TZXRQdWJsaWNSZWdpc3RyYXRpb25SZXNwb25zZSIAEnEKFFNldE9yZ0NyZWF0aW9uUG9saWN5Eiouc3VwZXJhZG1pbi52MS5TZXRPcmdDcmVhdGlvblBvbGljeVJlcXVlc3QaKy5zdXBlcmFkbWluLnYxLlNldE9yZ0NyZWF0aW9uUG9saWN5UmVzcG9uc2UiABKGAQobU2V0QWNjb3VudERlbGV0aW9uR3JhY2VEYXlzEjEuc3VwZXJhZG1pbi52MS5TZXRBY2NvdW50RGVsZXRpb25HcmFjZURheXNSZXF1ZXN0GjIuc3VwZXJhZG1pbi52MS5TZXRBY2NvdW50RGVsZXRpb25HcmFjZURheXNSZXNwb25zZSIAElkKDEdldE1mYVBvbGljeRIiLnN1cGVyYWRtaW4udjEuR2V0TWZhUG9saWN5UmVxdWVzdBojLnN1cGVyYWRtaW4udjEuR2V0TWZhUG9saWN5UmVzcG9uc2UiABJZCgxTZXRNZmFQb2xpY3kSIi5zdXBlcmFkbWluLnYxLlNldE1mYVBvbGljeVJlcXVlc3QaIy5zdXBlcmFkbWluLnYxLlNldE1mYVBvbGljeVJlc3BvbnNlIgASegoXR2V0UmVhbHRpbWVCdWZmZXJTdGF0dXMSLS5zdXBlcmFkbWluLnYxLkdldFJlYWx0aW1lQnVmZmVyU3RhdHVzUmVxdWVzdBouLnN1cGVyYWRtaW4udjEuR2V0UmVhbHRpbWVCdWZmZXJTdGF0dXNSZXNwb25zZSIAQkFaP2dpdGh1Yi5jb20vdW5pZmZ5LWlvL3VuaWZmeS1wcm90by1nby9zdXBlcmFkbWluL3YxO3N1cGVyYWRtaW52MWIGcHJvdG8z");
 
 /**
  * One configuration flag's effective state.
@@ -63,6 +63,41 @@ export const OrgCreationSettingSchema: GenMessage<OrgCreationSetting> = /*@__PUR
   messageDesc(file_superadmin_v1_system_config, 1);
 
 /**
+ * Days between an account deletion request and the erasure. 0 erases at the
+ * next worker run; the maximum is 30.
+ *
+ * @generated from message superadmin.v1.AccountDeletionGraceSetting
+ */
+export type AccountDeletionGraceSetting = Message<"superadmin.v1.AccountDeletionGraceSetting"> & {
+  /**
+   * @generated from field: int32 days = 1;
+   */
+  days: number;
+
+  /**
+   * 'deployment' | 'env' | 'default'
+   *
+   * @generated from field: string source = 2;
+   */
+  source: string;
+
+  /**
+   * What applies once the operator's own value is dropped: the environment
+   * setting, or the built-in default without one.
+   *
+   * @generated from field: int32 server_default_days = 3;
+   */
+  serverDefaultDays: number;
+};
+
+/**
+ * Describes the message superadmin.v1.AccountDeletionGraceSetting.
+ * Use `create(AccountDeletionGraceSettingSchema)` to create a new message.
+ */
+export const AccountDeletionGraceSettingSchema: GenMessage<AccountDeletionGraceSetting> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_config, 2);
+
+/**
  * @generated from message superadmin.v1.SystemConfig
  */
 export type SystemConfig = Message<"superadmin.v1.SystemConfig"> & {
@@ -77,6 +112,11 @@ export type SystemConfig = Message<"superadmin.v1.SystemConfig"> & {
    * @generated from field: superadmin.v1.OrgCreationSetting org_creation = 2;
    */
   orgCreation?: OrgCreationSetting | undefined;
+
+  /**
+   * @generated from field: superadmin.v1.AccountDeletionGraceSetting account_deletion_grace = 3;
+   */
+  accountDeletionGrace?: AccountDeletionGraceSetting | undefined;
 };
 
 /**
@@ -84,7 +124,52 @@ export type SystemConfig = Message<"superadmin.v1.SystemConfig"> & {
  * Use `create(SystemConfigSchema)` to create a new message.
  */
 export const SystemConfigSchema: GenMessage<SystemConfig> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 2);
+  messageDesc(file_superadmin_v1_system_config, 3);
+
+/**
+ * @generated from message superadmin.v1.SetAccountDeletionGraceDaysRequest
+ */
+export type SetAccountDeletionGraceDaysRequest = Message<"superadmin.v1.SetAccountDeletionGraceDaysRequest"> & {
+  /**
+   * Zero is a real setting, so an unset field is never read as zero: a request
+   * carries either ``days`` or ``use_server_default``, and one with neither or
+   * both is refused.
+   *
+   * @generated from field: optional int32 days = 1;
+   */
+  days?: number | undefined;
+
+  /**
+   * Drop the operator's value, so the environment setting applies again.
+   *
+   * @generated from field: bool use_server_default = 2;
+   */
+  useServerDefault: boolean;
+};
+
+/**
+ * Describes the message superadmin.v1.SetAccountDeletionGraceDaysRequest.
+ * Use `create(SetAccountDeletionGraceDaysRequestSchema)` to create a new message.
+ */
+export const SetAccountDeletionGraceDaysRequestSchema: GenMessage<SetAccountDeletionGraceDaysRequest> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_config, 4);
+
+/**
+ * @generated from message superadmin.v1.SetAccountDeletionGraceDaysResponse
+ */
+export type SetAccountDeletionGraceDaysResponse = Message<"superadmin.v1.SetAccountDeletionGraceDaysResponse"> & {
+  /**
+   * @generated from field: superadmin.v1.SystemConfig config = 1;
+   */
+  config?: SystemConfig | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.SetAccountDeletionGraceDaysResponse.
+ * Use `create(SetAccountDeletionGraceDaysResponseSchema)` to create a new message.
+ */
+export const SetAccountDeletionGraceDaysResponseSchema: GenMessage<SetAccountDeletionGraceDaysResponse> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_config, 5);
 
 /**
  * @generated from message superadmin.v1.SetOrgCreationPolicyRequest
@@ -101,7 +186,7 @@ export type SetOrgCreationPolicyRequest = Message<"superadmin.v1.SetOrgCreationP
  * Use `create(SetOrgCreationPolicyRequestSchema)` to create a new message.
  */
 export const SetOrgCreationPolicyRequestSchema: GenMessage<SetOrgCreationPolicyRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 3);
+  messageDesc(file_superadmin_v1_system_config, 6);
 
 /**
  * @generated from message superadmin.v1.SetOrgCreationPolicyResponse
@@ -118,7 +203,7 @@ export type SetOrgCreationPolicyResponse = Message<"superadmin.v1.SetOrgCreation
  * Use `create(SetOrgCreationPolicyResponseSchema)` to create a new message.
  */
 export const SetOrgCreationPolicyResponseSchema: GenMessage<SetOrgCreationPolicyResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 4);
+  messageDesc(file_superadmin_v1_system_config, 7);
 
 /**
  * @generated from message superadmin.v1.GetSystemConfigRequest
@@ -131,7 +216,7 @@ export type GetSystemConfigRequest = Message<"superadmin.v1.GetSystemConfigReque
  * Use `create(GetSystemConfigRequestSchema)` to create a new message.
  */
 export const GetSystemConfigRequestSchema: GenMessage<GetSystemConfigRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 5);
+  messageDesc(file_superadmin_v1_system_config, 8);
 
 /**
  * @generated from message superadmin.v1.GetSystemConfigResponse
@@ -148,7 +233,7 @@ export type GetSystemConfigResponse = Message<"superadmin.v1.GetSystemConfigResp
  * Use `create(GetSystemConfigResponseSchema)` to create a new message.
  */
 export const GetSystemConfigResponseSchema: GenMessage<GetSystemConfigResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 6);
+  messageDesc(file_superadmin_v1_system_config, 9);
 
 /**
  * @generated from message superadmin.v1.SetPublicRegistrationRequest
@@ -165,7 +250,7 @@ export type SetPublicRegistrationRequest = Message<"superadmin.v1.SetPublicRegis
  * Use `create(SetPublicRegistrationRequestSchema)` to create a new message.
  */
 export const SetPublicRegistrationRequestSchema: GenMessage<SetPublicRegistrationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 7);
+  messageDesc(file_superadmin_v1_system_config, 10);
 
 /**
  * @generated from message superadmin.v1.SetPublicRegistrationResponse
@@ -182,7 +267,7 @@ export type SetPublicRegistrationResponse = Message<"superadmin.v1.SetPublicRegi
  * Use `create(SetPublicRegistrationResponseSchema)` to create a new message.
  */
 export const SetPublicRegistrationResponseSchema: GenMessage<SetPublicRegistrationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 8);
+  messageDesc(file_superadmin_v1_system_config, 11);
 
 /**
  * Deployment-wide MFA policy snapshot. Mirrors the
@@ -203,7 +288,7 @@ export type MfaPolicy = Message<"superadmin.v1.MfaPolicy"> & {
  * Use `create(MfaPolicySchema)` to create a new message.
  */
 export const MfaPolicySchema: GenMessage<MfaPolicy> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 9);
+  messageDesc(file_superadmin_v1_system_config, 12);
 
 /**
  * @generated from message superadmin.v1.GetMfaPolicyRequest
@@ -216,7 +301,7 @@ export type GetMfaPolicyRequest = Message<"superadmin.v1.GetMfaPolicyRequest"> &
  * Use `create(GetMfaPolicyRequestSchema)` to create a new message.
  */
 export const GetMfaPolicyRequestSchema: GenMessage<GetMfaPolicyRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 10);
+  messageDesc(file_superadmin_v1_system_config, 13);
 
 /**
  * @generated from message superadmin.v1.GetMfaPolicyResponse
@@ -233,7 +318,7 @@ export type GetMfaPolicyResponse = Message<"superadmin.v1.GetMfaPolicyResponse">
  * Use `create(GetMfaPolicyResponseSchema)` to create a new message.
  */
 export const GetMfaPolicyResponseSchema: GenMessage<GetMfaPolicyResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 11);
+  messageDesc(file_superadmin_v1_system_config, 14);
 
 /**
  * @generated from message superadmin.v1.SetMfaPolicyRequest
@@ -250,7 +335,7 @@ export type SetMfaPolicyRequest = Message<"superadmin.v1.SetMfaPolicyRequest"> &
  * Use `create(SetMfaPolicyRequestSchema)` to create a new message.
  */
 export const SetMfaPolicyRequestSchema: GenMessage<SetMfaPolicyRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 12);
+  messageDesc(file_superadmin_v1_system_config, 15);
 
 /**
  * @generated from message superadmin.v1.SetMfaPolicyResponse
@@ -267,7 +352,7 @@ export type SetMfaPolicyResponse = Message<"superadmin.v1.SetMfaPolicyResponse">
  * Use `create(SetMfaPolicyResponseSchema)` to create a new message.
  */
 export const SetMfaPolicyResponseSchema: GenMessage<SetMfaPolicyResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 13);
+  messageDesc(file_superadmin_v1_system_config, 16);
 
 /**
  * Facts the deployment preflight read from the serving Valkey instance.
@@ -335,7 +420,7 @@ export type RealtimeBufferPreflight = Message<"superadmin.v1.RealtimeBufferPrefl
  * Use `create(RealtimeBufferPreflightSchema)` to create a new message.
  */
 export const RealtimeBufferPreflightSchema: GenMessage<RealtimeBufferPreflight> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 14);
+  messageDesc(file_superadmin_v1_system_config, 17);
 
 /**
  * Edits accepted across the deployment and not yet checkpointed.
@@ -374,7 +459,7 @@ export type RealtimeBufferTotals = Message<"superadmin.v1.RealtimeBufferTotals">
  * Use `create(RealtimeBufferTotalsSchema)` to create a new message.
  */
 export const RealtimeBufferTotalsSchema: GenMessage<RealtimeBufferTotals> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 15);
+  messageDesc(file_superadmin_v1_system_config, 18);
 
 /**
  * @generated from message superadmin.v1.RealtimeBufferStatus
@@ -435,7 +520,7 @@ export type RealtimeBufferStatus = Message<"superadmin.v1.RealtimeBufferStatus">
  * Use `create(RealtimeBufferStatusSchema)` to create a new message.
  */
 export const RealtimeBufferStatusSchema: GenMessage<RealtimeBufferStatus> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 16);
+  messageDesc(file_superadmin_v1_system_config, 19);
 
 /**
  * @generated from message superadmin.v1.GetRealtimeBufferStatusRequest
@@ -448,7 +533,7 @@ export type GetRealtimeBufferStatusRequest = Message<"superadmin.v1.GetRealtimeB
  * Use `create(GetRealtimeBufferStatusRequestSchema)` to create a new message.
  */
 export const GetRealtimeBufferStatusRequestSchema: GenMessage<GetRealtimeBufferStatusRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 17);
+  messageDesc(file_superadmin_v1_system_config, 20);
 
 /**
  * @generated from message superadmin.v1.GetRealtimeBufferStatusResponse
@@ -465,7 +550,7 @@ export type GetRealtimeBufferStatusResponse = Message<"superadmin.v1.GetRealtime
  * Use `create(GetRealtimeBufferStatusResponseSchema)` to create a new message.
  */
 export const GetRealtimeBufferStatusResponseSchema: GenMessage<GetRealtimeBufferStatusResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_config, 18);
+  messageDesc(file_superadmin_v1_system_config, 21);
 
 /**
  * Who may create organizations through organizations.v1.CreateOrganization.
@@ -599,6 +684,17 @@ export const SystemConfigService: GenService<{
     methodKind: "unary";
     input: typeof SetOrgCreationPolicyRequestSchema;
     output: typeof SetOrgCreationPolicyResponseSchema;
+  },
+  /**
+   * Set how many days a deleted account stays restorable before it is erased.
+   * Applies to deletions requested from then on; ones already scheduled keep their date.
+   *
+   * @generated from rpc superadmin.v1.SystemConfigService.SetAccountDeletionGraceDays
+   */
+  setAccountDeletionGraceDays: {
+    methodKind: "unary";
+    input: typeof SetAccountDeletionGraceDaysRequestSchema;
+    output: typeof SetAccountDeletionGraceDaysResponseSchema;
   },
   /**
    * Read the deployment-wide MFA policy: whether platform admins must

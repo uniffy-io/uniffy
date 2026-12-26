@@ -17,6 +17,7 @@ import pytest
 from uniffy.core.errors import ValidationError
 from uniffy.core.models.login.organization_member import OrganizationRole
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType, generate_id
+from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.permissions.members import ContentMembersOperations
 from uniffy.domains.scheduling.calendar.calendars.guards import guard_event_access_mode
 
@@ -600,9 +601,7 @@ class TestManageOverrides:
         admin_domains: frozenset = frozenset(),
         effective_role=ContentRole.VIEWER,
     ) -> ContentMembersOperations:
-        # Importing the agents ops modules registers the AGENT loader and
-        # its manage override.
-        import uniffy.domains.agents.agents.operations  # noqa: F401
+        register_agent_content()
 
         session = _dispatch_session(org_role=org_role, admin_domains=admin_domains)
         ops = ContentMembersOperations(session, MagicMock())
@@ -617,12 +616,11 @@ class TestManageOverrides:
         )
 
     def test_overrides_registered_per_content_type(self) -> None:
-        import uniffy.domains.agents.agents.operations  # noqa: F401
-        import uniffy.domains.agents.cron.operations  # noqa: F401
         import uniffy.domains.agents.providers.operations  # noqa: F401
         from uniffy.core.content.registry import find_manage_override
         from uniffy.domains.agents.access import is_agents_builder
 
+        register_agent_content()
         assert find_manage_override(ContentType.AGENT) is is_agents_builder
         # Cron tasks stay ownership-bound: a run carries its owner's identity.
         assert find_manage_override(ContentType.AGENT_CRON_TASK) is None

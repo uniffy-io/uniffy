@@ -19,7 +19,8 @@ from uniffy.core.models.calendar.calendar import Calendar
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.models.calendar.search_acl_refresh import CalendarSearchAclRefresh
 from uniffy.core.models.permissions.content_member import ContentMember
-from uniffy.core.search.engine import SearchTerm, all_of, any_of
+from uniffy.core.models.search import SearchRemovalQueue
+from uniffy.core.search.engine import SearchTerm, all_of, any_of, search_filter_to_data
 from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.search.policy import SearchContainerAccess, build_document_id
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType
@@ -181,6 +182,33 @@ async def enqueue_calendar_search_acl_refresh(calendar_id: UUID) -> None:
     except Exception:
         logger.opt(exception=True).warning(
             f"Failed to enqueue search ACL refresh for calendar {calendar_id}"
+        )
+
+
+def _event_removal_filters(organization_id: UUID, event_ids: Sequence[UUID]):
+    for start in range(0, len(event_ids), _REMOVAL_BATCH):
+        yield all_of(
+            SearchTerm("organization_id", str(organization_id)),
+            any_of(
+                *(
+                    SearchTerm("urn", build_content_urn(ContentType.CALENDAR_EVENT, event_id))
+                    for event_id in event_ids[start : start + _REMOVAL_BATCH]
+                )
+            ),
+        )
+
+
+def stage_event_document_removal(
+    session: AsyncSession, organization_id: UUID, event_ids: Sequence[UUID]
+) -> None:
+    """Commits with the rows it removes, so the removal sweep clears search even when the
+    process stops before the inline removal runs."""
+    for search_filter in _event_removal_filters(organization_id, event_ids):
+        session.add(
+            SearchRemovalQueue(
+                filter_spec=search_filter_to_data(search_filter),
+                organization_id=organization_id,
+            )
         )
 
 

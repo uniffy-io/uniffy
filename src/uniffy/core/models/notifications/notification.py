@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Column, DateTime, Index, String, Text, UniqueConstraint
+from sqlalchemy import Column, DateTime, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -28,6 +28,12 @@ class Notification(SQLModel, table=True):
             "ix_notifications_user_unread_count",
             "user_id",
             "is_read",
+        ),
+        # Account erasure removes what a person caused.
+        Index(
+            "ix_notifications_actor_id",
+            "actor_id",
+            postgresql_where=text("actor_id IS NOT NULL"),
         ),
     )
 

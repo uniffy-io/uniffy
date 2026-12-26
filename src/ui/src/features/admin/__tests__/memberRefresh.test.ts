@@ -21,6 +21,7 @@ function memberPage(...userIds: string[]) {
       hasAvatar: false,
       role: OrganizationRole.MEMBER,
       isActive: true,
+      accountActive: true,
     })),
     pagination: { totalCount: userIds.length },
   };

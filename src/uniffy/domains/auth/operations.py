@@ -6,6 +6,7 @@ from uuid import UUID
 
 from loguru import logger
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.audit import audit_ip_var, client_ip_for_rate_limit, email_hash, write_audit_event
@@ -35,6 +36,7 @@ from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_session import UserSession
 from uniffy.core.rate_limit import check_rate_limit
+from uniffy.core.users.deletion import pending_account_deletion, restorable_by_owner
 from uniffy.domains.auth.contracts import hash_refresh_token
 from uniffy.domains.auth.errors import AuthenticationError, RegistrationError, TokenError
 from uniffy.domains.auth.metrics import AUTH_ATTEMPTS_TOTAL
@@ -46,7 +48,10 @@ from uniffy.domains.auth.mfa.enforcement import (
     MfaRequirement,
     evaluate_mfa_requirement,
 )
+from uniffy.domains.auth.reauth import second_factor_required
+from uniffy.domains.auth.restore import create_account_restore_token
 from uniffy.domains.auth.types import (
+    AccountDeletionPending,
     AuthOutcome,
     AuthResult,
     MfaChallengeRequired,
@@ -127,8 +132,35 @@ class AuthOperations:
             if user is None or not password_matches:
                 raise AuthenticationError(INVALID_CREDENTIALS)
 
+            # Only the holder of the password learns that the account is deactivated or
+            # awaiting deletion: the check above has already passed.
             if not user.is_active:
-                raise AuthenticationError("User account is deactivated")
+                pending = await pending_account_deletion(self._session, user.id)
+                if pending is None or not restorable_by_owner(pending):
+                    raise AuthenticationError("User account is deactivated")
+                await write_audit_event(
+                    self._session,
+                    organization_id=None,
+                    actor_user_id=user.id,
+                    action=Action.AUTH_LOGIN_FAILURE,
+                    resource_type=AuditResourceType.USER,
+                    resource_id=user.id,
+                    details={"failure_reason": "account_deletion_pending"},
+                )
+                await self._session.commit()
+                AUTH_ATTEMPTS_TOTAL.labels(
+                    operation="authenticate", outcome="pending_deletion"
+                ).inc()
+                return AccountDeletionPending(
+                    restore_token=create_account_restore_token(
+                        user.id, token_version=user.token_version
+                    ),
+                    scheduled_for=pending.scheduled_for,
+                    second_factor_required=await second_factor_required(
+                        self._session, user, self._call_lifecycle
+                    ),
+                    paid_plan_ended=pending.ended_paid_plan,
+                )
 
             organization_slug_resolved: str | None = None
             organization_role = None
@@ -232,7 +264,7 @@ class AuthOperations:
             )
             await self._session.commit()
 
-            logger.info(f"User {user.email} authenticated successfully")
+            logger.info("User authenticated", user_id=str(user.id))
             AUTH_ATTEMPTS_TOTAL.labels(operation="authenticate", outcome="success").inc()
 
             return AuthResult(
@@ -374,11 +406,19 @@ class AuthOperations:
                     },
                 )
                 await self._session.commit()
+            except IntegrityError:
+                # Taken since the check above. The database error quotes the address, so it is
+                # answered here instead of reaching the log.
+                await self._session.rollback()
+                await self._audit_register_rejected(
+                    email=email, reason="credentials_taken", username=username
+                )
+                raise RegistrationError("Could not create account with these credentials") from None
             except Exception:
                 await self._session.rollback()
                 raise
 
-            logger.info(f"User {user.email} registered successfully")
+            logger.info("User registered", user_id=str(user.id))
             AUTH_ATTEMPTS_TOTAL.labels(operation="register", outcome="success").inc()
 
             return AuthResult(
@@ -913,7 +953,7 @@ class AuthOperations:
         email_key = (email or "").strip().lower()
         if email_key:
             await check_rate_limit(
-                key=f"rl:auth:login:email:{email_key}",
+                key=f"rl:auth:login:email:{email_hash(email_key)}",
                 limit=LOGIN_RATE_LIMIT_EMAIL,
                 window_seconds=LOGIN_RATE_LIMIT_WINDOW_SECONDS,
                 resource="login attempts (per email)",

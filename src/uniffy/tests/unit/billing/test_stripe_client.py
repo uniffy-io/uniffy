@@ -135,6 +135,49 @@ class TestWireFormat:
         assert request["query"]["lookup_keys[1]"] == ["uniffy_business_monthly"]
         assert request["query"]["active"] == ["true"]
 
+    @pytest.mark.parametrize(
+        ("status", "body", "found"),
+        [
+            (200, {"id": "cus_1", "email": "owner@example.com"}, True),
+            (200, {"id": "cus_1", "deleted": True}, False),
+            (404, {"error": {"type": "invalid_request_error", "code": "resource_missing"}}, False),
+        ],
+        ids=["live", "deleted", "missing"],
+    )
+    async def test_a_customer_stripe_no_longer_has_reads_as_none(
+        self, fake_stripe, status: int, body: dict[str, Any], found: bool
+    ) -> None:
+        fake_stripe(status=status, body=body)
+
+        async with StripeClient(TEST_API_KEY) as stripe:
+            customer = await stripe.retrieve_customer("cus_1")
+
+        assert (customer is not None) is found
+
+    async def test_a_refused_read_is_not_taken_for_a_missing_customer(self, fake_stripe) -> None:
+        fake_stripe(status=403, body={"error": {"type": "invalid_request_error"}})
+
+        async with StripeClient(TEST_API_KEY) as stripe:
+            with pytest.raises(StripeError):
+                await stripe.retrieve_customer("cus_1")
+
+    async def test_invoices_are_looked_up_for_the_customer_alone(self, fake_stripe) -> None:
+        seen = fake_stripe(body={"data": [{"id": "in_1"}]})
+
+        async with StripeClient(TEST_API_KEY) as stripe:
+            assert await stripe.has_invoices("cus_1") is True
+
+        assert seen[0]["path"] == "/v1/invoices"
+        assert seen[0]["query"] == {"customer": ["cus_1"], "limit": ["1"]}
+
+    async def test_a_customer_is_deleted_by_its_id(self, fake_stripe) -> None:
+        seen = fake_stripe(body={"id": "cus_1", "deleted": True})
+
+        async with StripeClient(TEST_API_KEY) as stripe:
+            await stripe.delete_customer("cus_1")
+
+        assert (seen[0]["method"], seen[0]["path"]) == ("DELETE", "/v1/customers/cus_1")
+
     async def test_an_object_id_cannot_escape_its_path(self, fake_stripe) -> None:
         seen = fake_stripe()
 

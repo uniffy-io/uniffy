@@ -6,9 +6,12 @@ import {
   CheckCircle,
   Clock,
   EnvelopeSimple,
+  HandPalm,
   Info,
+  PlayCircle,
   ShieldCheck,
   SignOut,
+  Trash,
   UserCircle,
   XCircle,
 } from "@phosphor-icons/react";
@@ -20,6 +23,14 @@ import { formatProtoDateTime, formatRelativeTime } from "@/shared/utils/dateForm
 import { friendlyErrorMessage } from "@/config";
 import { getAvatarGradientStyle, getInitials } from "@/components/subject/utils";
 import { platformUsersApi } from "@/features/platform/api/systemDirectoryApi";
+import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import {
+  ChangeUserDeletionDialog,
+  ScheduleUserDeletionDialog,
+} from "@/features/platform/components/UserDeletionDialogs";
+import type { DeletionChange } from "@/features/platform/utils/deletionChanges";
+import { deletionBadge, deletionReport } from "@/features/platform/utils/deletionState";
+import { platformUserActions, userLifecycle } from "@/features/platform/utils/userActions";
 import type {
   PlatformUserDetail,
   PlatformUserMembership,
@@ -72,6 +83,7 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState<Tab>("info");
   const [pending, setPending] = useState<PendingUserAction | null>(null);
+  const [deletionRequest, setDeletionRequest] = useState<"schedule" | DeletionChange | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -128,11 +140,34 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
   const isSelf = selfId === userId;
   const displayName = summary ? summary.fullName || summary.username || summary.email : "User";
   const lastLogin = summary ? protoToDate(summary.lastLoginAt) : undefined;
+  const lifecycle = summary ? userLifecycle(summary) : null;
+  const actions = summary ? platformUserActions(summary, isSelf) : null;
+  const deletion = summary && lifecycle === "deletion-scheduled" ? deletionReport(summary) : null;
+
+  const afterDeletionChange = () => {
+    void refresh();
+    onChanged();
+  };
 
   const renderInfoTab = () => {
     if (!summary) return null;
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {deletion && (
+          <div className="sm:col-span-2">
+            <BillingNotice
+              tone={deletion.tone}
+              title={deletion.title}
+              testId="platform-user-deletion"
+            >
+              {deletion.lines.map((line) => (
+                <p key={line} className="break-words">
+                  {line}
+                </p>
+              ))}
+            </BillingNotice>
+          </div>
+        )}
         <Field label="Email" icon={EnvelopeSimple}>
           <span className="inline-flex items-center gap-1.5">
             {summary.email}
@@ -155,7 +190,13 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
           {summary.isSystemAdmin ? "System administrator" : "Member"}
         </Field>
         <Field label="Status" icon={summary.isActive ? CheckCircle : XCircle}>
-          {summary.isActive ? "Active" : "Inactive"}
+          {lifecycle === "erased"
+            ? `Erased ${formatProtoDateTime(summary.erasedAt)}`
+            : lifecycle === "deletion-scheduled"
+              ? deletionBadge(summary).label
+              : summary.isActive
+                ? "Active"
+                : "Inactive"}
         </Field>
         <Field label="Memberships" icon={Buildings}>
           {summary.orgMembershipsCount} organization
@@ -265,22 +306,64 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
         )}
       </ModalBody>
 
-      {summary && (
-        <ModalFooter>
+      {summary && actions && lifecycle !== "erased" && (
+        <ModalFooter className="flex-wrap">
           <Button
             type="button"
             variant="outline"
             className="mr-auto"
-            disabled={submitting || isSelf}
+            disabled={submitting || !actions.forceLogout}
             onClick={() => setPending("force-logout")}
             title={isSelf ? "Cannot force-logout yourself" : undefined}
           >
             <SignOut size={14} weight="duotone" /> Force logout
           </Button>
+          {actions.scheduleDeletion && (
+            <Button
+              type="button"
+              variant="outline"
+              className="text-destructive"
+              disabled={submitting}
+              onClick={() => setDeletionRequest("schedule")}
+            >
+              <Trash size={14} weight="duotone" /> Schedule deletion
+            </Button>
+          )}
+          {actions.holdDeletion && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submitting}
+              onClick={() => setDeletionRequest("hold")}
+            >
+              <HandPalm size={14} weight="duotone" /> Put on hold
+            </Button>
+          )}
+          {actions.releaseDeletion && (
+            <Button
+              type="button"
+              variant="outline"
+              className="text-destructive"
+              disabled={submitting}
+              onClick={() => setDeletionRequest("release")}
+            >
+              <PlayCircle size={14} weight="duotone" /> Release hold
+            </Button>
+          )}
+          {actions.cancelDeletion && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submitting}
+              onClick={() => setDeletionRequest("cancel")}
+            >
+              <CheckCircle size={14} weight="duotone" /> Cancel deletion
+            </Button>
+          )}
           <Button
             type="button"
             variant={summary.isSystemAdmin ? "outline" : "default"}
-            disabled={submitting || (isSelf && summary.isSystemAdmin)}
+            disabled={submitting || !actions.toggleSystemAdmin}
             onClick={() => setPending("toggle-admin")}
             title={
               isSelf && summary.isSystemAdmin
@@ -324,6 +407,22 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
         }
         loading={submitting}
       />
+
+      {summary && deletionRequest === "schedule" && (
+        <ScheduleUserDeletionDialog
+          user={summary}
+          onClose={() => setDeletionRequest(null)}
+          onDone={afterDeletionChange}
+        />
+      )}
+      {summary && deletionRequest && deletionRequest !== "schedule" && (
+        <ChangeUserDeletionDialog
+          change={deletionRequest}
+          user={summary}
+          onClose={() => setDeletionRequest(null)}
+          onDone={afterDeletionChange}
+        />
+      )}
     </Modal>
   );
 }

@@ -68,7 +68,7 @@ Treat drafts as feedback with a shape. A thumbs down that turns into a two line 
 
 An automation is an agent, a prompt, and a schedule. A Monday digest, a nightly triage pass, a weekly report.
 
-A scheduled run has nobody to ask for approval, so it runs as the person who owns it, and only as them. When a builder rewrites someone else's automation prompt, ownership moves to that builder. Trigger now is refused to anyone but the owner.
+A scheduled run has nobody to ask for approval, so it runs as the person who owns it, and only as them. When a builder rewrites someone else's automation prompt, ownership moves to that builder. Trigger now is refused to anyone but the owner, and so is switching a stopped automation back on. An automation that is transferred to someone else arrives switched off, and runs as its new owner only once they turn it on.
 
 Building agents is an administrative power, and administrative power must never turn into a way to execute a prompt as a colleague who can see more than you.
 

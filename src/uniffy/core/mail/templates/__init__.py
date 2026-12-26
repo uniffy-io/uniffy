@@ -38,6 +38,25 @@ TEMPLATES: dict[str, MailTemplate] = {
             "by an org admin, platform admin, or break-glass CLI."
         ),
     ),
+    "auth/account_deletion_scheduled": MailTemplate(
+        name="auth/account_deletion_scheduled",
+        description=(
+            "Confirms that an account was locked and scheduled for erasure, "
+            "with the date and how to restore it."
+        ),
+    ),
+    "auth/account_deletion_reminder": MailTemplate(
+        name="auth/account_deletion_reminder",
+        description="Reminder sent three days before a scheduled account erasure runs.",
+    ),
+    "auth/account_deletion_cancelled": MailTemplate(
+        name="auth/account_deletion_cancelled",
+        description="Sent when a scheduled account erasure is cancelled and the account restored.",
+    ),
+    "auth/account_deleted": MailTemplate(
+        name="auth/account_deleted",
+        description="Final confirmation sent to the address once the account has been erased.",
+    ),
     "calendar/invitation": MailTemplate(
         name="calendar/invitation",
         description=(
@@ -80,6 +99,14 @@ TEMPLATES: dict[str, MailTemplate] = {
         description=(
             "Sent to org owners 24 hours before a soft-deleted "
             "workspace is permanently purged. Final restore opportunity."
+        ),
+    ),
+    "platform/org_ownership_received": MailTemplate(
+        name="platform/org_ownership_received",
+        description=(
+            "Sent to the member who became owner of a workspace because its "
+            "owner's account was erased without naming one, or because a platform "
+            "operator handed the workspace over."
         ),
     ),
     "support/session_requested": MailTemplate(

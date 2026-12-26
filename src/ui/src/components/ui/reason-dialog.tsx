@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
@@ -19,6 +19,8 @@ export interface ReasonDialogProps {
   cancelLabel?: string;
   variant?: "danger" | "warning" | "default";
   loading?: boolean;
+  /** Holds the confirm button back while a field the caller owns is still incomplete. */
+  confirmDisabled?: boolean;
   /** Extra choices above the reason field; the caller owns their state. */
   children?: React.ReactNode;
 }
@@ -38,9 +40,11 @@ export function ReasonDialog({
   cancelLabel = "Cancel",
   variant = "danger",
   loading = false,
+  confirmDisabled = false,
   children,
 }: ReasonDialogProps) {
   const reasonRef = useRef<HTMLInputElement>(null);
+  const reasonId = useId();
   const [reason, setReason] = useState("");
   const [slugInput, setSlugInput] = useState("");
 
@@ -58,7 +62,7 @@ export function ReasonDialog({
 
   const reasonValid = reasonRequired ? reason.trim().length > 0 : true;
   const slugValid = !confirmSlug || slugInput === confirmSlug.slug;
-  const canConfirm = !loading && reasonValid && slugValid;
+  const canConfirm = !loading && !confirmDisabled && reasonValid && slugValid;
 
   const handleSubmit = () => {
     if (!canConfirm) return;
@@ -96,12 +100,13 @@ export function ReasonDialog({
           ) : null}
           {children}
           <div>
-            <label className="block text-sm text-muted-foreground mb-1">
+            <label htmlFor={reasonId} className="block text-sm text-muted-foreground mb-1">
               {reasonLabel}
               {reasonRequired ? null : " (optional)"}
             </label>
             <Input
               ref={reasonRef}
+              id={reasonId}
               type="text"
               value={reason}
               onChange={(e) => setReason(e.target.value)}

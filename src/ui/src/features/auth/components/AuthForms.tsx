@@ -1,21 +1,33 @@
 import { useState, useEffect } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { authApi } from "@/features/auth/api/authApi";
 import {
   completeSignIn,
+  restoreAccount,
   signInResultFrom,
+  signInWithPassword,
+  type PasswordSignInOutcome,
+  type RestoreSecondFactor,
   type SignInResult,
 } from "@/features/auth/store/signInThunks";
 import { signInInvitationFrom } from "@/features/auth/utils/acceptInviteState";
+import {
+  accountDeletionNoticeMessage,
+  readAccountDeletionNotice,
+} from "@/features/auth/utils/accountDeletionNotice";
+import { restoreCodeRefusal, restoreRefusalMessage } from "@/features/auth/utils/restoreRefusal";
 import { returnPathFrom } from "@/features/auth/utils/returnPath";
 import { friendlyErrorMessage, setEnrollmentToken } from "@/config";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
-import { Envelope, IdentificationCard, Lock, User } from "@phosphor-icons/react";
+import { Envelope, IdentificationCard, Info, Lock, User } from "@phosphor-icons/react";
 import { AuthInput } from "@/features/auth/components/AuthInput";
 import { AuthShell } from "@/features/auth/components/AuthShell";
+import { RestoreAccountPrompt } from "@/features/auth/components/RestoreAccountPrompt";
 import { LoginMfaStep } from "@/features/mfa";
+import { isHostedService, PRIVACY_URL, TERMS_URL } from "@/shared/utils/hostedService";
 
 export function AuthForms() {
   useDocumentTitle("Login");
@@ -66,6 +78,15 @@ export function AuthForms() {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [mfaChallengeToken, setMfaChallengeToken] = useState<string | null>(null);
+  const [pendingDeletion, setPendingDeletion] = useState<{
+    restoreToken: string;
+    scheduledFor: string | null;
+    secondFactorRequired: boolean;
+    paidPlanEnded: boolean;
+  } | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreCodeError, setRestoreCodeError] = useState<string | null>(null);
+  const [deletionNotice, setDeletionNotice] = useState(readAccountDeletionNotice);
 
   const finishSignIn = async (result: SignInResult) => {
     await dispatch(completeSignIn(result)).unwrap();
@@ -91,23 +112,28 @@ export function AuthForms() {
     }
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const continueFrom = (outcome: PasswordSignInOutcome) => {
+    if (outcome.kind === "mfa") {
+      setMfaChallengeToken(outcome.challengeToken);
+    } else if (outcome.kind === "enrollment") {
+      setEnrollmentToken(outcome.enrollmentToken);
+      navigate("/auth/enroll-mfa", { replace: true, state: { from: returnPath } });
+    } else if (outcome.kind === "pending-deletion") {
+      setRestoreCodeError(null);
+      setPendingDeletion({
+        restoreToken: outcome.restoreToken,
+        scheduledFor: outcome.scheduledFor,
+        secondFactorRequired: outcome.secondFactorRequired,
+        paidPlanEnded: outcome.paidPlanEnded,
+      });
+    }
+  };
+
+  const signIn = async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await authApi.login({ email, password });
-      const variant = response.result;
-      if (variant.case === "authResult") {
-        await finishSignIn(signInResultFrom(variant.value));
-      } else if (variant.case === "mfaChallenge") {
-        setMfaChallengeToken(variant.value.challengeToken);
-      } else if (variant.case === "enrollmentRequired") {
-        setEnrollmentToken(variant.value.enrollmentToken);
-        navigate("/auth/enroll-mfa", { replace: true, state: { from: returnPath } });
-      } else {
-        setError("Unexpected login response. Please try again.");
-      }
+      continueFrom(await dispatch(signInWithPassword({ email, password })));
     } catch (err: unknown) {
       const raw = err instanceof Error ? err.message : "Login failed";
       setError(
@@ -120,12 +146,59 @@ export function AuthForms() {
     }
   };
 
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    void signIn();
+  };
+
+  // The restore only reactivates the account, so the password the visitor just typed signs in
+  // again and the usual MFA and enrollment steps follow.
+  const handleRestore = async (secondFactor?: RestoreSecondFactor) => {
+    if (!pendingDeletion || restoring) return;
+    setRestoring(true);
+    setError(null);
+    setRestoreCodeError(null);
+    try {
+      await dispatch(restoreAccount(pendingDeletion.restoreToken, secondFactor));
+    } catch (err: unknown) {
+      const codeRefusal = restoreCodeRefusal(err);
+      if (codeRefusal) {
+        setRestoreCodeError(codeRefusal);
+        setRestoring(false);
+        return;
+      }
+      setError(restoreRefusalMessage(err));
+      setPendingDeletion(null);
+      setRestoring(false);
+      return;
+    }
+    toast.success("Your account is restored.");
+    setDeletionNotice(null);
+    setPendingDeletion(null);
+    setRestoring(false);
+    await signIn();
+  };
+
   const handleMfaVerified = async (params: SignInResult) => {
     await finishSignIn({ ...params, domainAdminDomains: params.domainAdminDomains ?? [] });
     setMfaChallengeToken(null);
   };
 
   if (isAuthenticated) return null;
+
+  if (pendingDeletion) {
+    return (
+      <RestoreAccountPrompt
+        scheduledFor={pendingDeletion.scheduledFor}
+        secondFactorRequired={pendingDeletion.secondFactorRequired}
+        paidPlanEnded={pendingDeletion.paidPlanEnded}
+        restoring={restoring}
+        codeError={restoreCodeError}
+        onRestore={(secondFactor) => void handleRestore(secondFactor)}
+        onKeepScheduled={() => setPendingDeletion(null)}
+      />
+    );
+  }
 
   if (mfaChallengeToken) {
     return (
@@ -192,6 +265,18 @@ export function AuthForms() {
           Sign in to accept the invitation to{" "}
           <span className="font-medium text-foreground">{invitation.organizationName}</span>.
         </p>
+      )}
+
+      {deletionNotice && mode === "login" && (
+        <div
+          className="mb-5 flex items-start gap-3 rounded-lg border border-border bg-muted/50 p-3.5 text-sm text-foreground"
+          style={{ animation: "auth-fade-in 0.2s ease-out" }}
+          data-testid="auth-account-deletion-notice"
+          role="status"
+        >
+          <Info size={16} weight="fill" className="mt-0.5 shrink-0 text-muted-foreground" />
+          <span>{accountDeletionNoticeMessage(deletionNotice)}</span>
+        </div>
       )}
 
       {error && (
@@ -352,30 +437,32 @@ export function AuthForms() {
         </p>
       )}
 
-      <p
-        className="mt-8 text-center text-xs text-subtle-foreground opacity-0"
-        style={{ animation: "auth-slide-up 0.5s ease-out 0.5s forwards" }}
-      >
-        By continuing, you agree to the Uniffy{" "}
-        <a
-          href="https://uniffy.io/terms/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-foreground underline"
+      {isHostedService() && (
+        <p
+          className="mt-8 text-center text-xs text-subtle-foreground opacity-0"
+          style={{ animation: "auth-slide-up 0.5s ease-out 0.5s forwards" }}
         >
-          Terms of Service
-        </a>{" "}
-        and{" "}
-        <a
-          href="https://uniffy.io/privacy/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-foreground underline"
-        >
-          Privacy Policy
-        </a>
-        .
-      </p>
+          By continuing, you agree to the Uniffy{" "}
+          <a
+            href={TERMS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground underline"
+          >
+            Terms of Service
+          </a>{" "}
+          and{" "}
+          <a
+            href={PRIVACY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground underline"
+          >
+            Privacy Policy
+          </a>
+          .
+        </p>
+      )}
     </AuthShell>
   );
 }

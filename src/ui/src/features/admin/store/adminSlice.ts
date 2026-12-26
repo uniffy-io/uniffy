@@ -51,7 +51,10 @@ export interface SerializedMemberInfo {
   hasAvatar: boolean;
   role: number;
   joinedAt: { seconds: number; nanos: number } | null;
+  /** The membership flag; remove, re-add and role edits key on it. */
   isActive: boolean;
+  /** The account can sign in. False while it is locked, as during a scheduled deletion. */
+  accountActive: boolean;
 }
 
 export interface SerializedGroupInfo {
@@ -110,6 +113,7 @@ export function serializeMemberInfo(m: MemberInfo): SerializedMemberInfo {
     role: m.role,
     joinedAt: m.joinedAt ? { seconds: Number(m.joinedAt.seconds), nanos: m.joinedAt.nanos } : null,
     isActive: m.isActive,
+    accountActive: m.accountActive,
   };
 }
 

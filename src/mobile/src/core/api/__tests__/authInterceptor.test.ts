@@ -124,6 +124,24 @@ it("leaves a permission denial without the membership reason alone", async () =>
   expect(refresh.requests).toBe(0);
 });
 
+it("keeps the session when proving identity again is refused", async () => {
+  const refresh = refreshEndpoint();
+  const { getAccessToken, setAccessToken } = await import("@core/auth/auth");
+  const { onSessionExpired } = await import("@core/auth/sessionEvents");
+  const expired = vi.fn();
+  const unsubscribe = onSessionExpired(expired);
+  setAccessToken("token");
+  const call = await interceptedCall(() =>
+    refusal(Code.PermissionDenied, errorInfo("reauth_failed", "uniffy")),
+  );
+  await expect(call()).rejects.toBeInstanceOf(ConnectError);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(refresh.requests).toBe(0);
+  expect(getAccessToken()).toBe("token");
+  expect(expired).not.toHaveBeenCalled();
+  unsubscribe();
+});
+
 async function interceptedStream(messages: AsyncIterable<unknown>) {
   const { createAuthInterceptor } = await import("@core/api/authInterceptor");
   const next = vi.fn(async () => ({

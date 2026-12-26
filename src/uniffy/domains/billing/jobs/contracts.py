@@ -16,6 +16,7 @@ BILLING_APPLY_EVENT_TIMEOUT_SECONDS = 60
 BILLING_RECONCILE_TIMEOUT_SECONDS = 50
 BILLING_SYNC_PRICES_TIMEOUT_SECONDS = 60
 BILLING_REAPPLY_CAPS_TIMEOUT_SECONDS = 300
+BILLING_CUSTOMER_TIMEOUT_SECONDS = 40
 
 
 class SubscriptionAction(StrEnum):
@@ -76,6 +77,14 @@ class ApplyEventArgs(TypedDict):
 
 
 class CancelForDeletedOrgArgs(TypedDict):
+    organization_id: str
+
+
+class SyncContactArgs(TypedDict):
+    organization_id: str
+
+
+class SettleCustomerArgs(TypedDict):
     organization_id: str
 
 
@@ -306,6 +315,34 @@ CANCEL_FOR_DELETED_ORG = JobRef(
     ),
 )
 
+SYNC_CONTACT = JobRef(
+    name="billing:sync_contact",
+    queue=QueueName.EGRESS,
+    workload=JobWorkload.INTEGRATION,
+    reliability=JobReliability.DURABLE,
+    recovery=JobRecovery(
+        fact=(
+            "billing_accounts with a stripe_customer_id whose org_settings billing.stripe_contact "
+            "digest is not the one of the current owner's address"
+        ),
+        trigger="every-minute billing reconcile schedule",
+    ),
+)
+
+SETTLE_CUSTOMER = JobRef(
+    name="billing:settle_customer",
+    queue=QueueName.EGRESS,
+    workload=JobWorkload.INTEGRATION,
+    reliability=JobReliability.DURABLE,
+    recovery=JobRecovery(
+        fact=(
+            "billing_accounts with an unsettled stripe_customer_id whose "
+            "login_organizations.deleted_at nears the purge"
+        ),
+        trigger="every-minute billing reconcile schedule, and every purge attempt it holds back",
+    ),
+)
+
 REAPPLY_CAPS = JobRef(
     name="billing:reapply_caps",
     queue=QueueName.CORE,
@@ -328,8 +365,9 @@ RECONCILE_SCHEDULE = JobRef(
     recovery=JobRecovery(
         fact=(
             "due unprocessed billing_events, live subscriptions and open checkouts of deleted "
-            "organizations, billing_accounts comps and special terms past their date, and plan "
-            "terms versions whose caps sweep never finished"
+            "organizations, Stripe customers whose contact is out of date or must be settled, "
+            "billing_accounts comps and special terms past their date, and plan terms versions "
+            "whose caps sweep never finished"
         ),
         trigger="every-minute egress schedule",
     ),
@@ -357,6 +395,16 @@ def cancel_job_id(organization_id: UUID | str) -> str:
     return f"billing-cancel:{organization_id}"
 
 
+def contact_job_id(organization_id: UUID | str) -> str:
+    """The ownership change and the reconcile sweep share it for the same reason."""
+    return f"billing-contact:{organization_id}"
+
+
+def settle_job_id(organization_id: UUID | str) -> str:
+    """The purge that waits for it and the reconcile sweep share it for the same reason."""
+    return f"billing-settle:{organization_id}"
+
+
 def reapply_job_id(terms_id: UUID | str, after: UUID | str | None = None) -> str:
     """The publish and the reconcile sweep share the first id, so one sweep runs per version."""
     return f"billing-reapply:{terms_id}" if after is None else f"billing-reapply:{terms_id}:{after}"
@@ -380,6 +428,8 @@ BILLING_JOB_REFS = (
     CLOSE_STALE_CHECKOUT,
     APPLY_EVENT,
     CANCEL_FOR_DELETED_ORG,
+    SYNC_CONTACT,
+    SETTLE_CUSTOMER,
     REAPPLY_CAPS,
 )
 BILLING_SCHEDULED_JOB_REFS = (

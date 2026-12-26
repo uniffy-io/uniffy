@@ -87,12 +87,17 @@ async def stage_withdrawal_mail(
     session: AsyncSession,
     event: CalendarEvent,
     *,
-    actor_id: UUID,
+    actor_id: UUID | None,
     occurrence_date: date | None = None,
     this_and_following: bool = False,
 ) -> int:
-    """Authorize the withdrawal audience before deletion removes its access facts."""
-    recipients = await _attendee_ids(session, event.id, exclude={actor_id})
+    """Authorize the withdrawal audience before deletion removes its access facts.
+
+    ``actor_id`` is None when nobody acts, as when the organizer's account is erased.
+    """
+    recipients = await _attendee_ids(
+        session, event.id, exclude={actor_id} if actor_id is not None else set()
+    )
     recipients = await ResourceAudienceResolver(session).filter_resource(
         organization_id=event.organization_id,
         key=ResourceKey(ContentType.CALENDAR_EVENT, event.id),

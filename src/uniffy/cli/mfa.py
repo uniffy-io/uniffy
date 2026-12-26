@@ -21,13 +21,15 @@ from sqlalchemy import delete, select, update
 from uniffy.cli import MFA_RESET_FLAG
 from uniffy.core.audit.actions import Action
 from uniffy.core.audit.writer import write_audit_event
-from uniffy.core.auth.revocation import mark_sessions_revoked, mark_token_version_revoked
-from uniffy.core.auth.sessions import stage_revoke_user_sessions
+from uniffy.core.auth.sessions import (
+    RevokedAccess,
+    finish_revoke_all_access_after_commit,
+    stage_revoke_user_sessions,
+)
 from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_recovery_code import UserRecoveryCode
-from uniffy.core.realtime.publisher import publish_token_revoke
 from uniffy.domains.calls.channels import CallsLifecycle
 from uniffy.domains.calls.lifecycle import CallEvictionReason
 from uniffy.infrastructure.database import close_db, init_db, open_session
@@ -160,9 +162,9 @@ async def _reset(email: str, reason: str, *, operator: str) -> None:
             },
         )
         await session.commit()
-        await mark_token_version_revoked(user.id, new_version)
-        await mark_sessions_revoked(revoked_session_ids)
-        await publish_token_revoke(user.id, new_version)
+        await finish_revoke_all_access_after_commit(
+            RevokedAccess(user.id, new_version, tuple(revoked_session_ids))
+        )
         await CallsLifecycle(open_session).evict_user(
             session,
             user.id,
@@ -170,8 +172,8 @@ async def _reset(email: str, reason: str, *, operator: str) -> None:
         )
 
     logger.info(
-        "mfa.break_glass: reset {email} by operator {operator}",
-        email=email,
+        "mfa.break_glass: reset {user_id} by operator {operator}",
+        user_id=str(user.id),
         operator=operator,
     )
     print(f"MFA disabled on {email} by operator {operator}. Audit row written.")

@@ -3,11 +3,15 @@ import { toast } from "sonner";
 import {
   CheckCircle,
   DotsThreeVertical,
+  HandPalm,
   MagnifyingGlass,
+  PlayCircle,
   Prohibit,
   ShieldCheck,
   ShieldSlash,
   SignOut,
+  Trash,
+  UserMinus,
   UserPlus,
   UsersThree,
   XCircle,
@@ -29,12 +33,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatRelativeTime } from "@/shared/utils/dateFormatting";
+import { cn } from "@/shared/utils/cn";
 import { friendlyErrorMessage } from "@/config";
 import { useAppSelector } from "@/app/hooks";
 import { SubjectAvatarById } from "@/components/subject";
 import { platformUsersApi } from "@/features/platform/api/systemDirectoryApi";
 import { CreateUserDialog } from "@/features/platform/components/CreateUserDialog";
 import { PlatformUserDetailDialog } from "@/features/platform/components/PlatformUserDetailDialog";
+import {
+  ChangeUserDeletionDialog,
+  ScheduleUserDeletionDialog,
+} from "@/features/platform/components/UserDeletionDialogs";
+import type { DeletionChange, DeletionTarget } from "@/features/platform/utils/deletionChanges";
+import { deletionBadge, deletionReport } from "@/features/platform/utils/deletionState";
+import { platformUserActions, userLifecycle } from "@/features/platform/utils/userActions";
 import { systemMfaClient } from "@/features/platform/api/systemMfaApi";
 import { PeerResetInbox } from "@/features/mfa/components/PeerResetInbox";
 import type { PlatformUserSummary } from "@uniffy/proto/superadmin/v1/system_directory_pb";
@@ -45,6 +57,11 @@ type PendingUserAction =
   | { kind: "mfa-reset-direct"; user: PlatformUserSummary }
   | { kind: "mfa-reset-peer"; user: PlatformUserSummary }
   | { kind: "toggle-active"; user: PlatformUserSummary };
+
+interface DeletionRequest {
+  kind: "schedule" | DeletionChange;
+  user: DeletionTarget;
+}
 
 interface ActionPrompt {
   title: string;
@@ -134,8 +151,36 @@ function RoleBadge({ user }: { user: PlatformUserSummary }) {
   return <span className="text-xs text-muted-foreground">Member</span>;
 }
 
-function StatusBadge({ active }: { active: boolean }) {
-  if (!active) {
+function StatusBadge({ user }: { user: PlatformUserSummary }) {
+  const lifecycle = userLifecycle(user);
+  if (lifecycle === "erased") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-muted text-muted-foreground">
+        <UserMinus size={12} weight="fill" />
+        Erased
+      </span>
+    );
+  }
+  if (lifecycle === "deletion-scheduled") {
+    const badge = deletionBadge(user);
+    const report = deletionReport(user);
+    const Icon = user.deletion?.heldAt ? HandPalm : Trash;
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 rounded-full bg-gradient-to-r px-2.5 py-0.5 text-xs font-semibold",
+          badge.tone === "warning"
+            ? "from-amber-100 to-amber-200 text-amber-700 dark:from-amber-950 dark:to-amber-900 dark:text-amber-300"
+            : "from-red-100 to-red-200 text-red-700 dark:from-red-950 dark:to-red-900 dark:text-red-300",
+        )}
+        title={[report.title, ...report.lines].join("\n")}
+      >
+        <Icon size={12} weight="fill" />
+        {badge.label}
+      </span>
+    );
+  }
+  if (lifecycle === "inactive") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-gradient-to-r from-amber-100 to-amber-200 text-amber-700 dark:from-amber-950 dark:to-amber-900 dark:text-amber-300">
         <XCircle size={12} weight="fill" />
@@ -159,6 +204,8 @@ interface RowActionsProps {
   onToggleActive: () => void;
   onResetMfaDirect: () => void;
   onRequestPeerMfaReset: () => void;
+  onScheduleDeletion: () => void;
+  onChangeDeletion: (change: DeletionChange) => void;
 }
 
 function RowActions({
@@ -169,9 +216,15 @@ function RowActions({
   onToggleActive,
   onResetMfaDirect,
   onRequestPeerMfaReset,
+  onScheduleDeletion,
+  onChangeDeletion,
 }: RowActionsProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const lifecycle = userLifecycle(user);
+  const actions = platformUserActions(user, isSelf);
+  // An erased account is an anonymous placeholder; nothing can be done to it.
+  if (lifecycle === "erased") return null;
   return (
     <>
       <Button
@@ -196,42 +249,46 @@ function RowActions({
       >
         <ActionMenuItem
           type="button"
-          disabled={isSelf}
+          disabled={!actions.forceLogout}
           onClick={(e) => {
             e.stopPropagation();
             setOpen(false);
-            if (!isSelf) onForceLogout();
+            if (actions.forceLogout) onForceLogout();
           }}
         >
           <SignOut size={14} weight="duotone" /> Force logout
         </ActionMenuItem>
         <ActionMenuItem
           type="button"
-          disabled={isSelf && user.isSystemAdmin}
+          disabled={!actions.toggleSystemAdmin}
           className={user.isSystemAdmin ? "text-amber-700 dark:text-amber-400" : "text-primary"}
           onClick={(e) => {
             e.stopPropagation();
             setOpen(false);
-            if (!(isSelf && user.isSystemAdmin)) onToggleSystemAdmin();
+            if (actions.toggleSystemAdmin) onToggleSystemAdmin();
           }}
         >
           <ShieldCheck size={14} weight="duotone" />
           {user.isSystemAdmin ? "Revoke system admin" : "Grant system admin"}
         </ActionMenuItem>
-        <ActionMenuItem
-          type="button"
-          disabled={isSelf}
-          className={user.isActive ? "text-destructive" : "text-emerald-700 dark:text-emerald-400"}
-          onClick={(e) => {
-            e.stopPropagation();
-            setOpen(false);
-            if (!isSelf) onToggleActive();
-          }}
-        >
-          <Prohibit size={14} weight="duotone" />
-          {user.isActive ? "Deactivate account" : "Reactivate account"}
-        </ActionMenuItem>
-        {!isSelf && user.mfaEnabled && user.isSystemAdmin && (
+        {lifecycle !== "deletion-scheduled" && (
+          <ActionMenuItem
+            type="button"
+            disabled={!actions.toggleActive}
+            className={
+              user.isActive ? "text-destructive" : "text-emerald-700 dark:text-emerald-400"
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              if (actions.toggleActive) onToggleActive();
+            }}
+          >
+            <Prohibit size={14} weight="duotone" />
+            {user.isActive ? "Deactivate account" : "Reactivate account"}
+          </ActionMenuItem>
+        )}
+        {actions.requestPeerMfaReset && (
           <ActionMenuItem
             type="button"
             onClick={(e) => {
@@ -243,7 +300,7 @@ function RowActions({
             <ShieldSlash size={14} weight="duotone" /> Request peer MFA reset
           </ActionMenuItem>
         )}
-        {!isSelf && user.mfaEnabled && !user.isSystemAdmin && user.orgMembershipsCount === 0 && (
+        {actions.resetMfaDirect && (
           <ActionMenuItem
             type="button"
             onClick={(e) => {
@@ -253,6 +310,57 @@ function RowActions({
             }}
           >
             <ShieldSlash size={14} weight="duotone" /> Reset MFA
+          </ActionMenuItem>
+        )}
+        {actions.scheduleDeletion && (
+          <ActionMenuItem
+            type="button"
+            className="text-destructive"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onScheduleDeletion();
+            }}
+          >
+            <Trash size={14} weight="duotone" /> Schedule deletion
+          </ActionMenuItem>
+        )}
+        {actions.holdDeletion && (
+          <ActionMenuItem
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onChangeDeletion("hold");
+            }}
+          >
+            <HandPalm size={14} weight="duotone" /> Put deletion on hold
+          </ActionMenuItem>
+        )}
+        {actions.releaseDeletion && (
+          <ActionMenuItem
+            type="button"
+            className="text-destructive"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onChangeDeletion("release");
+            }}
+          >
+            <PlayCircle size={14} weight="duotone" /> Release hold
+          </ActionMenuItem>
+        )}
+        {actions.cancelDeletion && (
+          <ActionMenuItem
+            type="button"
+            className="text-emerald-700 dark:text-emerald-400"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onChangeDeletion("cancel");
+            }}
+          >
+            <CheckCircle size={14} weight="duotone" /> Cancel deletion
           </ActionMenuItem>
         )}
       </ActionMenu>
@@ -281,6 +389,7 @@ export function PlatformUsersPage() {
   const [pending, setPending] = useState<PendingUserAction | null>(null);
   const [pendingBusy, setPendingBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [deletionRequest, setDeletionRequest] = useState<DeletionRequest | null>(null);
 
   const fetchRows = useCallback(async () => {
     setLoading(true);
@@ -406,7 +515,8 @@ export function PlatformUsersPage() {
           <h1 className="text-xl md:text-2xl font-bold">Users</h1>
         </div>
         <p className="text-muted-foreground text-sm">
-          Cross-tenant user directory. Force-logout invalidates every JWT for the user.
+          Cross-tenant user directory. Force-logout invalidates every JWT for the user. Accounts
+          scheduled for deletion and erased accounts show with Include inactive.
         </p>
       </div>
 
@@ -539,7 +649,7 @@ export function PlatformUsersPage() {
                   <RoleBadge user={u} />
                 </TableCell>
                 <TableCell align="center">
-                  <StatusBadge active={u.isActive} />
+                  <StatusBadge user={u} />
                 </TableCell>
                 <TableCell align="right">
                   <RowActions
@@ -550,6 +660,8 @@ export function PlatformUsersPage() {
                     onToggleActive={() => setPending({ kind: "toggle-active", user: u })}
                     onResetMfaDirect={() => setPending({ kind: "mfa-reset-direct", user: u })}
                     onRequestPeerMfaReset={() => setPending({ kind: "mfa-reset-peer", user: u })}
+                    onScheduleDeletion={() => setDeletionRequest({ kind: "schedule", user: u })}
+                    onChangeDeletion={(change) => setDeletionRequest({ kind: change, user: u })}
                   />
                 </TableCell>
               </TableRow>
@@ -594,6 +706,22 @@ export function PlatformUsersPage() {
 
       {createOpen && (
         <CreateUserDialog onClose={() => setCreateOpen(false)} onCreated={refreshAll} />
+      )}
+
+      {deletionRequest?.kind === "schedule" && (
+        <ScheduleUserDeletionDialog
+          user={deletionRequest.user}
+          onClose={() => setDeletionRequest(null)}
+          onDone={refreshAll}
+        />
+      )}
+      {deletionRequest && deletionRequest.kind !== "schedule" && (
+        <ChangeUserDeletionDialog
+          change={deletionRequest.kind}
+          user={deletionRequest.user}
+          onClose={() => setDeletionRequest(null)}
+          onDone={refreshAll}
+        />
       )}
 
       <ReasonDialog

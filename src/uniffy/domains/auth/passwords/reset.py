@@ -34,7 +34,7 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from uniffy.core.audit import client_ip_for_rate_limit, write_audit_event
+from uniffy.core.audit import client_ip_for_rate_limit, email_hash, write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.passwords.crypto import hash_password
 from uniffy.core.auth.revocation import mark_sessions_revoked, mark_token_version_revoked
@@ -47,6 +47,7 @@ from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.core.models.login.password_reset_token import PasswordResetToken
 from uniffy.core.models.login.user import User
 from uniffy.core.rate_limit import check_rate_limit
+from uniffy.core.users.deletion import pending_account_deletion, restorable_by_owner
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
 from uniffy.domains.mail.jobs.contracts import SEND_EMAIL
 from uniffy.domains.organizations.security import SecurityOperations
@@ -136,7 +137,7 @@ class PasswordResetOperations:
             return
 
         await check_rate_limit(
-            key=f"rl:auth:reset:email:{normalized}",
+            key=f"rl:auth:reset:email:{email_hash(normalized)}",
             limit=RESET_REQUEST_LIMIT_EMAIL,
             window_seconds=RESET_REQUEST_WINDOW_SECONDS,
             resource="password reset requests (per email)",
@@ -153,7 +154,7 @@ class PasswordResetOperations:
         user = (
             await self._session.execute(select(User).where(User.email == normalized))
         ).scalar_one_or_none()
-        if user is None or not user.is_active:
+        if user is None or not await self._may_reset(user):
             await write_audit_event(
                 self._session,
                 organization_id=None,
@@ -168,7 +169,9 @@ class PasswordResetOperations:
 
         primary_org_id, primary_org = await self._resolve_primary_org(user.id)
 
-        if primary_org_id is not None:
+        # An inactive account got this far because it awaits its erasure. The reset is the only way
+        # back into it for someone who forgot the password, so no organization can turn that off.
+        if primary_org_id is not None and user.is_active:
             security = await SecurityOperations(self._session).get(primary_org_id)
             if not security.password_reset_enabled:
                 await write_audit_event(
@@ -328,21 +331,31 @@ class PasswordResetOperations:
             raise PasswordResetTokenUsedError("Reset link has already been used")
         if token_record.expires_at < datetime.now(UTC):
             raise PasswordResetTokenExpiredError("Reset link has expired")
-        if not user.is_active:
+        if not await self._may_reset(user):
             raise PasswordResetTokenNotFoundError("Reset link is invalid")
         return token_record, user
+
+    async def _may_reset(self, user: User) -> bool:
+        """Without this path a forgotten password would end the chance to restore the account."""
+        if user.is_active:
+            return True
+        return restorable_by_owner(await pending_account_deletion(self._session, user.id))
 
     async def _resolve_primary_org(
         self,
         user_id: UUID,
     ) -> tuple[UUID | None, Organization | None]:
-        """Lowest-``joined_at`` active membership; falls back to ``(None, None)``."""
+        """Lowest-``joined_at`` active membership of an organization that still exists.
+
+        A deleted organization neither decides for the account nor sends its mail.
+        """
         result = await self._session.execute(
             select(OrganizationMember, Organization)
             .join(Organization, Organization.id == OrganizationMember.organization_id)
             .where(
                 OrganizationMember.user_id == user_id,
                 OrganizationMember.is_active.is_(True),
+                Organization.deleted_at.is_(None),
             )
             .order_by(OrganizationMember.joined_at.asc())
             .limit(1)

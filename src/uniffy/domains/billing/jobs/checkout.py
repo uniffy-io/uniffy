@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.models.billing import BillingAccount, BillingPlan
 from uniffy.core.models.login.organization import Organization
-from uniffy.core.models.login.user import User
 from uniffy.domains.billing.accounts import (
     get_billing_account,
     lock_billing_account,
@@ -26,6 +25,7 @@ from uniffy.domains.billing.config import (
     checkout_cancel_url,
     checkout_success_url,
 )
+from uniffy.domains.billing.contact import load_owner_contact, stage_contact_offered
 from uniffy.domains.billing.entitlements import account_seat_range
 from uniffy.domains.billing.errors import (
     BillingCheckoutPendingError,
@@ -95,9 +95,7 @@ async def start_checkout(
         offer = _CheckoutOffer(price, seats, return_to)
         reuse = await _settle_open_checkout(session, stripe, account, offer)
         if reuse is None and account.stripe_customer_id is None:
-            account.stripe_customer_id = await _create_customer(
-                session, stripe, organization_id, actor_user_id
-            )
+            account.stripe_customer_id = await _create_customer(session, stripe, organization_id)
             # The customer outlives a checkout that fails below.
             await session.commit()
             account = await stage_billing_account(session, organization_id)
@@ -362,17 +360,14 @@ def _clear_pending(account: BillingAccount) -> None:
 
 
 async def _create_customer(
-    session: AsyncSession,
-    stripe: StripeClient,
-    organization_id: UUID,
-    actor_user_id: UUID,
+    session: AsyncSession, stripe: StripeClient, organization_id: UUID
 ) -> str:
     name = await session.scalar(select(Organization.name).where(Organization.id == organization_id))
-    email = await session.scalar(select(User.email).where(User.id == actor_user_id))
+    contact = await load_owner_contact(session, organization_id)
     form = {
         "name": name,
         # Receipts go here; the owner changes it in the portal.
-        "email": email,
+        "email": contact.email,
         "metadata": {"organization_id": str(organization_id)},
     }
     customer = await stripe.create_customer(
@@ -384,6 +379,8 @@ async def _create_customer(
     customer_id = text(customer.get("id"))
     if customer_id is None:
         raise BillingProviderUnavailableError()
+    # Remembered as ours, so it is replaced when the organization changes hands.
+    await stage_contact_offered(session, organization_id, contact)
     logger.info("Stripe customer created", organization_id=str(organization_id))
     return customer_id
 

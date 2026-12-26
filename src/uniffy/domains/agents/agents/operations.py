@@ -14,10 +14,6 @@ from uniffy.core.audit.actions import Action
 from uniffy.core.avatars import delete_avatar as s3_delete_avatar
 from uniffy.core.avatars import upload_avatar as s3_upload_avatar
 from uniffy.core.content.base_operations import BaseContentOperations
-from uniffy.core.content.registry import (
-    register_content_loader,
-    register_manage_override,
-)
 from uniffy.core.errors import NotFoundError, ValidationError
 from uniffy.core.models.agents.agent import Agent
 from uniffy.core.models.agents.cron_task import AgentCronTask
@@ -29,7 +25,7 @@ from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.storage import ObjectStorage
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType
 from uniffy.core.users.cache import invalidate_agent_profile
-from uniffy.domains.agents.access import is_agents_builder, require_agents_builder
+from uniffy.domains.agents.access import require_agents_builder
 from uniffy.domains.agents.cache import (
     fetch_agent_row,
     invalidate_cached_agent,
@@ -46,6 +42,7 @@ from uniffy.domains.agents.providers.catalog import (
     validate_image_params,
     validate_model_params,
 )
+from uniffy.domains.agents.registration import register_agent_content
 from uniffy.domains.agents.rules.validation import validate_rule_selection
 from uniffy.domains.agents.skills.validation import validate_skill_selection
 from uniffy.domains.integrations.registry import get_integration_registry
@@ -185,6 +182,7 @@ class AgentOperations(BaseContentOperations[Agent]):
         session: AsyncSession,
         search_indexer: SearchIndexer | None = None,
     ) -> None:
+        register_agent_content()
         super().__init__(session, search_indexer)
 
     def _build_search_keywords(self, model: Agent) -> str:
@@ -1002,25 +1000,3 @@ class AgentOperations(BaseContentOperations[Agent]):
         existing = result.scalar_one_or_none()
         if existing:
             existing.is_default = False
-
-
-# Content loader registration
-
-
-async def _load_agent(
-    session: AsyncSession,
-    organization_id: UUID,
-    content_id: UUID,
-) -> Agent | None:
-    """Loader used by ``ContentMembersOperations`` to fetch an agent row."""
-    result = await session.execute(
-        select(Agent).where(
-            Agent.id == content_id,
-            Agent.organization_id == organization_id,
-        )
-    )
-    return result.scalar_one_or_none()
-
-
-register_content_loader(ContentType.AGENT, _load_agent)
-register_manage_override(ContentType.AGENT, is_agents_builder)

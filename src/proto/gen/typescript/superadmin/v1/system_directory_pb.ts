@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file superadmin/v1/system_directory.proto.
  */
 export const file_superadmin_v1_system_directory: GenFile = /*@__PURE__*/
-  fileDesc("CiRzdXBlcmFkbWluL3YxL3N5c3RlbV9kaXJlY3RvcnkucHJvdG8SDXN1cGVyYWRtaW4udjEihQQKG1BsYXRmb3JtT3JnYW5pemF0aW9uU3VtbWFyeRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBHNsdWcYAyABKAkSDAoEcGxhbhgEIAEoCRIUCgxtZW1iZXJfY291bnQYBSABKAUSGgoSbWFpbF9jb25maWdfc291cmNlGAYgASgJEhoKEmVuY3J5cHRpb25fdmVyc2lvbhgHIAEoBRI5ChBsYXN0X2FjdGl2aXR5X2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBEjYKDWxhc3RfbG9naW5fYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESFAoMaXNfc3VzcGVuZGVkGAogASgIEjMKCmRlbGV0ZWRfYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAKIAQESMQoIcHVyZ2VfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAOIAQESLgoKY3JlYXRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCEwoRX2xhc3RfYWN0aXZpdHlfYXRCEAoOX2xhc3RfbG9naW5fYXRCDQoLX2RlbGV0ZWRfYXRCCwoJX3B1cmdlX2F0Ir4CChpQbGF0Zm9ybU9yZ2FuaXphdGlvbkRldGFpbBI7CgdzdW1tYXJ5GAEgASgLMiouc3VwZXJhZG1pbi52MS5QbGF0Zm9ybU9yZ2FuaXphdGlvblN1bW1hcnkSDgoGZG9tYWluGAIgASgJEhAKCGxvZ29fdXJsGAMgASgJEi8KBm93bmVycxgEIAMoCzIfLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1PcmdPd25lchIeChFzdXNwZW5zaW9uX3JlYXNvbhgFIAEoCUgAiAEBEhwKD2RlbGV0aW9uX3JlYXNvbhgGIAEoCUgBiAEBEhgKC21heF9tZW1iZXJzGAcgASgFSAKIAQFCFAoSX3N1c3BlbnNpb25fcmVhc29uQhIKEF9kZWxldGlvbl9yZWFzb25CDgoMX21heF9tZW1iZXJzIocBChBQbGF0Zm9ybU9yZ093bmVyEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSFgoJZnVsbF9uYW1lGAMgASgJSACIAQESLQoJam9pbmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIMCgpfZnVsbF9uYW1lItoCChNQbGF0Zm9ybVVzZXJTdW1tYXJ5EgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHVzZXJuYW1lGAMgASgJEhYKCWZ1bGxfbmFtZRgEIAEoCUgAiAEBEhEKCWlzX2FjdGl2ZRgFIAEoCBIXCg9pc19zeXN0ZW1fYWRtaW4YBiABKAgSFgoOZW1haWxfdmVyaWZpZWQYByABKAgSEwoLbWZhX2VuYWJsZWQYCCABKAgSHQoVb3JnX21lbWJlcnNoaXBzX2NvdW50GAkgASgFEjYKDWxhc3RfbG9naW5fYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESLgoKY3JlYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCDAoKX2Z1bGxfbmFtZUIQCg5fbGFzdF9sb2dpbl9hdCKFAQoSUGxhdGZvcm1Vc2VyRGV0YWlsEjMKB3N1bW1hcnkYASABKAsyIi5zdXBlcmFkbWluLnYxLlBsYXRmb3JtVXNlclN1bW1hcnkSOgoLbWVtYmVyc2hpcHMYAiADKAsyJS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtVXNlck1lbWJlcnNoaXAikQIKFlBsYXRmb3JtVXNlck1lbWJlcnNoaXASFwoPb3JnYW5pemF0aW9uX2lkGAEgASgJEhkKEW9yZ2FuaXphdGlvbl9uYW1lGAIgASgJEhkKEW9yZ2FuaXphdGlvbl9zbHVnGAMgASgJEgwKBHJvbGUYBCABKAkSLQoJam9pbmVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglpc19hY3RpdmUYBiABKAgSFAoMaXNfc3VzcGVuZGVkGAcgASgIEjMKCmRlbGV0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQFCDQoLX2RlbGV0ZWRfYXQifAoYTGlzdE9yZ2FuaXphdGlvbnNSZXF1ZXN0EgwKBHBhZ2UYASABKAUSEQoJcGFnZV9zaXplGAIgASgFEg4KBnNlYXJjaBgDIAEoCRIXCg9pbmNsdWRlX2RlbGV0ZWQYBCABKAgSFgoOb25seV9zdXNwZW5kZWQYBSABKAgilAEKGUxpc3RPcmdhbml6YXRpb25zUmVzcG9uc2USQQoNb3JnYW5pemF0aW9ucxgBIAMoCzIqLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Pcmdhbml6YXRpb25TdW1tYXJ5EhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFIjEKFkdldE9yZ2FuaXphdGlvblJlcXVlc3QSFwoPb3JnYW5pemF0aW9uX2lkGAEgASgJIloKF0dldE9yZ2FuaXphdGlvblJlc3BvbnNlEj8KDG9yZ2FuaXphdGlvbhgBIAEoCzIpLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Pcmdhbml6YXRpb25EZXRhaWwiagoZQ3JlYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIMCgRuYW1lGAEgASgJEgwKBHNsdWcYAiABKAkSEwoLb3duZXJfZW1haWwYAyABKAkSDgoGZG9tYWluGAQgASgJEgwKBHBsYW4YBSABKAkiXQoaQ3JlYXRlT3JnYW5pemF0aW9uUmVzcG9uc2USPwoMb3JnYW5pemF0aW9uGAEgASgLMikuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybU9yZ2FuaXphdGlvbkRldGFpbCLiAQoZVXBkYXRlT3JnYW5pemF0aW9uUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSEQoEbmFtZRgCIAEoCUgAiAEBEhEKBHNsdWcYAyABKAlIAYgBARITCgZkb21haW4YBCABKAlIAogBARIRCgRwbGFuGAUgASgJSAOIAQESGAoLbWF4X21lbWJlcnMYBiABKAVIBIgBARIOCgZyZWFzb24YByABKAlCBwoFX25hbWVCBwoFX3NsdWdCCQoHX2RvbWFpbkIHCgVfcGxhbkIOCgxfbWF4X21lbWJlcnMiXQoaVXBkYXRlT3JnYW5pemF0aW9uUmVzcG9uc2USPwoMb3JnYW5pemF0aW9uGAEgASgLMikuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybU9yZ2FuaXphdGlvbkRldGFpbCJFChpTdXNwZW5kT3JnYW5pemF0aW9uUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSDgoGcmVhc29uGAIgASgJIl4KG1N1c3BlbmRPcmdhbml6YXRpb25SZXNwb25zZRI/Cgxvcmdhbml6YXRpb24YASABKAsyKS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtT3JnYW5pemF0aW9uRGV0YWlsIkcKHFVuc3VzcGVuZE9yZ2FuaXphdGlvblJlcXVlc3QSFwoPb3JnYW5pemF0aW9uX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSJgCh1VbnN1c3BlbmRPcmdhbml6YXRpb25SZXNwb25zZRI/Cgxvcmdhbml6YXRpb24YASABKAsyKS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtT3JnYW5pemF0aW9uRGV0YWlsIloKGURlbGV0ZU9yZ2FuaXphdGlvblJlcXVlc3QSFwoPb3JnYW5pemF0aW9uX2lkGAEgASgJEhQKDGNvbmZpcm1fc2x1ZxgCIAEoCRIOCgZyZWFzb24YAyABKAkiXQoaRGVsZXRlT3JnYW5pemF0aW9uUmVzcG9uc2USPwoMb3JnYW5pemF0aW9uGAEgASgLMikuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybU9yZ2FuaXphdGlvbkRldGFpbCJFChpSZXN0b3JlT3JnYW5pemF0aW9uUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSDgoGcmVhc29uGAIgASgJIl4KG1Jlc3RvcmVPcmdhbml6YXRpb25SZXNwb25zZRI/Cgxvcmdhbml6YXRpb24YASABKAsyKS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtT3JnYW5pemF0aW9uRGV0YWlsInkKEExpc3RVc2Vyc1JlcXVlc3QSDAoEcGFnZRgBIAEoBRIRCglwYWdlX3NpemUYAiABKAUSDgoGc2VhcmNoGAMgASgJEhgKEGluY2x1ZGVfaW5hY3RpdmUYBCABKAgSGgoSb25seV9zeXN0ZW1fYWRtaW5zGAUgASgIInwKEUxpc3RVc2Vyc1Jlc3BvbnNlEjEKBXVzZXJzGAEgAygLMiIuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybVVzZXJTdW1tYXJ5EhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFIs4BChFDcmVhdGVVc2VyUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCgh1c2VybmFtZRgCIAEoCRIRCglmdWxsX25hbWUYAyABKAkSEAoIcGFzc3dvcmQYBCABKAkSFgoOZW1haWxfdmVyaWZpZWQYBSABKAgSFwoPaXNfc3lzdGVtX2FkbWluGAYgASgIEhcKD29yZ2FuaXphdGlvbl9pZBgHIAEoCRIZChFvcmdhbml6YXRpb25fcm9sZRgIIAEoCRIOCgZyZWFzb24YCSABKAkiRQoSQ3JlYXRlVXNlclJlc3BvbnNlEi8KBHVzZXIYASABKAsyIS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtVXNlckRldGFpbCKWAgoRVXBkYXRlVXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRISCgVlbWFpbBgCIAEoCUgAiAEBEhUKCHVzZXJuYW1lGAMgASgJSAGIAQESFgoJZnVsbF9uYW1lGAQgASgJSAKIAQESFgoJaXNfYWN0aXZlGAUgASgISAOIAQESGwoOZW1haWxfdmVyaWZpZWQYBiABKAhIBIgBARIVCghwYXNzd29yZBgHIAEoCUgFiAEBEg4KBnJlYXNvbhgIIAEoCUIICgZfZW1haWxCCwoJX3VzZXJuYW1lQgwKCl9mdWxsX25hbWVCDAoKX2lzX2FjdGl2ZUIRCg9fZW1haWxfdmVyaWZpZWRCCwoJX3Bhc3N3b3JkIkUKElVwZGF0ZVVzZXJSZXNwb25zZRIvCgR1c2VyGAEgASgLMiEuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybVVzZXJEZXRhaWwiIQoOR2V0VXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSJCCg9HZXRVc2VyUmVzcG9uc2USLwoEdXNlchgBIAEoCzIhLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Vc2VyRGV0YWlsIjkKFkZvcmNlTG9nb3V0VXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiGQoXRm9yY2VMb2dvdXRVc2VyUmVzcG9uc2UiUQoVU2V0U3lzdGVtQWRtaW5SZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSFwoPaXNfc3lzdGVtX2FkbWluGAIgASgIEg4KBnJlYXNvbhgDIAEoCSJJChZTZXRTeXN0ZW1BZG1pblJlc3BvbnNlEi8KBHVzZXIYASABKAsyIS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtVXNlckRldGFpbDKHBwoaU3lzdGVtT3JnYW5pemF0aW9uc1NlcnZpY2USaAoRTGlzdE9yZ2FuaXphdGlvbnMSJy5zdXBlcmFkbWluLnYxLkxpc3RPcmdhbml6YXRpb25zUmVxdWVzdBooLnN1cGVyYWRtaW4udjEuTGlzdE9yZ2FuaXphdGlvbnNSZXNwb25zZSIAEmIKD0dldE9yZ2FuaXphdGlvbhIlLnN1cGVyYWRtaW4udjEuR2V0T3JnYW5pemF0aW9uUmVxdWVzdBomLnN1cGVyYWRtaW4udjEuR2V0T3JnYW5pemF0aW9uUmVzcG9uc2UiABJrChJDcmVhdGVPcmdhbml6YXRpb24SKC5zdXBlcmFkbWluLnYxLkNyZWF0ZU9yZ2FuaXphdGlvblJlcXVlc3QaKS5zdXBlcmFkbWluLnYxLkNyZWF0ZU9yZ2FuaXphdGlvblJlc3BvbnNlIgASawoSVXBkYXRlT3JnYW5pemF0aW9uEiguc3VwZXJhZG1pbi52MS5VcGRhdGVPcmdhbml6YXRpb25SZXF1ZXN0Gikuc3VwZXJhZG1pbi52MS5VcGRhdGVPcmdhbml6YXRpb25SZXNwb25zZSIAEm4KE1N1c3BlbmRPcmdhbml6YXRpb24SKS5zdXBlcmFkbWluLnYxLlN1c3BlbmRPcmdhbml6YXRpb25SZXF1ZXN0Giouc3VwZXJhZG1pbi52MS5TdXNwZW5kT3JnYW5pemF0aW9uUmVzcG9uc2UiABJ0ChVVbnN1c3BlbmRPcmdhbml6YXRpb24SKy5zdXBlcmFkbWluLnYxLlVuc3VzcGVuZE9yZ2FuaXphdGlvblJlcXVlc3QaLC5zdXBlcmFkbWluLnYxLlVuc3VzcGVuZE9yZ2FuaXphdGlvblJlc3BvbnNlIgASawoSRGVsZXRlT3JnYW5pemF0aW9uEiguc3VwZXJhZG1pbi52MS5EZWxldGVPcmdhbml6YXRpb25SZXF1ZXN0Gikuc3VwZXJhZG1pbi52MS5EZWxldGVPcmdhbml6YXRpb25SZXNwb25zZSIAEm4KE1Jlc3RvcmVPcmdhbml6YXRpb24SKS5zdXBlcmFkbWluLnYxLlJlc3RvcmVPcmdhbml6YXRpb25SZXF1ZXN0Giouc3VwZXJhZG1pbi52MS5SZXN0b3JlT3JnYW5pemF0aW9uUmVzcG9uc2UiADKhBAoSU3lzdGVtVXNlcnNTZXJ2aWNlElAKCUxpc3RVc2VycxIfLnN1cGVyYWRtaW4udjEuTGlzdFVzZXJzUmVxdWVzdBogLnN1cGVyYWRtaW4udjEuTGlzdFVzZXJzUmVzcG9uc2UiABJKCgdHZXRVc2VyEh0uc3VwZXJhZG1pbi52MS5HZXRVc2VyUmVxdWVzdBoeLnN1cGVyYWRtaW4udjEuR2V0VXNlclJlc3BvbnNlIgASUwoKQ3JlYXRlVXNlchIgLnN1cGVyYWRtaW4udjEuQ3JlYXRlVXNlclJlcXVlc3QaIS5zdXBlcmFkbWluLnYxLkNyZWF0ZVVzZXJSZXNwb25zZSIAElMKClVwZGF0ZVVzZXISIC5zdXBlcmFkbWluLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GiEuc3VwZXJhZG1pbi52MS5VcGRhdGVVc2VyUmVzcG9uc2UiABJiCg9Gb3JjZUxvZ291dFVzZXISJS5zdXBlcmFkbWluLnYxLkZvcmNlTG9nb3V0VXNlclJlcXVlc3QaJi5zdXBlcmFkbWluLnYxLkZvcmNlTG9nb3V0VXNlclJlc3BvbnNlIgASXwoOU2V0U3lzdGVtQWRtaW4SJC5zdXBlcmFkbWluLnYxLlNldFN5c3RlbUFkbWluUmVxdWVzdBolLnN1cGVyYWRtaW4udjEuU2V0U3lzdGVtQWRtaW5SZXNwb25zZSIAQkFaP2dpdGh1Yi5jb20vdW5pZmZ5LWlvL3VuaWZmeS1wcm90by1nby9zdXBlcmFkbWluL3YxO3N1cGVyYWRtaW52MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("CiRzdXBlcmFkbWluL3YxL3N5c3RlbV9kaXJlY3RvcnkucHJvdG8SDXN1cGVyYWRtaW4udjEihQQKG1BsYXRmb3JtT3JnYW5pemF0aW9uU3VtbWFyeRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBHNsdWcYAyABKAkSDAoEcGxhbhgEIAEoCRIUCgxtZW1iZXJfY291bnQYBSABKAUSGgoSbWFpbF9jb25maWdfc291cmNlGAYgASgJEhoKEmVuY3J5cHRpb25fdmVyc2lvbhgHIAEoBRI5ChBsYXN0X2FjdGl2aXR5X2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBEjYKDWxhc3RfbG9naW5fYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESFAoMaXNfc3VzcGVuZGVkGAogASgIEjMKCmRlbGV0ZWRfYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAKIAQESMQoIcHVyZ2VfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAOIAQESLgoKY3JlYXRlZF9hdBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCEwoRX2xhc3RfYWN0aXZpdHlfYXRCEAoOX2xhc3RfbG9naW5fYXRCDQoLX2RlbGV0ZWRfYXRCCwoJX3B1cmdlX2F0Ir4CChpQbGF0Zm9ybU9yZ2FuaXphdGlvbkRldGFpbBI7CgdzdW1tYXJ5GAEgASgLMiouc3VwZXJhZG1pbi52MS5QbGF0Zm9ybU9yZ2FuaXphdGlvblN1bW1hcnkSDgoGZG9tYWluGAIgASgJEhAKCGxvZ29fdXJsGAMgASgJEi8KBm93bmVycxgEIAMoCzIfLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1PcmdPd25lchIeChFzdXNwZW5zaW9uX3JlYXNvbhgFIAEoCUgAiAEBEhwKD2RlbGV0aW9uX3JlYXNvbhgGIAEoCUgBiAEBEhgKC21heF9tZW1iZXJzGAcgASgFSAKIAQFCFAoSX3N1c3BlbnNpb25fcmVhc29uQhIKEF9kZWxldGlvbl9yZWFzb25CDgoMX21heF9tZW1iZXJzIocBChBQbGF0Zm9ybU9yZ093bmVyEg8KB3VzZXJfaWQYASABKAkSDQoFZW1haWwYAiABKAkSFgoJZnVsbF9uYW1lGAMgASgJSACIAQESLQoJam9pbmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIMCgpfZnVsbF9uYW1lIsEEChNQbGF0Zm9ybVVzZXJTdW1tYXJ5EgoKAmlkGAEgASgJEg0KBWVtYWlsGAIgASgJEhAKCHVzZXJuYW1lGAMgASgJEhYKCWZ1bGxfbmFtZRgEIAEoCUgAiAEBEhEKCWlzX2FjdGl2ZRgFIAEoCBIXCg9pc19zeXN0ZW1fYWRtaW4YBiABKAgSFgoOZW1haWxfdmVyaWZpZWQYByABKAgSEwoLbWZhX2VuYWJsZWQYCCABKAgSHQoVb3JnX21lbWJlcnNoaXBzX2NvdW50GAkgASgFEjYKDWxhc3RfbG9naW5fYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAGIAQESLgoKY3JlYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASPwoWZGVsZXRpb25fc2NoZWR1bGVkX2ZvchgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAogBARIyCgllcmFzZWRfYXQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAOIAQESOgoIZGVsZXRpb24YDiABKAsyIy5zdXBlcmFkbWluLnYxLlBsYXRmb3JtVXNlckRlbGV0aW9uSASIAQFCDAoKX2Z1bGxfbmFtZUIQCg5fbGFzdF9sb2dpbl9hdEIZChdfZGVsZXRpb25fc2NoZWR1bGVkX2ZvckIMCgpfZXJhc2VkX2F0QgsKCV9kZWxldGlvbiKiAgoUUGxhdGZvcm1Vc2VyRGVsZXRpb24SDwoHZXJhc2luZxgBIAEoCBIzCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBEhAKCGF0dGVtcHRzGAMgASgFEhkKDGxhc3RfZmFpbHVyZRgEIAEoCUgBiAEBEg8KB292ZXJkdWUYBSABKAgSMAoHaGVsZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAogBARIYCgtob2xkX3JlYXNvbhgHIAEoCUgDiAEBQg0KC19zdGFydGVkX2F0Qg8KDV9sYXN0X2ZhaWx1cmVCCgoIX2hlbGRfYXRCDgoMX2hvbGRfcmVhc29uIoUBChJQbGF0Zm9ybVVzZXJEZXRhaWwSMwoHc3VtbWFyeRgBIAEoCzIiLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Vc2VyU3VtbWFyeRI6CgttZW1iZXJzaGlwcxgCIAMoCzIlLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Vc2VyTWVtYmVyc2hpcCKRAgoWUGxhdGZvcm1Vc2VyTWVtYmVyc2hpcBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSGQoRb3JnYW5pemF0aW9uX25hbWUYAiABKAkSGQoRb3JnYW5pemF0aW9uX3NsdWcYAyABKAkSDAoEcm9sZRgEIAEoCRItCglqb2luZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWlzX2FjdGl2ZRgGIAEoCBIUCgxpc19zdXNwZW5kZWQYByABKAgSMwoKZGVsZXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAIgBAUINCgtfZGVsZXRlZF9hdCJ8ChhMaXN0T3JnYW5pemF0aW9uc1JlcXVlc3QSDAoEcGFnZRgBIAEoBRIRCglwYWdlX3NpemUYAiABKAUSDgoGc2VhcmNoGAMgASgJEhcKD2luY2x1ZGVfZGVsZXRlZBgEIAEoCBIWCg5vbmx5X3N1c3BlbmRlZBgFIAEoCCKUAQoZTGlzdE9yZ2FuaXphdGlvbnNSZXNwb25zZRJBCg1vcmdhbml6YXRpb25zGAEgAygLMiouc3VwZXJhZG1pbi52MS5QbGF0Zm9ybU9yZ2FuaXphdGlvblN1bW1hcnkSEwoLdG90YWxfY291bnQYAiABKAUSDAoEcGFnZRgDIAEoBRIRCglwYWdlX3NpemUYBCABKAUiMQoWR2V0T3JnYW5pemF0aW9uUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkiWgoXR2V0T3JnYW5pemF0aW9uUmVzcG9uc2USPwoMb3JnYW5pemF0aW9uGAEgASgLMikuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybU9yZ2FuaXphdGlvbkRldGFpbCJqChlDcmVhdGVPcmdhbml6YXRpb25SZXF1ZXN0EgwKBG5hbWUYASABKAkSDAoEc2x1ZxgCIAEoCRITCgtvd25lcl9lbWFpbBgDIAEoCRIOCgZkb21haW4YBCABKAkSDAoEcGxhbhgFIAEoCSJdChpDcmVhdGVPcmdhbml6YXRpb25SZXNwb25zZRI/Cgxvcmdhbml6YXRpb24YASABKAsyKS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtT3JnYW5pemF0aW9uRGV0YWlsIuIBChlVcGRhdGVPcmdhbml6YXRpb25SZXF1ZXN0EhcKD29yZ2FuaXphdGlvbl9pZBgBIAEoCRIRCgRuYW1lGAIgASgJSACIAQESEQoEc2x1ZxgDIAEoCUgBiAEBEhMKBmRvbWFpbhgEIAEoCUgCiAEBEhEKBHBsYW4YBSABKAlIA4gBARIYCgttYXhfbWVtYmVycxgGIAEoBUgEiAEBEg4KBnJlYXNvbhgHIAEoCUIHCgVfbmFtZUIHCgVfc2x1Z0IJCgdfZG9tYWluQgcKBV9wbGFuQg4KDF9tYXhfbWVtYmVycyJdChpVcGRhdGVPcmdhbml6YXRpb25SZXNwb25zZRI/Cgxvcmdhbml6YXRpb24YASABKAsyKS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtT3JnYW5pemF0aW9uRGV0YWlsIkUKGlN1c3BlbmRPcmdhbml6YXRpb25SZXF1ZXN0EhcKD29yZ2FuaXphdGlvbl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiXgobU3VzcGVuZE9yZ2FuaXphdGlvblJlc3BvbnNlEj8KDG9yZ2FuaXphdGlvbhgBIAEoCzIpLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Pcmdhbml6YXRpb25EZXRhaWwiRwocVW5zdXNwZW5kT3JnYW5pemF0aW9uUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSDgoGcmVhc29uGAIgASgJImAKHVVuc3VzcGVuZE9yZ2FuaXphdGlvblJlc3BvbnNlEj8KDG9yZ2FuaXphdGlvbhgBIAEoCzIpLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Pcmdhbml6YXRpb25EZXRhaWwiWgoZRGVsZXRlT3JnYW5pemF0aW9uUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSFAoMY29uZmlybV9zbHVnGAIgASgJEg4KBnJlYXNvbhgDIAEoCSJdChpEZWxldGVPcmdhbml6YXRpb25SZXNwb25zZRI/Cgxvcmdhbml6YXRpb24YASABKAsyKS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtT3JnYW5pemF0aW9uRGV0YWlsIkUKGlJlc3RvcmVPcmdhbml6YXRpb25SZXF1ZXN0EhcKD29yZ2FuaXphdGlvbl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiXgobUmVzdG9yZU9yZ2FuaXphdGlvblJlc3BvbnNlEj8KDG9yZ2FuaXphdGlvbhgBIAEoCzIpLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Pcmdhbml6YXRpb25EZXRhaWwi8AEKJFRyYW5zZmVyT3JnYW5pemF0aW9uT3duZXJzaGlwUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSGQoRbmV3X293bmVyX3VzZXJfaWQYAiABKAkSDgoGcmVhc29uGAMgASgJEhAKCHBhc3N3b3JkGAQgASgJEh8KEnNlY29uZF9mYWN0b3JfY29kZRgFIAEoCUgAiAEBEiEKFHNlY29uZF9mYWN0b3JfbWV0aG9kGAYgASgJSAGIAQFCFQoTX3NlY29uZF9mYWN0b3JfY29kZUIXChVfc2Vjb25kX2ZhY3Rvcl9tZXRob2QiaAolVHJhbnNmZXJPcmdhbml6YXRpb25Pd25lcnNoaXBSZXNwb25zZRI/Cgxvcmdhbml6YXRpb24YASABKAsyKS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtT3JnYW5pemF0aW9uRGV0YWlsInkKEExpc3RVc2Vyc1JlcXVlc3QSDAoEcGFnZRgBIAEoBRIRCglwYWdlX3NpemUYAiABKAUSDgoGc2VhcmNoGAMgASgJEhgKEGluY2x1ZGVfaW5hY3RpdmUYBCABKAgSGgoSb25seV9zeXN0ZW1fYWRtaW5zGAUgASgIInwKEUxpc3RVc2Vyc1Jlc3BvbnNlEjEKBXVzZXJzGAEgAygLMiIuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybVVzZXJTdW1tYXJ5EhMKC3RvdGFsX2NvdW50GAIgASgFEgwKBHBhZ2UYAyABKAUSEQoJcGFnZV9zaXplGAQgASgFIs4BChFDcmVhdGVVc2VyUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCgh1c2VybmFtZRgCIAEoCRIRCglmdWxsX25hbWUYAyABKAkSEAoIcGFzc3dvcmQYBCABKAkSFgoOZW1haWxfdmVyaWZpZWQYBSABKAgSFwoPaXNfc3lzdGVtX2FkbWluGAYgASgIEhcKD29yZ2FuaXphdGlvbl9pZBgHIAEoCRIZChFvcmdhbml6YXRpb25fcm9sZRgIIAEoCRIOCgZyZWFzb24YCSABKAkiRQoSQ3JlYXRlVXNlclJlc3BvbnNlEi8KBHVzZXIYASABKAsyIS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtVXNlckRldGFpbCKWAgoRVXBkYXRlVXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRISCgVlbWFpbBgCIAEoCUgAiAEBEhUKCHVzZXJuYW1lGAMgASgJSAGIAQESFgoJZnVsbF9uYW1lGAQgASgJSAKIAQESFgoJaXNfYWN0aXZlGAUgASgISAOIAQESGwoOZW1haWxfdmVyaWZpZWQYBiABKAhIBIgBARIVCghwYXNzd29yZBgHIAEoCUgFiAEBEg4KBnJlYXNvbhgIIAEoCUIICgZfZW1haWxCCwoJX3VzZXJuYW1lQgwKCl9mdWxsX25hbWVCDAoKX2lzX2FjdGl2ZUIRCg9fZW1haWxfdmVyaWZpZWRCCwoJX3Bhc3N3b3JkIkUKElVwZGF0ZVVzZXJSZXNwb25zZRIvCgR1c2VyGAEgASgLMiEuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybVVzZXJEZXRhaWwiIQoOR2V0VXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSJCCg9HZXRVc2VyUmVzcG9uc2USLwoEdXNlchgBIAEoCzIhLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Vc2VyRGV0YWlsIjkKFkZvcmNlTG9nb3V0VXNlclJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiGQoXRm9yY2VMb2dvdXRVc2VyUmVzcG9uc2UiiwIKG1NjaGVkdWxlVXNlckRlbGV0aW9uUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCRISCgpza2lwX2dyYWNlGAMgASgIEh8KF2RlbGV0ZV9hdXRob3JlZF9jb250ZW50GAQgASgIEhUKCHBhc3N3b3JkGAUgASgJSACIAQESHwoSc2Vjb25kX2ZhY3Rvcl9jb2RlGAYgASgJSAGIAQESIQoUc2Vjb25kX2ZhY3Rvcl9tZXRob2QYByABKAlIAogBAUILCglfcGFzc3dvcmRCFQoTX3NlY29uZF9mYWN0b3JfY29kZUIXChVfc2Vjb25kX2ZhY3Rvcl9tZXRob2QiTwocU2NoZWR1bGVVc2VyRGVsZXRpb25SZXNwb25zZRIvCgR1c2VyGAEgASgLMiEuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybVVzZXJEZXRhaWwiPAoZQ2FuY2VsVXNlckRlbGV0aW9uUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSJNChpDYW5jZWxVc2VyRGVsZXRpb25SZXNwb25zZRIvCgR1c2VyGAEgASgLMiEuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybVVzZXJEZXRhaWwiOgoXSG9sZFVzZXJEZWxldGlvblJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiSwoYSG9sZFVzZXJEZWxldGlvblJlc3BvbnNlEi8KBHVzZXIYASABKAsyIS5zdXBlcmFkbWluLnYxLlBsYXRmb3JtVXNlckRldGFpbCI9ChpSZWxlYXNlVXNlckRlbGV0aW9uUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSJOChtSZWxlYXNlVXNlckRlbGV0aW9uUmVzcG9uc2USLwoEdXNlchgBIAEoCzIhLnN1cGVyYWRtaW4udjEuUGxhdGZvcm1Vc2VyRGV0YWlsIlEKFVNldFN5c3RlbUFkbWluUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEhcKD2lzX3N5c3RlbV9hZG1pbhgCIAEoCBIOCgZyZWFzb24YAyABKAkiSQoWU2V0U3lzdGVtQWRtaW5SZXNwb25zZRIvCgR1c2VyGAEgASgLMiEuc3VwZXJhZG1pbi52MS5QbGF0Zm9ybVVzZXJEZXRhaWwylggKGlN5c3RlbU9yZ2FuaXphdGlvbnNTZXJ2aWNlEmgKEUxpc3RPcmdhbml6YXRpb25zEicuc3VwZXJhZG1pbi52MS5MaXN0T3JnYW5pemF0aW9uc1JlcXVlc3QaKC5zdXBlcmFkbWluLnYxLkxpc3RPcmdhbml6YXRpb25zUmVzcG9uc2UiABJiCg9HZXRPcmdhbml6YXRpb24SJS5zdXBlcmFkbWluLnYxLkdldE9yZ2FuaXphdGlvblJlcXVlc3QaJi5zdXBlcmFkbWluLnYxLkdldE9yZ2FuaXphdGlvblJlc3BvbnNlIgASawoSQ3JlYXRlT3JnYW5pemF0aW9uEiguc3VwZXJhZG1pbi52MS5DcmVhdGVPcmdhbml6YXRpb25SZXF1ZXN0Gikuc3VwZXJhZG1pbi52MS5DcmVhdGVPcmdhbml6YXRpb25SZXNwb25zZSIAEmsKElVwZGF0ZU9yZ2FuaXphdGlvbhIoLnN1cGVyYWRtaW4udjEuVXBkYXRlT3JnYW5pemF0aW9uUmVxdWVzdBopLnN1cGVyYWRtaW4udjEuVXBkYXRlT3JnYW5pemF0aW9uUmVzcG9uc2UiABJuChNTdXNwZW5kT3JnYW5pemF0aW9uEikuc3VwZXJhZG1pbi52MS5TdXNwZW5kT3JnYW5pemF0aW9uUmVxdWVzdBoqLnN1cGVyYWRtaW4udjEuU3VzcGVuZE9yZ2FuaXphdGlvblJlc3BvbnNlIgASdAoVVW5zdXNwZW5kT3JnYW5pemF0aW9uEisuc3VwZXJhZG1pbi52MS5VbnN1c3BlbmRPcmdhbml6YXRpb25SZXF1ZXN0Giwuc3VwZXJhZG1pbi52MS5VbnN1c3BlbmRPcmdhbml6YXRpb25SZXNwb25zZSIAEmsKEkRlbGV0ZU9yZ2FuaXphdGlvbhIoLnN1cGVyYWRtaW4udjEuRGVsZXRlT3JnYW5pemF0aW9uUmVxdWVzdBopLnN1cGVyYWRtaW4udjEuRGVsZXRlT3JnYW5pemF0aW9uUmVzcG9uc2UiABJuChNSZXN0b3JlT3JnYW5pemF0aW9uEikuc3VwZXJhZG1pbi52MS5SZXN0b3JlT3JnYW5pemF0aW9uUmVxdWVzdBoqLnN1cGVyYWRtaW4udjEuUmVzdG9yZU9yZ2FuaXphdGlvblJlc3BvbnNlIgASjAEKHVRyYW5zZmVyT3JnYW5pemF0aW9uT3duZXJzaGlwEjMuc3VwZXJhZG1pbi52MS5UcmFuc2Zlck9yZ2FuaXphdGlvbk93bmVyc2hpcFJlcXVlc3QaNC5zdXBlcmFkbWluLnYxLlRyYW5zZmVyT3JnYW5pemF0aW9uT3duZXJzaGlwUmVzcG9uc2UiADLYBwoSU3lzdGVtVXNlcnNTZXJ2aWNlElAKCUxpc3RVc2VycxIfLnN1cGVyYWRtaW4udjEuTGlzdFVzZXJzUmVxdWVzdBogLnN1cGVyYWRtaW4udjEuTGlzdFVzZXJzUmVzcG9uc2UiABJKCgdHZXRVc2VyEh0uc3VwZXJhZG1pbi52MS5HZXRVc2VyUmVxdWVzdBoeLnN1cGVyYWRtaW4udjEuR2V0VXNlclJlc3BvbnNlIgASUwoKQ3JlYXRlVXNlchIgLnN1cGVyYWRtaW4udjEuQ3JlYXRlVXNlclJlcXVlc3QaIS5zdXBlcmFkbWluLnYxLkNyZWF0ZVVzZXJSZXNwb25zZSIAElMKClVwZGF0ZVVzZXISIC5zdXBlcmFkbWluLnYxLlVwZGF0ZVVzZXJSZXF1ZXN0GiEuc3VwZXJhZG1pbi52MS5VcGRhdGVVc2VyUmVzcG9uc2UiABJiCg9Gb3JjZUxvZ291dFVzZXISJS5zdXBlcmFkbWluLnYxLkZvcmNlTG9nb3V0VXNlclJlcXVlc3QaJi5zdXBlcmFkbWluLnYxLkZvcmNlTG9nb3V0VXNlclJlc3BvbnNlIgASXwoOU2V0U3lzdGVtQWRtaW4SJC5zdXBlcmFkbWluLnYxLlNldFN5c3RlbUFkbWluUmVxdWVzdBolLnN1cGVyYWRtaW4udjEuU2V0U3lzdGVtQWRtaW5SZXNwb25zZSIAEnEKFFNjaGVkdWxlVXNlckRlbGV0aW9uEiouc3VwZXJhZG1pbi52MS5TY2hlZHVsZVVzZXJEZWxldGlvblJlcXVlc3QaKy5zdXBlcmFkbWluLnYxLlNjaGVkdWxlVXNlckRlbGV0aW9uUmVzcG9uc2UiABJrChJDYW5jZWxVc2VyRGVsZXRpb24SKC5zdXBlcmFkbWluLnYxLkNhbmNlbFVzZXJEZWxldGlvblJlcXVlc3QaKS5zdXBlcmFkbWluLnYxLkNhbmNlbFVzZXJEZWxldGlvblJlc3BvbnNlIgASZQoQSG9sZFVzZXJEZWxldGlvbhImLnN1cGVyYWRtaW4udjEuSG9sZFVzZXJEZWxldGlvblJlcXVlc3QaJy5zdXBlcmFkbWluLnYxLkhvbGRVc2VyRGVsZXRpb25SZXNwb25zZSIAEm4KE1JlbGVhc2VVc2VyRGVsZXRpb24SKS5zdXBlcmFkbWluLnYxLlJlbGVhc2VVc2VyRGVsZXRpb25SZXF1ZXN0Giouc3VwZXJhZG1pbi52MS5SZWxlYXNlVXNlckRlbGV0aW9uUmVzcG9uc2UiAEJBWj9naXRodWIuY29tL3VuaWZmeS1pby91bmlmZnktcHJvdG8tZ28vc3VwZXJhZG1pbi92MTtzdXBlcmFkbWludjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * One row in the cross-tenant organizations table.
@@ -273,6 +273,27 @@ export type PlatformUserSummary = Message<"superadmin.v1.PlatformUserSummary"> &
    * @generated from field: google.protobuf.Timestamp created_at = 11;
    */
   createdAt?: Timestamp | undefined;
+
+  /**
+   * Set while the account is locked awaiting erasure.
+   *
+   * @generated from field: optional google.protobuf.Timestamp deletion_scheduled_for = 12;
+   */
+  deletionScheduledFor?: Timestamp | undefined;
+
+  /**
+   * Set once the account is erased; the row is an anonymous placeholder.
+   *
+   * @generated from field: optional google.protobuf.Timestamp erased_at = 13;
+   */
+  erasedAt?: Timestamp | undefined;
+
+  /**
+   * Set together with ``deletion_scheduled_for``.
+   *
+   * @generated from field: optional superadmin.v1.PlatformUserDeletion deletion = 14;
+   */
+  deletion?: PlatformUserDeletion | undefined;
 };
 
 /**
@@ -281,6 +302,60 @@ export type PlatformUserSummary = Message<"superadmin.v1.PlatformUserSummary"> &
  */
 export const PlatformUserSummarySchema: GenMessage<PlatformUserSummary> = /*@__PURE__*/
   messageDesc(file_superadmin_v1_system_directory, 3);
+
+/**
+ * @generated from message superadmin.v1.PlatformUserDeletion
+ */
+export type PlatformUserDeletion = Message<"superadmin.v1.PlatformUserDeletion"> & {
+  /**
+   * The erasure has started, so it can no longer be cancelled or held.
+   *
+   * @generated from field: bool erasing = 1;
+   */
+  erasing: boolean;
+
+  /**
+   * @generated from field: optional google.protobuf.Timestamp started_at = 2;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: int32 attempts = 3;
+   */
+  attempts: number;
+
+  /**
+   * The step that failed last and the kind of error, never the error's text: that can quote
+   * tenant content.
+   *
+   * @generated from field: optional string last_failure = 4;
+   */
+  lastFailure?: string | undefined;
+
+  /**
+   * The date has passed by more than a day and no hold explains it.
+   *
+   * @generated from field: bool overdue = 5;
+   */
+  overdue: boolean;
+
+  /**
+   * @generated from field: optional google.protobuf.Timestamp held_at = 6;
+   */
+  heldAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: optional string hold_reason = 7;
+   */
+  holdReason?: string | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.PlatformUserDeletion.
+ * Use `create(PlatformUserDeletionSchema)` to create a new message.
+ */
+export const PlatformUserDeletionSchema: GenMessage<PlatformUserDeletion> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 4);
 
 /**
  * @generated from message superadmin.v1.PlatformUserDetail
@@ -302,7 +377,7 @@ export type PlatformUserDetail = Message<"superadmin.v1.PlatformUserDetail"> & {
  * Use `create(PlatformUserDetailSchema)` to create a new message.
  */
 export const PlatformUserDetailSchema: GenMessage<PlatformUserDetail> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 4);
+  messageDesc(file_superadmin_v1_system_directory, 5);
 
 /**
  * @generated from message superadmin.v1.PlatformUserMembership
@@ -356,7 +431,7 @@ export type PlatformUserMembership = Message<"superadmin.v1.PlatformUserMembersh
  * Use `create(PlatformUserMembershipSchema)` to create a new message.
  */
 export const PlatformUserMembershipSchema: GenMessage<PlatformUserMembership> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 5);
+  messageDesc(file_superadmin_v1_system_directory, 6);
 
 /**
  * @generated from message superadmin.v1.ListOrganizationsRequest
@@ -399,7 +474,7 @@ export type ListOrganizationsRequest = Message<"superadmin.v1.ListOrganizationsR
  * Use `create(ListOrganizationsRequestSchema)` to create a new message.
  */
 export const ListOrganizationsRequestSchema: GenMessage<ListOrganizationsRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 6);
+  messageDesc(file_superadmin_v1_system_directory, 7);
 
 /**
  * @generated from message superadmin.v1.ListOrganizationsResponse
@@ -431,7 +506,7 @@ export type ListOrganizationsResponse = Message<"superadmin.v1.ListOrganizations
  * Use `create(ListOrganizationsResponseSchema)` to create a new message.
  */
 export const ListOrganizationsResponseSchema: GenMessage<ListOrganizationsResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 7);
+  messageDesc(file_superadmin_v1_system_directory, 8);
 
 /**
  * @generated from message superadmin.v1.GetOrganizationRequest
@@ -448,7 +523,7 @@ export type GetOrganizationRequest = Message<"superadmin.v1.GetOrganizationReque
  * Use `create(GetOrganizationRequestSchema)` to create a new message.
  */
 export const GetOrganizationRequestSchema: GenMessage<GetOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 8);
+  messageDesc(file_superadmin_v1_system_directory, 9);
 
 /**
  * @generated from message superadmin.v1.GetOrganizationResponse
@@ -465,7 +540,7 @@ export type GetOrganizationResponse = Message<"superadmin.v1.GetOrganizationResp
  * Use `create(GetOrganizationResponseSchema)` to create a new message.
  */
 export const GetOrganizationResponseSchema: GenMessage<GetOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 9);
+  messageDesc(file_superadmin_v1_system_directory, 10);
 
 /**
  * @generated from message superadmin.v1.CreateOrganizationRequest
@@ -512,7 +587,7 @@ export type CreateOrganizationRequest = Message<"superadmin.v1.CreateOrganizatio
  * Use `create(CreateOrganizationRequestSchema)` to create a new message.
  */
 export const CreateOrganizationRequestSchema: GenMessage<CreateOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 10);
+  messageDesc(file_superadmin_v1_system_directory, 11);
 
 /**
  * @generated from message superadmin.v1.CreateOrganizationResponse
@@ -529,7 +604,7 @@ export type CreateOrganizationResponse = Message<"superadmin.v1.CreateOrganizati
  * Use `create(CreateOrganizationResponseSchema)` to create a new message.
  */
 export const CreateOrganizationResponseSchema: GenMessage<CreateOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 11);
+  messageDesc(file_superadmin_v1_system_directory, 12);
 
 /**
  * @generated from message superadmin.v1.UpdateOrganizationRequest
@@ -582,7 +657,7 @@ export type UpdateOrganizationRequest = Message<"superadmin.v1.UpdateOrganizatio
  * Use `create(UpdateOrganizationRequestSchema)` to create a new message.
  */
 export const UpdateOrganizationRequestSchema: GenMessage<UpdateOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 12);
+  messageDesc(file_superadmin_v1_system_directory, 13);
 
 /**
  * @generated from message superadmin.v1.UpdateOrganizationResponse
@@ -599,7 +674,7 @@ export type UpdateOrganizationResponse = Message<"superadmin.v1.UpdateOrganizati
  * Use `create(UpdateOrganizationResponseSchema)` to create a new message.
  */
 export const UpdateOrganizationResponseSchema: GenMessage<UpdateOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 13);
+  messageDesc(file_superadmin_v1_system_directory, 14);
 
 /**
  * @generated from message superadmin.v1.SuspendOrganizationRequest
@@ -624,7 +699,7 @@ export type SuspendOrganizationRequest = Message<"superadmin.v1.SuspendOrganizat
  * Use `create(SuspendOrganizationRequestSchema)` to create a new message.
  */
 export const SuspendOrganizationRequestSchema: GenMessage<SuspendOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 14);
+  messageDesc(file_superadmin_v1_system_directory, 15);
 
 /**
  * @generated from message superadmin.v1.SuspendOrganizationResponse
@@ -641,7 +716,7 @@ export type SuspendOrganizationResponse = Message<"superadmin.v1.SuspendOrganiza
  * Use `create(SuspendOrganizationResponseSchema)` to create a new message.
  */
 export const SuspendOrganizationResponseSchema: GenMessage<SuspendOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 15);
+  messageDesc(file_superadmin_v1_system_directory, 16);
 
 /**
  * @generated from message superadmin.v1.UnsuspendOrganizationRequest
@@ -663,7 +738,7 @@ export type UnsuspendOrganizationRequest = Message<"superadmin.v1.UnsuspendOrgan
  * Use `create(UnsuspendOrganizationRequestSchema)` to create a new message.
  */
 export const UnsuspendOrganizationRequestSchema: GenMessage<UnsuspendOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 16);
+  messageDesc(file_superadmin_v1_system_directory, 17);
 
 /**
  * @generated from message superadmin.v1.UnsuspendOrganizationResponse
@@ -680,7 +755,7 @@ export type UnsuspendOrganizationResponse = Message<"superadmin.v1.UnsuspendOrga
  * Use `create(UnsuspendOrganizationResponseSchema)` to create a new message.
  */
 export const UnsuspendOrganizationResponseSchema: GenMessage<UnsuspendOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 17);
+  messageDesc(file_superadmin_v1_system_directory, 18);
 
 /**
  * @generated from message superadmin.v1.DeleteOrganizationRequest
@@ -710,7 +785,7 @@ export type DeleteOrganizationRequest = Message<"superadmin.v1.DeleteOrganizatio
  * Use `create(DeleteOrganizationRequestSchema)` to create a new message.
  */
 export const DeleteOrganizationRequestSchema: GenMessage<DeleteOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 18);
+  messageDesc(file_superadmin_v1_system_directory, 19);
 
 /**
  * @generated from message superadmin.v1.DeleteOrganizationResponse
@@ -727,7 +802,7 @@ export type DeleteOrganizationResponse = Message<"superadmin.v1.DeleteOrganizati
  * Use `create(DeleteOrganizationResponseSchema)` to create a new message.
  */
 export const DeleteOrganizationResponseSchema: GenMessage<DeleteOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 19);
+  messageDesc(file_superadmin_v1_system_directory, 20);
 
 /**
  * @generated from message superadmin.v1.RestoreOrganizationRequest
@@ -749,7 +824,7 @@ export type RestoreOrganizationRequest = Message<"superadmin.v1.RestoreOrganizat
  * Use `create(RestoreOrganizationRequestSchema)` to create a new message.
  */
 export const RestoreOrganizationRequestSchema: GenMessage<RestoreOrganizationRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 20);
+  messageDesc(file_superadmin_v1_system_directory, 21);
 
 /**
  * @generated from message superadmin.v1.RestoreOrganizationResponse
@@ -766,7 +841,73 @@ export type RestoreOrganizationResponse = Message<"superadmin.v1.RestoreOrganiza
  * Use `create(RestoreOrganizationResponseSchema)` to create a new message.
  */
 export const RestoreOrganizationResponseSchema: GenMessage<RestoreOrganizationResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 21);
+  messageDesc(file_superadmin_v1_system_directory, 22);
+
+/**
+ * @generated from message superadmin.v1.TransferOrganizationOwnershipRequest
+ */
+export type TransferOrganizationOwnershipRequest = Message<"superadmin.v1.TransferOrganizationOwnershipRequest"> & {
+  /**
+   * @generated from field: string organization_id = 1;
+   */
+  organizationId: string;
+
+  /**
+   * @generated from field: string new_owner_user_id = 2;
+   */
+  newOwnerUserId: string;
+
+  /**
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+
+  /**
+   * The operator's own password. A wrong password or code answers PERMISSION_DENIED with reason
+   * ``reauth_failed``.
+   *
+   * @generated from field: string password = 4;
+   */
+  password: string;
+
+  /**
+   * Required when the operator has two-factor authentication enabled.
+   *
+   * @generated from field: optional string second_factor_code = 5;
+   */
+  secondFactorCode?: string | undefined;
+
+  /**
+   * "totp" (default) or "recovery_code".
+   *
+   * @generated from field: optional string second_factor_method = 6;
+   */
+  secondFactorMethod?: string | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.TransferOrganizationOwnershipRequest.
+ * Use `create(TransferOrganizationOwnershipRequestSchema)` to create a new message.
+ */
+export const TransferOrganizationOwnershipRequestSchema: GenMessage<TransferOrganizationOwnershipRequest> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 23);
+
+/**
+ * @generated from message superadmin.v1.TransferOrganizationOwnershipResponse
+ */
+export type TransferOrganizationOwnershipResponse = Message<"superadmin.v1.TransferOrganizationOwnershipResponse"> & {
+  /**
+   * @generated from field: superadmin.v1.PlatformOrganizationDetail organization = 1;
+   */
+  organization?: PlatformOrganizationDetail | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.TransferOrganizationOwnershipResponse.
+ * Use `create(TransferOrganizationOwnershipResponseSchema)` to create a new message.
+ */
+export const TransferOrganizationOwnershipResponseSchema: GenMessage<TransferOrganizationOwnershipResponse> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 24);
 
 /**
  * @generated from message superadmin.v1.ListUsersRequest
@@ -810,7 +951,7 @@ export type ListUsersRequest = Message<"superadmin.v1.ListUsersRequest"> & {
  * Use `create(ListUsersRequestSchema)` to create a new message.
  */
 export const ListUsersRequestSchema: GenMessage<ListUsersRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 22);
+  messageDesc(file_superadmin_v1_system_directory, 25);
 
 /**
  * @generated from message superadmin.v1.ListUsersResponse
@@ -842,7 +983,7 @@ export type ListUsersResponse = Message<"superadmin.v1.ListUsersResponse"> & {
  * Use `create(ListUsersResponseSchema)` to create a new message.
  */
 export const ListUsersResponseSchema: GenMessage<ListUsersResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 23);
+  messageDesc(file_superadmin_v1_system_directory, 26);
 
 /**
  * @generated from message superadmin.v1.CreateUserRequest
@@ -909,7 +1050,7 @@ export type CreateUserRequest = Message<"superadmin.v1.CreateUserRequest"> & {
  * Use `create(CreateUserRequestSchema)` to create a new message.
  */
 export const CreateUserRequestSchema: GenMessage<CreateUserRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 24);
+  messageDesc(file_superadmin_v1_system_directory, 27);
 
 /**
  * @generated from message superadmin.v1.CreateUserResponse
@@ -926,7 +1067,7 @@ export type CreateUserResponse = Message<"superadmin.v1.CreateUserResponse"> & {
  * Use `create(CreateUserResponseSchema)` to create a new message.
  */
 export const CreateUserResponseSchema: GenMessage<CreateUserResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 25);
+  messageDesc(file_superadmin_v1_system_directory, 28);
 
 /**
  * @generated from message superadmin.v1.UpdateUserRequest
@@ -985,7 +1126,7 @@ export type UpdateUserRequest = Message<"superadmin.v1.UpdateUserRequest"> & {
  * Use `create(UpdateUserRequestSchema)` to create a new message.
  */
 export const UpdateUserRequestSchema: GenMessage<UpdateUserRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 26);
+  messageDesc(file_superadmin_v1_system_directory, 29);
 
 /**
  * @generated from message superadmin.v1.UpdateUserResponse
@@ -1002,7 +1143,7 @@ export type UpdateUserResponse = Message<"superadmin.v1.UpdateUserResponse"> & {
  * Use `create(UpdateUserResponseSchema)` to create a new message.
  */
 export const UpdateUserResponseSchema: GenMessage<UpdateUserResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 27);
+  messageDesc(file_superadmin_v1_system_directory, 30);
 
 /**
  * @generated from message superadmin.v1.GetUserRequest
@@ -1019,7 +1160,7 @@ export type GetUserRequest = Message<"superadmin.v1.GetUserRequest"> & {
  * Use `create(GetUserRequestSchema)` to create a new message.
  */
 export const GetUserRequestSchema: GenMessage<GetUserRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 28);
+  messageDesc(file_superadmin_v1_system_directory, 31);
 
 /**
  * @generated from message superadmin.v1.GetUserResponse
@@ -1036,7 +1177,7 @@ export type GetUserResponse = Message<"superadmin.v1.GetUserResponse"> & {
  * Use `create(GetUserResponseSchema)` to create a new message.
  */
 export const GetUserResponseSchema: GenMessage<GetUserResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 29);
+  messageDesc(file_superadmin_v1_system_directory, 32);
 
 /**
  * @generated from message superadmin.v1.ForceLogoutUserRequest
@@ -1058,7 +1199,7 @@ export type ForceLogoutUserRequest = Message<"superadmin.v1.ForceLogoutUserReque
  * Use `create(ForceLogoutUserRequestSchema)` to create a new message.
  */
 export const ForceLogoutUserRequestSchema: GenMessage<ForceLogoutUserRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 30);
+  messageDesc(file_superadmin_v1_system_directory, 33);
 
 /**
  * @generated from message superadmin.v1.ForceLogoutUserResponse
@@ -1071,7 +1212,200 @@ export type ForceLogoutUserResponse = Message<"superadmin.v1.ForceLogoutUserResp
  * Use `create(ForceLogoutUserResponseSchema)` to create a new message.
  */
 export const ForceLogoutUserResponseSchema: GenMessage<ForceLogoutUserResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 31);
+  messageDesc(file_superadmin_v1_system_directory, 34);
+
+/**
+ * @generated from message superadmin.v1.ScheduleUserDeletionRequest
+ */
+export type ScheduleUserDeletionRequest = Message<"superadmin.v1.ScheduleUserDeletionRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: bool skip_grace = 3;
+   */
+  skipGrace: boolean;
+
+  /**
+   * Also destroy the person's own messages and comments in shared spaces.
+   *
+   * @generated from field: bool delete_authored_content = 4;
+   */
+  deleteAuthoredContent: boolean;
+
+  /**
+   * The operator's own password, required with ``skip_grace``: nothing undoes
+   * that erasure, so a session alone does not authorize it. A wrong password
+   * or code answers PERMISSION_DENIED with reason ``reauth_failed``.
+   *
+   * @generated from field: optional string password = 5;
+   */
+  password?: string | undefined;
+
+  /**
+   * Required with ``skip_grace`` when the operator has two-factor
+   * authentication on; a missing one answers FAILED_PRECONDITION with reason
+   * ``second_factor_required``.
+   *
+   * @generated from field: optional string second_factor_code = 6;
+   */
+  secondFactorCode?: string | undefined;
+
+  /**
+   * ``totp`` (default) or ``recovery_code``.
+   *
+   * @generated from field: optional string second_factor_method = 7;
+   */
+  secondFactorMethod?: string | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.ScheduleUserDeletionRequest.
+ * Use `create(ScheduleUserDeletionRequestSchema)` to create a new message.
+ */
+export const ScheduleUserDeletionRequestSchema: GenMessage<ScheduleUserDeletionRequest> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 35);
+
+/**
+ * @generated from message superadmin.v1.ScheduleUserDeletionResponse
+ */
+export type ScheduleUserDeletionResponse = Message<"superadmin.v1.ScheduleUserDeletionResponse"> & {
+  /**
+   * @generated from field: superadmin.v1.PlatformUserDetail user = 1;
+   */
+  user?: PlatformUserDetail | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.ScheduleUserDeletionResponse.
+ * Use `create(ScheduleUserDeletionResponseSchema)` to create a new message.
+ */
+export const ScheduleUserDeletionResponseSchema: GenMessage<ScheduleUserDeletionResponse> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 36);
+
+/**
+ * @generated from message superadmin.v1.CancelUserDeletionRequest
+ */
+export type CancelUserDeletionRequest = Message<"superadmin.v1.CancelUserDeletionRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message superadmin.v1.CancelUserDeletionRequest.
+ * Use `create(CancelUserDeletionRequestSchema)` to create a new message.
+ */
+export const CancelUserDeletionRequestSchema: GenMessage<CancelUserDeletionRequest> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 37);
+
+/**
+ * @generated from message superadmin.v1.CancelUserDeletionResponse
+ */
+export type CancelUserDeletionResponse = Message<"superadmin.v1.CancelUserDeletionResponse"> & {
+  /**
+   * @generated from field: superadmin.v1.PlatformUserDetail user = 1;
+   */
+  user?: PlatformUserDetail | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.CancelUserDeletionResponse.
+ * Use `create(CancelUserDeletionResponseSchema)` to create a new message.
+ */
+export const CancelUserDeletionResponseSchema: GenMessage<CancelUserDeletionResponse> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 38);
+
+/**
+ * @generated from message superadmin.v1.HoldUserDeletionRequest
+ */
+export type HoldUserDeletionRequest = Message<"superadmin.v1.HoldUserDeletionRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message superadmin.v1.HoldUserDeletionRequest.
+ * Use `create(HoldUserDeletionRequestSchema)` to create a new message.
+ */
+export const HoldUserDeletionRequestSchema: GenMessage<HoldUserDeletionRequest> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 39);
+
+/**
+ * @generated from message superadmin.v1.HoldUserDeletionResponse
+ */
+export type HoldUserDeletionResponse = Message<"superadmin.v1.HoldUserDeletionResponse"> & {
+  /**
+   * @generated from field: superadmin.v1.PlatformUserDetail user = 1;
+   */
+  user?: PlatformUserDetail | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.HoldUserDeletionResponse.
+ * Use `create(HoldUserDeletionResponseSchema)` to create a new message.
+ */
+export const HoldUserDeletionResponseSchema: GenMessage<HoldUserDeletionResponse> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 40);
+
+/**
+ * @generated from message superadmin.v1.ReleaseUserDeletionRequest
+ */
+export type ReleaseUserDeletionRequest = Message<"superadmin.v1.ReleaseUserDeletionRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message superadmin.v1.ReleaseUserDeletionRequest.
+ * Use `create(ReleaseUserDeletionRequestSchema)` to create a new message.
+ */
+export const ReleaseUserDeletionRequestSchema: GenMessage<ReleaseUserDeletionRequest> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 41);
+
+/**
+ * @generated from message superadmin.v1.ReleaseUserDeletionResponse
+ */
+export type ReleaseUserDeletionResponse = Message<"superadmin.v1.ReleaseUserDeletionResponse"> & {
+  /**
+   * @generated from field: superadmin.v1.PlatformUserDetail user = 1;
+   */
+  user?: PlatformUserDetail | undefined;
+};
+
+/**
+ * Describes the message superadmin.v1.ReleaseUserDeletionResponse.
+ * Use `create(ReleaseUserDeletionResponseSchema)` to create a new message.
+ */
+export const ReleaseUserDeletionResponseSchema: GenMessage<ReleaseUserDeletionResponse> = /*@__PURE__*/
+  messageDesc(file_superadmin_v1_system_directory, 42);
 
 /**
  * @generated from message superadmin.v1.SetSystemAdminRequest
@@ -1098,7 +1432,7 @@ export type SetSystemAdminRequest = Message<"superadmin.v1.SetSystemAdminRequest
  * Use `create(SetSystemAdminRequestSchema)` to create a new message.
  */
 export const SetSystemAdminRequestSchema: GenMessage<SetSystemAdminRequest> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 32);
+  messageDesc(file_superadmin_v1_system_directory, 43);
 
 /**
  * @generated from message superadmin.v1.SetSystemAdminResponse
@@ -1115,7 +1449,7 @@ export type SetSystemAdminResponse = Message<"superadmin.v1.SetSystemAdminRespon
  * Use `create(SetSystemAdminResponseSchema)` to create a new message.
  */
 export const SetSystemAdminResponseSchema: GenMessage<SetSystemAdminResponse> = /*@__PURE__*/
-  messageDesc(file_superadmin_v1_system_directory, 33);
+  messageDesc(file_superadmin_v1_system_directory, 44);
 
 /**
  * Cross-tenant directory of organizations and users for platform
@@ -1220,6 +1554,18 @@ export const SystemOrganizationsService: GenService<{
     input: typeof RestoreOrganizationRequestSchema;
     output: typeof RestoreOrganizationResponseSchema;
   },
+  /**
+   * Give an organization to another of its active members when its owner cannot do it. Works on a
+   * suspended organization. The operator proves their own account again, and the change is
+   * recorded in the organization's audit log. The operator gains no access to its content.
+   *
+   * @generated from rpc superadmin.v1.SystemOrganizationsService.TransferOrganizationOwnership
+   */
+  transferOrganizationOwnership: {
+    methodKind: "unary";
+    input: typeof TransferOrganizationOwnershipRequestSchema;
+    output: typeof TransferOrganizationOwnershipResponseSchema;
+  },
 }> = /*@__PURE__*/
   serviceDesc(file_superadmin_v1_system_directory, 0);
 
@@ -1293,6 +1639,51 @@ export const SystemUsersService: GenService<{
     methodKind: "unary";
     input: typeof SetSystemAdminRequestSchema;
     output: typeof SetSystemAdminResponseSchema;
+  },
+  /**
+   * Schedule one account for erasure on the person's behalf, for requests that
+   * arrive outside the app. Locks the account and kills its tokens at once.
+   * ``skip_grace`` erases at the next worker run instead of after the grace
+   * period. Refuses the caller's own account and the last active operator.
+   *
+   * @generated from rpc superadmin.v1.SystemUsersService.ScheduleUserDeletion
+   */
+  scheduleUserDeletion: {
+    methodKind: "unary";
+    input: typeof ScheduleUserDeletionRequestSchema;
+    output: typeof ScheduleUserDeletionResponseSchema;
+  },
+  /**
+   * Cancel a scheduled erasure and reactivate the account. Has no effect once
+   * the account is erased.
+   *
+   * @generated from rpc superadmin.v1.SystemUsersService.CancelUserDeletion
+   */
+  cancelUserDeletion: {
+    methodKind: "unary";
+    input: typeof CancelUserDeletionRequestSchema;
+    output: typeof CancelUserDeletionResponseSchema;
+  },
+  /**
+   * Keep a scheduled erasure from starting, for a legal hold. The account stays locked and its
+   * date passes without effect until the hold is released. Refused once the erasure has started.
+   *
+   * @generated from rpc superadmin.v1.SystemUsersService.HoldUserDeletion
+   */
+  holdUserDeletion: {
+    methodKind: "unary";
+    input: typeof HoldUserDeletionRequestSchema;
+    output: typeof HoldUserDeletionResponseSchema;
+  },
+  /**
+   * Release the hold. An erasure whose date has passed starts with the next run.
+   *
+   * @generated from rpc superadmin.v1.SystemUsersService.ReleaseUserDeletion
+   */
+  releaseUserDeletion: {
+    methodKind: "unary";
+    input: typeof ReleaseUserDeletionRequestSchema;
+    output: typeof ReleaseUserDeletionResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_superadmin_v1_system_directory, 1);

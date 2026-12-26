@@ -16,6 +16,7 @@ from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.storage import ObjectStorage
 from uniffy.domains.files.folders.operations import FolderOperations
 from uniffy.domains.files.naming import file_extension
+from uniffy.domains.files.purge import stage_file_purge
 from uniffy.domains.files.quota.operations import QuotaOperations
 from uniffy.domains.search.rename import propagate_rename
 from uniffy.domains.tags.operations import TagOperations
@@ -214,22 +215,9 @@ class FileMutationOperations:
             file_owner = file.owner_id
             file_org = file.organization_id
 
-            # Break FK before deleting versions.
-            file.current_version_id = None
-            await self.session.flush()
-
-            versions = await self.files.versions.list_versions(file_id)
-            for v in versions:
-                await self.storage.delete_object(v.storage_key)
-                await self.session.delete(v)
-            await self.session.flush()
-
-            # Delete the file's own S3 object (if not already covered by a version)
-            if not versions or all(v.storage_key != file.storage_key for v in versions):
-                await self.storage.delete_object(file.storage_key)
-
-            # Delete from database
-            await self.session.delete(file)
+            purge = await stage_file_purge(self.session, file)
+            for key in purge.storage_keys:
+                await self.storage.delete_object(key)
         else:
             file.is_deleted = True
             file.deleted_at = datetime.now(UTC)

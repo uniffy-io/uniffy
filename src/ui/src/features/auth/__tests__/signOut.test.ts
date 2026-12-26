@@ -238,6 +238,33 @@ describe("sign-out draft guard", () => {
     ).toBe("Acme, Globex, and an organization you no longer belong to");
   });
 
+  it("sends no logout call once the server has ended every session of the account", async () => {
+    const fetched = vi.fn().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", fetched);
+    const signInWithSession = () =>
+      store.dispatch(
+        setCredentials({
+          user: { id: userId } as Parameters<typeof setCredentials>[0]["user"],
+          accessToken: "access",
+          refreshToken: "refresh",
+          organizationId: "org-1",
+        }),
+      );
+    const logoutCalls = () =>
+      fetched.mock.calls.filter(([input]) => String(input?.url ?? input).includes("Logout"));
+
+    signInWithSession();
+    expect(await mountSignOut()({ sessionEnded: true })).toBe(true);
+    expect(store.getState().auth.user).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(logoutCalls()).toHaveLength(0);
+
+    await signInDevice(userId);
+    signInWithSession();
+    expect(await mountSignOut()()).toBe(true);
+    await vi.waitFor(() => expect(logoutCalls()).toHaveLength(1));
+  });
+
   it("signs out without scanning when the user confirmed discarding unsaved edits", async () => {
     const editor = openEditor("discarded");
     open.push(editor);

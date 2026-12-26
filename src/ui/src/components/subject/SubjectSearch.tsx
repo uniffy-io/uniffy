@@ -6,6 +6,8 @@ import { SubjectAvatar } from "@/components/subject/SubjectAvatar";
 import { SUBJECT_TYPE, type Subject } from "@/components/subject/types";
 
 interface SubjectSearchInputProps {
+  /** For a label outside the row. */
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -18,6 +20,7 @@ interface SubjectSearchInputProps {
  * floating dropdown and renders a box inside a box when placed in a form.
  */
 export function SubjectSearchInput({
+  id,
   value,
   onChange,
   placeholder = "Search people by name or email...",
@@ -35,6 +38,7 @@ export function SubjectSearchInput({
     >
       <MagnifyingGlass size={16} className="shrink-0 text-muted-foreground" />
       <input
+        id={id}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}

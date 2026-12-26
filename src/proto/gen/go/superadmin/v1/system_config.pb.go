@@ -247,18 +247,84 @@ func (x *OrgCreationSetting) GetSource() string {
 	return ""
 }
 
+// Days between an account deletion request and the erasure. 0 erases at the
+// next worker run; the maximum is 30.
+type AccountDeletionGraceSetting struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Days  int32                  `protobuf:"varint,1,opt,name=days,proto3" json:"days,omitempty"`
+	// 'deployment' | 'env' | 'default'
+	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	// What applies once the operator's own value is dropped: the environment
+	// setting, or the built-in default without one.
+	ServerDefaultDays int32 `protobuf:"varint,3,opt,name=server_default_days,json=serverDefaultDays,proto3" json:"server_default_days,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *AccountDeletionGraceSetting) Reset() {
+	*x = AccountDeletionGraceSetting{}
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountDeletionGraceSetting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountDeletionGraceSetting) ProtoMessage() {}
+
+func (x *AccountDeletionGraceSetting) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountDeletionGraceSetting.ProtoReflect.Descriptor instead.
+func (*AccountDeletionGraceSetting) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AccountDeletionGraceSetting) GetDays() int32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
+func (x *AccountDeletionGraceSetting) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *AccountDeletionGraceSetting) GetServerDefaultDays() int32 {
+	if x != nil {
+		return x.ServerDefaultDays
+	}
+	return 0
+}
+
 type SystemConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Allow self-service Register RPC to create accounts without an invite.
-	PublicRegistration *SystemFlag         `protobuf:"bytes,1,opt,name=public_registration,json=publicRegistration,proto3" json:"public_registration,omitempty"`
-	OrgCreation        *OrgCreationSetting `protobuf:"bytes,2,opt,name=org_creation,json=orgCreation,proto3" json:"org_creation,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	PublicRegistration   *SystemFlag                  `protobuf:"bytes,1,opt,name=public_registration,json=publicRegistration,proto3" json:"public_registration,omitempty"`
+	OrgCreation          *OrgCreationSetting          `protobuf:"bytes,2,opt,name=org_creation,json=orgCreation,proto3" json:"org_creation,omitempty"`
+	AccountDeletionGrace *AccountDeletionGraceSetting `protobuf:"bytes,3,opt,name=account_deletion_grace,json=accountDeletionGrace,proto3" json:"account_deletion_grace,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *SystemConfig) Reset() {
 	*x = SystemConfig{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[2]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -270,7 +336,7 @@ func (x *SystemConfig) String() string {
 func (*SystemConfig) ProtoMessage() {}
 
 func (x *SystemConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[2]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -283,7 +349,7 @@ func (x *SystemConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SystemConfig.ProtoReflect.Descriptor instead.
 func (*SystemConfig) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{2}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SystemConfig) GetPublicRegistration() *SystemFlag {
@@ -300,6 +366,113 @@ func (x *SystemConfig) GetOrgCreation() *OrgCreationSetting {
 	return nil
 }
 
+func (x *SystemConfig) GetAccountDeletionGrace() *AccountDeletionGraceSetting {
+	if x != nil {
+		return x.AccountDeletionGrace
+	}
+	return nil
+}
+
+type SetAccountDeletionGraceDaysRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Zero is a real setting, so an unset field is never read as zero: a request
+	// carries either “days“ or “use_server_default“, and one with neither or
+	// both is refused.
+	Days *int32 `protobuf:"varint,1,opt,name=days,proto3,oneof" json:"days,omitempty"`
+	// Drop the operator's value, so the environment setting applies again.
+	UseServerDefault bool `protobuf:"varint,2,opt,name=use_server_default,json=useServerDefault,proto3" json:"use_server_default,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetAccountDeletionGraceDaysRequest) Reset() {
+	*x = SetAccountDeletionGraceDaysRequest{}
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAccountDeletionGraceDaysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAccountDeletionGraceDaysRequest) ProtoMessage() {}
+
+func (x *SetAccountDeletionGraceDaysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAccountDeletionGraceDaysRequest.ProtoReflect.Descriptor instead.
+func (*SetAccountDeletionGraceDaysRequest) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SetAccountDeletionGraceDaysRequest) GetDays() int32 {
+	if x != nil && x.Days != nil {
+		return *x.Days
+	}
+	return 0
+}
+
+func (x *SetAccountDeletionGraceDaysRequest) GetUseServerDefault() bool {
+	if x != nil {
+		return x.UseServerDefault
+	}
+	return false
+}
+
+type SetAccountDeletionGraceDaysResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Config        *SystemConfig          `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAccountDeletionGraceDaysResponse) Reset() {
+	*x = SetAccountDeletionGraceDaysResponse{}
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAccountDeletionGraceDaysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAccountDeletionGraceDaysResponse) ProtoMessage() {}
+
+func (x *SetAccountDeletionGraceDaysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAccountDeletionGraceDaysResponse.ProtoReflect.Descriptor instead.
+func (*SetAccountDeletionGraceDaysResponse) Descriptor() ([]byte, []int) {
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SetAccountDeletionGraceDaysResponse) GetConfig() *SystemConfig {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
 type SetOrgCreationPolicyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Policy        OrgCreationPolicy      `protobuf:"varint,1,opt,name=policy,proto3,enum=superadmin.v1.OrgCreationPolicy" json:"policy,omitempty"`
@@ -309,7 +482,7 @@ type SetOrgCreationPolicyRequest struct {
 
 func (x *SetOrgCreationPolicyRequest) Reset() {
 	*x = SetOrgCreationPolicyRequest{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[3]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -321,7 +494,7 @@ func (x *SetOrgCreationPolicyRequest) String() string {
 func (*SetOrgCreationPolicyRequest) ProtoMessage() {}
 
 func (x *SetOrgCreationPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[3]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +507,7 @@ func (x *SetOrgCreationPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrgCreationPolicyRequest.ProtoReflect.Descriptor instead.
 func (*SetOrgCreationPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{3}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SetOrgCreationPolicyRequest) GetPolicy() OrgCreationPolicy {
@@ -353,7 +526,7 @@ type SetOrgCreationPolicyResponse struct {
 
 func (x *SetOrgCreationPolicyResponse) Reset() {
 	*x = SetOrgCreationPolicyResponse{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[4]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -365,7 +538,7 @@ func (x *SetOrgCreationPolicyResponse) String() string {
 func (*SetOrgCreationPolicyResponse) ProtoMessage() {}
 
 func (x *SetOrgCreationPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[4]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -378,7 +551,7 @@ func (x *SetOrgCreationPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrgCreationPolicyResponse.ProtoReflect.Descriptor instead.
 func (*SetOrgCreationPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{4}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SetOrgCreationPolicyResponse) GetConfig() *SystemConfig {
@@ -396,7 +569,7 @@ type GetSystemConfigRequest struct {
 
 func (x *GetSystemConfigRequest) Reset() {
 	*x = GetSystemConfigRequest{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[5]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -408,7 +581,7 @@ func (x *GetSystemConfigRequest) String() string {
 func (*GetSystemConfigRequest) ProtoMessage() {}
 
 func (x *GetSystemConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[5]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -421,7 +594,7 @@ func (x *GetSystemConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSystemConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetSystemConfigRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{5}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{8}
 }
 
 type GetSystemConfigResponse struct {
@@ -433,7 +606,7 @@ type GetSystemConfigResponse struct {
 
 func (x *GetSystemConfigResponse) Reset() {
 	*x = GetSystemConfigResponse{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[6]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -445,7 +618,7 @@ func (x *GetSystemConfigResponse) String() string {
 func (*GetSystemConfigResponse) ProtoMessage() {}
 
 func (x *GetSystemConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[6]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -458,7 +631,7 @@ func (x *GetSystemConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSystemConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetSystemConfigResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{6}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetSystemConfigResponse) GetConfig() *SystemConfig {
@@ -477,7 +650,7 @@ type SetPublicRegistrationRequest struct {
 
 func (x *SetPublicRegistrationRequest) Reset() {
 	*x = SetPublicRegistrationRequest{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[7]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -489,7 +662,7 @@ func (x *SetPublicRegistrationRequest) String() string {
 func (*SetPublicRegistrationRequest) ProtoMessage() {}
 
 func (x *SetPublicRegistrationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[7]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -502,7 +675,7 @@ func (x *SetPublicRegistrationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPublicRegistrationRequest.ProtoReflect.Descriptor instead.
 func (*SetPublicRegistrationRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{7}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SetPublicRegistrationRequest) GetEnabled() bool {
@@ -521,7 +694,7 @@ type SetPublicRegistrationResponse struct {
 
 func (x *SetPublicRegistrationResponse) Reset() {
 	*x = SetPublicRegistrationResponse{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[8]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -533,7 +706,7 @@ func (x *SetPublicRegistrationResponse) String() string {
 func (*SetPublicRegistrationResponse) ProtoMessage() {}
 
 func (x *SetPublicRegistrationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[8]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -546,7 +719,7 @@ func (x *SetPublicRegistrationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetPublicRegistrationResponse.ProtoReflect.Descriptor instead.
 func (*SetPublicRegistrationResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{8}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SetPublicRegistrationResponse) GetConfig() *SystemConfig {
@@ -568,7 +741,7 @@ type MfaPolicy struct {
 
 func (x *MfaPolicy) Reset() {
 	*x = MfaPolicy{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[9]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -580,7 +753,7 @@ func (x *MfaPolicy) String() string {
 func (*MfaPolicy) ProtoMessage() {}
 
 func (x *MfaPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[9]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -593,7 +766,7 @@ func (x *MfaPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MfaPolicy.ProtoReflect.Descriptor instead.
 func (*MfaPolicy) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{9}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *MfaPolicy) GetRequiredForSystemAdmins() bool {
@@ -611,7 +784,7 @@ type GetMfaPolicyRequest struct {
 
 func (x *GetMfaPolicyRequest) Reset() {
 	*x = GetMfaPolicyRequest{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[10]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +796,7 @@ func (x *GetMfaPolicyRequest) String() string {
 func (*GetMfaPolicyRequest) ProtoMessage() {}
 
 func (x *GetMfaPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[10]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +809,7 @@ func (x *GetMfaPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMfaPolicyRequest.ProtoReflect.Descriptor instead.
 func (*GetMfaPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{10}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{13}
 }
 
 type GetMfaPolicyResponse struct {
@@ -648,7 +821,7 @@ type GetMfaPolicyResponse struct {
 
 func (x *GetMfaPolicyResponse) Reset() {
 	*x = GetMfaPolicyResponse{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[11]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +833,7 @@ func (x *GetMfaPolicyResponse) String() string {
 func (*GetMfaPolicyResponse) ProtoMessage() {}
 
 func (x *GetMfaPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[11]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +846,7 @@ func (x *GetMfaPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMfaPolicyResponse.ProtoReflect.Descriptor instead.
 func (*GetMfaPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{11}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetMfaPolicyResponse) GetPolicy() *MfaPolicy {
@@ -692,7 +865,7 @@ type SetMfaPolicyRequest struct {
 
 func (x *SetMfaPolicyRequest) Reset() {
 	*x = SetMfaPolicyRequest{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[12]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -704,7 +877,7 @@ func (x *SetMfaPolicyRequest) String() string {
 func (*SetMfaPolicyRequest) ProtoMessage() {}
 
 func (x *SetMfaPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[12]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -717,7 +890,7 @@ func (x *SetMfaPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMfaPolicyRequest.ProtoReflect.Descriptor instead.
 func (*SetMfaPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{12}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SetMfaPolicyRequest) GetRequiredForSystemAdmins() bool {
@@ -736,7 +909,7 @@ type SetMfaPolicyResponse struct {
 
 func (x *SetMfaPolicyResponse) Reset() {
 	*x = SetMfaPolicyResponse{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[13]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -748,7 +921,7 @@ func (x *SetMfaPolicyResponse) String() string {
 func (*SetMfaPolicyResponse) ProtoMessage() {}
 
 func (x *SetMfaPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[13]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -761,7 +934,7 @@ func (x *SetMfaPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMfaPolicyResponse.ProtoReflect.Descriptor instead.
 func (*SetMfaPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{13}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetMfaPolicyResponse) GetPolicy() *MfaPolicy {
@@ -795,7 +968,7 @@ type RealtimeBufferPreflight struct {
 
 func (x *RealtimeBufferPreflight) Reset() {
 	*x = RealtimeBufferPreflight{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[14]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -807,7 +980,7 @@ func (x *RealtimeBufferPreflight) String() string {
 func (*RealtimeBufferPreflight) ProtoMessage() {}
 
 func (x *RealtimeBufferPreflight) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[14]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -820,7 +993,7 @@ func (x *RealtimeBufferPreflight) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealtimeBufferPreflight.ProtoReflect.Descriptor instead.
 func (*RealtimeBufferPreflight) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{14}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RealtimeBufferPreflight) GetEvictionPolicy() string {
@@ -895,7 +1068,7 @@ type RealtimeBufferTotals struct {
 
 func (x *RealtimeBufferTotals) Reset() {
 	*x = RealtimeBufferTotals{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[15]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +1080,7 @@ func (x *RealtimeBufferTotals) String() string {
 func (*RealtimeBufferTotals) ProtoMessage() {}
 
 func (x *RealtimeBufferTotals) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[15]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,7 +1093,7 @@ func (x *RealtimeBufferTotals) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealtimeBufferTotals.ProtoReflect.Descriptor instead.
 func (*RealtimeBufferTotals) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{15}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RealtimeBufferTotals) GetPendingBytes() int64 {
@@ -974,7 +1147,7 @@ type RealtimeBufferStatus struct {
 
 func (x *RealtimeBufferStatus) Reset() {
 	*x = RealtimeBufferStatus{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[16]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -986,7 +1159,7 @@ func (x *RealtimeBufferStatus) String() string {
 func (*RealtimeBufferStatus) ProtoMessage() {}
 
 func (x *RealtimeBufferStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[16]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -999,7 +1172,7 @@ func (x *RealtimeBufferStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealtimeBufferStatus.ProtoReflect.Descriptor instead.
 func (*RealtimeBufferStatus) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{16}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RealtimeBufferStatus) GetVerdict() RealtimeBufferVerdict {
@@ -1059,7 +1232,7 @@ type GetRealtimeBufferStatusRequest struct {
 
 func (x *GetRealtimeBufferStatusRequest) Reset() {
 	*x = GetRealtimeBufferStatusRequest{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[17]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1071,7 +1244,7 @@ func (x *GetRealtimeBufferStatusRequest) String() string {
 func (*GetRealtimeBufferStatusRequest) ProtoMessage() {}
 
 func (x *GetRealtimeBufferStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[17]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1084,7 +1257,7 @@ func (x *GetRealtimeBufferStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRealtimeBufferStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetRealtimeBufferStatusRequest) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{17}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{20}
 }
 
 type GetRealtimeBufferStatusResponse struct {
@@ -1096,7 +1269,7 @@ type GetRealtimeBufferStatusResponse struct {
 
 func (x *GetRealtimeBufferStatusResponse) Reset() {
 	*x = GetRealtimeBufferStatusResponse{}
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[18]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1108,7 +1281,7 @@ func (x *GetRealtimeBufferStatusResponse) String() string {
 func (*GetRealtimeBufferStatusResponse) ProtoMessage() {}
 
 func (x *GetRealtimeBufferStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_superadmin_v1_system_config_proto_msgTypes[18]
+	mi := &file_superadmin_v1_system_config_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1121,7 +1294,7 @@ func (x *GetRealtimeBufferStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRealtimeBufferStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetRealtimeBufferStatusResponse) Descriptor() ([]byte, []int) {
-	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{18}
+	return file_superadmin_v1_system_config_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetRealtimeBufferStatusResponse) GetStatus() *RealtimeBufferStatus {
@@ -1142,10 +1315,21 @@ const file_superadmin_v1_system_config_proto_rawDesc = "" +
 	"\x06source\x18\x02 \x01(\tR\x06source\"f\n" +
 	"\x12OrgCreationSetting\x128\n" +
 	"\x06policy\x18\x01 \x01(\x0e2 .superadmin.v1.OrgCreationPolicyR\x06policy\x12\x16\n" +
-	"\x06source\x18\x02 \x01(\tR\x06source\"\xa0\x01\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\"y\n" +
+	"\x1bAccountDeletionGraceSetting\x12\x12\n" +
+	"\x04days\x18\x01 \x01(\x05R\x04days\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12.\n" +
+	"\x13server_default_days\x18\x03 \x01(\x05R\x11serverDefaultDays\"\x82\x02\n" +
 	"\fSystemConfig\x12J\n" +
 	"\x13public_registration\x18\x01 \x01(\v2\x19.superadmin.v1.SystemFlagR\x12publicRegistration\x12D\n" +
-	"\forg_creation\x18\x02 \x01(\v2!.superadmin.v1.OrgCreationSettingR\vorgCreation\"W\n" +
+	"\forg_creation\x18\x02 \x01(\v2!.superadmin.v1.OrgCreationSettingR\vorgCreation\x12`\n" +
+	"\x16account_deletion_grace\x18\x03 \x01(\v2*.superadmin.v1.AccountDeletionGraceSettingR\x14accountDeletionGrace\"t\n" +
+	"\"SetAccountDeletionGraceDaysRequest\x12\x17\n" +
+	"\x04days\x18\x01 \x01(\x05H\x00R\x04days\x88\x01\x01\x12,\n" +
+	"\x12use_server_default\x18\x02 \x01(\bR\x10useServerDefaultB\a\n" +
+	"\x05_days\"Z\n" +
+	"#SetAccountDeletionGraceDaysResponse\x123\n" +
+	"\x06config\x18\x01 \x01(\v2\x1b.superadmin.v1.SystemConfigR\x06config\"W\n" +
 	"\x1bSetOrgCreationPolicyRequest\x128\n" +
 	"\x06policy\x18\x01 \x01(\x0e2 .superadmin.v1.OrgCreationPolicyR\x06policy\"S\n" +
 	"\x1cSetOrgCreationPolicyResponse\x123\n" +
@@ -1214,11 +1398,12 @@ const file_superadmin_v1_system_config_proto_rawDesc = "" +
 	"\x1fREALTIME_BUFFER_VERDICT_NOT_RUN\x10\x01\x12#\n" +
 	"\x1fREALTIME_BUFFER_VERDICT_ENABLED\x10\x02\x12$\n" +
 	" REALTIME_BUFFER_VERDICT_DISABLED\x10\x03\x12#\n" +
-	"\x1fREALTIME_BUFFER_VERDICT_UNKNOWN\x10\x042\x94\x05\n" +
+	"\x1fREALTIME_BUFFER_VERDICT_UNKNOWN\x10\x042\x9d\x06\n" +
 	"\x13SystemConfigService\x12b\n" +
 	"\x0fGetSystemConfig\x12%.superadmin.v1.GetSystemConfigRequest\x1a&.superadmin.v1.GetSystemConfigResponse\"\x00\x12t\n" +
 	"\x15SetPublicRegistration\x12+.superadmin.v1.SetPublicRegistrationRequest\x1a,.superadmin.v1.SetPublicRegistrationResponse\"\x00\x12q\n" +
-	"\x14SetOrgCreationPolicy\x12*.superadmin.v1.SetOrgCreationPolicyRequest\x1a+.superadmin.v1.SetOrgCreationPolicyResponse\"\x00\x12Y\n" +
+	"\x14SetOrgCreationPolicy\x12*.superadmin.v1.SetOrgCreationPolicyRequest\x1a+.superadmin.v1.SetOrgCreationPolicyResponse\"\x00\x12\x86\x01\n" +
+	"\x1bSetAccountDeletionGraceDays\x121.superadmin.v1.SetAccountDeletionGraceDaysRequest\x1a2.superadmin.v1.SetAccountDeletionGraceDaysResponse\"\x00\x12Y\n" +
 	"\fGetMfaPolicy\x12\".superadmin.v1.GetMfaPolicyRequest\x1a#.superadmin.v1.GetMfaPolicyResponse\"\x00\x12Y\n" +
 	"\fSetMfaPolicy\x12\".superadmin.v1.SetMfaPolicyRequest\x1a#.superadmin.v1.SetMfaPolicyResponse\"\x00\x12z\n" +
 	"\x17GetRealtimeBufferStatus\x12-.superadmin.v1.GetRealtimeBufferStatusRequest\x1a..superadmin.v1.GetRealtimeBufferStatusResponse\"\x00BAZ?github.com/uniffy-io/uniffy-proto-go/superadmin/v1;superadminv1b\x06proto3"
@@ -1236,65 +1421,72 @@ func file_superadmin_v1_system_config_proto_rawDescGZIP() []byte {
 }
 
 var file_superadmin_v1_system_config_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_superadmin_v1_system_config_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_superadmin_v1_system_config_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_superadmin_v1_system_config_proto_goTypes = []any{
-	(OrgCreationPolicy)(0),                  // 0: superadmin.v1.OrgCreationPolicy
-	(RealtimeBufferVerdict)(0),              // 1: superadmin.v1.RealtimeBufferVerdict
-	(*SystemFlag)(nil),                      // 2: superadmin.v1.SystemFlag
-	(*OrgCreationSetting)(nil),              // 3: superadmin.v1.OrgCreationSetting
-	(*SystemConfig)(nil),                    // 4: superadmin.v1.SystemConfig
-	(*SetOrgCreationPolicyRequest)(nil),     // 5: superadmin.v1.SetOrgCreationPolicyRequest
-	(*SetOrgCreationPolicyResponse)(nil),    // 6: superadmin.v1.SetOrgCreationPolicyResponse
-	(*GetSystemConfigRequest)(nil),          // 7: superadmin.v1.GetSystemConfigRequest
-	(*GetSystemConfigResponse)(nil),         // 8: superadmin.v1.GetSystemConfigResponse
-	(*SetPublicRegistrationRequest)(nil),    // 9: superadmin.v1.SetPublicRegistrationRequest
-	(*SetPublicRegistrationResponse)(nil),   // 10: superadmin.v1.SetPublicRegistrationResponse
-	(*MfaPolicy)(nil),                       // 11: superadmin.v1.MfaPolicy
-	(*GetMfaPolicyRequest)(nil),             // 12: superadmin.v1.GetMfaPolicyRequest
-	(*GetMfaPolicyResponse)(nil),            // 13: superadmin.v1.GetMfaPolicyResponse
-	(*SetMfaPolicyRequest)(nil),             // 14: superadmin.v1.SetMfaPolicyRequest
-	(*SetMfaPolicyResponse)(nil),            // 15: superadmin.v1.SetMfaPolicyResponse
-	(*RealtimeBufferPreflight)(nil),         // 16: superadmin.v1.RealtimeBufferPreflight
-	(*RealtimeBufferTotals)(nil),            // 17: superadmin.v1.RealtimeBufferTotals
-	(*RealtimeBufferStatus)(nil),            // 18: superadmin.v1.RealtimeBufferStatus
-	(*GetRealtimeBufferStatusRequest)(nil),  // 19: superadmin.v1.GetRealtimeBufferStatusRequest
-	(*GetRealtimeBufferStatusResponse)(nil), // 20: superadmin.v1.GetRealtimeBufferStatusResponse
-	nil,                                     // 21: superadmin.v1.RealtimeBufferStatus.EpochResetsEntry
-	nil,                                     // 22: superadmin.v1.RealtimeBufferStatus.PoisonedCheckpointsEntry
+	(OrgCreationPolicy)(0),                      // 0: superadmin.v1.OrgCreationPolicy
+	(RealtimeBufferVerdict)(0),                  // 1: superadmin.v1.RealtimeBufferVerdict
+	(*SystemFlag)(nil),                          // 2: superadmin.v1.SystemFlag
+	(*OrgCreationSetting)(nil),                  // 3: superadmin.v1.OrgCreationSetting
+	(*AccountDeletionGraceSetting)(nil),         // 4: superadmin.v1.AccountDeletionGraceSetting
+	(*SystemConfig)(nil),                        // 5: superadmin.v1.SystemConfig
+	(*SetAccountDeletionGraceDaysRequest)(nil),  // 6: superadmin.v1.SetAccountDeletionGraceDaysRequest
+	(*SetAccountDeletionGraceDaysResponse)(nil), // 7: superadmin.v1.SetAccountDeletionGraceDaysResponse
+	(*SetOrgCreationPolicyRequest)(nil),         // 8: superadmin.v1.SetOrgCreationPolicyRequest
+	(*SetOrgCreationPolicyResponse)(nil),        // 9: superadmin.v1.SetOrgCreationPolicyResponse
+	(*GetSystemConfigRequest)(nil),              // 10: superadmin.v1.GetSystemConfigRequest
+	(*GetSystemConfigResponse)(nil),             // 11: superadmin.v1.GetSystemConfigResponse
+	(*SetPublicRegistrationRequest)(nil),        // 12: superadmin.v1.SetPublicRegistrationRequest
+	(*SetPublicRegistrationResponse)(nil),       // 13: superadmin.v1.SetPublicRegistrationResponse
+	(*MfaPolicy)(nil),                           // 14: superadmin.v1.MfaPolicy
+	(*GetMfaPolicyRequest)(nil),                 // 15: superadmin.v1.GetMfaPolicyRequest
+	(*GetMfaPolicyResponse)(nil),                // 16: superadmin.v1.GetMfaPolicyResponse
+	(*SetMfaPolicyRequest)(nil),                 // 17: superadmin.v1.SetMfaPolicyRequest
+	(*SetMfaPolicyResponse)(nil),                // 18: superadmin.v1.SetMfaPolicyResponse
+	(*RealtimeBufferPreflight)(nil),             // 19: superadmin.v1.RealtimeBufferPreflight
+	(*RealtimeBufferTotals)(nil),                // 20: superadmin.v1.RealtimeBufferTotals
+	(*RealtimeBufferStatus)(nil),                // 21: superadmin.v1.RealtimeBufferStatus
+	(*GetRealtimeBufferStatusRequest)(nil),      // 22: superadmin.v1.GetRealtimeBufferStatusRequest
+	(*GetRealtimeBufferStatusResponse)(nil),     // 23: superadmin.v1.GetRealtimeBufferStatusResponse
+	nil,                                         // 24: superadmin.v1.RealtimeBufferStatus.EpochResetsEntry
+	nil,                                         // 25: superadmin.v1.RealtimeBufferStatus.PoisonedCheckpointsEntry
 }
 var file_superadmin_v1_system_config_proto_depIdxs = []int32{
 	0,  // 0: superadmin.v1.OrgCreationSetting.policy:type_name -> superadmin.v1.OrgCreationPolicy
 	2,  // 1: superadmin.v1.SystemConfig.public_registration:type_name -> superadmin.v1.SystemFlag
 	3,  // 2: superadmin.v1.SystemConfig.org_creation:type_name -> superadmin.v1.OrgCreationSetting
-	0,  // 3: superadmin.v1.SetOrgCreationPolicyRequest.policy:type_name -> superadmin.v1.OrgCreationPolicy
-	4,  // 4: superadmin.v1.SetOrgCreationPolicyResponse.config:type_name -> superadmin.v1.SystemConfig
-	4,  // 5: superadmin.v1.GetSystemConfigResponse.config:type_name -> superadmin.v1.SystemConfig
-	4,  // 6: superadmin.v1.SetPublicRegistrationResponse.config:type_name -> superadmin.v1.SystemConfig
-	11, // 7: superadmin.v1.GetMfaPolicyResponse.policy:type_name -> superadmin.v1.MfaPolicy
-	11, // 8: superadmin.v1.SetMfaPolicyResponse.policy:type_name -> superadmin.v1.MfaPolicy
-	1,  // 9: superadmin.v1.RealtimeBufferStatus.verdict:type_name -> superadmin.v1.RealtimeBufferVerdict
-	16, // 10: superadmin.v1.RealtimeBufferStatus.preflight:type_name -> superadmin.v1.RealtimeBufferPreflight
-	17, // 11: superadmin.v1.RealtimeBufferStatus.totals:type_name -> superadmin.v1.RealtimeBufferTotals
-	21, // 12: superadmin.v1.RealtimeBufferStatus.epoch_resets:type_name -> superadmin.v1.RealtimeBufferStatus.EpochResetsEntry
-	22, // 13: superadmin.v1.RealtimeBufferStatus.poisoned_checkpoints:type_name -> superadmin.v1.RealtimeBufferStatus.PoisonedCheckpointsEntry
-	18, // 14: superadmin.v1.GetRealtimeBufferStatusResponse.status:type_name -> superadmin.v1.RealtimeBufferStatus
-	7,  // 15: superadmin.v1.SystemConfigService.GetSystemConfig:input_type -> superadmin.v1.GetSystemConfigRequest
-	9,  // 16: superadmin.v1.SystemConfigService.SetPublicRegistration:input_type -> superadmin.v1.SetPublicRegistrationRequest
-	5,  // 17: superadmin.v1.SystemConfigService.SetOrgCreationPolicy:input_type -> superadmin.v1.SetOrgCreationPolicyRequest
-	12, // 18: superadmin.v1.SystemConfigService.GetMfaPolicy:input_type -> superadmin.v1.GetMfaPolicyRequest
-	14, // 19: superadmin.v1.SystemConfigService.SetMfaPolicy:input_type -> superadmin.v1.SetMfaPolicyRequest
-	19, // 20: superadmin.v1.SystemConfigService.GetRealtimeBufferStatus:input_type -> superadmin.v1.GetRealtimeBufferStatusRequest
-	8,  // 21: superadmin.v1.SystemConfigService.GetSystemConfig:output_type -> superadmin.v1.GetSystemConfigResponse
-	10, // 22: superadmin.v1.SystemConfigService.SetPublicRegistration:output_type -> superadmin.v1.SetPublicRegistrationResponse
-	6,  // 23: superadmin.v1.SystemConfigService.SetOrgCreationPolicy:output_type -> superadmin.v1.SetOrgCreationPolicyResponse
-	13, // 24: superadmin.v1.SystemConfigService.GetMfaPolicy:output_type -> superadmin.v1.GetMfaPolicyResponse
-	15, // 25: superadmin.v1.SystemConfigService.SetMfaPolicy:output_type -> superadmin.v1.SetMfaPolicyResponse
-	20, // 26: superadmin.v1.SystemConfigService.GetRealtimeBufferStatus:output_type -> superadmin.v1.GetRealtimeBufferStatusResponse
-	21, // [21:27] is the sub-list for method output_type
-	15, // [15:21] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	4,  // 3: superadmin.v1.SystemConfig.account_deletion_grace:type_name -> superadmin.v1.AccountDeletionGraceSetting
+	5,  // 4: superadmin.v1.SetAccountDeletionGraceDaysResponse.config:type_name -> superadmin.v1.SystemConfig
+	0,  // 5: superadmin.v1.SetOrgCreationPolicyRequest.policy:type_name -> superadmin.v1.OrgCreationPolicy
+	5,  // 6: superadmin.v1.SetOrgCreationPolicyResponse.config:type_name -> superadmin.v1.SystemConfig
+	5,  // 7: superadmin.v1.GetSystemConfigResponse.config:type_name -> superadmin.v1.SystemConfig
+	5,  // 8: superadmin.v1.SetPublicRegistrationResponse.config:type_name -> superadmin.v1.SystemConfig
+	14, // 9: superadmin.v1.GetMfaPolicyResponse.policy:type_name -> superadmin.v1.MfaPolicy
+	14, // 10: superadmin.v1.SetMfaPolicyResponse.policy:type_name -> superadmin.v1.MfaPolicy
+	1,  // 11: superadmin.v1.RealtimeBufferStatus.verdict:type_name -> superadmin.v1.RealtimeBufferVerdict
+	19, // 12: superadmin.v1.RealtimeBufferStatus.preflight:type_name -> superadmin.v1.RealtimeBufferPreflight
+	20, // 13: superadmin.v1.RealtimeBufferStatus.totals:type_name -> superadmin.v1.RealtimeBufferTotals
+	24, // 14: superadmin.v1.RealtimeBufferStatus.epoch_resets:type_name -> superadmin.v1.RealtimeBufferStatus.EpochResetsEntry
+	25, // 15: superadmin.v1.RealtimeBufferStatus.poisoned_checkpoints:type_name -> superadmin.v1.RealtimeBufferStatus.PoisonedCheckpointsEntry
+	21, // 16: superadmin.v1.GetRealtimeBufferStatusResponse.status:type_name -> superadmin.v1.RealtimeBufferStatus
+	10, // 17: superadmin.v1.SystemConfigService.GetSystemConfig:input_type -> superadmin.v1.GetSystemConfigRequest
+	12, // 18: superadmin.v1.SystemConfigService.SetPublicRegistration:input_type -> superadmin.v1.SetPublicRegistrationRequest
+	8,  // 19: superadmin.v1.SystemConfigService.SetOrgCreationPolicy:input_type -> superadmin.v1.SetOrgCreationPolicyRequest
+	6,  // 20: superadmin.v1.SystemConfigService.SetAccountDeletionGraceDays:input_type -> superadmin.v1.SetAccountDeletionGraceDaysRequest
+	15, // 21: superadmin.v1.SystemConfigService.GetMfaPolicy:input_type -> superadmin.v1.GetMfaPolicyRequest
+	17, // 22: superadmin.v1.SystemConfigService.SetMfaPolicy:input_type -> superadmin.v1.SetMfaPolicyRequest
+	22, // 23: superadmin.v1.SystemConfigService.GetRealtimeBufferStatus:input_type -> superadmin.v1.GetRealtimeBufferStatusRequest
+	11, // 24: superadmin.v1.SystemConfigService.GetSystemConfig:output_type -> superadmin.v1.GetSystemConfigResponse
+	13, // 25: superadmin.v1.SystemConfigService.SetPublicRegistration:output_type -> superadmin.v1.SetPublicRegistrationResponse
+	9,  // 26: superadmin.v1.SystemConfigService.SetOrgCreationPolicy:output_type -> superadmin.v1.SetOrgCreationPolicyResponse
+	7,  // 27: superadmin.v1.SystemConfigService.SetAccountDeletionGraceDays:output_type -> superadmin.v1.SetAccountDeletionGraceDaysResponse
+	16, // 28: superadmin.v1.SystemConfigService.GetMfaPolicy:output_type -> superadmin.v1.GetMfaPolicyResponse
+	18, // 29: superadmin.v1.SystemConfigService.SetMfaPolicy:output_type -> superadmin.v1.SetMfaPolicyResponse
+	23, // 30: superadmin.v1.SystemConfigService.GetRealtimeBufferStatus:output_type -> superadmin.v1.GetRealtimeBufferStatusResponse
+	24, // [24:31] is the sub-list for method output_type
+	17, // [17:24] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_superadmin_v1_system_config_proto_init() }
@@ -1302,14 +1494,15 @@ func file_superadmin_v1_system_config_proto_init() {
 	if File_superadmin_v1_system_config_proto != nil {
 		return
 	}
-	file_superadmin_v1_system_config_proto_msgTypes[14].OneofWrappers = []any{}
+	file_superadmin_v1_system_config_proto_msgTypes[4].OneofWrappers = []any{}
+	file_superadmin_v1_system_config_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_superadmin_v1_system_config_proto_rawDesc), len(file_superadmin_v1_system_config_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   21,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

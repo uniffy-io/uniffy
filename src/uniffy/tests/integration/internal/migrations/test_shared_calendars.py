@@ -3,11 +3,11 @@
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -23,15 +23,16 @@ async def test_existing_calendars_are_queued_after_upgrade(scratch_database: str
             org_id = await _insert_organization(
                 session, name="Calendar migration", slug="calendar-migration"
             )
-            user = User(username="calendar-owner", email="calendar-owner@example.test")
-            session.add(user)
+            user_id = await _insert_user(
+                session, username="calendar-owner", email="calendar-owner@example.test"
+            )
             await session.flush()
             await session.execute(
                 text(
                     "INSERT INTO calendar_calendars (id, organization_id, owner_id, name, access_mode, created_at, updated_at) "
                     "VALUES (:id, :org, :owner, 'My calendar', NULL, now(), now())"
                 ),
-                {"id": calendar_id, "org": org_id, "owner": user.id},
+                {"id": calendar_id, "org": org_id, "owner": user_id},
             )
             await session.commit()
     finally:

@@ -8,11 +8,11 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_organization,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -74,8 +74,7 @@ async def test_tasks_reminded_today_are_recorded_and_the_index_follows_the_revis
     engine = create_async_engine(get_database_url())
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            user = User(username="reminded", email="reminded@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="reminded", email="reminded@example.test")
             await session.flush()
             org_id = await _insert_organization(session, name="Due", slug="due")
             project_id = generate_id()
@@ -84,9 +83,9 @@ async def test_tasks_reminded_today_are_recorded_and_the_index_follows_the_revis
                     "INSERT INTO projects_projects (id, organization_id, owner_id, name, slug, "
                     "created_at) VALUES (:id, :org, :owner, 'Due', 'due', now())"
                 ),
-                {"id": project_id, "org": org_id, "owner": user.id},
+                {"id": project_id, "org": org_id, "owner": user_id},
             )
-            task = {"project_id": project_id, "org_id": org_id, "owner_id": user.id}
+            task = {"project_id": project_id, "org_id": org_id, "owner_id": user_id}
             today = await _insert_task(session, **task, number=1)
             yesterday = await _insert_task(session, **task, number=2)
             assigned = await _insert_task(session, **task, number=3)
@@ -99,7 +98,7 @@ async def test_tasks_reminded_today_are_recorded_and_the_index_follows_the_revis
                 await _insert_notification(
                     session,
                     org_id=org_id,
-                    user_id=user.id,
+                    user_id=user_id,
                     task_id=task_id,
                     notification_type=kind,
                     created_at=created_at,

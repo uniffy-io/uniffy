@@ -3,17 +3,22 @@ import { transport } from "@/config/api";
 import {
   SystemOrganizationsService,
   SystemUsersService,
+  CancelUserDeletionRequestSchema,
   CreateOrganizationRequestSchema,
   CreateUserRequestSchema,
   DeleteOrganizationRequestSchema,
   ForceLogoutUserRequestSchema,
   GetOrganizationRequestSchema,
   GetUserRequestSchema,
+  HoldUserDeletionRequestSchema,
   ListOrganizationsRequestSchema,
   ListUsersRequestSchema,
+  ReleaseUserDeletionRequestSchema,
   RestoreOrganizationRequestSchema,
+  ScheduleUserDeletionRequestSchema,
   SetSystemAdminRequestSchema,
   SuspendOrganizationRequestSchema,
+  TransferOrganizationOwnershipRequestSchema,
   UnsuspendOrganizationRequestSchema,
   UpdateOrganizationRequestSchema,
   UpdateUserRequestSchema,
@@ -47,6 +52,11 @@ export const platformOrgsApi = {
 
   restore: async (request: MessageInitShape<typeof RestoreOrganizationRequestSchema>) =>
     orgsClient.restoreOrganization(request),
+
+  /** Works on a suspended organization. A wrong password or code leaves the session valid. */
+  transferOwnership: async (
+    request: MessageInitShape<typeof TransferOrganizationOwnershipRequestSchema>,
+  ) => orgsClient.transferOrganizationOwnership(request),
 };
 
 export const platformUsersApi = {
@@ -67,4 +77,18 @@ export const platformUsersApi = {
 
   setSystemAdmin: async (request: MessageInitShape<typeof SetSystemAdminRequestSchema>) =>
     usersClient.setSystemAdmin(request),
+
+  /** Locks the account and ends its sessions at once; refused for the caller's own account. */
+  scheduleDeletion: async (request: MessageInitShape<typeof ScheduleUserDeletionRequestSchema>) =>
+    usersClient.scheduleUserDeletion(request),
+
+  cancelDeletion: async (request: MessageInitShape<typeof CancelUserDeletionRequestSchema>) =>
+    usersClient.cancelUserDeletion(request),
+
+  /** Refused with reason `account_erasure_started` once the erasure runs. */
+  holdDeletion: async (request: MessageInitShape<typeof HoldUserDeletionRequestSchema>) =>
+    usersClient.holdUserDeletion(request),
+
+  releaseDeletion: async (request: MessageInitShape<typeof ReleaseUserDeletionRequestSchema>) =>
+    usersClient.releaseUserDeletion(request),
 };

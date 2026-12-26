@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 
-from botocore.exceptions import ClientError
 from loguru import logger
 from sqlalchemy import exists, or_, select
 from sqlalchemy.sql import Select
@@ -11,6 +10,7 @@ from uniffy.core.models.files.file import File, PlaybackStatus
 from uniffy.core.models.files.file_version import FileVersion
 from uniffy.core.models.files.rendition import FileRendition
 from uniffy.core.storage import ObjectStorage
+from uniffy.domains.files.cleanup import abort_stored_upload
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="files.jobs.cleanup")
@@ -45,11 +45,7 @@ async def cleanup_renditions(storage: ObjectStorage) -> int:
         for record in records:
             try:
                 if record.upload_id:
-                    try:
-                        await storage.abort_multipart_upload(record.storage_key, record.upload_id)
-                    except ClientError as error:
-                        if error.response.get("Error", {}).get("Code") != "NoSuchUpload":  # noqa: PLR2004 - S3 error code.
-                            raise
+                    await abort_stored_upload(storage, record.storage_key, record.upload_id)
                 await storage.delete_object(record.storage_key)
                 await session.delete(record)
                 removed += 1

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
+import { AuthCodeInput } from "@/features/auth/components/AuthCodeInput";
 import { AuthShell } from "@/features/auth/components/AuthShell";
-import { BRAND_ACCENT, BRAND_ACCENT_RING } from "@/features/auth/constants";
+import { BRAND_ACCENT } from "@/features/auth/constants";
 import { mfaUnaryClient } from "@/features/mfa/api/mfaApi";
 
 /** Strips the `[status]` prefix so the inline banner shows the server text, not `friendlyErrorMessage`'s generic unauth copy. */
@@ -42,7 +43,6 @@ export function LoginMfaStep({ challengeToken, onVerified, onCancel }: LoginMfaS
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -79,7 +79,6 @@ export function LoginMfaStep({ challengeToken, onVerified, onCancel }: LoginMfaS
     }
   };
 
-  const placeholder = method === "totp" ? "123 456" : "xxxx-xxxx-xxxx";
   const helper =
     method === "totp"
       ? "Open your authenticator app and enter the 6 digit code."
@@ -120,42 +119,12 @@ export function LoginMfaStep({ challengeToken, onVerified, onCancel }: LoginMfaS
         style={{ animation: "auth-slide-up 0.5s ease-out 0.25s forwards" }}
       >
         <form onSubmit={submit} className="space-y-4" data-testid="auth-form-mfa">
-          <input
+          <AuthCodeInput
             ref={inputRef}
-            type="text"
+            method={method}
             value={code}
-            onChange={(e) => {
-              const raw = e.target.value;
-              setCode(method === "totp" ? raw.replace(/\D+/g, "").slice(0, 6) : raw);
-            }}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            placeholder={placeholder}
-            autoComplete="one-time-code"
-            inputMode={method === "totp" ? "numeric" : "text"}
-            pattern={method === "totp" ? "[0-9]{6}" : undefined}
-            maxLength={method === "totp" ? 6 : undefined}
-            spellCheck={false}
-            required
-            className={`
-                            w-full rounded-lg border bg-background outline-none
-                            text-foreground transition-all duration-200
-                            px-4 py-3.5
-                            ${
-                              method === "totp"
-                                ? "text-center font-mono text-2xl tracking-[0.5em] placeholder:tracking-[0.5em] placeholder:text-subtle-foreground"
-                                : "font-mono text-sm tracking-widest placeholder:text-subtle-foreground"
-                            }
-                            ${!focused ? "border-border hover:border-border-strong" : ""}
-                        `}
-            style={
-              focused
-                ? {
-                    borderColor: BRAND_ACCENT,
-                    boxShadow: `0 0 0 2px ${BRAND_ACCENT_RING}, 0 1px 2px 0 rgba(0,0,0,0.05)`,
-                  }
-                : undefined
-            }
+            onChange={setCode}
+            aria-label={method === "totp" ? "Verification code" : "Recovery code"}
             data-testid="auth-input-mfa-code"
           />
 

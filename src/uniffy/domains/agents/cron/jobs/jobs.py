@@ -209,11 +209,13 @@ async def execute_agent_cron_tasks(ctx: dict[str, Any]) -> dict[str, Any]:
     try:
         async with session_factory() as session:
             from uniffy.domains.agents.cron.operations import CronTaskOperations
+            from uniffy.domains.agents.cron.schedule import postpone_blocked_tasks
 
             ops = CronTaskOperations(session, ctx[SEARCH_INDEXER_CTX_KEY])
             swept = await _sweep_stale_pending_runs(session)
             if swept:
                 logger.warning(f"Marked {swept} stale pending cron run(s) as error")
+            await postpone_blocked_tasks(session)
 
             due_tasks = await ops.get_due_tasks()
 

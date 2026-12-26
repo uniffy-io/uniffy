@@ -3,8 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 // The server is chosen at login (clients point the app at their own
 // deployment), so it cannot be a build-time constant. It lives here as a
 // mutable origin that the transports and asset/file URL builders read at
-// request time, defaulting to staging until the user picks one.
-export const DEFAULT_SERVER_URL = "https://staging.uniffy.io";
+// request time, defaulting to the hosted service until the user picks one.
+export const DEFAULT_SERVER_URL = "https://cloud.uniffy.io";
 
 const SERVER_URL_KEY = "uniffy_server_url";
 
@@ -20,6 +20,14 @@ export function normalizeServerUrl(raw: string): string {
   return value.replace(/\/+$/, "");
 }
 
+/**
+ * True for the service Uniffy runs. Its terms, privacy policy and support address do not speak
+ * for a server someone else operates, so the app only shows them there.
+ */
+export function isHostedServer(raw: string): boolean {
+  return normalizeServerUrl(raw).toLowerCase() === DEFAULT_SERVER_URL;
+}
+
 let serverOrigin = DEFAULT_SERVER_URL;
 
 // Origin only (no /api) - asset URLs are origin-relative /api/... paths.
@@ -33,7 +41,7 @@ export function getApiBaseUrl(): string {
 }
 
 // Load the persisted choice before the first request. Falls back to the
-// env/staging seed when nothing is stored or storage is unavailable.
+// default when nothing is stored or storage is unavailable.
 export async function hydrateServerUrl(): Promise<void> {
   try {
     const stored = await AsyncStorage.getItem(SERVER_URL_KEY);

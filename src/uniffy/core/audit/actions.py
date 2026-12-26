@@ -44,6 +44,10 @@ class Action:
     USER_EMAIL_CHANGED = "user.email_changed"
     USER_AVATAR_CHANGED = "user.avatar_changed"
     USER_DELETED = "user.deleted"
+    USER_DELETION_REQUESTED = "user.deletion_requested"
+    USER_DELETION_CANCELLED = "user.deletion_cancelled"
+    USER_DELETION_HELD = "user.deletion_held"
+    USER_DELETION_RELEASED = "user.deletion_released"
     USER_FORCE_LOGOUT = "user.force_logout"
     USER_SYSTEM_ADMIN_GRANTED = "user.system_admin_granted"
     USER_SYSTEM_ADMIN_REVOKED = "user.system_admin_revoked"
@@ -261,6 +265,7 @@ class Action:
     # System config flags
     SYSTEM_PUBLIC_REGISTRATION_CHANGED = "system.public_registration_changed"
     SYSTEM_ORG_CREATION_CHANGED = "system.org_creation_changed"
+    SYSTEM_ACCOUNT_DELETION_GRACE_CHANGED = "system.account_deletion_grace_changed"
 
     # Support sessions (time-bound platform-operator grants into a tenant)
     SUPPORT_SESSION_REQUESTED = "support_session.requested"

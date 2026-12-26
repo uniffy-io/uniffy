@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -33,9 +34,13 @@ from uniffy.core.mail.resolver import MailConfigResolver
 from uniffy.core.mail.suppression import SuppressionRepository, _normalize
 from uniffy.core.mail.templates import get_template
 from uniffy.core.models.audit.event import AuditResourceType
+from uniffy.core.users.deletion import account_erasure_started
 from uniffy.infrastructure.database.session import open_session
 
 logger = logger.bind(component="mail")
+
+_ADDRESS = re.compile(r"[^\s<>()\[\]\"',;:@]+@[^\s<>()\[\]\"',;:@]+")
+_REDACTED_ADDRESS = "[address]"
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[Any]]
 
@@ -91,8 +96,8 @@ class MailSender:
                 )
                 await session.commit()
                 raise MailSuppressedError(
-                    f"Recipient {recipient!r} is on the global suppression list",
-                    details={"recipient": recipient, "template": template_name},
+                    "The recipient is on the global suppression list",
+                    details={"template": template_name},
                 )
 
         scope = str(organization_id) if organization_id is not None else "system"
@@ -133,7 +138,6 @@ class MailSender:
                 "mail sent",
                 component="mail",
                 template=template_name,
-                recipient=recipient,
                 config_source=config.source,
                 provider_message_id=result.provider_message_id,
                 user_id=str(user_id) if user_id else None,
@@ -154,13 +158,14 @@ class MailSender:
             status="failed",
             config_source=config.source,
         ).inc()
+        error = _without_addresses(result.error, sender=config.from_address)
         logger.warning(
             "mail send failed",
             component="mail",
             template=template_name,
-            recipient=recipient,
             config_source=config.source,
-            error=result.error,
+            user_id=str(user_id) if user_id else None,
+            error=error,
         )
         await self._record_audit(
             action=Action.MAIL_SEND_FAILED,
@@ -169,10 +174,10 @@ class MailSender:
             template=template_name,
             recipient=recipient,
             config_source=config.source,
-            error=result.error,
+            error=error,
         )
         raise MailProviderError(
-            result.error or "SMTP send failed without an error message",
+            error or "SMTP send failed without an error message",
             details={"template": template_name, "config_source": config.source},
         )
 
@@ -199,6 +204,11 @@ class MailSender:
             details["provider_message_id"] = provider_message_id
         if error is not None:
             details["error"] = error
+        if user_id is not None and await account_erasure_started(session, user_id):
+            # The last mails to an erased account go out to an address the log no longer keeps, and
+            # what a mail server answers about it is not worth the risk of keeping either.
+            del details["recipient"]
+            details.pop("error", None)
         await write_audit_event(
             session,
             organization_id=organization_id,
@@ -235,13 +245,32 @@ class MailSender:
                     error=error,
                 )
                 await session.commit()
-        except Exception:  # noqa: BLE001
-            logger.exception(
+        except Exception as exc:  # noqa: BLE001
+            # The failed row quotes the recipient, so only the kind of error is logged.
+            logger.error(
                 "audit write failed for mail send",
                 component="mail",
                 action=action,
                 template=template,
+                user_id=str(user_id) if user_id else None,
+                error_type=type(exc).__name__,
             )
+
+
+def _without_addresses(error: str | None, *, sender: str) -> str | None:
+    """Mail servers quote the recipient back, or the mailbox it forwards to, and this text reaches
+    logs, job results and other errors. Our own sender address stays: it explains a refusal.
+    """
+    if error is None:
+        return None
+    return _ADDRESS.sub(
+        lambda found: (
+            found.group()
+            if found.group().rstrip(".").lower() == sender.lower()
+            else _REDACTED_ADDRESS
+        ),
+        error,
+    )
 
 
 def _compose(

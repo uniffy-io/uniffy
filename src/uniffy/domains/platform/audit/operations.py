@@ -17,6 +17,7 @@ from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.user import User
 from uniffy.domains.platform.audit.whitelist import (
     PLATFORM_ACTION_PREFIXES,
+    TENANT_COPY_ACTIONS,
     is_platform_action,
     platform_action_catalog,
 )
@@ -59,8 +60,11 @@ def _clamp_page_size(page_size: int) -> int:
     return min(page_size, MAX_PAGE_SIZE)
 
 
-def _whitelist_or_clause():
-    return or_(*(AuditEvent.action.like(f"{p}%") for p in PLATFORM_ACTION_PREFIXES))
+def _platform_events():
+    return and_(
+        or_(*(AuditEvent.action.like(f"{p}%") for p in PLATFORM_ACTION_PREFIXES)),
+        or_(AuditEvent.organization_id.is_(None), AuditEvent.action.not_in(TENANT_COPY_ACTIONS)),
+    )
 
 
 class PlatformAuditOperations:
@@ -85,7 +89,7 @@ class PlatformAuditOperations:
         page = _safe_page(page)
         page_size = _clamp_page_size(page_size)
 
-        conditions = [_whitelist_or_clause()]
+        conditions = [_platform_events()]
 
         if actions:
             allowed = [a for a in actions if is_platform_action(a)]

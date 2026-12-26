@@ -87,6 +87,10 @@ class LiveStateUnavailable(UnavailableError):
     """Retryable: buffered edits cannot be verified, so content writes wait rather than lose them."""
 
 
+class LiveStateUnreadable(LiveStateUnavailable):
+    """The bytes themselves are malformed or undecodable, so waiting alone never clears it."""
+
+
 @dataclass(frozen=True, slots=True)
 class _EpochReset:
     previous: BufferScope
@@ -154,7 +158,7 @@ def _merged(checkpoint: bytes, tail: tuple[BufferedUpdate, ...]) -> bytes:
     try:
         return merge_tail(checkpoint, tail)
     except ValueError as exc:
-        raise LiveStateUnavailable("A pending realtime edit cannot be read; retry") from exc
+        raise LiveStateUnreadable("A pending realtime edit cannot be read; retry") from exc
 
 
 async def _surviving(
@@ -172,7 +176,7 @@ async def _read(
         state = await buffer.load_latest(db, key)
     except RecoveryRequired as exc:
         if exc.reason is RecoveryReason.MALFORMED:
-            raise LiveStateUnavailable("A pending realtime edit cannot be read; retry") from exc
+            raise LiveStateUnreadable("A pending realtime edit cannot be read; retry") from exc
         if exc.reason is RecoveryReason.IDENTITY_CHANGED:
             identity = await buffer.adopt_identity()
             if identity.run_id == row.valkey_run_id:
@@ -294,7 +298,7 @@ async def stage_live_checkpoint(
     try:
         stage_checkpoint(row, updates, covered=covered, actor_id=actor_id)
     except ValueError as exc:
-        raise LiveStateUnavailable("A pending realtime edit cannot be read; retry") from exc
+        raise LiveStateUnreadable("A pending realtime edit cannot be read; retry") from exc
     if identity is not None:
         async with _verified():
             scope = await start_epoch(buffer, row, organization_id, identity)

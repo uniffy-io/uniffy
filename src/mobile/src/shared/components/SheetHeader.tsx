@@ -39,7 +39,10 @@ export function SheetHeader({
             key={action.label}
             onPress={action.onPress}
             disabled={action.disabled}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={{ left: 8, right: 8 }}
+            style={styles.action}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: action.disabled }}
           >
             <Text
               style={[
@@ -64,10 +67,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    minHeight: 44,
   },
   title: { fontSize: 16, fontFamily: FONT.bold },
   actions: { flexDirection: "row", alignItems: "center", gap: 16 },
+  action: { minHeight: 44, justifyContent: "center" },
   primary: { fontSize: 15, fontFamily: FONT.semibold },
   muted: { fontSize: 14, fontFamily: FONT.regular },
 });

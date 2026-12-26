@@ -19,6 +19,11 @@ _THUMBNAIL_IN_FLIGHT = frozenset({ThumbnailStatus.PENDING, ThumbnailStatus.PROCE
 _EXTRACTION_IN_FLIGHT = frozenset({ExtractionStatus.PENDING, ExtractionStatus.PROCESSING})
 
 
+def get_thumbnail_key(organization_id: UUID, file_id: UUID) -> str:
+    """One object per file, overwritten by every regeneration."""
+    return f"{organization_id}/thumbnails/{file_id}.jpg"
+
+
 @dataclass(frozen=True, slots=True)
 class ThumbnailSource:
     file_id: UUID

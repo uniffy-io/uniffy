@@ -23,15 +23,17 @@ import {
 } from "@core/auth/auth";
 import { authApi } from "@core/auth/authApi";
 import { isTokenExpiring } from "@core/auth/jwt";
+import { toLoginOutcome, type LoginOutcome } from "@core/auth/loginOutcome";
 import { isAuthRejection, refreshSession, withRefreshLock } from "@core/auth/refresh";
 import {
   onSessionExpired,
   onOrganizationLost,
   clearUserSessionData,
   emitAuthBoundary,
-  listUnsyncedOrganizations,
+  findUnsyncedOrganizations,
 } from "@core/auth/sessionEvents";
 import { resetSessionScope } from "@core/auth/sessionScope";
+import { clearSignInNotice, readSignInNotice, storeSignInNotice } from "@core/auth/signInNotice";
 import { hydrateServerUrl } from "@core/config/serverUrl";
 
 type AuthTokens = {
@@ -122,10 +124,7 @@ function toCurrentUser(response: GetCurrentUserResponse): CurrentUser {
   };
 }
 
-export type LoginResult =
-  | { status: "ok" }
-  | { status: "mfa"; challengeToken: string; methods: string[] }
-  | { status: "enroll"; enrollmentToken: string };
+export type LoginResult = { status: "ok" } | Exclude<LoginOutcome, { status: "session" }>;
 
 /** `unsynced` names the organizations whose edits only this device holds. An empty list means
  * the check failed and could not tell which. */
@@ -154,6 +153,10 @@ interface AuthContextValue extends AuthState {
   setHoldNavigation: (v: boolean) => void;
   loginSplashVisible: boolean;
   setLoginSplashVisible: (v: boolean) => void;
+  /** Shown on the sign-in screen once the session ended for a reason the person should read. */
+  signInNotice: string | null;
+  /** A notice given `until` is also stored, so it still shows after the app restarts. */
+  setSignInNotice: (notice: string | null, options?: { until?: Date }) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -219,6 +222,22 @@ async function handleAuthResponse(
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [holdNavigation, setHoldNavigation] = useState(false);
   const [loginSplashVisible, setLoginSplashVisible] = useState(false);
+  const [signInNotice, setSignInNoticeState] = useState<string | null>(null);
+  const setSignInNotice = useCallback((notice: string | null, options?: { until?: Date }) => {
+    setSignInNoticeState(notice);
+    if (notice && options?.until) void storeSignInNotice(notice, options.until);
+    else void clearSignInNotice();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void readSignInNotice().then((stored) => {
+      if (!cancelled && stored) setSignInNoticeState((current) => current ?? stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [state, dispatch] = useReducer(authReducer, {
     user: null,
     organizationId: null,
@@ -330,25 +349,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
-    const response = await authApi.login(email, password);
-    switch (response.result.case) {
-      case "authResult":
-        await handleAuthResponse(response.result.value, dispatch);
-        return { status: "ok" };
-      case "mfaChallenge":
-        return {
-          status: "mfa",
-          challengeToken: response.result.value.challengeToken,
-          methods: response.result.value.methods,
-        };
-      case "enrollmentRequired":
-        return {
-          status: "enroll",
-          enrollmentToken: response.result.value.enrollmentToken,
-        };
-      default:
-        throw new Error("Unexpected login response");
-    }
+    const outcome = toLoginOutcome(await authApi.login(email, password));
+    if (outcome.status !== "session") return outcome;
+    await handleAuthResponse(outcome.tokens, dispatch);
+    return { status: "ok" };
   }, []);
 
   const verifyMfa = useCallback(async (challengeToken: string, code: string, method: string) => {
@@ -438,11 +442,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (options?: { discardUnsynced?: boolean }): Promise<LogoutResult> => {
       const userId = state.user?.id;
       if (userId && !options?.discardUnsynced) {
-        const organizationIds = await listUnsyncedOrganizations(userId).then(
-          (ids) => (ids.length ? ids : null),
-          // A check that failed names no organization but still asks.
-          () => [],
-        );
+        const organizationIds = await findUnsyncedOrganizations(userId);
         if (organizationIds) return { status: "unsynced", organizationIds };
       }
       if (userId) await clearUserSessionData(userId);
@@ -477,6 +477,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setHoldNavigation,
     loginSplashVisible,
     setLoginSplashVisible,
+    signInNotice,
+    setSignInNotice,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

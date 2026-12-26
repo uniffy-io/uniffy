@@ -72,6 +72,11 @@ from uniffy.core.models.files.multipart_upload import MultipartUpload, UploadSta
 from uniffy.core.models.files.reconciliation import InlineAttachmentReconciliation
 from uniffy.core.models.files.rendition import FileRendition
 from uniffy.core.models.integrations.connection import IntegrationConnection
+from uniffy.core.models.login.account_deletion import (
+    AccountDeletion,
+    AccountDeletionOrigin,
+    AccountDeletionStatus,
+)
 from uniffy.core.models.login.group import Group, GroupKind
 from uniffy.core.models.login.group_member import GroupMember, GroupRole
 from uniffy.core.models.login.invitation import Invitation
@@ -156,6 +161,9 @@ __all__ = [
     "Organization",
     "OrganizationMember",
     "OrganizationRole",
+    "AccountDeletion",
+    "AccountDeletionOrigin",
+    "AccountDeletionStatus",
     "Group",
     "GroupKind",
     "GroupMember",

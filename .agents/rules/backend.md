@@ -89,7 +89,11 @@ Adding a new domain:
   never puts a token in an error. Every provider HTTP call runs on the egress fleet, including
   sign-in exchange and account lookup. The API waits for a bounded sign-in job with sealed inputs.
   Disconnect commits locally before queueing best-effort channel stop and token revoke; cleanup
-  skips accounts whose generation changed after disconnect.
+  skips accounts whose generation changed after disconnect. The cleanup job retries a provider that
+  is unreachable, throttling or failing over about ten hours (`CLEANUP_RETRY_DELAYS_SECONDS`), checks
+  the generation again on every attempt, and leaves a grant that another live connection still runs
+  on. Its sealed payload must stay readable after the organization is purged, so work that can outlive
+  one is sealed with the deployment key.
 - **Content we ship is a file, not a literal.** Prompts, templates, catalogs and the like go in `src/uniffy/data/` (see "Shipped content"), never in a triple-quoted string or a hand-written python catalog.
 - **File size:** target 300-400 lines, soft cap 500; split into sub-modules past that.
 - **Type hints** on all functions; docstring discipline per `comment-discipline.md`.
@@ -144,6 +148,28 @@ meaningful contract.
 - Transaction correctness is proven with behavior tests for rollback, concurrent mutation, and
   post-commit degradation. Commit-call counts may guide diagnosis but are not an architectural test.
 
+## Account erasure
+
+- Every new `text`, `varchar`, JSON or text array column is classified in
+  `core/users/erasure_text.py`: in `TEXT_COLUMNS` when a person's name or address can end up in it, in
+  `MACHINE_COLUMNS` when no code path can put one there. Every column that references a user goes in
+  `USER_COLUMNS` in `core/users/erasure.py`. Guard tests fail on a column nobody decided about.
+- `MENTIONS` is enough for text that quotes people through mentions, because the relabel pass then
+  rewrites it. `OWNED` promises that the domain's own eraser finds the name, so choose it only
+  together with that code.
+- Work that reads or deletes whole tables runs on `open_maintenance_session` and calls
+  `allow_long_statements` in each transaction. On a pooled session the driver still ends the
+  statement after `DB_COMMAND_TIMEOUT`, so the caller bounds the work with its own time budget.
+
+## Integration tests
+
+Integration tests assert behavior: the rows, responses, events and metric counts a flow produces.
+They never assert query plans or index names (`EXPLAIN`), wall-clock durations, latency budgets or
+throttle timing, and they never depend on how much data the database already holds. Planner
+statistics, autovacuum and runner speed flip those results without a bug. Seed the few rows a case
+needs. Measure performance with `tests/benchmarks/` and the scale lab (`uniffy.scripts.org_scale`).
+A timeout that only stops a hung test is fine.
+
 ## JSON serialization
 
 Backend JSON goes through `uniffy.core.json_codec`; never import the stdlib `json` module in active backend code. Ruff enforces this with `TID251` (historical migrations and vendored code remain excluded).
@@ -196,6 +222,10 @@ Configured in `infrastructure/observability/`; console by default, structured JS
   ```
   A runtime patcher rescues stray `exc_info=True`, but it is a safety net - write the correct idiom.
 - **A call with arguments or keyword fields takes a string literal as its message.** Loguru then runs `str.format` on the message, so an f-string or variable holding a request path, an exception or a user value raises on a `{` (a braced URL once turned a 404 into a 500). Runtime text goes in as an argument: `logger.warning("access denied {}", path, user_id=...)`. `lint/capabilities.py` enforces this on `logger`, `log` and `_logger` receivers outside `vendor/`. `AccessLog.info` is exempt: it never formats its message.
+- **Every engine comes from `create_database_engine`** (`infrastructure/database/session.py`). It hides
+  bound parameters and registers `withhold_values` (`infrastructure/database/errors.py`), because a
+  database error quotes the conflicting key, the failing row or the value that did not parse, and that
+  text reaches logs, job results and stored failures. The constraint, the SQLSTATE and the statement stay.
 - **Per-request lines use `AccessLog`** (`infrastructure/observability/logger.py`). It writes the INFO line in either format without building a loguru record: about 27 µs inside a request against 110 µs through loguru. Output is identical, and it hands the line to loguru whenever a sink was added after `configure_logging` or a `logger.contextualize` block is active. Core and domains cannot import it (import contract), so per-request lines stay in transport.
 
 ## Settings and configuration

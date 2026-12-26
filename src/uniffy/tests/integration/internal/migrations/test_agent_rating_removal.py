@@ -19,7 +19,6 @@ from uniffy.core.models.chat.channel import ChannelType
 from uniffy.core.models.chat.message import ChatMessage, SenderType
 from uniffy.core.models.chat.reaction import ChatReaction
 from uniffy.core.models.login.organization_member import OrganizationRole
-from uniffy.core.models.login.user import User
 from uniffy.core.types import generate_id
 from uniffy.domains.agents.sessions import handlers as sessions
 from uniffy.domains.chat.access import ChatAccessChecker
@@ -30,6 +29,7 @@ from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_chat_channel,
     _insert_organization,
     _insert_organization_member,
+    _insert_user,
     _migrate_to,
     _provision_to,
     _query,
@@ -74,8 +74,7 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
             org_id = await _insert_organization(session, name="History", slug="history")
-            user = User(username="reader", email="reader@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="reader", email="reader@example.test")
             await session.flush()
             agent_id, skill_id, version_id = generate_id(), generate_id(), generate_id()
             await session.execute(
@@ -83,7 +82,7 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
                     "INSERT INTO agents_agents (id, organization_id, owner_id, name) "
                     "VALUES (:id, :org, :owner, 'Assistant')"
                 ),
-                {"id": agent_id, "org": org_id, "owner": user.id},
+                {"id": agent_id, "org": org_id, "owner": user_id},
             )
             await session.execute(
                 text(
@@ -106,24 +105,24 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
             channel_id = await _insert_chat_channel(
                 session,
                 organization_id=org_id,
-                owner_id=user.id,
+                owner_id=user_id,
                 name="History",
                 channel_type=ChannelType.PUBLIC,
             )
             await _insert_organization_member(
-                session, organization_id=org_id, user_id=user.id, role=OrganizationRole.ADMIN
+                session, organization_id=org_id, user_id=user_id, role=OrganizationRole.ADMIN
             )
             await session.flush()
             conversation = AgentSession(
                 organization_id=org_id,
                 agent_id=agent_id,
-                user_id=user.id,
+                user_id=user_id,
                 kind=AgentSessionKind.DIRECT,
             )
             root_id = await _insert_chat_message(
                 session,
                 channel_id=channel_id,
-                sender_id=user.id,
+                sender_id=user_id,
                 sender_type=SenderType.USER,
                 content="Please summarize.",
             )
@@ -146,13 +145,13 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
             run = AgentRunLog(
                 organization_id=org_id,
                 agent_id=agent_id,
-                user_id=user.id,
+                user_id=user_id,
                 session_id=conversation.id,
                 model="fixture",
             )
             session.add_all([reply, run])
             await session.flush()
-            session.add(ChatReaction(message_id=chat_reply_id, user_id=user.id, emoji="ack"))
+            session.add(ChatReaction(message_id=chat_reply_id, user_id=user_id, emoji="ack"))
             await session.execute(
                 text(
                     "INSERT INTO agents_skill_drafts "
@@ -163,7 +162,7 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
                 {
                     "id": generate_id(),
                     "org": org_id,
-                    "user": user.id,
+                    "user": user_id,
                     "skill": skill_id,
                     "evidence": dumps_str([str(reply.id)]),
                 },
@@ -180,7 +179,7 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
                     {
                         "id": generate_id(),
                         "message": message_id,
-                        "user": user.id,
+                        "user": user_id,
                         "comment": "A dedicated rating",
                     },
                 )
@@ -234,7 +233,7 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
 
             for module in (sessions, threads):
                 monkeypatch.setattr(module, "open_session", open_history)
-                monkeypatch.setattr(module, "current_user_id", lambda: user.id)
+                monkeypatch.setattr(module, "current_user_id", lambda: user_id)
                 monkeypatch.setattr(module, "resolve_organization_id", lambda _: org_id)
             sender = SimpleNamespace(
                 resolve_many=AsyncMock(
@@ -267,7 +266,7 @@ async def test_rating_removal_preserves_content_and_history(scratch_database, mo
                 None,
                 session,
                 [chat_reply],
-                user.id,
+                user_id,
                 org_id,
                 ChatAccessChecker(session),
             )

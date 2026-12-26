@@ -15,6 +15,17 @@ service UsersService {
 
   rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
   rpc DeleteAvatar(DeleteAvatarRequest) returns (DeleteAvatarResponse);
+
+  // What deleting the caller's account would do right now: the outcome for each
+  // organization they belong to, the erasure date, and what the request needs.
+  rpc GetAccountDeletionPreview(GetAccountDeletionPreviewRequest) returns (GetAccountDeletionPreviewResponse);
+
+  // Schedule the caller's account for erasure. The account is locked and every
+  // session ends at once; signing in before the scheduled date offers to restore
+  // it (auth.v1.AuthService/RestoreAccount). The caller is always the request
+  // principal. A wrong password or second factor answers PERMISSION_DENIED with
+  // reason "reauth_failed" and leaves the session intact.
+  rpc DeleteMyAccount(DeleteMyAccountRequest) returns (DeleteMyAccountResponse);
 }
 
 message UserProfile {
@@ -65,3 +76,66 @@ message UploadAvatarRequest {
 }
 
 message DeleteAvatarRequest {}
+
+enum AccountDeletionOrganizationOutcome {
+  ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED = 0;
+  // The membership ends. Shared content stays with the organization.
+  ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT = 1;
+  // The caller is the only active member, so the organization is erased with the account.
+  ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED = 2;
+  // The caller owns it and other members are active: a new owner must be chosen first.
+  ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED = 3;
+  // The organization's external directory manages the account, so it blocks the request: an
+  // administrator removes the caller there first. Clients treat any outcome they do not know as
+  // a blocker too.
+  ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED = 4;
+}
+
+message AccountDeletionOrganization {
+  string organization_id = 1;
+  string name = 2;
+  string slug = 3;
+  string role = 4; // MEMBER / ADMIN / OWNER
+  AccountDeletionOrganizationOutcome outcome = 5;
+  int32 other_active_member_count = 6;
+  // The organization keeps what its members wrote, so ``delete_authored_content`` does nothing
+  // there. Its administrators can change that until the account is erased.
+  bool authored_content_kept = 7;
+  // The outcome is DELETED and a paid plan ends with the request; a restore does not bring it back.
+  bool paid_plan_ends = 8;
+  // Integration connections the caller set up. They hold the caller's own credential and keep
+  // working for the organization until somebody removes them.
+  repeated string integration_connections = 9;
+}
+
+message GetAccountDeletionPreviewRequest {}
+
+message GetAccountDeletionPreviewResponse {
+  repeated AccountDeletionOrganization organizations = 1;
+  int32 grace_days = 2;
+  // When the account would be erased if the request were made now.
+  google.protobuf.Timestamp scheduled_for = 3;
+  bool second_factor_required = 4;
+  // False for an account that signs in without a password; it must set one first.
+  bool password_set = 5;
+  // The caller is the only active platform operator, which blocks the request.
+  bool last_system_admin = 6;
+  // Organizations the caller no longer belongs to. Work done there stays with them, without the
+  // caller's name.
+  repeated string former_organization_names = 7;
+}
+
+message DeleteMyAccountRequest {
+  string password = 1;
+  // Required when the account has two-factor authentication enabled.
+  optional string second_factor_code = 2;
+  // "totp" (default) or "recovery_code".
+  optional string second_factor_method = 3;
+  // Also destroy the caller's own messages and comments in shared spaces of
+  // organizations that continue and allow it. Shared documents and projects are unaffected.
+  bool delete_authored_content = 4;
+}
+
+message DeleteMyAccountResponse {
+  google.protobuf.Timestamp scheduled_for = 1;
+}

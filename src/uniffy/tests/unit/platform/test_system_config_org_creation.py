@@ -3,7 +3,6 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import UUID
 
 import pytest
 from connectrpc.code import Code
@@ -21,13 +20,13 @@ from uniffy.core.auth.principal import (
     reset_current_principal,
     set_current_principal,
 )
+from uniffy.core.config.account_deletion import AccountDeletionGrace
 from uniffy.core.config.org_creation import OrgCreationPolicy, OrgCreationState
 from uniffy.core.config.registration import PublicRegistrationState
 from uniffy.core.config.source import SettingSource
 from uniffy.core.errors import PermissionDeniedError
 from uniffy.core.models.audit.event import AuditEvent, AuditResourceType
 from uniffy.core.models.login.user import User
-from uniffy.core.models.settings.deployment_setting import DeploymentSetting
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.types import generate_id
 from uniffy.domains.platform.config.converters import (
@@ -38,54 +37,11 @@ from uniffy.domains.platform.config.converters import (
 from uniffy.domains.platform.config.handlers import SystemConfigHandlers
 from uniffy.domains.platform.config.operations import SystemConfigOperations, SystemConfigState
 from uniffy.domains.users.operations import UserOperations
+from uniffy.tests.unit.platform.conftest import DeploymentSettingsStore
 
 _HANDLERS = "uniffy.domains.platform.config.handlers"
 # Field 1 carries 99, a policy number this build does not define.
 _UNKNOWN_POLICY_WIRE = bytes([0x08, 99])
-
-
-class DeploymentSettingsStore:
-    """Stands in for the deployment_settings table behind every reader and writer."""
-
-    def __init__(self) -> None:
-        self.rows: dict[tuple[str, str], DeploymentSetting] = {}
-
-    def __call__(self, session: object) -> DeploymentSettingsStore:
-        return self
-
-    async def get_namespace(self, namespace: str) -> dict[str, DeploymentSetting]:
-        return {key: row for (ns, key), row in self.rows.items() if ns == namespace}
-
-    async def set(
-        self,
-        *,
-        namespace: str,
-        key: str,
-        value: object,
-        is_secret: bool = False,
-        updated_by_user_id: UUID | None = None,
-    ) -> None:
-        self.rows[namespace, key] = DeploymentSetting(
-            namespace=namespace,
-            key=key,
-            value=value,
-            is_secret=is_secret,
-            updated_by_user_id=updated_by_user_id,
-        )
-
-
-@pytest.fixture
-def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[DeploymentSettingsStore]:
-    monkeypatch.delenv("ALLOW_ORG_CREATION", raising=False)
-    monkeypatch.delenv("ALLOW_PUBLIC_REGISTRATION", raising=False)
-    fake = DeploymentSettingsStore()
-    with (
-        patch("uniffy.domains.platform.config.operations.DeploymentSettingsOperations", fake),
-        patch("uniffy.core.config.org_creation.DeploymentSettingsOperations", fake),
-        patch("uniffy.core.config.registration.DeploymentSettingsOperations", fake),
-        patch.object(UserOperations, "require_system_admin", AsyncMock()),
-    ):
-        yield fake
 
 
 def _audit_rows(session: MagicMock) -> list[AuditEvent]:
@@ -194,6 +150,10 @@ class TestConverters:
             public_registration=PublicRegistrationState(enabled=True, source=SettingSource.ENV),
             org_creation=OrgCreationState(
                 policy=OrgCreationPolicy.ANYONE, source=SettingSource.DEPLOYMENT
+            ),
+            account_deletion_grace=AccountDeletionGrace(days=14, source=SettingSource.DEFAULT),
+            account_deletion_grace_server_default=AccountDeletionGrace(
+                days=14, source=SettingSource.DEFAULT
             ),
         )
 

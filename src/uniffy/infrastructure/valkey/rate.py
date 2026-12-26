@@ -25,5 +25,6 @@ async def increment_window(key: str, window_seconds: int) -> tuple[int, int] | N
     except TimeoutError:
         return None
     except Exception:
-        logger.warning(f"Rate-limit counter failed for {key}")
+        # The last part of a key names an address, an account or a client.
+        logger.warning("Rate-limit counter failed", bucket=key.rpartition(":")[0])
         return None

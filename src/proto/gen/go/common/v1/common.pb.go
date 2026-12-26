@@ -954,15 +954,19 @@ func (x *GroupInfo) GetLeadUserId() string {
 
 // MemberInfo represents a user's membership in an organization.
 type MemberInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Email         string                 `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
-	AvatarUrl     *string                `protobuf:"bytes,4,opt,name=avatar_url,json=avatarUrl,proto3,oneof" json:"avatar_url,omitempty"`
-	Role          OrganizationRole       `protobuf:"varint,5,opt,name=role,proto3,enum=common.v1.OrganizationRole" json:"role,omitempty"`
-	JoinedAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=joined_at,json=joinedAt,proto3" json:"joined_at,omitempty"`
-	IsActive      bool                   `protobuf:"varint,7,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
-	HasAvatar     bool                   `protobuf:"varint,8,opt,name=has_avatar,json=hasAvatar,proto3" json:"has_avatar,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	UserId      string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DisplayName string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Email       string                 `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
+	AvatarUrl   *string                `protobuf:"bytes,4,opt,name=avatar_url,json=avatarUrl,proto3,oneof" json:"avatar_url,omitempty"`
+	Role        OrganizationRole       `protobuf:"varint,5,opt,name=role,proto3,enum=common.v1.OrganizationRole" json:"role,omitempty"`
+	JoinedAt    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=joined_at,json=joinedAt,proto3" json:"joined_at,omitempty"`
+	// The membership flag. Admin actions (remove, re-add, role edits) key on it.
+	IsActive  bool `protobuf:"varint,7,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
+	HasAvatar bool `protobuf:"varint,8,opt,name=has_avatar,json=hasAvatar,proto3" json:"has_avatar,omitempty"`
+	// The account itself can sign in: false while it is locked, for example during the grace
+	// period of a scheduled deletion or after a platform operator deactivated it.
+	AccountActive bool `protobuf:"varint,9,opt,name=account_active,json=accountActive,proto3" json:"account_active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1049,6 +1053,13 @@ func (x *MemberInfo) GetIsActive() bool {
 func (x *MemberInfo) GetHasAvatar() bool {
 	if x != nil {
 		return x.HasAvatar
+	}
+	return false
+}
+
+func (x *MemberInfo) GetAccountActive() bool {
+	if x != nil {
+		return x.AccountActive
 	}
 	return false
 }
@@ -1411,7 +1422,7 @@ const file_common_v1_common_proto_rawDesc = "" +
 	"leadUserId\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\x12\n" +
 	"\x10_parent_group_idB\x0f\n" +
-	"\r_lead_user_id\"\xb7\x02\n" +
+	"\r_lead_user_id\"\xde\x02\n" +
 	"\n" +
 	"MemberInfo\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12!\n" +
@@ -1423,7 +1434,8 @@ const file_common_v1_common_proto_rawDesc = "" +
 	"\tjoined_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bjoinedAt\x12\x1b\n" +
 	"\tis_active\x18\a \x01(\bR\bisActive\x12\x1d\n" +
 	"\n" +
-	"has_avatar\x18\b \x01(\bR\thasAvatarB\r\n" +
+	"has_avatar\x18\b \x01(\bR\thasAvatar\x12%\n" +
+	"\x0eaccount_active\x18\t \x01(\bR\raccountActiveB\r\n" +
 	"\v_avatar_url\"\xf9\x01\n" +
 	"\x0fGroupMemberInfo\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12!\n" +

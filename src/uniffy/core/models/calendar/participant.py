@@ -3,7 +3,7 @@
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import Column, ForeignKey, Index
+from sqlalchemy import Column, ForeignKey, Index, text
 from sqlmodel import Field, SQLModel
 
 from uniffy.core.models.calendar.columns import text_enum
@@ -24,6 +24,8 @@ class CalendarEventParticipant(SQLModel, table=True):
     __table_args__ = (
         Index("uq_calendar_event_participants_email", "event_id", "email", unique=True),
         Index("ix_calendar_event_participants_user_id", "user_id"),
+        # Account erasure finds a guest by address, whatever case the provider used.
+        Index("ix_calendar_event_participants_email_lower", text("lower(email)")),
     )
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)

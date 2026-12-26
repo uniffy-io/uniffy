@@ -19,15 +19,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy.core.audit import audit_ip_var, client_ip_for_rate_limit, write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.devices import parse_device_label
-from uniffy.core.auth.revocation import mark_sessions_revoked, mark_token_version_revoked
-from uniffy.core.auth.sessions import stage_revoke_user_sessions
+from uniffy.core.auth.sessions import (
+    RevokedAccess,
+    finish_revoke_all_access_after_commit,
+    stage_revoke_user_sessions,
+)
 from uniffy.core.auth.tokens import create_access_token, create_refresh_token
 from uniffy.core.errors import NotFoundError, PermissionDeniedError
 from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_recovery_code import UserRecoveryCode
-from uniffy.core.realtime.publisher import publish_token_revoke
 from uniffy.domains.auth.contracts import hash_refresh_token
 from uniffy.domains.auth.errors import (
     AuthenticationError,
@@ -233,9 +235,9 @@ class MfaOperations:
             details={"session_id": str(session_record.id)},
         )
         await self._session.commit()
-        await mark_token_version_revoked(user.id, user.token_version)
-        await mark_sessions_revoked(revoked_session_ids)
-        await publish_token_revoke(user.id, user.token_version)
+        await finish_revoke_all_access_after_commit(
+            RevokedAccess(user.id, user.token_version, tuple(revoked_session_ids))
+        )
         await self._call_lifecycle.evict_user(
             self._session,
             user.id,
@@ -385,12 +387,40 @@ class MfaOperations:
             domain_admin_domains=bound_admin_domains,
         )
 
+    async def check_second_factor(self, mfa: UserMfa, code: str, method: str) -> bool:
+        """Verify a code outside sign-in under the sign-in lockout and replay guard.
+
+        A recovery code check commits the session before hashing, so callers run this before
+        taking any lock they need to keep. The spent mark is staged and lands with their commit.
+        """
+        ip = client_ip_for_rate_limit()
+        lock = await is_verify_locked(mfa.user_id, ip)
+        if lock.user_locked or lock.ip_locked:
+            raise MfaRateLimitedError("Too many attempts. Try again later.")
+
+        if method == MfaMethod.TOTP:
+            matched_counter = await self._verify_totp_match_counter(mfa, code)
+            ok = matched_counter is not None and await mark_code_used(mfa.user_id, matched_counter)
+        elif method == MfaMethod.RECOVERY_CODE:
+            ok = await self._consume_recovery_code(mfa.user_id, code)
+        else:
+            raise AuthenticationError("Unsupported MFA method")
+
+        verdict = await record_verify_attempt(mfa.user_id, ip, success=ok)
+        if verdict in (RateLimitVerdict.LOCKED_USER, RateLimitVerdict.LOCKED_IP):
+            raise MfaRateLimitedError("Too many attempts. Try again later.")
+        return ok
+
+    async def load_enabled_mfa(self, user_id: UUID) -> UserMfa | None:
+        mfa = await self._load_mfa(user_id)
+        return mfa if mfa is not None and mfa.enabled else None
+
     async def disable_mfa(self, user_id: UUID, code: str) -> None:
         """Disable MFA for the calling user. Requires a current TOTP code."""
         mfa = await self._load_mfa(user_id)
         if mfa is None or not mfa.enabled:
             raise NotFoundError("MFA enrollment", str(user_id))
-        if not await self._verify_totp(mfa, code):
+        if not await self.check_second_factor(mfa, code, MfaMethod.TOTP):
             raise AuthenticationError("Invalid verification code")
 
         user = await self._load_user(user_id)
@@ -403,9 +433,9 @@ class MfaOperations:
 
         await self._audit_mfa_self_event(user_id=user_id, action=Action.AUTH_MFA_DISABLED)
         await self._session.commit()
-        await mark_token_version_revoked(user.id, user.token_version)
-        await mark_sessions_revoked(revoked_session_ids)
-        await publish_token_revoke(user.id, user.token_version)
+        await finish_revoke_all_access_after_commit(
+            RevokedAccess(user.id, user.token_version, tuple(revoked_session_ids))
+        )
         await self._call_lifecycle.evict_user(
             self._session,
             user_id,
@@ -417,7 +447,7 @@ class MfaOperations:
         mfa = await self._load_mfa(user_id)
         if mfa is None or not mfa.enabled:
             raise NotFoundError("MFA enrollment", str(user_id))
-        if not await self._verify_totp(mfa, code):
+        if not await self.check_second_factor(mfa, code, MfaMethod.TOTP):
             raise AuthenticationError("Invalid verification code")
 
         recovery_codes = generate_recovery_codes(RECOVERY_CODE_COUNT)
@@ -760,9 +790,9 @@ class MfaOperations:
             details=details,
         )
         await self._session.commit()
-        await mark_token_version_revoked(target.id, target.token_version)
-        await mark_sessions_revoked(revoked_session_ids)
-        await publish_token_revoke(target.id, target.token_version)
+        await finish_revoke_all_access_after_commit(
+            RevokedAccess(target.id, target.token_version, tuple(revoked_session_ids))
+        )
         await self._call_lifecycle.evict_user(
             self._session,
             target.id,
@@ -796,7 +826,8 @@ class MfaOperations:
             logger.warning(
                 "mfa.reset: mail dispatch failed (non-fatal)",
                 target_user_id=str(target.id),
-                error=str(exc),
+                # A mail server's reply quotes the recipient, so only its kind is logged.
+                error_type=type(exc).__name__,
             )
 
     async def _verify_totp(self, mfa: UserMfa, code: str) -> bool:

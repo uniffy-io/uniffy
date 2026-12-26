@@ -42,6 +42,9 @@ const (
 	// SystemConfigServiceSetOrgCreationPolicyProcedure is the fully-qualified name of the
 	// SystemConfigService's SetOrgCreationPolicy RPC.
 	SystemConfigServiceSetOrgCreationPolicyProcedure = "/superadmin.v1.SystemConfigService/SetOrgCreationPolicy"
+	// SystemConfigServiceSetAccountDeletionGraceDaysProcedure is the fully-qualified name of the
+	// SystemConfigService's SetAccountDeletionGraceDays RPC.
+	SystemConfigServiceSetAccountDeletionGraceDaysProcedure = "/superadmin.v1.SystemConfigService/SetAccountDeletionGraceDays"
 	// SystemConfigServiceGetMfaPolicyProcedure is the fully-qualified name of the SystemConfigService's
 	// GetMfaPolicy RPC.
 	SystemConfigServiceGetMfaPolicyProcedure = "/superadmin.v1.SystemConfigService/GetMfaPolicy"
@@ -61,6 +64,9 @@ type SystemConfigServiceClient interface {
 	SetPublicRegistration(context.Context, *connect.Request[v1.SetPublicRegistrationRequest]) (*connect.Response[v1.SetPublicRegistrationResponse], error)
 	// Set who may create organizations through the tenant surface.
 	SetOrgCreationPolicy(context.Context, *connect.Request[v1.SetOrgCreationPolicyRequest]) (*connect.Response[v1.SetOrgCreationPolicyResponse], error)
+	// Set how many days a deleted account stays restorable before it is erased.
+	// Applies to deletions requested from then on; ones already scheduled keep their date.
+	SetAccountDeletionGraceDays(context.Context, *connect.Request[v1.SetAccountDeletionGraceDaysRequest]) (*connect.Response[v1.SetAccountDeletionGraceDaysResponse], error)
 	// Read the deployment-wide MFA policy: whether platform admins must
 	// have MFA enabled, and the day / login caps on the per-user grace
 	// window before the requirement becomes hard.
@@ -104,6 +110,12 @@ func NewSystemConfigServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(systemConfigServiceMethods.ByName("SetOrgCreationPolicy")),
 			connect.WithClientOptions(opts...),
 		),
+		setAccountDeletionGraceDays: connect.NewClient[v1.SetAccountDeletionGraceDaysRequest, v1.SetAccountDeletionGraceDaysResponse](
+			httpClient,
+			baseURL+SystemConfigServiceSetAccountDeletionGraceDaysProcedure,
+			connect.WithSchema(systemConfigServiceMethods.ByName("SetAccountDeletionGraceDays")),
+			connect.WithClientOptions(opts...),
+		),
 		getMfaPolicy: connect.NewClient[v1.GetMfaPolicyRequest, v1.GetMfaPolicyResponse](
 			httpClient,
 			baseURL+SystemConfigServiceGetMfaPolicyProcedure,
@@ -127,12 +139,13 @@ func NewSystemConfigServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // systemConfigServiceClient implements SystemConfigServiceClient.
 type systemConfigServiceClient struct {
-	getSystemConfig         *connect.Client[v1.GetSystemConfigRequest, v1.GetSystemConfigResponse]
-	setPublicRegistration   *connect.Client[v1.SetPublicRegistrationRequest, v1.SetPublicRegistrationResponse]
-	setOrgCreationPolicy    *connect.Client[v1.SetOrgCreationPolicyRequest, v1.SetOrgCreationPolicyResponse]
-	getMfaPolicy            *connect.Client[v1.GetMfaPolicyRequest, v1.GetMfaPolicyResponse]
-	setMfaPolicy            *connect.Client[v1.SetMfaPolicyRequest, v1.SetMfaPolicyResponse]
-	getRealtimeBufferStatus *connect.Client[v1.GetRealtimeBufferStatusRequest, v1.GetRealtimeBufferStatusResponse]
+	getSystemConfig             *connect.Client[v1.GetSystemConfigRequest, v1.GetSystemConfigResponse]
+	setPublicRegistration       *connect.Client[v1.SetPublicRegistrationRequest, v1.SetPublicRegistrationResponse]
+	setOrgCreationPolicy        *connect.Client[v1.SetOrgCreationPolicyRequest, v1.SetOrgCreationPolicyResponse]
+	setAccountDeletionGraceDays *connect.Client[v1.SetAccountDeletionGraceDaysRequest, v1.SetAccountDeletionGraceDaysResponse]
+	getMfaPolicy                *connect.Client[v1.GetMfaPolicyRequest, v1.GetMfaPolicyResponse]
+	setMfaPolicy                *connect.Client[v1.SetMfaPolicyRequest, v1.SetMfaPolicyResponse]
+	getRealtimeBufferStatus     *connect.Client[v1.GetRealtimeBufferStatusRequest, v1.GetRealtimeBufferStatusResponse]
 }
 
 // GetSystemConfig calls superadmin.v1.SystemConfigService.GetSystemConfig.
@@ -148,6 +161,11 @@ func (c *systemConfigServiceClient) SetPublicRegistration(ctx context.Context, r
 // SetOrgCreationPolicy calls superadmin.v1.SystemConfigService.SetOrgCreationPolicy.
 func (c *systemConfigServiceClient) SetOrgCreationPolicy(ctx context.Context, req *connect.Request[v1.SetOrgCreationPolicyRequest]) (*connect.Response[v1.SetOrgCreationPolicyResponse], error) {
 	return c.setOrgCreationPolicy.CallUnary(ctx, req)
+}
+
+// SetAccountDeletionGraceDays calls superadmin.v1.SystemConfigService.SetAccountDeletionGraceDays.
+func (c *systemConfigServiceClient) SetAccountDeletionGraceDays(ctx context.Context, req *connect.Request[v1.SetAccountDeletionGraceDaysRequest]) (*connect.Response[v1.SetAccountDeletionGraceDaysResponse], error) {
+	return c.setAccountDeletionGraceDays.CallUnary(ctx, req)
 }
 
 // GetMfaPolicy calls superadmin.v1.SystemConfigService.GetMfaPolicy.
@@ -173,6 +191,9 @@ type SystemConfigServiceHandler interface {
 	SetPublicRegistration(context.Context, *connect.Request[v1.SetPublicRegistrationRequest]) (*connect.Response[v1.SetPublicRegistrationResponse], error)
 	// Set who may create organizations through the tenant surface.
 	SetOrgCreationPolicy(context.Context, *connect.Request[v1.SetOrgCreationPolicyRequest]) (*connect.Response[v1.SetOrgCreationPolicyResponse], error)
+	// Set how many days a deleted account stays restorable before it is erased.
+	// Applies to deletions requested from then on; ones already scheduled keep their date.
+	SetAccountDeletionGraceDays(context.Context, *connect.Request[v1.SetAccountDeletionGraceDaysRequest]) (*connect.Response[v1.SetAccountDeletionGraceDaysResponse], error)
 	// Read the deployment-wide MFA policy: whether platform admins must
 	// have MFA enabled, and the day / login caps on the per-user grace
 	// window before the requirement becomes hard.
@@ -212,6 +233,12 @@ func NewSystemConfigServiceHandler(svc SystemConfigServiceHandler, opts ...conne
 		connect.WithSchema(systemConfigServiceMethods.ByName("SetOrgCreationPolicy")),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemConfigServiceSetAccountDeletionGraceDaysHandler := connect.NewUnaryHandler(
+		SystemConfigServiceSetAccountDeletionGraceDaysProcedure,
+		svc.SetAccountDeletionGraceDays,
+		connect.WithSchema(systemConfigServiceMethods.ByName("SetAccountDeletionGraceDays")),
+		connect.WithHandlerOptions(opts...),
+	)
 	systemConfigServiceGetMfaPolicyHandler := connect.NewUnaryHandler(
 		SystemConfigServiceGetMfaPolicyProcedure,
 		svc.GetMfaPolicy,
@@ -238,6 +265,8 @@ func NewSystemConfigServiceHandler(svc SystemConfigServiceHandler, opts ...conne
 			systemConfigServiceSetPublicRegistrationHandler.ServeHTTP(w, r)
 		case SystemConfigServiceSetOrgCreationPolicyProcedure:
 			systemConfigServiceSetOrgCreationPolicyHandler.ServeHTTP(w, r)
+		case SystemConfigServiceSetAccountDeletionGraceDaysProcedure:
+			systemConfigServiceSetAccountDeletionGraceDaysHandler.ServeHTTP(w, r)
 		case SystemConfigServiceGetMfaPolicyProcedure:
 			systemConfigServiceGetMfaPolicyHandler.ServeHTTP(w, r)
 		case SystemConfigServiceSetMfaPolicyProcedure:
@@ -263,6 +292,10 @@ func (UnimplementedSystemConfigServiceHandler) SetPublicRegistration(context.Con
 
 func (UnimplementedSystemConfigServiceHandler) SetOrgCreationPolicy(context.Context, *connect.Request[v1.SetOrgCreationPolicyRequest]) (*connect.Response[v1.SetOrgCreationPolicyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemConfigService.SetOrgCreationPolicy is not implemented"))
+}
+
+func (UnimplementedSystemConfigServiceHandler) SetAccountDeletionGraceDays(context.Context, *connect.Request[v1.SetAccountDeletionGraceDaysRequest]) (*connect.Response[v1.SetAccountDeletionGraceDaysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("superadmin.v1.SystemConfigService.SetAccountDeletionGraceDays is not implemented"))
 }
 
 func (UnimplementedSystemConfigServiceHandler) GetMfaPolicy(context.Context, *connect.Request[v1.GetMfaPolicyRequest]) (*connect.Response[v1.GetMfaPolicyResponse], error) {

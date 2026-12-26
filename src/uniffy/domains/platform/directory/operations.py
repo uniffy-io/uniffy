@@ -20,7 +20,12 @@ from uniffy.core.auth.passwords.crypto import hash_password
 from uniffy.core.auth.passwords.policy import validate_password
 from uniffy.core.auth.revocation import mark_sessions_revoked, mark_token_version_revoked
 from uniffy.core.auth.sessions import stage_revoke_user_sessions
-from uniffy.core.errors import NotFoundError, PermissionDeniedError, ValidationError
+from uniffy.core.errors import (
+    FailedPreconditionError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from uniffy.core.mail.config import MAIL_FROM_ADDRESS_KEY, MAIL_NAMESPACE, MailConfig
 from uniffy.core.models.audit.event import AuditEvent, AuditResourceType
 from uniffy.core.models.calls import CallEndReason
@@ -37,9 +42,9 @@ from uniffy.core.rate_limit import check_rate_limit
 from uniffy.core.realtime.publisher import publish_membership_revoke_safe, publish_token_revoke
 from uniffy.core.search import SearchIndexer
 from uniffy.core.users.cache import invalidate_user_profile
+from uniffy.core.users.deletion import open_account_deletion
 from uniffy.domains.billing.catalog import FREE_PLAN_ID
 from uniffy.domains.billing.entitlements import require_caps_not_billing_managed
-from uniffy.domains.billing.lifecycle import stage_restored_organization_caps
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
 from uniffy.domains.organizations.lifecycle import (
     active_member_ids,
@@ -47,6 +52,7 @@ from uniffy.domains.organizations.lifecycle import (
     lock_organization,
     purge_at_from,
     stage_organization_deletion,
+    stage_organization_restore,
 )
 from uniffy.domains.organizations.naming import (
     ensure_slug_available,
@@ -54,6 +60,15 @@ from uniffy.domains.organizations.naming import (
     normalize_slug,
 )
 from uniffy.domains.organizations.operations import OrganizationOperations
+from uniffy.domains.platform.directory.deletion_state import (
+    PlatformUserDeletion,
+    fetch_open_deletions,
+)
+from uniffy.domains.platform.directory.throttle import (
+    PLATFORM_MUTATION_LIMIT,
+    PLATFORM_MUTATION_WINDOW_SECONDS,
+    operator_mutation_key,
+)
 from uniffy.domains.users.operations import UserOperations
 
 logger = logger.bind(component="platform.directory.operations")
@@ -77,15 +92,9 @@ async def _safe_publish_token_revoke(user_id: UUID, version: int) -> None:
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 
-# Per-operator throughput caps; well above legitimate hand-driven use.
-_PLATFORM_MUTATION_LIMIT = 20
-_PLATFORM_MUTATION_WINDOW_SECONDS = 60
+# Creating, suspending and deleting organizations is rarer than any other operator change.
 _PLATFORM_SUSPEND_LIMIT = 10
 _PLATFORM_SUSPEND_WINDOW_SECONDS = 60
-
-
-def _operator_mutation_key(user_id: UUID, scope: str) -> str:
-    return f"rl:platform:{scope}:{user_id}"
 
 
 class PlatformOrgSummary(NamedTuple):
@@ -140,6 +149,8 @@ class PlatformUserSummary(NamedTuple):
     org_memberships_count: int
     last_login_at: datetime | None
     created_at: datetime
+    erased_at: datetime | None = None
+    deletion: PlatformUserDeletion | None = None
 
 
 class PlatformUserMembership(NamedTuple):
@@ -373,7 +384,7 @@ class PlatformDirectoryOperations:
         """Use the shared organization bootstrap so operator-created tenants get all defaults."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "create_org"),
+            key=operator_mutation_key(user_id, "create_org"),
             limit=_PLATFORM_SUSPEND_LIMIT,
             window_seconds=_PLATFORM_SUSPEND_WINDOW_SECONDS,
             resource="platform organization creations",
@@ -425,9 +436,9 @@ class PlatformDirectoryOperations:
         """
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "update_org"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "update_org"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform organization updates",
         )
         reason = reason.strip()
@@ -491,7 +502,7 @@ class PlatformDirectoryOperations:
         """Cut every member off from this org only; their sessions in other orgs stay valid."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "suspend"),
+            key=operator_mutation_key(user_id, "suspend"),
             limit=_PLATFORM_SUSPEND_LIMIT,
             window_seconds=_PLATFORM_SUSPEND_WINDOW_SECONDS,
             resource="platform organization suspensions",
@@ -579,7 +590,7 @@ class PlatformDirectoryOperations:
         """Soft-delete; ARQ purges rows after the grace window."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "delete_org"),
+            key=operator_mutation_key(user_id, "delete_org"),
             limit=_PLATFORM_SUSPEND_LIMIT,
             window_seconds=_PLATFORM_SUSPEND_WINDOW_SECONDS,
             resource="platform organization deletions",
@@ -626,26 +637,12 @@ class PlatformDirectoryOperations:
         if not reason:
             raise ValidationError("reason", "reason is required")
 
-        org = await self._require_org(organization_id)
+        # The purge sets its marker under this lock, so a restore waits for it and is refused.
+        org = await lock_organization(self._session, organization_id)
         if org.deleted_at is None:
             return await self.get_organization(user_id=user_id, organization_id=organization_id)
 
-        org.deleted_at = None
-        org.deleted_by_user_id = None
-        org.deletion_reason = None
-        org.purge_warning_sent_at = None
-        self._session.add(org)
-        await stage_restored_organization_caps(self._session, org.id)
-
-        await write_audit_event(
-            self._session,
-            organization_id=org.id,
-            actor_user_id=user_id,
-            action=Action.ORGANIZATION_RESTORED,
-            resource_type=AuditResourceType.ORGANIZATION,
-            resource_id=org.id,
-            details={"reason": reason},
-        )
+        await stage_organization_restore(self._session, org, actor_user_id=user_id, reason=reason)
         await self._session.commit()
 
         return await self.get_organization(user_id=user_id, organization_id=organization_id)
@@ -701,6 +698,7 @@ class PlatformDirectoryOperations:
         membership_counts = await self._fetch_membership_counts(user_ids)
         last_logins = await self._fetch_user_last_logins(user_ids)
         mfa_enabled_ids = await self._fetch_mfa_enabled(user_ids)
+        deletions = await fetch_open_deletions(self._session, user_ids)
 
         rows: list[PlatformUserSummary] = []
         for u in users:
@@ -717,6 +715,8 @@ class PlatformDirectoryOperations:
                     org_memberships_count=membership_counts.get(u.id, 0),
                     last_login_at=last_logins.get(u.id),
                     created_at=u.created_at,
+                    erased_at=u.erased_at,
+                    deletion=deletions.get(u.id),
                 )
             )
         return PlatformUserPage(rows=rows, total_count=int(total), page=page, page_size=page_size)
@@ -741,9 +741,9 @@ class PlatformDirectoryOperations:
         """
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "create_user"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "create_user"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform user creations",
         )
         reason = reason.strip()
@@ -879,6 +879,8 @@ class PlatformDirectoryOperations:
             org_memberships_count=len(memberships),
             last_login_at=last_logins.get(target.id),
             created_at=target.created_at,
+            erased_at=target.erased_at,
+            deletion=(await fetch_open_deletions(self._session, [target.id])).get(target.id),
         )
         return PlatformUserDetail(summary=summary, memberships=memberships)
 
@@ -900,9 +902,9 @@ class PlatformDirectoryOperations:
         """
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "update_user"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "update_user"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform user updates",
         )
         reason = reason.strip()
@@ -910,6 +912,14 @@ class PlatformDirectoryOperations:
             raise ValidationError("reason", "reason is required")
 
         target = await self._require_user(target_user_id)
+
+        if target.erased_at is not None:
+            raise FailedPreconditionError("An erased account cannot be changed")
+        open_deletion = await open_account_deletion(self._session, target.id)
+        if is_active is True and not target.is_active and open_deletion is not None:
+            raise FailedPreconditionError(
+                "The account is scheduled for deletion; cancel the deletion to reactivate it"
+            )
 
         # An operator who locks themselves out cannot unlock themselves, and
         # the last active operator locking out is an unrecoverable deployment.
@@ -977,6 +987,12 @@ class PlatformDirectoryOperations:
             activation_action = Action.USER_ACTIVATED if is_active else Action.USER_DEACTIVATED
             if not is_active:
                 revoke_tokens = True
+        elif is_active is False and open_deletion is not None and open_deletion.was_active:
+            # The account is locked already; what goes is its owner's way back by signing in.
+            open_deletion.was_active = False
+            self._session.add(open_deletion)
+            changed_keys.append("is_active")
+            activation_action = Action.USER_DEACTIVATED
 
         if not changed_keys:
             return await self.get_user(user_id=user_id, target_user_id=target_user_id)
@@ -1068,9 +1084,9 @@ class PlatformDirectoryOperations:
         """Bumping ``token_version`` kills every existing JWT."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "force_logout"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "force_logout"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform force-logout",
         )
         reason = reason.strip()
@@ -1115,9 +1131,9 @@ class PlatformDirectoryOperations:
         """Operators cannot demote themselves; the last active sysadmin cannot be demoted."""
         await self._user_ops.require_system_admin(user_id)
         await check_rate_limit(
-            key=_operator_mutation_key(user_id, "set_system_admin"),
-            limit=_PLATFORM_MUTATION_LIMIT,
-            window_seconds=_PLATFORM_MUTATION_WINDOW_SECONDS,
+            key=operator_mutation_key(user_id, "set_system_admin"),
+            limit=PLATFORM_MUTATION_LIMIT,
+            window_seconds=PLATFORM_MUTATION_WINDOW_SECONDS,
             resource="platform sysadmin role changes",
         )
         reason = reason.strip()
@@ -1130,6 +1146,14 @@ class PlatformDirectoryOperations:
         target = await self._require_user(target_user_id)
         if target.is_system_admin == is_system_admin:
             return await self.get_user(user_id=user_id, target_user_id=target_user_id)
+
+        if is_system_admin:
+            if target.erased_at is not None:
+                raise FailedPreconditionError("An erased account cannot hold the system admin role")
+            if await open_account_deletion(self._session, target.id) is not None:
+                raise FailedPreconditionError(
+                    "The account is scheduled for deletion; cancel the deletion first"
+                )
 
         if not is_system_admin and target.is_system_admin:
             other_admins = (

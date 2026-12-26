@@ -106,6 +106,7 @@ def _patch_security(*, password_reset_enabled: bool):
             password_reset_enabled=password_reset_enabled,
             mfa_required_for_members=False,
             mfa_required_for_admins=False,
+            authored_content_erasure_allowed=True,
         ),
     )
     return patch(

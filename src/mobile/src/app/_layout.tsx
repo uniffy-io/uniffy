@@ -49,6 +49,7 @@ import { CallRestorePrompt } from "@features/calls/components/CallRestorePrompt"
 import { LoginSplash } from "@shared/components/LoginSplash";
 import { BRAND } from "@theme/theme";
 import { useRealtimeDrain } from "@shared/realtime/useRealtimeDrain";
+import { takeAccountDeletionResume } from "@features/you/accountDeletionResume";
 
 SplashScreen.preventAutoHideAsync();
 installConnectivityHooks();
@@ -69,6 +70,11 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const inSelectOrg = currentSegment === "select-org";
     // Creating an organization is the other way out of having none.
     const inCreateOrg = currentSegment === "create-organization";
+    // An account that no organization lets in can still delete itself.
+    // Read as plain strings: the generated route types differ between a checkout that has run
+    // the bundler and one that has not.
+    const [, secondSegment] = segments as readonly string[];
+    const inDeleteAccount = currentSegment === "you" && secondSegment === "delete-account";
     const organizationChanged =
       routedOrganizationId.current !== undefined && routedOrganizationId.current !== organizationId;
     routedOrganizationId.current = organizationId;
@@ -85,12 +91,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         resetTo("/auth");
       }
     } else if (!organizationId) {
-      if (!inSelectOrg && !inCreateOrg) {
+      if (!inSelectOrg && !inCreateOrg && !inDeleteAccount) {
         resetTo("/select-org");
       }
     } else {
       if (inAuth || inSelectOrg || organizationChanged) {
         resetTo("/");
+        // The deletion flow switched organizations to choose a new owner there, so it reopens
+        // on top of the new organization's home.
+        if (organizationChanged && takeAccountDeletionResume(organizationId)) {
+          router.push("/you/delete-account" as any);
+        }
       }
     }
   }, [isAuthenticated, isRehydrating, organizationId, holdNavigation, segments, router]);
@@ -291,6 +302,7 @@ function RootLayoutNav() {
             <Stack.Screen name="you/notifications" />
             <Stack.Screen name="you/security" />
             <Stack.Screen name="you/organization" />
+            <Stack.Screen name="you/delete-account" />
             <Stack.Screen name="create-organization" />
           </Stack>
         </View>

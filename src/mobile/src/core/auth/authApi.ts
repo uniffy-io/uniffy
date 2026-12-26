@@ -32,6 +32,18 @@ export const authApi = {
   acceptInvitation: (token: string, username: string, password: string, fullName?: string) =>
     publicAuthClient.acceptInvitation({ token, username, password, fullName }),
 
+  /** Cancels a scheduled account deletion with the token a refused sign-in returned. */
+  restoreAccount: (
+    restoreToken: string,
+    secondFactor?: { code: string; method: "totp" | "recovery_code" },
+  ) =>
+    publicAuthClient.restoreAccount({
+      restoreToken,
+      ...(secondFactor
+        ? { secondFactorCode: secondFactor.code, secondFactorMethod: secondFactor.method }
+        : {}),
+    }),
+
   getCurrentUser: () => authClient.getCurrentUser({}),
 
   logout: (refreshToken?: string) => authClient.logout({ refreshToken }).catch(() => {}),

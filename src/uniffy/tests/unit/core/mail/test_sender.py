@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from loguru import logger
 
 from uniffy.core.mail import (
     MailConfig,
@@ -62,6 +63,9 @@ CONFIG = MailConfig(
     smtp_use_tls=True,
     source="env",
 )
+
+
+USER_ID = generate_id()
 
 
 class TestSender:
@@ -219,3 +223,52 @@ class TestSenderAudit:
             c for c in audit_mock.await_args_list if c.kwargs["action"] == Action.MAIL_SEND_FAILED
         )
         assert "connect refused" in fail_call.kwargs["details"]["error"]
+
+
+class TestNoAddressInLogs:
+    async def _log_of(self, result: MailResult) -> tuple[str, str]:
+        """Everything one send logs, and the text of the error it raises."""
+        records: list[str] = []
+        sink = logger.add(lambda message: records.append(str(message.record)), level="DEBUG")
+        backend_patch, _ = _patch_backend(result)
+        raised = ""
+        try:
+            with (
+                _patch_resolver(CONFIG),
+                _patch_suppression(False),
+                _patch_rate_limit(),
+                backend_patch,
+                _patch_audit(),
+            ):
+                await MailSender(session_factory=_fake_session).send(
+                    recipient_email="Someone@Example.com",
+                    template_name="admin/test",
+                    context={"sent_at": "t", "config_source": "env", "org_name": ""},
+                    user_id=USER_ID,
+                )
+        except MailProviderError as exc:
+            raised = str(exc)
+        finally:
+            logger.remove(sink)
+        return "\n".join(records), raised
+
+    async def test_a_sent_mail_is_logged_by_account(self) -> None:
+        logged, _ = await self._log_of(MailResult(success=True, provider_message_id="mid-1"))
+
+        assert str(USER_ID) in logged
+        assert "example.com" not in logged.lower()
+
+    async def test_a_refusal_loses_every_address_but_our_own(self) -> None:
+        refusal = (
+            "550 <SOMEONE@example.com>: moved to other@elsewhere.example, "
+            f"sender {CONFIG.from_address} was fine"
+        )
+
+        logged, raised = await self._log_of(MailResult(success=False, error=refusal))
+
+        for text in (logged.lower(), raised.lower()):
+            assert "someone" not in text
+            assert "elsewhere.example" not in text
+        assert str(USER_ID) in logged
+        assert CONFIG.from_address in raised
+        assert "550" in raised

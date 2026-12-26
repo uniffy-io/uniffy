@@ -105,9 +105,9 @@ async def _seed_accounts(
     await session.refresh(admin_user)
 
     if collapsed:
-        logger.info(f"Created combined admin + platform user: {admin_user.email}")
+        logger.info("Created combined admin + platform user", user_id=str(admin_user.id))
     else:
-        logger.info(f"Created org-owner user: {admin_user.email}")
+        logger.info("Created org-owner user", user_id=str(admin_user.id))
         platform_user = User(
             email=platform_email,
             username="platform",
@@ -120,7 +120,7 @@ async def _seed_accounts(
         session.add(platform_user)
         await session.flush()
         await session.refresh(platform_user)
-        logger.info(f"Created platform-admin-only user: {platform_user.email}")
+        logger.info("Created platform-admin-only user", user_id=str(platform_user.id))
 
     org_name = os.getenv("DEFAULT_ORG_NAME", "Default")
     org_slug = os.getenv("DEFAULT_ORG_SLUG")

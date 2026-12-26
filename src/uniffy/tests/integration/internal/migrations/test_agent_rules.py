@@ -11,7 +11,6 @@ from uniffy.core.errors import ValidationError
 from uniffy.core.models.agents.agent import Agent
 from uniffy.core.models.agents.rule import AgentRule, RuleSource, RuleStatus
 from uniffy.core.models.agents.rule_version import AgentRuleVersion
-from uniffy.core.models.login.user import User
 from uniffy.core.models.settings.org_setting import OrgSetting
 from uniffy.core.types import generate_id
 from uniffy.domains.agents.rules import bundled, resolution
@@ -19,6 +18,7 @@ from uniffy.domains.agents.rules.versions import stage_rule_version
 from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_organization,
+    _insert_user,
     _provision_to,
     _query,
     _run_alembic,
@@ -35,8 +35,7 @@ async def test_rules_are_selected_per_agent_and_ignore_global_settings(
     try:
         async with AsyncSession(engine, expire_on_commit=False) as session:
             org_id = await _insert_organization(session, name="Rules", slug="rules")
-            user = User(username="builder", email="builder@example.test")
-            session.add(user)
+            user_id = await _insert_user(session, username="builder", email="builder@example.test")
             await session.flush()
             rule = AgentRule(
                 organization_id=org_id,
@@ -48,14 +47,14 @@ async def test_rules_are_selected_per_agent_and_ignore_global_settings(
             )
             session.add(rule)
             await session.flush()
-            await stage_rule_version(session, rule, author_id=user.id)
+            await stage_rule_version(session, rule, author_id=user_id)
             first = Agent(
                 organization_id=org_id,
-                owner_id=user.id,
+                owner_id=user_id,
                 name="First",
                 enabled_rules=[str(rule.id)],
             )
-            second = Agent(organization_id=org_id, owner_id=user.id, name="Second")
+            second = Agent(organization_id=org_id, owner_id=user_id, name="Second")
             session.add_all([
                 first,
                 second,

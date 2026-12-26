@@ -29,5 +29,19 @@ async def stage_delete_for_tasks(
             f"time entries sit in the locked period {start.isoformat()} to {end.isoformat()}; "
             "reopen it first",
         )
+    await _delete_time_records(session, task_ids)
+
+
+async def stage_erase_for_tasks(
+    session: AsyncSession, organization_id: UUID, task_ids: list[UUID]
+) -> None:
+    """Erasing an account outranks a locked period: the records go with the private project."""
+    if not task_ids:
+        return
+    await lock_time_organization(session, organization_id, exclusive=True)
+    await _delete_time_records(session, task_ids)
+
+
+async def _delete_time_records(session: AsyncSession, task_ids: list[UUID]) -> None:
     await session.execute(delete(Timer).where(Timer.task_id.in_(task_ids)))
     await session.execute(delete(Worklog).where(Worklog.task_id.in_(task_ids)))

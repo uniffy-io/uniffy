@@ -22,6 +22,67 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type AccountDeletionOrganizationOutcome int32
+
+const (
+	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED AccountDeletionOrganizationOutcome = 0
+	// The membership ends. Shared content stays with the organization.
+	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT AccountDeletionOrganizationOutcome = 1
+	// The caller is the only active member, so the organization is erased with the account.
+	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED AccountDeletionOrganizationOutcome = 2
+	// The caller owns it and other members are active: a new owner must be chosen first.
+	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED AccountDeletionOrganizationOutcome = 3
+	// The organization's external directory manages the account, so it blocks the request: an
+	// administrator removes the caller there first. Clients treat any outcome they do not know as
+	// a blocker too.
+	AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED AccountDeletionOrganizationOutcome = 4
+)
+
+// Enum value maps for AccountDeletionOrganizationOutcome.
+var (
+	AccountDeletionOrganizationOutcome_name = map[int32]string{
+		0: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED",
+		1: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT",
+		2: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED",
+		3: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED",
+		4: "ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED",
+	}
+	AccountDeletionOrganizationOutcome_value = map[string]int32{
+		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED":       0,
+		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT":              1,
+		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED":           2,
+		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED": 3,
+		"ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED": 4,
+	}
+)
+
+func (x AccountDeletionOrganizationOutcome) Enum() *AccountDeletionOrganizationOutcome {
+	p := new(AccountDeletionOrganizationOutcome)
+	*p = x
+	return p
+}
+
+func (x AccountDeletionOrganizationOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AccountDeletionOrganizationOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_users_v1_users_proto_enumTypes[0].Descriptor()
+}
+
+func (AccountDeletionOrganizationOutcome) Type() protoreflect.EnumType {
+	return &file_users_v1_users_proto_enumTypes[0]
+}
+
+func (x AccountDeletionOrganizationOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AccountDeletionOrganizationOutcome.Descriptor instead.
+func (AccountDeletionOrganizationOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_users_v1_users_proto_rawDescGZIP(), []int{0}
+}
+
 type UserProfile struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -524,6 +585,368 @@ func (*DeleteAvatarRequest) Descriptor() ([]byte, []int) {
 	return file_users_v1_users_proto_rawDescGZIP(), []int{8}
 }
 
+type AccountDeletionOrganization struct {
+	state                  protoimpl.MessageState             `protogen:"open.v1"`
+	OrganizationId         string                             `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	Name                   string                             `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Slug                   string                             `protobuf:"bytes,3,opt,name=slug,proto3" json:"slug,omitempty"`
+	Role                   string                             `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"` // MEMBER / ADMIN / OWNER
+	Outcome                AccountDeletionOrganizationOutcome `protobuf:"varint,5,opt,name=outcome,proto3,enum=users.v1.AccountDeletionOrganizationOutcome" json:"outcome,omitempty"`
+	OtherActiveMemberCount int32                              `protobuf:"varint,6,opt,name=other_active_member_count,json=otherActiveMemberCount,proto3" json:"other_active_member_count,omitempty"`
+	// The organization keeps what its members wrote, so “delete_authored_content“ does nothing
+	// there. Its administrators can change that until the account is erased.
+	AuthoredContentKept bool `protobuf:"varint,7,opt,name=authored_content_kept,json=authoredContentKept,proto3" json:"authored_content_kept,omitempty"`
+	// The outcome is DELETED and a paid plan ends with the request; a restore does not bring it back.
+	PaidPlanEnds bool `protobuf:"varint,8,opt,name=paid_plan_ends,json=paidPlanEnds,proto3" json:"paid_plan_ends,omitempty"`
+	// Integration connections the caller set up. They hold the caller's own credential and keep
+	// working for the organization until somebody removes them.
+	IntegrationConnections []string `protobuf:"bytes,9,rep,name=integration_connections,json=integrationConnections,proto3" json:"integration_connections,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AccountDeletionOrganization) Reset() {
+	*x = AccountDeletionOrganization{}
+	mi := &file_users_v1_users_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AccountDeletionOrganization) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AccountDeletionOrganization) ProtoMessage() {}
+
+func (x *AccountDeletionOrganization) ProtoReflect() protoreflect.Message {
+	mi := &file_users_v1_users_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AccountDeletionOrganization.ProtoReflect.Descriptor instead.
+func (*AccountDeletionOrganization) Descriptor() ([]byte, []int) {
+	return file_users_v1_users_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AccountDeletionOrganization) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *AccountDeletionOrganization) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AccountDeletionOrganization) GetSlug() string {
+	if x != nil {
+		return x.Slug
+	}
+	return ""
+}
+
+func (x *AccountDeletionOrganization) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *AccountDeletionOrganization) GetOutcome() AccountDeletionOrganizationOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return AccountDeletionOrganizationOutcome_ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED
+}
+
+func (x *AccountDeletionOrganization) GetOtherActiveMemberCount() int32 {
+	if x != nil {
+		return x.OtherActiveMemberCount
+	}
+	return 0
+}
+
+func (x *AccountDeletionOrganization) GetAuthoredContentKept() bool {
+	if x != nil {
+		return x.AuthoredContentKept
+	}
+	return false
+}
+
+func (x *AccountDeletionOrganization) GetPaidPlanEnds() bool {
+	if x != nil {
+		return x.PaidPlanEnds
+	}
+	return false
+}
+
+func (x *AccountDeletionOrganization) GetIntegrationConnections() []string {
+	if x != nil {
+		return x.IntegrationConnections
+	}
+	return nil
+}
+
+type GetAccountDeletionPreviewRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAccountDeletionPreviewRequest) Reset() {
+	*x = GetAccountDeletionPreviewRequest{}
+	mi := &file_users_v1_users_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAccountDeletionPreviewRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAccountDeletionPreviewRequest) ProtoMessage() {}
+
+func (x *GetAccountDeletionPreviewRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_v1_users_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAccountDeletionPreviewRequest.ProtoReflect.Descriptor instead.
+func (*GetAccountDeletionPreviewRequest) Descriptor() ([]byte, []int) {
+	return file_users_v1_users_proto_rawDescGZIP(), []int{10}
+}
+
+type GetAccountDeletionPreviewResponse struct {
+	state         protoimpl.MessageState         `protogen:"open.v1"`
+	Organizations []*AccountDeletionOrganization `protobuf:"bytes,1,rep,name=organizations,proto3" json:"organizations,omitempty"`
+	GraceDays     int32                          `protobuf:"varint,2,opt,name=grace_days,json=graceDays,proto3" json:"grace_days,omitempty"`
+	// When the account would be erased if the request were made now.
+	ScheduledFor         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=scheduled_for,json=scheduledFor,proto3" json:"scheduled_for,omitempty"`
+	SecondFactorRequired bool                   `protobuf:"varint,4,opt,name=second_factor_required,json=secondFactorRequired,proto3" json:"second_factor_required,omitempty"`
+	// False for an account that signs in without a password; it must set one first.
+	PasswordSet bool `protobuf:"varint,5,opt,name=password_set,json=passwordSet,proto3" json:"password_set,omitempty"`
+	// The caller is the only active platform operator, which blocks the request.
+	LastSystemAdmin bool `protobuf:"varint,6,opt,name=last_system_admin,json=lastSystemAdmin,proto3" json:"last_system_admin,omitempty"`
+	// Organizations the caller no longer belongs to. Work done there stays with them, without the
+	// caller's name.
+	FormerOrganizationNames []string `protobuf:"bytes,7,rep,name=former_organization_names,json=formerOrganizationNames,proto3" json:"former_organization_names,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *GetAccountDeletionPreviewResponse) Reset() {
+	*x = GetAccountDeletionPreviewResponse{}
+	mi := &file_users_v1_users_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAccountDeletionPreviewResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAccountDeletionPreviewResponse) ProtoMessage() {}
+
+func (x *GetAccountDeletionPreviewResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_v1_users_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAccountDeletionPreviewResponse.ProtoReflect.Descriptor instead.
+func (*GetAccountDeletionPreviewResponse) Descriptor() ([]byte, []int) {
+	return file_users_v1_users_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetAccountDeletionPreviewResponse) GetOrganizations() []*AccountDeletionOrganization {
+	if x != nil {
+		return x.Organizations
+	}
+	return nil
+}
+
+func (x *GetAccountDeletionPreviewResponse) GetGraceDays() int32 {
+	if x != nil {
+		return x.GraceDays
+	}
+	return 0
+}
+
+func (x *GetAccountDeletionPreviewResponse) GetScheduledFor() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ScheduledFor
+	}
+	return nil
+}
+
+func (x *GetAccountDeletionPreviewResponse) GetSecondFactorRequired() bool {
+	if x != nil {
+		return x.SecondFactorRequired
+	}
+	return false
+}
+
+func (x *GetAccountDeletionPreviewResponse) GetPasswordSet() bool {
+	if x != nil {
+		return x.PasswordSet
+	}
+	return false
+}
+
+func (x *GetAccountDeletionPreviewResponse) GetLastSystemAdmin() bool {
+	if x != nil {
+		return x.LastSystemAdmin
+	}
+	return false
+}
+
+func (x *GetAccountDeletionPreviewResponse) GetFormerOrganizationNames() []string {
+	if x != nil {
+		return x.FormerOrganizationNames
+	}
+	return nil
+}
+
+type DeleteMyAccountRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Password string                 `protobuf:"bytes,1,opt,name=password,proto3" json:"password,omitempty"`
+	// Required when the account has two-factor authentication enabled.
+	SecondFactorCode *string `protobuf:"bytes,2,opt,name=second_factor_code,json=secondFactorCode,proto3,oneof" json:"second_factor_code,omitempty"`
+	// "totp" (default) or "recovery_code".
+	SecondFactorMethod *string `protobuf:"bytes,3,opt,name=second_factor_method,json=secondFactorMethod,proto3,oneof" json:"second_factor_method,omitempty"`
+	// Also destroy the caller's own messages and comments in shared spaces of
+	// organizations that continue and allow it. Shared documents and projects are unaffected.
+	DeleteAuthoredContent bool `protobuf:"varint,4,opt,name=delete_authored_content,json=deleteAuthoredContent,proto3" json:"delete_authored_content,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *DeleteMyAccountRequest) Reset() {
+	*x = DeleteMyAccountRequest{}
+	mi := &file_users_v1_users_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMyAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMyAccountRequest) ProtoMessage() {}
+
+func (x *DeleteMyAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_users_v1_users_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMyAccountRequest.ProtoReflect.Descriptor instead.
+func (*DeleteMyAccountRequest) Descriptor() ([]byte, []int) {
+	return file_users_v1_users_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DeleteMyAccountRequest) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *DeleteMyAccountRequest) GetSecondFactorCode() string {
+	if x != nil && x.SecondFactorCode != nil {
+		return *x.SecondFactorCode
+	}
+	return ""
+}
+
+func (x *DeleteMyAccountRequest) GetSecondFactorMethod() string {
+	if x != nil && x.SecondFactorMethod != nil {
+		return *x.SecondFactorMethod
+	}
+	return ""
+}
+
+func (x *DeleteMyAccountRequest) GetDeleteAuthoredContent() bool {
+	if x != nil {
+		return x.DeleteAuthoredContent
+	}
+	return false
+}
+
+type DeleteMyAccountResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ScheduledFor  *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=scheduled_for,json=scheduledFor,proto3" json:"scheduled_for,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteMyAccountResponse) Reset() {
+	*x = DeleteMyAccountResponse{}
+	mi := &file_users_v1_users_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMyAccountResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMyAccountResponse) ProtoMessage() {}
+
+func (x *DeleteMyAccountResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_users_v1_users_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMyAccountResponse.ProtoReflect.Descriptor instead.
+func (*DeleteMyAccountResponse) Descriptor() ([]byte, []int) {
+	return file_users_v1_users_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DeleteMyAccountResponse) GetScheduledFor() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ScheduledFor
+	}
+	return nil
+}
+
 var File_users_v1_users_proto protoreflect.FileDescriptor
 
 const file_users_v1_users_proto_rawDesc = "" +
@@ -577,12 +1000,49 @@ const file_users_v1_users_proto_rawDesc = "" +
 	"\n" +
 	"image_data\x18\x01 \x01(\fR\timageData\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\"\x15\n" +
-	"\x13DeleteAvatarRequest2\xd3\x02\n" +
+	"\x13DeleteAvatarRequest\"\x98\x03\n" +
+	"\x1bAccountDeletionOrganization\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04slug\x18\x03 \x01(\tR\x04slug\x12\x12\n" +
+	"\x04role\x18\x04 \x01(\tR\x04role\x12F\n" +
+	"\aoutcome\x18\x05 \x01(\x0e2,.users.v1.AccountDeletionOrganizationOutcomeR\aoutcome\x129\n" +
+	"\x19other_active_member_count\x18\x06 \x01(\x05R\x16otherActiveMemberCount\x122\n" +
+	"\x15authored_content_kept\x18\a \x01(\bR\x13authoredContentKept\x12$\n" +
+	"\x0epaid_plan_ends\x18\b \x01(\bR\fpaidPlanEnds\x127\n" +
+	"\x17integration_connections\x18\t \x03(\tR\x16integrationConnections\"\"\n" +
+	" GetAccountDeletionPreviewRequest\"\x91\x03\n" +
+	"!GetAccountDeletionPreviewResponse\x12K\n" +
+	"\rorganizations\x18\x01 \x03(\v2%.users.v1.AccountDeletionOrganizationR\rorganizations\x12\x1d\n" +
+	"\n" +
+	"grace_days\x18\x02 \x01(\x05R\tgraceDays\x12?\n" +
+	"\rscheduled_for\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\fscheduledFor\x124\n" +
+	"\x16second_factor_required\x18\x04 \x01(\bR\x14secondFactorRequired\x12!\n" +
+	"\fpassword_set\x18\x05 \x01(\bR\vpasswordSet\x12*\n" +
+	"\x11last_system_admin\x18\x06 \x01(\bR\x0flastSystemAdmin\x12:\n" +
+	"\x19former_organization_names\x18\a \x03(\tR\x17formerOrganizationNames\"\x86\x02\n" +
+	"\x16DeleteMyAccountRequest\x12\x1a\n" +
+	"\bpassword\x18\x01 \x01(\tR\bpassword\x121\n" +
+	"\x12second_factor_code\x18\x02 \x01(\tH\x00R\x10secondFactorCode\x88\x01\x01\x125\n" +
+	"\x14second_factor_method\x18\x03 \x01(\tH\x01R\x12secondFactorMethod\x88\x01\x01\x126\n" +
+	"\x17delete_authored_content\x18\x04 \x01(\bR\x15deleteAuthoredContentB\x15\n" +
+	"\x13_second_factor_codeB\x17\n" +
+	"\x15_second_factor_method\"Z\n" +
+	"\x17DeleteMyAccountResponse\x12?\n" +
+	"\rscheduled_for\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\fscheduledFor*\xb8\x02\n" +
+	"\"AccountDeletionOrganizationOutcome\x125\n" +
+	"1ACCOUNT_DELETION_ORGANIZATION_OUTCOME_UNSPECIFIED\x10\x00\x12.\n" +
+	"*ACCOUNT_DELETION_ORGANIZATION_OUTCOME_LEFT\x10\x01\x121\n" +
+	"-ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DELETED\x10\x02\x12;\n" +
+	"7ACCOUNT_DELETION_ORGANIZATION_OUTCOME_TRANSFER_REQUIRED\x10\x03\x12;\n" +
+	"7ACCOUNT_DELETION_ORGANIZATION_OUTCOME_DIRECTORY_MANAGED\x10\x042\xa1\x04\n" +
 	"\fUsersService\x12M\n" +
 	"\fGetMyProfile\x12\x1d.users.v1.GetMyProfileRequest\x1a\x1e.users.v1.GetMyProfileResponse\x12V\n" +
 	"\x0fUpdateMyProfile\x12 .users.v1.UpdateMyProfileRequest\x1a!.users.v1.UpdateMyProfileResponse\x12M\n" +
 	"\fUploadAvatar\x12\x1d.users.v1.UploadAvatarRequest\x1a\x1e.users.v1.UploadAvatarResponse\x12M\n" +
-	"\fDeleteAvatar\x12\x1d.users.v1.DeleteAvatarRequest\x1a\x1e.users.v1.DeleteAvatarResponseB7Z5github.com/uniffy-io/uniffy-proto-go/users/v1;usersv1b\x06proto3"
+	"\fDeleteAvatar\x12\x1d.users.v1.DeleteAvatarRequest\x1a\x1e.users.v1.DeleteAvatarResponse\x12t\n" +
+	"\x19GetAccountDeletionPreview\x12*.users.v1.GetAccountDeletionPreviewRequest\x1a+.users.v1.GetAccountDeletionPreviewResponse\x12V\n" +
+	"\x0fDeleteMyAccount\x12 .users.v1.DeleteMyAccountRequest\x1a!.users.v1.DeleteMyAccountResponseB7Z5github.com/uniffy-io/uniffy-proto-go/users/v1;usersv1b\x06proto3"
 
 var (
 	file_users_v1_users_proto_rawDescOnce sync.Once
@@ -596,39 +1056,54 @@ func file_users_v1_users_proto_rawDescGZIP() []byte {
 	return file_users_v1_users_proto_rawDescData
 }
 
-var file_users_v1_users_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_users_v1_users_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_users_v1_users_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_users_v1_users_proto_goTypes = []any{
-	(*UserProfile)(nil),             // 0: users.v1.UserProfile
-	(*GetMyProfileRequest)(nil),     // 1: users.v1.GetMyProfileRequest
-	(*GetMyProfileResponse)(nil),    // 2: users.v1.GetMyProfileResponse
-	(*UpdateMyProfileResponse)(nil), // 3: users.v1.UpdateMyProfileResponse
-	(*UploadAvatarResponse)(nil),    // 4: users.v1.UploadAvatarResponse
-	(*DeleteAvatarResponse)(nil),    // 5: users.v1.DeleteAvatarResponse
-	(*UpdateMyProfileRequest)(nil),  // 6: users.v1.UpdateMyProfileRequest
-	(*UploadAvatarRequest)(nil),     // 7: users.v1.UploadAvatarRequest
-	(*DeleteAvatarRequest)(nil),     // 8: users.v1.DeleteAvatarRequest
-	(*timestamppb.Timestamp)(nil),   // 9: google.protobuf.Timestamp
+	(AccountDeletionOrganizationOutcome)(0),   // 0: users.v1.AccountDeletionOrganizationOutcome
+	(*UserProfile)(nil),                       // 1: users.v1.UserProfile
+	(*GetMyProfileRequest)(nil),               // 2: users.v1.GetMyProfileRequest
+	(*GetMyProfileResponse)(nil),              // 3: users.v1.GetMyProfileResponse
+	(*UpdateMyProfileResponse)(nil),           // 4: users.v1.UpdateMyProfileResponse
+	(*UploadAvatarResponse)(nil),              // 5: users.v1.UploadAvatarResponse
+	(*DeleteAvatarResponse)(nil),              // 6: users.v1.DeleteAvatarResponse
+	(*UpdateMyProfileRequest)(nil),            // 7: users.v1.UpdateMyProfileRequest
+	(*UploadAvatarRequest)(nil),               // 8: users.v1.UploadAvatarRequest
+	(*DeleteAvatarRequest)(nil),               // 9: users.v1.DeleteAvatarRequest
+	(*AccountDeletionOrganization)(nil),       // 10: users.v1.AccountDeletionOrganization
+	(*GetAccountDeletionPreviewRequest)(nil),  // 11: users.v1.GetAccountDeletionPreviewRequest
+	(*GetAccountDeletionPreviewResponse)(nil), // 12: users.v1.GetAccountDeletionPreviewResponse
+	(*DeleteMyAccountRequest)(nil),            // 13: users.v1.DeleteMyAccountRequest
+	(*DeleteMyAccountResponse)(nil),           // 14: users.v1.DeleteMyAccountResponse
+	(*timestamppb.Timestamp)(nil),             // 15: google.protobuf.Timestamp
 }
 var file_users_v1_users_proto_depIdxs = []int32{
-	9,  // 0: users.v1.UserProfile.created_at:type_name -> google.protobuf.Timestamp
-	9,  // 1: users.v1.UserProfile.updated_at:type_name -> google.protobuf.Timestamp
-	0,  // 2: users.v1.GetMyProfileResponse.user:type_name -> users.v1.UserProfile
-	0,  // 3: users.v1.UpdateMyProfileResponse.user:type_name -> users.v1.UserProfile
-	0,  // 4: users.v1.UploadAvatarResponse.user:type_name -> users.v1.UserProfile
-	0,  // 5: users.v1.DeleteAvatarResponse.user:type_name -> users.v1.UserProfile
-	1,  // 6: users.v1.UsersService.GetMyProfile:input_type -> users.v1.GetMyProfileRequest
-	6,  // 7: users.v1.UsersService.UpdateMyProfile:input_type -> users.v1.UpdateMyProfileRequest
-	7,  // 8: users.v1.UsersService.UploadAvatar:input_type -> users.v1.UploadAvatarRequest
-	8,  // 9: users.v1.UsersService.DeleteAvatar:input_type -> users.v1.DeleteAvatarRequest
-	2,  // 10: users.v1.UsersService.GetMyProfile:output_type -> users.v1.GetMyProfileResponse
-	3,  // 11: users.v1.UsersService.UpdateMyProfile:output_type -> users.v1.UpdateMyProfileResponse
-	4,  // 12: users.v1.UsersService.UploadAvatar:output_type -> users.v1.UploadAvatarResponse
-	5,  // 13: users.v1.UsersService.DeleteAvatar:output_type -> users.v1.DeleteAvatarResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	15, // 0: users.v1.UserProfile.created_at:type_name -> google.protobuf.Timestamp
+	15, // 1: users.v1.UserProfile.updated_at:type_name -> google.protobuf.Timestamp
+	1,  // 2: users.v1.GetMyProfileResponse.user:type_name -> users.v1.UserProfile
+	1,  // 3: users.v1.UpdateMyProfileResponse.user:type_name -> users.v1.UserProfile
+	1,  // 4: users.v1.UploadAvatarResponse.user:type_name -> users.v1.UserProfile
+	1,  // 5: users.v1.DeleteAvatarResponse.user:type_name -> users.v1.UserProfile
+	0,  // 6: users.v1.AccountDeletionOrganization.outcome:type_name -> users.v1.AccountDeletionOrganizationOutcome
+	10, // 7: users.v1.GetAccountDeletionPreviewResponse.organizations:type_name -> users.v1.AccountDeletionOrganization
+	15, // 8: users.v1.GetAccountDeletionPreviewResponse.scheduled_for:type_name -> google.protobuf.Timestamp
+	15, // 9: users.v1.DeleteMyAccountResponse.scheduled_for:type_name -> google.protobuf.Timestamp
+	2,  // 10: users.v1.UsersService.GetMyProfile:input_type -> users.v1.GetMyProfileRequest
+	7,  // 11: users.v1.UsersService.UpdateMyProfile:input_type -> users.v1.UpdateMyProfileRequest
+	8,  // 12: users.v1.UsersService.UploadAvatar:input_type -> users.v1.UploadAvatarRequest
+	9,  // 13: users.v1.UsersService.DeleteAvatar:input_type -> users.v1.DeleteAvatarRequest
+	11, // 14: users.v1.UsersService.GetAccountDeletionPreview:input_type -> users.v1.GetAccountDeletionPreviewRequest
+	13, // 15: users.v1.UsersService.DeleteMyAccount:input_type -> users.v1.DeleteMyAccountRequest
+	3,  // 16: users.v1.UsersService.GetMyProfile:output_type -> users.v1.GetMyProfileResponse
+	4,  // 17: users.v1.UsersService.UpdateMyProfile:output_type -> users.v1.UpdateMyProfileResponse
+	5,  // 18: users.v1.UsersService.UploadAvatar:output_type -> users.v1.UploadAvatarResponse
+	6,  // 19: users.v1.UsersService.DeleteAvatar:output_type -> users.v1.DeleteAvatarResponse
+	12, // 20: users.v1.UsersService.GetAccountDeletionPreview:output_type -> users.v1.GetAccountDeletionPreviewResponse
+	14, // 21: users.v1.UsersService.DeleteMyAccount:output_type -> users.v1.DeleteMyAccountResponse
+	16, // [16:22] is the sub-list for method output_type
+	10, // [10:16] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_users_v1_users_proto_init() }
@@ -638,18 +1113,20 @@ func file_users_v1_users_proto_init() {
 	}
 	file_users_v1_users_proto_msgTypes[0].OneofWrappers = []any{}
 	file_users_v1_users_proto_msgTypes[6].OneofWrappers = []any{}
+	file_users_v1_users_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_users_v1_users_proto_rawDesc), len(file_users_v1_users_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   9,
+			NumEnums:      1,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_users_v1_users_proto_goTypes,
 		DependencyIndexes: file_users_v1_users_proto_depIdxs,
+		EnumInfos:         file_users_v1_users_proto_enumTypes,
 		MessageInfos:      file_users_v1_users_proto_msgTypes,
 	}.Build()
 	File_users_v1_users_proto = out.File

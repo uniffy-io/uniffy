@@ -7,7 +7,6 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import Connection, pool
-from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import SQLModel
 
 # Add src to python path
@@ -15,7 +14,7 @@ sys.path.append(os.path.join(os.getcwd(), "src"))
 
 # Import all models so they're registered with SQLModel.metadata
 from uniffy.core.models import *  # noqa: F403
-from uniffy.infrastructure.database.session import get_database_url
+from uniffy.infrastructure.database.session import create_database_engine, get_database_url
 
 config = context.config
 
@@ -75,8 +74,7 @@ def apply_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    engine = create_async_engine(
-        get_database_url(),
+    engine = create_database_engine(
         poolclass=pool.NullPool,
         # Migrations emit date literals against timestamptz columns; pin the
         # session zone so they resolve identically on any server default.

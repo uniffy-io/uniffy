@@ -62,7 +62,7 @@ class RecordingSearchEngine:
     def indexed(self, content_type: ContentType, content_id: Any) -> SearchDocument | None:
         """The document indexed for one content item, or ``None`` when it is not indexed."""
         urn = build_content_urn(content_type, content_id)
-        return next((doc for doc in self.documents.values() if doc["urn"] == urn), None)
+        return next((doc for doc in self.documents.values() if doc.get("urn") == urn), None)
 
     def indexed_text(self, content_type: ContentType, content_id: Any) -> str | None:
         """Searchable text indexed for one content item, or ``None`` when it is not indexed."""

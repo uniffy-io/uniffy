@@ -55,6 +55,16 @@ class SourceCapabilities:
     supports_jit_login: bool = False  # OIDC: records arrive one at a time, at login
     supports_login: bool = False  # the source can act as an SSO login backend later
 
+    @property
+    def manages_identity(self) -> bool:
+        """The source decides who has an account in the organization, so Uniffy must not."""
+        return (
+            self.supports_pull_users
+            or self.supports_push
+            or self.supports_jit_login
+            or self.supports_login
+        )
+
 
 @dataclass
 class ReconcileReport:

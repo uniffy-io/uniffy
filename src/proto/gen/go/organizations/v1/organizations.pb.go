@@ -3363,8 +3363,11 @@ type SecuritySettings struct {
 	MfaRequiredForMembers bool `protobuf:"varint,2,opt,name=mfa_required_for_members,json=mfaRequiredForMembers,proto3" json:"mfa_required_for_members,omitempty"`
 	// When true, OWNER / ADMIN role members must have MFA enabled.
 	MfaRequiredForAdmins bool `protobuf:"varint,3,opt,name=mfa_required_for_admins,json=mfaRequiredForAdmins,proto3" json:"mfa_required_for_admins,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// When true (the default), a member who deletes their account may have their own messages and
+	// comments here erased with it. When false they stay and show no author.
+	AuthoredContentErasureAllowed bool `protobuf:"varint,4,opt,name=authored_content_erasure_allowed,json=authoredContentErasureAllowed,proto3" json:"authored_content_erasure_allowed,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *SecuritySettings) Reset() {
@@ -3414,6 +3417,13 @@ func (x *SecuritySettings) GetMfaRequiredForMembers() bool {
 func (x *SecuritySettings) GetMfaRequiredForAdmins() bool {
 	if x != nil {
 		return x.MfaRequiredForAdmins
+	}
+	return false
+}
+
+func (x *SecuritySettings) GetAuthoredContentErasureAllowed() bool {
+	if x != nil {
+		return x.AuthoredContentErasureAllowed
 	}
 	return false
 }
@@ -3510,13 +3520,14 @@ func (x *GetSecuritySettingsResponse) GetSettings() *SecuritySettings {
 // (proto3 “optional“ semantics) are written. Omit a field to leave
 // it untouched. Each field that changes emits its own audit row.
 type UpdateSecuritySettingsRequest struct {
-	state                 protoimpl.MessageState `protogen:"open.v1"`
-	OrganizationId        string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
-	PasswordResetEnabled  *bool                  `protobuf:"varint,2,opt,name=password_reset_enabled,json=passwordResetEnabled,proto3,oneof" json:"password_reset_enabled,omitempty"`
-	MfaRequiredForMembers *bool                  `protobuf:"varint,3,opt,name=mfa_required_for_members,json=mfaRequiredForMembers,proto3,oneof" json:"mfa_required_for_members,omitempty"`
-	MfaRequiredForAdmins  *bool                  `protobuf:"varint,4,opt,name=mfa_required_for_admins,json=mfaRequiredForAdmins,proto3,oneof" json:"mfa_required_for_admins,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	state                         protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId                string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	PasswordResetEnabled          *bool                  `protobuf:"varint,2,opt,name=password_reset_enabled,json=passwordResetEnabled,proto3,oneof" json:"password_reset_enabled,omitempty"`
+	MfaRequiredForMembers         *bool                  `protobuf:"varint,3,opt,name=mfa_required_for_members,json=mfaRequiredForMembers,proto3,oneof" json:"mfa_required_for_members,omitempty"`
+	MfaRequiredForAdmins          *bool                  `protobuf:"varint,4,opt,name=mfa_required_for_admins,json=mfaRequiredForAdmins,proto3,oneof" json:"mfa_required_for_admins,omitempty"`
+	AuthoredContentErasureAllowed *bool                  `protobuf:"varint,5,opt,name=authored_content_erasure_allowed,json=authoredContentErasureAllowed,proto3,oneof" json:"authored_content_erasure_allowed,omitempty"`
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *UpdateSecuritySettingsRequest) Reset() {
@@ -3573,6 +3584,13 @@ func (x *UpdateSecuritySettingsRequest) GetMfaRequiredForMembers() bool {
 func (x *UpdateSecuritySettingsRequest) GetMfaRequiredForAdmins() bool {
 	if x != nil && x.MfaRequiredForAdmins != nil {
 		return *x.MfaRequiredForAdmins
+	}
+	return false
+}
+
+func (x *UpdateSecuritySettingsRequest) GetAuthoredContentErasureAllowed() bool {
+	if x != nil && x.AuthoredContentErasureAllowed != nil {
+		return *x.AuthoredContentErasureAllowed
 	}
 	return false
 }
@@ -4192,23 +4210,26 @@ const file_organizations_v1_organizations_proto_rawDesc = "" +
 	"\x18ResendInvitationResponse\x12<\n" +
 	"\n" +
 	"invitation\x18\x01 \x01(\v2\x1c.organizations.v1.InvitationR\n" +
-	"invitation\"\xb8\x01\n" +
+	"invitation\"\x81\x02\n" +
 	"\x10SecuritySettings\x124\n" +
 	"\x16password_reset_enabled\x18\x01 \x01(\bR\x14passwordResetEnabled\x127\n" +
 	"\x18mfa_required_for_members\x18\x02 \x01(\bR\x15mfaRequiredForMembers\x125\n" +
-	"\x17mfa_required_for_admins\x18\x03 \x01(\bR\x14mfaRequiredForAdmins\"E\n" +
+	"\x17mfa_required_for_admins\x18\x03 \x01(\bR\x14mfaRequiredForAdmins\x12G\n" +
+	" authored_content_erasure_allowed\x18\x04 \x01(\bR\x1dauthoredContentErasureAllowed\"E\n" +
 	"\x1aGetSecuritySettingsRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"]\n" +
 	"\x1bGetSecuritySettingsResponse\x12>\n" +
-	"\bsettings\x18\x01 \x01(\v2\".organizations.v1.SecuritySettingsR\bsettings\"\xd1\x02\n" +
+	"\bsettings\x18\x01 \x01(\v2\".organizations.v1.SecuritySettingsR\bsettings\"\xc4\x03\n" +
 	"\x1dUpdateSecuritySettingsRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x129\n" +
 	"\x16password_reset_enabled\x18\x02 \x01(\bH\x00R\x14passwordResetEnabled\x88\x01\x01\x12<\n" +
 	"\x18mfa_required_for_members\x18\x03 \x01(\bH\x01R\x15mfaRequiredForMembers\x88\x01\x01\x12:\n" +
-	"\x17mfa_required_for_admins\x18\x04 \x01(\bH\x02R\x14mfaRequiredForAdmins\x88\x01\x01B\x19\n" +
+	"\x17mfa_required_for_admins\x18\x04 \x01(\bH\x02R\x14mfaRequiredForAdmins\x88\x01\x01\x12L\n" +
+	" authored_content_erasure_allowed\x18\x05 \x01(\bH\x03R\x1dauthoredContentErasureAllowed\x88\x01\x01B\x19\n" +
 	"\x17_password_reset_enabledB\x1b\n" +
 	"\x19_mfa_required_for_membersB\x1a\n" +
-	"\x18_mfa_required_for_admins\"`\n" +
+	"\x18_mfa_required_for_adminsB#\n" +
+	"!_authored_content_erasure_allowed\"`\n" +
 	"\x1eUpdateSecuritySettingsResponse\x12>\n" +
 	"\bsettings\x18\x01 \x01(\v2\".organizations.v1.SecuritySettingsR\bsettings\"p\n" +
 	"\x0fOnboardingState\x12\x18\n" +

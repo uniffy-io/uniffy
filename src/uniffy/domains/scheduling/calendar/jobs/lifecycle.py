@@ -7,22 +7,31 @@ from uuid import UUID
 
 from loguru import logger
 
+from uniffy.core.crypto import CryptoError
 from uniffy.core.crypto.org_cipher import OrgCipher
 from uniffy.core.errors import MembershipRequiredError, PermissionDeniedError, ValidationError
 from uniffy.core.jobs import enqueue_job_reconnecting
 from uniffy.core.json_codec import loads
 from uniffy.core.models.calendar.connection import CalendarConnection
-from uniffy.domains.scheduling.calendar.connections.cleanup import CleanupStatus, run_cleanup
+from uniffy.domains.scheduling.calendar.connections.cleanup import (
+    CleanupDeferred,
+    CleanupStatus,
+    SealedCleanup,
+    run_cleanup,
+)
 from uniffy.domains.scheduling.calendar.connections.oauth import (
     CompletionFailure,
     exchange_connection,
 )
 from uniffy.domains.scheduling.calendar.jobs.contracts import (
     CLEANUP_JOB_TIMEOUT_SECONDS,
+    CLEANUP_RETRY_DELAYS_SECONDS,
     CONNECT_JOB_TIMEOUT_SECONDS,
     DISCOVER_CONNECTION_CALENDARS,
+    CleanupSeal,
 )
 from uniffy.infrastructure.database import open_session
+from uniffy.vendor.arq import Retry
 
 logger = logger.bind(component="scheduling.calendar.jobs.lifecycle")
 _DISCOVERY_WAKE_TIMEOUT_SECONDS = 2
@@ -81,8 +90,14 @@ async def complete_calendar_connection(
 
 
 async def cleanup_calendar_connection(
-    ctx: dict[str, Any], connection_id: str, organization_id: str, generation: int, sealed: str
+    ctx: dict[str, Any],
+    connection_id: str,
+    organization_id: str,
+    generation: int,
+    payload: str,
+    seal: str,
 ) -> dict[str, str]:
+    job_try = int(ctx.get("job_try") or 1)
     try:
         async with asyncio.timeout(CLEANUP_JOB_TIMEOUT_SECONDS), open_session() as session:
             status = await run_cleanup(
@@ -90,9 +105,25 @@ async def cleanup_calendar_connection(
                 UUID(connection_id),
                 UUID(organization_id),
                 generation,
-                sealed,
+                SealedCleanup(payload, CleanupSeal(seal)),
+                first_attempt=job_try == 1,
             )
+    except CryptoError as exc:
+        logger.error("Calendar cleanup payload unreadable", error_type=type(exc).__name__)
+        status = CleanupStatus.FAILED
     except Exception as exc:
-        logger.error("Calendar cleanup job failed", error_type=type(exc).__name__)
+        # The type only: neither the text nor a traceback may reveal a token.
+        logger.warning(
+            "Calendar cleanup attempt failed", attempt=job_try, error_type=type(exc).__name__
+        )
+        if job_try <= len(CLEANUP_RETRY_DELAYS_SECONDS):
+            asked = exc.retry_after if isinstance(exc, CleanupDeferred) else None
+            raise Retry(defer=_retry_delay(job_try, asked)) from None
         status = CleanupStatus.FAILED
     return {"status": status.value}
+
+
+def _retry_delay(job_try: int, asked: float | None) -> float:
+    """A provider's own wait counts, but never past the last delay we would choose."""
+    planned = CLEANUP_RETRY_DELAYS_SECONDS[job_try - 1]
+    return min(max(planned, asked or 0), CLEANUP_RETRY_DELAYS_SECONDS[-1])

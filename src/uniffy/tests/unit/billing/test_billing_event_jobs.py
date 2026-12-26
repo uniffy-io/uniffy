@@ -392,6 +392,7 @@ class TestSchedules:
             patch.object(maintenance, "_due_events", AsyncMock(return_value=[event_id])),
             patch.object(maintenance, "_deleted_still_billing", AsyncMock(return_value=[ORG_ID])),
             patch.object(maintenance, "_lapsed_comps", AsyncMock(return_value=[])),
+            patch.object(maintenance, "queue_due_customers", AsyncMock(return_value=0)),
             patch.object(maintenance, "_lapsed_special_terms", AsyncMock(return_value=[])),
             patch.object(maintenance, "_unswept_terms", AsyncMock(return_value=[])),
             patch.object(maintenance, "enqueue_job_reconnecting", enqueue),
@@ -404,6 +405,7 @@ class TestSchedules:
             "expired_comps": 0,
             "expired_special_terms": 0,
             "caps_sweeps": 0,
+            "customers": 0,
         }
         assert [call.args[0] for call in enqueue.await_args_list] == [
             APPLY_EVENT,
@@ -435,6 +437,7 @@ class TestSchedules:
             patch.object(maintenance, "_due_events", AsyncMock(return_value=[])),
             patch.object(maintenance, "_deleted_still_billing", AsyncMock(return_value=[])),
             patch.object(maintenance, "_lapsed_comps", AsyncMock(return_value=[broken, lapsed])),
+            patch.object(maintenance, "queue_due_customers", AsyncMock(return_value=0)),
             patch.object(maintenance, "_lapsed_special_terms", AsyncMock(return_value=[])),
             patch.object(maintenance, "_unswept_terms", AsyncMock(return_value=[])),
             patch.object(maintenance, "lock_billing_account", AsyncMock(side_effect=lock)),
@@ -448,6 +451,7 @@ class TestSchedules:
             "expired_comps": 1,
             "expired_special_terms": 0,
             "caps_sweeps": 0,
+            "customers": 0,
         }
         assert expire.await_args.args[1].organization_id == lapsed
 
@@ -466,6 +470,7 @@ class TestSchedules:
             patch.object(maintenance, "_due_events", AsyncMock(return_value=[])),
             patch.object(maintenance, "_deleted_still_billing", AsyncMock(return_value=[])),
             patch.object(maintenance, "_lapsed_comps", AsyncMock(return_value=[])),
+            patch.object(maintenance, "queue_due_customers", AsyncMock(return_value=0)),
             patch.object(maintenance, "_lapsed_special_terms", AsyncMock(return_value=[lapsed])),
             patch.object(
                 maintenance,

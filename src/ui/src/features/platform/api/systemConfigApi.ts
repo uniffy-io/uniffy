@@ -10,6 +10,10 @@ import {
   type OrgCreationPolicy,
 } from "@uniffy/proto/superadmin/v1/system_config_pb";
 import type { MessageInitShape } from "@bufbuild/protobuf";
+import {
+  SERVER_DEFAULT_GRACE,
+  type GraceChoice,
+} from "@/features/platform/api/accountDeletionGrace";
 
 const client = createClient(SystemConfigService, transport);
 
@@ -23,6 +27,12 @@ export const systemConfigApi = {
 
   setOrgCreationPolicy: async (policy: OrgCreationPolicy) =>
     client.setOrgCreationPolicy({ policy }),
+
+  /** Pins a day count, or drops the pinned one so the server's own setting applies again. */
+  setAccountDeletionGrace: async (choice: GraceChoice) =>
+    client.setAccountDeletionGraceDays(
+      choice === SERVER_DEFAULT_GRACE ? { useServerDefault: true } : { days: choice },
+    ),
 
   getMfaPolicy: async (request: MessageInitShape<typeof GetMfaPolicyRequestSchema> = {}) =>
     client.getMfaPolicy(request),

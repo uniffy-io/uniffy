@@ -22,4 +22,6 @@ This guide is for everyone using Uniffy.
 
 [Organizations](/docs/user/organizations/) covers joining from an invitation, creating an organization, switching, and leaving. One sign in for all of them, and every tab in the organization you put it in.
 
+[Your account](/docs/user/account/) covers deleting your account yourself. What is erased, what stays with your organizations, and how long you have to change your mind.
+
 Still to write: getting started, notes, files, chat, mentions and search, tasks and projects, calendar, keyboard shortcuts, and the mobile app.

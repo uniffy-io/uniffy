@@ -639,6 +639,12 @@ export const unaryTransport = createConnectTransport({
   defaultTimeoutMs: 10_000,
 });
 
+/**
+ * Deadline for a mutation that ends sessions or stages a lot of work before it answers. With the
+ * default one the call would report a failure for a request the server went on to finish.
+ */
+export const SLOW_RPC_TIMEOUT_MS = 60_000;
+
 /** Unary transport for pre-authentication RPCs whose 401 responses belong to the form. */
 export const publicUnaryTransport = createConnectTransport({
   baseUrl: env.apiBaseUrl,
