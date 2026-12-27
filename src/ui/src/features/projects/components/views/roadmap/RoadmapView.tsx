@@ -1,8 +1,9 @@
-import { useState, useRef, useMemo, useCallback } from "react";
+import { useState, useRef, useMemo, useCallback, useLayoutEffect } from "react";
 import { CaretLeft, CaretRight, CalendarBlank } from "@phosphor-icons/react";
-import { startOfDay, format } from "date-fns";
+import { format } from "date-fns";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { Button } from "@/components/ui/button";
+import { isOverdue } from "@/shared/utils/dateFormatting";
 import {
   selectCurrentProject,
   optimisticUpdateTask,
@@ -23,13 +24,14 @@ import {
   toggleDraftCollapsedGroup,
 } from "@/features/projects/store/viewDraftThunks";
 import { useTaskGroups } from "@/features/projects/hooks/useTaskGroups";
+import { useRowWindow } from "@/features/projects/hooks/useRowWindow";
 import { RoadmapZoom } from "@uniffy/proto/projects/v1/projects_pb";
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
 import { selectSprintsForProject } from "@/features/projects/store/sprintsSlice";
 import { SYSTEM_FIELD_IDS } from "@/features/projects/types";
 import { statusPaint } from "@/features/projects/utils/statusPaint";
-import type { Task } from "@/features/projects/types";
-import type { ZoomLevel } from "@/features/projects/utils/ganttPositioning";
+import type { SelectOption, Task } from "@/features/projects/types";
+import type { GanttBarPosition, ZoomLevel } from "@/features/projects/utils/ganttPositioning";
 import {
   generateTimelineColumns,
   calculateBarPosition,
@@ -52,15 +54,34 @@ import {
   SummaryBar,
 } from "@/features/projects/components/views/roadmap/GanttBar";
 import { DependencyLines } from "@/features/projects/components/views/roadmap/DependencyLines";
+import {
+  dependencyEdges,
+  type DependencyBar,
+} from "@/features/projects/components/views/roadmap/dependencyEdges";
 import { EmptyState } from "@/features/projects/components/views/table/EmptyState";
 
 // Number of periods to show in each direction from center
 const PERIODS_BEFORE = 15;
 const PERIODS_AFTER = 45;
+// How far left of today the timeline opens, in pixels.
+const TODAY_INSET = 200;
+
+const NO_OPTIONS: SelectOption[] = [];
+const UNKNOWN_STATUS_PAINT = statusPaint(NO_OPTIONS, undefined);
+
+function todayScrollLeft(zoom: ZoomLevel): number {
+  return PERIODS_BEFORE * COLUMN_WIDTHS[zoom] - TODAY_INSET;
+}
 
 interface RollupSpan {
   start: string;
   due: string;
+}
+
+/** Where a row draws on the timeline; a rollup spans the subtasks of a parent without own dates. */
+interface RowBar {
+  position: GanttBarPosition;
+  isRollup: boolean;
 }
 
 /**
@@ -132,6 +153,7 @@ export function RoadmapView() {
   // a flat root view.
   const filteredTasks = useFilteredTasks(project?.id ?? "", { includeSubtasks: true });
   const selectedTaskIds = useAppSelector(selectSelectedTaskIds);
+  const selectedTaskIdSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
   const sprints = useAppSelector(selectSprintsForProject(project?.id ?? ""));
   const searchQuery = useAppSelector(selectSearchQuery);
   const { canEdit } = useProjectPermission();
@@ -177,12 +199,28 @@ export function RoadmapView() {
   // Base date for timeline (center point)
   const [baseDate, setBaseDate] = useState(() => getStartOfPeriod(new Date(), "week"));
 
-  // Scroll synchronization - initialize scrollLeft so today is visible
-  const [scrollTop, setScrollTop] = useState(0);
-  const [scrollLeft, setScrollLeft] = useState(() => PERIODS_BEFORE * COLUMN_WIDTHS[zoom] - 200);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const listContentRef = useRef<HTMLDivElement>(null);
+  const headerContentRef = useRef<HTMLDivElement>(null);
+  const rowWindow = useRowWindow(scroller, rows.length, LAYOUT.ROADMAP_ROW_HEIGHT);
 
-  // Ref to timeline scroll container for direct scroll control
-  const timelineScrollRef = useRef<HTMLDivElement>(null);
+  // The timeline scrolls both ways; the task list and the date header follow it in the same event,
+  // without a render.
+  useLayoutEffect(() => {
+    if (!scroller) return;
+    const follow = () => {
+      if (listContentRef.current) {
+        listContentRef.current.style.transform = `translateY(${-scroller.scrollTop}px)`;
+      }
+      if (headerContentRef.current) {
+        headerContentRef.current.style.transform = `translateX(${-scroller.scrollLeft}px)`;
+      }
+    };
+    scroller.scrollTo({ left: todayScrollLeft(zoom) });
+    follow();
+    scroller.addEventListener("scroll", follow, { passive: true });
+    return () => scroller.removeEventListener("scroll", follow);
+  }, [scroller, zoom]);
 
   // Calculate timeline range
   const timelineStart = useMemo(
@@ -197,36 +235,54 @@ export function RoadmapView() {
     [timelineStart, timelineEnd, zoom],
   );
 
-  // Calculate dependency data for lines
-  const dependencyData = useMemo(() => {
-    return rows
-      .map((row, index) => {
+  const rowBars = useMemo(
+    () =>
+      rows.map((row): RowBar | null => {
         if (row.kind !== "task") return null;
-        const task = row.task;
-        const hasOwnDates = !!(task.startDate && task.dueDate);
-        const own = hasOwnDates
-          ? calculateBarPosition(task.startDate, task.dueDate, timelineStart, timelineEnd, zoom)
+        const { id, startDate, dueDate } = row.task;
+        const isRollup = !(startDate && dueDate);
+        const span = isRollup ? rollupSpans.get(id) : { start: startDate, due: dueDate };
+        const position = span
+          ? calculateBarPosition(span.start, span.due, timelineStart, timelineEnd, zoom)
           : null;
-        const span = !hasOwnDates ? rollupSpans.get(task.id) : undefined;
-        const position =
-          own ??
-          (span
-            ? calculateBarPosition(span.start, span.due, timelineStart, timelineEnd, zoom)
-            : null);
+        return position && { position, isRollup };
+      }),
+    [rows, rollupSpans, timelineStart, timelineEnd, zoom],
+  );
 
-        return {
-          id: task.id,
-          key: row.key,
-          groupKey: row.groupKey,
-          blockedByTaskIds: task.blockedByTaskIds || [],
-          row: index,
-          left: position ? position.left : 0,
-          width: position ? position.width : 0,
-          hasDates: !!position,
-        };
-      })
-      .filter((t): t is NonNullable<typeof t> => t !== null && t.hasDates);
-  }, [rows, rollupSpans, timelineStart, timelineEnd, zoom]);
+  const edges = useMemo(
+    () =>
+      dependencyEdges(
+        rows.flatMap((row, index): DependencyBar[] => {
+          const bar = rowBars[index];
+          if (row.kind !== "task" || !bar) return [];
+          return [
+            {
+              id: row.task.id,
+              key: row.key,
+              groupKey: row.groupKey,
+              blockedByTaskIds: row.task.blockedByTaskIds,
+              row: index,
+              left: bar.position.left,
+              width: bar.position.width,
+            },
+          ];
+        }),
+      ),
+    [rows, rowBars],
+  );
+
+  const statusOptions =
+    project?.fieldDefinitions.find((f) => f.id === SYSTEM_FIELD_IDS.STATUS)?.config.options ??
+    NO_OPTIONS;
+  const paintByStatus = useMemo(
+    () => new Map(statusOptions.map((o) => [o.id, statusPaint(statusOptions, o.id)])),
+    [statusOptions],
+  );
+  const numberFields = useMemo(
+    () => project?.fieldDefinitions.filter((field) => field.type === "number") ?? [],
+    [project?.fieldDefinitions],
+  );
 
   // Handle task click
   const handleTaskClick = useCallback(
@@ -253,8 +309,8 @@ export function RoadmapView() {
   const handleToday = useCallback(() => {
     const today = getStartOfPeriod(new Date(), zoom);
     setBaseDate(today);
-    setScrollLeft(PERIODS_BEFORE * COLUMN_WIDTHS[zoom] - 200);
-  }, [zoom]);
+    scroller?.scrollTo({ left: todayScrollLeft(zoom) });
+  }, [zoom, scroller]);
 
   const handlePrevious = useCallback(() => {
     const steps = zoom === "day" ? -7 : zoom === "week" ? -4 : -3;
@@ -273,17 +329,15 @@ export function RoadmapView() {
         dispatch(setDraftLayout(project.id, { type: "roadmap", zoom: ROADMAP_ZOOMS[newZoom] }));
       }
       setBaseDate(getStartOfPeriod(new Date(), newZoom));
-      setScrollLeft(PERIODS_BEFORE * COLUMN_WIDTHS[newZoom] - 200);
     },
     [dispatch, project],
   );
 
   // Handle task list wheel: directly scroll the timeline element (browser clamps)
-  const handleTaskListWheel = useCallback((deltaY: number) => {
-    if (timelineScrollRef.current) {
-      timelineScrollRef.current.scrollTop += deltaY;
-    }
-  }, []);
+  const handleTaskListWheel = useCallback(
+    (deltaY: number) => scroller?.scrollBy({ top: deltaY }),
+    [scroller],
+  );
 
   // Handle add task
   const handleAddTask = useCallback(() => {
@@ -304,21 +358,10 @@ export function RoadmapView() {
     return null;
   }
 
-  // Get status options
-  const statusField = project.fieldDefinitions.find((f) => f.id === SYSTEM_FIELD_IDS.STATUS);
-  const statusOptions = statusField?.config.options || [];
-
   // Show empty state if no tasks
   if (filteredTasks.length === 0 && !searchQuery) {
     return <EmptyState onCreateTask={canEdit ? handleAddTask : undefined} />;
   }
-
-  // Check for overdue tasks
-  const today = startOfDay(new Date());
-  const isTaskOverdue = (dueDate: string | null) => {
-    if (!dueDate) return false;
-    return new Date(dueDate) < today;
-  };
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -367,17 +410,18 @@ export function RoadmapView() {
         {/* Left: Task List */}
         <RoadmapTaskList
           rows={rows}
+          rowWindow={rowWindow}
+          contentRef={listContentRef}
           statusOptions={statusOptions}
-          selectedTaskIds={selectedTaskIds}
+          selectedTaskIds={selectedTaskIdSet}
           projectSlug={project.slug}
           collapsedIds={collapsedIds}
           onTaskClick={handleTaskClick}
           onCheckboxChange={handleCheckboxChange}
           onToggleCollapse={toggleCollapse}
           onToggleGroup={toggleGroup}
-          numberFields={project.fieldDefinitions.filter((field) => field.type === "number")}
+          numberFields={numberFields}
           onWheel={handleTaskListWheel}
-          scrollTop={scrollTop}
         />
 
         {/* Right: Timeline Grid (scroll master for both axes) */}
@@ -385,16 +429,14 @@ export function RoadmapView() {
           <TimelineGrid
             columns={columns}
             zoom={zoom}
-            rowCount={rows.length}
-            scrollLeft={scrollLeft}
-            onScroll={setScrollLeft}
-            onScrollTop={setScrollTop}
-            scrollContainerRef={timelineScrollRef}
+            rowWindow={rowWindow}
+            scrollerRef={setScroller}
+            headerRef={headerContentRef}
             sprints={sprints}
             timelineStart={timelineStart}
           >
             {/* Dependency Lines */}
-            <DependencyLines tasks={dependencyData} />
+            <DependencyLines edges={edges} rowCount={rows.length} rowWindow={rowWindow} />
 
             {/* Task rows */}
             <div
@@ -404,59 +446,40 @@ export function RoadmapView() {
                 zIndex: 10, // Ensure bars are above lines
               }}
             >
-              {rows.map((row, index) => {
+              {rows.slice(rowWindow.start, rowWindow.end).map((row, offset) => {
+                const index = rowWindow.start + offset;
                 if (row.kind === "group") {
                   return <GroupGanttRow key={row.key} rowIndex={index} />;
                 }
-                const task = row.task;
-                const hasOwnDates = !!(task.startDate && task.dueDate);
-                const position = hasOwnDates
-                  ? calculateBarPosition(
-                      task.startDate,
-                      task.dueDate,
-                      timelineStart,
-                      timelineEnd,
-                      zoom,
-                    )
-                  : null;
-
-                if (position) {
+                const { task } = row;
+                const bar = rowBars[index];
+                if (!bar) return <EmptyGanttRow key={row.key} rowIndex={index} />;
+                if (bar.isRollup) {
                   return (
-                    <GanttBar
+                    <SummaryBar
                       key={row.key}
-                      task={task}
-                      position={position}
-                      paint={statusPaint(statusOptions, task.status)}
-                      isSelected={selectedTaskIds.includes(task.id)}
-                      isOverdue={isTaskOverdue(task.dueDate)}
-                      onClick={(e: React.MouseEvent) => handleTaskClick(task.id, e)}
+                      taskId={task.id}
+                      position={bar.position}
                       rowIndex={index}
-                      viewStartDate={timelineStart}
-                      zoom={zoom}
-                      onResizeEnd={handleBarResize}
+                      onOpen={handleTaskClick}
                     />
                   );
                 }
-
-                // Parent without its own dates: show a rollup bracket spanning subtasks.
-                if (!hasOwnDates) {
-                  const span = rollupSpans.get(task.id);
-                  const rollupPosition = span
-                    ? calculateBarPosition(span.start, span.due, timelineStart, timelineEnd, zoom)
-                    : null;
-                  if (rollupPosition) {
-                    return (
-                      <SummaryBar
-                        key={row.key}
-                        position={rollupPosition}
-                        rowIndex={index}
-                        onClick={(e: React.MouseEvent) => handleTaskClick(task.id, e)}
-                      />
-                    );
-                  }
-                }
-
-                return <EmptyGanttRow key={row.key} rowIndex={index} />;
+                return (
+                  <GanttBar
+                    key={row.key}
+                    task={task}
+                    position={bar.position}
+                    paint={paintByStatus.get(task.status) ?? UNKNOWN_STATUS_PAINT}
+                    isSelected={selectedTaskIdSet.has(task.id)}
+                    isOverdue={!task.completedAt && !!task.dueDate && isOverdue(task.dueDate)}
+                    onOpen={handleTaskClick}
+                    rowIndex={index}
+                    viewStartDate={timelineStart}
+                    zoom={zoom}
+                    onResizeEnd={handleBarResize}
+                  />
+                );
               })}
             </div>
           </TimelineGrid>

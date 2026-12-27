@@ -13,15 +13,34 @@ import { selectSprintCapacity } from "@/features/projects/store/timeSlice";
 import { fetchSprintCapacity } from "@/features/projects/store/timeThunks";
 import { SprintCompletionDialog } from "@/features/projects/components/modals/SprintCompletionDialog";
 import { formatMinutes } from "@/features/projects/utils/timeFormatting";
-import { BacklogTaskRow } from "@/features/projects/components/backlog/BacklogTaskRow";
 import type { Sprint, Task } from "@/features/projects/types";
 import type { SprintCapacity } from "@/features/projects/types/time";
 
-interface SprintCardProps {
+interface SprintHeaderProps {
   sprint: Sprint;
   tasks: Task[];
   projectId: string;
   projectSlug: string;
+  collapsed: boolean;
+  onToggle: (sprintId: string) => void;
+}
+
+/** Keeps a sprint's capacity current; it lives outside the list, so scrolling never refetches. */
+export function SprintCapacitySync({ sprint, tasks }: { sprint: Sprint; tasks: Task[] }) {
+  const dispatch = useAppDispatch();
+  // Estimates, assignments and logged time all move the capacity picture; the dates do too.
+  const capacityInputs = tasks
+    .map(
+      (t) =>
+        `${t.id}:${t.estimatedMinutes ?? 0}:${t.timeSpentMinutes ?? 0}:${t.assigneeIds.join(",")}`,
+    )
+    .join("|");
+
+  useEffect(() => {
+    void dispatch(fetchSprintCapacity({ sprintId: sprint.id }));
+  }, [dispatch, sprint.id, sprint.startDate, sprint.endDate, capacityInputs]);
+
+  return null;
 }
 
 /** A thin bar of `value` against `max`; red once the value passes the capacity. */
@@ -81,9 +100,15 @@ function CapacityPopover({ capacity }: { capacity: SprintCapacity }) {
   );
 }
 
-export function SprintCard({ sprint, tasks, projectId, projectSlug }: SprintCardProps) {
+export function SprintHeader({
+  sprint,
+  tasks,
+  projectId,
+  projectSlug,
+  collapsed,
+  onToggle,
+}: SprintHeaderProps) {
   const dispatch = useAppDispatch();
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const capacityTriggerRef = useRef<HTMLButtonElement>(null);
@@ -98,17 +123,6 @@ export function SprintCard({ sprint, tasks, projectId, projectSlug }: SprintCard
   const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
   const sprintEstimated = tasks.reduce((sum, t) => sum + (t.estimatedMinutes ?? 0), 0);
   const sprintSpent = tasks.reduce((sum, t) => sum + (t.timeSpentMinutes ?? 0), 0);
-  // Estimates, assignments and logged time all move the capacity picture; the dates do too.
-  const capacityInputs = tasks
-    .map(
-      (t) =>
-        `${t.id}:${t.estimatedMinutes ?? 0}:${t.timeSpentMinutes ?? 0}:${t.assigneeIds.join(",")}`,
-    )
-    .join("|");
-
-  useEffect(() => {
-    void dispatch(fetchSprintCapacity({ sprintId: sprint.id }));
-  }, [dispatch, sprint.id, sprint.startDate, sprint.endDate, capacityInputs]);
 
   const hasCapacity = (capacity?.capacityMinutes ?? 0) > 0;
   const overCapacity = hasCapacity && capacity!.estimatedMinutes > capacity!.capacityMinutes;
@@ -152,15 +166,16 @@ export function SprintCard({ sprint, tasks, projectId, projectSlug }: SprintCard
       : "bg-muted text-muted-foreground";
 
   return (
-    <div className="rounded-lg border border-border bg-card overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
+    <>
+      <div className="flex items-center gap-2 px-4 py-3">
         <button
           type="button"
-          onClick={() => setIsCollapsed(!isCollapsed)}
+          onClick={() => onToggle(sprint.id)}
+          aria-expanded={!collapsed}
+          aria-label={`${sprint.name} tasks`}
           className="text-muted-foreground hover:text-foreground transition-colors"
         >
-          {isCollapsed ? <CaretRight size={14} /> : <CaretDown size={14} />}
+          {collapsed ? <CaretRight size={14} /> : <CaretDown size={14} />}
         </button>
 
         <span className="font-medium text-foreground flex-1 min-w-0 truncate">{sprint.name}</span>
@@ -294,29 +309,8 @@ export function SprintCard({ sprint, tasks, projectId, projectSlug }: SprintCard
 
       {/* Error message */}
       {error && (
-        <div className="px-4 py-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border-b border-border">
+        <div className="px-4 py-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border-t border-border">
           {error}
-        </div>
-      )}
-
-      {/* Task list */}
-      {!isCollapsed && (
-        <div className="divide-y divide-border">
-          {tasks.length === 0 ? (
-            <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-              No tasks in this sprint.
-            </div>
-          ) : (
-            tasks.map((task) => (
-              <BacklogTaskRow
-                key={task.id}
-                task={task}
-                projectId={projectId}
-                projectSlug={projectSlug}
-                currentSprintId={sprint.id}
-              />
-            ))
-          )}
         </div>
       )}
 
@@ -329,6 +323,6 @@ export function SprintCard({ sprint, tasks, projectId, projectSlug }: SprintCard
           onClose={() => setIsCompletionDialogOpen(false)}
         />
       )}
-    </div>
+    </>
   );
 }

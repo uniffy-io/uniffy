@@ -1,4 +1,5 @@
-import { useMemo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
+import { Virtuoso } from "react-virtuoso";
 import {
   CaretDown,
   CaretRight,
@@ -9,7 +10,6 @@ import {
 } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { SubjectAvatar } from "@/components/subject";
 import { useSubjectResolver } from "@/components/subject/hooks/useSubjectResolver";
 import { selectCurrentProject } from "@/features/projects/store/projectsSlice";
@@ -20,16 +20,40 @@ import { toggleDraftCollapsedGroup } from "@/features/projects/store/viewDraftTh
 import { formatMinutes } from "@/features/projects/utils/timeFormatting";
 import { formatDateShort, isOverdue } from "@/shared/utils/dateFormatting";
 import { SYSTEM_FIELD_IDS } from "@/features/projects/types";
-import { statusPaint } from "@/features/projects/utils/statusPaint";
+import { statusPaint, type StatusPaint } from "@/features/projects/utils/statusPaint";
 import { BlockedBadge } from "@/features/projects/components/BlockedBadge";
 import type { Task, SelectOption } from "@/features/projects/types";
 import type { Subject } from "@/components/subject/types";
 
+const ROW_HEIGHT = 37;
+const ROWS_AHEAD_PX = 400;
+
+const NO_OPTIONS: SelectOption[] = [];
+
 interface AssigneeGroup {
+  key: string;
   assigneeId: string | null;
   tasks: Task[];
   totalEstimated: number;
   totalSpent: number;
+}
+
+type ResourceRow =
+  | { kind: "assignee"; key: string; group: AssigneeGroup; collapsed: boolean }
+  | { kind: "task"; key: string; task: Task };
+
+function assigneeGroup(assigneeId: string | null, tasks: Task[]): AssigneeGroup {
+  return {
+    key: assigneeId ?? "__unassigned__",
+    assigneeId,
+    tasks,
+    totalEstimated: tasks.reduce((sum, task) => sum + (task.estimatedMinutes ?? 0), 0),
+    totalSpent: tasks.reduce((sum, task) => sum + (task.timeSpentMinutes ?? 0), 0),
+  };
+}
+
+function rowKey(_index: number, row: ResourceRow): string {
+  return row.key;
 }
 
 export function ResourceView() {
@@ -62,61 +86,60 @@ export function ResourceView() {
     return map;
   }, [subjects]);
 
-  // Group tasks by assignee
   const groups = useMemo((): AssigneeGroup[] => {
-    const byAssignee: Record<string, Task[]> = {};
+    const byAssignee = new Map<string, Task[]>();
     const unassigned: Task[] = [];
-
     for (const task of tasks) {
-      if (task.assigneeIds.length === 0) {
-        unassigned.push(task);
-      } else {
-        for (const assigneeId of task.assigneeIds) {
-          if (!byAssignee[assigneeId]) byAssignee[assigneeId] = [];
-          byAssignee[assigneeId].push(task);
-        }
+      if (task.assigneeIds.length === 0) unassigned.push(task);
+      for (const assigneeId of task.assigneeIds) {
+        const assigned = byAssignee.get(assigneeId);
+        if (assigned) assigned.push(task);
+        else byAssignee.set(assigneeId, [task]);
       }
     }
-
-    const assigneeGroups: AssigneeGroup[] = Object.entries(byAssignee)
-      .map(([assigneeId, groupTasks]) => ({
-        assigneeId,
-        tasks: groupTasks,
-        totalEstimated: groupTasks.reduce((s, t) => s + (t.estimatedMinutes ?? 0), 0),
-        totalSpent: groupTasks.reduce((s, t) => s + (t.timeSpentMinutes ?? 0), 0),
-      }))
-      .sort((a, b) => b.tasks.length - a.tasks.length); // Busiest first
-
-    if (unassigned.length > 0) {
-      assigneeGroups.push({
-        assigneeId: null,
-        tasks: unassigned,
-        totalEstimated: unassigned.reduce((s, t) => s + (t.estimatedMinutes ?? 0), 0),
-        totalSpent: unassigned.reduce((s, t) => s + (t.timeSpentMinutes ?? 0), 0),
-      });
-    }
-
-    return assigneeGroups;
+    // Busiest first
+    const assigned = [...byAssignee]
+      .map(([assigneeId, own]) => assigneeGroup(assigneeId, own))
+      .sort((a, b) => b.tasks.length - a.tasks.length);
+    return unassigned.length > 0 ? [...assigned, assigneeGroup(null, unassigned)] : assigned;
   }, [tasks]);
 
-  // Status options for badges
-  const statusOptions = useMemo(() => {
-    const field = project?.fieldDefinitions.find((f) => f.id === SYSTEM_FIELD_IDS.STATUS);
-    const map: Record<string, SelectOption> = {};
-    for (const opt of field?.config.options ?? []) {
-      map[opt.id] = opt;
-    }
-    return map;
-  }, [project]);
+  const rows = useMemo(
+    () =>
+      groups.flatMap((group): ResourceRow[] => {
+        const collapsed = collapsedSections.has(group.key);
+        const header: ResourceRow = { kind: "assignee", key: group.key, group, collapsed };
+        if (collapsed) return [header];
+        return [
+          header,
+          ...group.tasks.map((task): ResourceRow => ({
+            kind: "task",
+            key: `${group.key}-${task.id}`,
+            task,
+          })),
+        ];
+      }),
+    [groups, collapsedSections],
+  );
 
-  const priorityOptions = useMemo(() => {
-    const field = project?.fieldDefinitions.find((f) => f.id === SYSTEM_FIELD_IDS.PRIORITY);
-    const map: Record<string, SelectOption> = {};
-    for (const opt of field?.config.options ?? []) {
-      map[opt.id] = opt;
-    }
-    return map;
-  }, [project]);
+  const optionsOf = (fieldId: string) =>
+    project?.fieldDefinitions.find((f) => f.id === fieldId)?.config.options ?? NO_OPTIONS;
+  const statusOptions = optionsOf(SYSTEM_FIELD_IDS.STATUS);
+  const priorityOptions = optionsOf(SYSTEM_FIELD_IDS.PRIORITY);
+  const statusById = useMemo(
+    () =>
+      new Map(
+        statusOptions.map((option) => [
+          option.id,
+          { label: option.label, paint: statusPaint(statusOptions, option.id) },
+        ]),
+      ),
+    [statusOptions],
+  );
+  const priorityById = useMemo(
+    () => new Map(priorityOptions.map((option) => [option.id, option])),
+    [priorityOptions],
+  );
 
   const toggleSection = useCallback(
     (key: string) => dispatch(toggleDraftCollapsedGroup(projectId, key)),
@@ -129,6 +152,26 @@ export function ResourceView() {
       dispatch(openDetailPanel());
     },
     [dispatch],
+  );
+
+  const renderRow = useCallback(
+    (_index: number, row: ResourceRow) =>
+      row.kind === "assignee" ? (
+        <AssigneeHeader
+          group={row.group}
+          subject={row.group.assigneeId ? subjectMap[row.group.assigneeId] : undefined}
+          collapsed={row.collapsed}
+          onToggle={toggleSection}
+        />
+      ) : (
+        <ResourceTaskRow
+          task={row.task}
+          status={statusById.get(row.task.status)}
+          priority={priorityById.get(row.task.priority)}
+          onOpen={handleTaskClick}
+        />
+      ),
+    [subjectMap, toggleSection, statusById, priorityById, handleTaskClick],
   );
 
   if (!project) return null;
@@ -145,165 +188,169 @@ export function ResourceView() {
   }
 
   return (
-    <ScrollArea className="h-full">
-      <div className="divide-y divide-border">
-        {groups.map((group) => {
-          const key = group.assigneeId ?? "__unassigned__";
-          const isCollapsed = collapsedSections.has(key);
-          const subject = group.assigneeId ? subjectMap[group.assigneeId] : null;
-
-          return (
-            <div key={key}>
-              {/* Section header */}
-              <button
-                type="button"
-                onClick={() => toggleSection(key)}
-                className="w-full flex items-center gap-3 px-4 py-2.5 bg-muted/30 hover:bg-muted/50 transition-colors text-left"
-              >
-                {isCollapsed ? (
-                  <CaretRight size={14} className="text-muted-foreground shrink-0" />
-                ) : (
-                  <CaretDown size={14} className="text-muted-foreground shrink-0" />
-                )}
-
-                {subject ? (
-                  <SubjectAvatar subject={subject} size="sm" />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center shrink-0">
-                    <User size={12} className="text-muted-foreground" />
-                  </div>
-                )}
-
-                <span className="text-sm font-medium text-foreground">
-                  {subject?.name ?? "Unassigned"}
-                </span>
-
-                <span className="text-xs text-muted-foreground">
-                  {group.tasks.length} task{group.tasks.length !== 1 ? "s" : ""}
-                </span>
-
-                {group.totalEstimated > 0 && (
-                  <span
-                    className={cn(
-                      "text-xs shrink-0 ml-auto",
-                      group.totalSpent > group.totalEstimated
-                        ? "text-red-500"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    <Clock size={10} className="inline mr-0.5" />
-                    {formatMinutes(group.totalSpent)} / {formatMinutes(group.totalEstimated)}
-                  </span>
-                )}
-              </button>
-
-              {/* Task rows */}
-              {!isCollapsed && (
-                <div>
-                  {group.tasks.map((task) => {
-                    const status = statusOptions[task.status];
-                    const priority = priorityOptions[task.priority];
-                    const taskOverdue =
-                      !task.completedAt && !!task.dueDate && isOverdue(task.dueDate);
-
-                    return (
-                      <div
-                        key={`${key}-${task.id}`}
-                        className="flex items-center gap-3 px-4 pl-12 py-2 border-b border-border/50 hover:bg-muted/20 cursor-pointer transition-colors"
-                        onClick={() => handleTaskClick(task.id)}
-                      >
-                        {/* Status dot */}
-                        {status && (
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{
-                              background: statusPaint(Object.values(statusOptions), task.status)
-                                .gradient,
-                            }}
-                            title={status.label}
-                          />
-                        )}
-
-                        {/* Title */}
-                        <span
-                          className={cn(
-                            "text-sm flex-1 truncate",
-                            task.completedAt && "text-muted-foreground line-through",
-                          )}
-                        >
-                          {task.title}
-                        </span>
-                        <BlockedBadge task={task} variant="icon" />
-
-                        {task.subtaskTotal > 0 && (
-                          <span
-                            className="flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0"
-                            title="Completed subtasks"
-                          >
-                            <CheckCircle
-                              size={10}
-                              className={
-                                task.subtaskCompleted === task.subtaskTotal ? "text-green-500" : ""
-                              }
-                            />
-                            {task.subtaskCompleted}/{task.subtaskTotal}
-                          </span>
-                        )}
-
-                        {/* Priority */}
-                        {priority && (
-                          <span
-                            className="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
-                            style={{
-                              backgroundColor: `${priority.color}15`,
-                              color: priority.color,
-                            }}
-                          >
-                            {priority.label}
-                          </span>
-                        )}
-
-                        {/* Due date */}
-                        {task.dueDate && (
-                          <span
-                            className={cn(
-                              "flex items-center gap-1 text-xs shrink-0",
-                              taskOverdue ? "text-red-500" : "text-muted-foreground",
-                            )}
-                          >
-                            <CalendarBlank size={10} />
-                            {formatDateShort(task.dueDate)}
-                          </span>
-                        )}
-
-                        {/* Time */}
-                        {((task.estimatedMinutes ?? 0) > 0 || (task.timeSpentMinutes ?? 0) > 0) && (
-                          <span
-                            className={cn(
-                              "text-[10px] shrink-0",
-                              task.estimatedMinutes &&
-                                task.timeSpentMinutes &&
-                                task.timeSpentMinutes > task.estimatedMinutes
-                                ? "text-red-500"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            <Clock size={10} className="inline mr-0.5" />
-                            {task.timeSpentMinutes ? formatMinutes(task.timeSpentMinutes) : "0m"}
-                            {task.estimatedMinutes
-                              ? ` / ${formatMinutes(task.estimatedMinutes)}`
-                              : ""}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </ScrollArea>
+    <Virtuoso
+      className="h-full"
+      data={rows}
+      computeItemKey={rowKey}
+      itemContent={renderRow}
+      defaultItemHeight={ROW_HEIGHT}
+      increaseViewportBy={ROWS_AHEAD_PX}
+    />
   );
 }
+
+function AssigneeHeader({
+  group,
+  subject,
+  collapsed,
+  onToggle,
+}: {
+  group: AssigneeGroup;
+  subject: Subject | undefined;
+  collapsed: boolean;
+  onToggle: (key: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(group.key)}
+      aria-expanded={!collapsed}
+      className={cn(
+        "w-full flex items-center gap-3 px-4 py-2.5 bg-muted/30 hover:bg-muted/50 transition-colors text-left",
+        collapsed && "border-b border-border",
+      )}
+    >
+      {collapsed ? (
+        <CaretRight size={14} className="text-muted-foreground shrink-0" />
+      ) : (
+        <CaretDown size={14} className="text-muted-foreground shrink-0" />
+      )}
+
+      {subject ? (
+        <SubjectAvatar subject={subject} size="sm" />
+      ) : (
+        <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center shrink-0">
+          <User size={12} className="text-muted-foreground" />
+        </div>
+      )}
+
+      <span className="text-sm font-medium text-foreground">{subject?.name ?? "Unassigned"}</span>
+
+      <span className="text-xs text-muted-foreground">
+        {group.tasks.length} task{group.tasks.length !== 1 ? "s" : ""}
+      </span>
+
+      {group.totalEstimated > 0 && (
+        <span
+          className={cn(
+            "text-xs shrink-0 ml-auto",
+            group.totalSpent > group.totalEstimated ? "text-red-500" : "text-muted-foreground",
+          )}
+        >
+          <Clock size={10} className="inline mr-0.5" />
+          {formatMinutes(group.totalSpent)} / {formatMinutes(group.totalEstimated)}
+        </span>
+      )}
+    </button>
+  );
+}
+
+const ResourceTaskRow = memo(function ResourceTaskRow({
+  task,
+  status,
+  priority,
+  onOpen,
+}: {
+  task: Task;
+  status: { label: string; paint: StatusPaint } | undefined;
+  priority: SelectOption | undefined;
+  onOpen: (taskId: string) => void;
+}) {
+  const taskOverdue = !task.completedAt && !!task.dueDate && isOverdue(task.dueDate);
+
+  return (
+    <div
+      className="flex items-center gap-3 px-4 pl-12 py-2 border-b border-border/50 hover:bg-muted/20 cursor-pointer transition-colors"
+      onClick={() => onOpen(task.id)}
+    >
+      {/* Status dot */}
+      {status && (
+        <span
+          className="w-2 h-2 rounded-full shrink-0"
+          style={{
+            background: status.paint.gradient,
+          }}
+          title={status.label}
+        />
+      )}
+
+      {/* Title */}
+      <span
+        className={cn(
+          "text-sm flex-1 truncate",
+          task.completedAt && "text-muted-foreground line-through",
+        )}
+      >
+        {task.title}
+      </span>
+      <BlockedBadge task={task} variant="icon" />
+
+      {task.subtaskTotal > 0 && (
+        <span
+          className="flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0"
+          title="Completed subtasks"
+        >
+          <CheckCircle
+            size={10}
+            className={task.subtaskCompleted === task.subtaskTotal ? "text-green-500" : ""}
+          />
+          {task.subtaskCompleted}/{task.subtaskTotal}
+        </span>
+      )}
+
+      {/* Priority */}
+      {priority && (
+        <span
+          className="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
+          style={{
+            backgroundColor: `${priority.color}15`,
+            color: priority.color,
+          }}
+        >
+          {priority.label}
+        </span>
+      )}
+
+      {/* Due date */}
+      {task.dueDate && (
+        <span
+          className={cn(
+            "flex items-center gap-1 text-xs shrink-0",
+            taskOverdue ? "text-red-500" : "text-muted-foreground",
+          )}
+        >
+          <CalendarBlank size={10} />
+          {formatDateShort(task.dueDate)}
+        </span>
+      )}
+
+      {/* Time */}
+      {((task.estimatedMinutes ?? 0) > 0 || (task.timeSpentMinutes ?? 0) > 0) && (
+        <span
+          className={cn(
+            "text-[10px] shrink-0",
+            task.estimatedMinutes &&
+              task.timeSpentMinutes &&
+              task.timeSpentMinutes > task.estimatedMinutes
+              ? "text-red-500"
+              : "text-muted-foreground",
+          )}
+        >
+          <Clock size={10} className="inline mr-0.5" />
+          {task.timeSpentMinutes ? formatMinutes(task.timeSpentMinutes) : "0m"}
+          {task.estimatedMinutes ? ` / ${formatMinutes(task.estimatedMinutes)}` : ""}
+        </span>
+      )}
+    </div>
+  );
+});

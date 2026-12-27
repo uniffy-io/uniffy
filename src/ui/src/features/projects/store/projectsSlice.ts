@@ -630,11 +630,23 @@ export const selectCurrentProject = createSelector(
   (state, currentId) => (currentId ? state.projects[currentId] : null),
 );
 
-export const selectAllTasks = createSelector([selectProjectsState], (state) =>
-  Object.values(state.tasks),
-);
-
 export const selectTasksMap = (state: RootState) => state.projects.tasks;
+
+/** Keyed on the task map alone, so loading flags and activity never rebuild every task list. */
+export const selectAllTasks = createSelector([selectTasksMap], (tasks) => Object.values(tasks));
+
+/** Live subtasks by parent id, each list in task number order. */
+export const selectSubtasksByParent = createSelector([selectAllTasks], (tasks) => {
+  const byParent = new Map<string, Task[]>();
+  for (const task of tasks) {
+    if (!task.parentId || task.deletedAt) continue;
+    const siblings = byParent.get(task.parentId);
+    if (siblings) siblings.push(task);
+    else byParent.set(task.parentId, [task]);
+  }
+  for (const siblings of byParent.values()) siblings.sort((a, b) => a.number - b.number);
+  return byParent;
+});
 
 export const selectTaskListLoadedIds = (state: RootState) => state.projects.taskListLoadedIds;
 

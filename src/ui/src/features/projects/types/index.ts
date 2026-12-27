@@ -52,7 +52,6 @@ export type {
   ViewFilterDate,
   ViewSortKey,
   ViewGroupBy,
-  ViewColumnWidth,
   SortDirection,
   RoadmapZoomLevel,
   ViewCatalog,

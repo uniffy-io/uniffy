@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from "react";
+import { createSelector } from "@reduxjs/toolkit";
+import type { RootState } from "@/app/store";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { fetchMembers, fetchGroups } from "@/features/admin/store/adminThunks";
 import type { SerializedMemberInfo, SerializedGroupInfo } from "@/features/admin/store/adminSlice";
@@ -11,10 +13,23 @@ import { subjectKindFromGroupKind } from "@/components/subject/utils";
 let membersRequestInFlight = false;
 let groupsRequestInFlight = false;
 
+const NO_SUBJECTS: Subject[] = [];
+
+// Every avatar on a page runs this hook, so the directory maps are built once and shared.
+const selectMembersById = createSelector(
+  [(state: RootState) => state.admin.members as SerializedMemberInfo[]],
+  (members) => new Map(members.map((member) => [member.userId, member])),
+);
+
+const selectGroupsById = createSelector(
+  [(state: RootState) => state.admin.groups as SerializedGroupInfo[]],
+  (groups) => new Map(groups.map((group) => [group.id, group])),
+);
+
 /** Resolves IDs against admin.members/groups/agents; unresolved IDs get a truncated-ID fallback Subject. */
 export function useSubjectResolver(
   ids: string[],
-  knownSubjects: Subject[] = [],
+  knownSubjects: Subject[] = NO_SUBJECTS,
 ): {
   subjects: Subject[];
   loading: boolean;
@@ -22,14 +37,14 @@ export function useSubjectResolver(
   const dispatch = useAppDispatch();
   const currentUser = useAppSelector((state) => state.auth.user);
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
-  const members = useAppSelector((state) => state.admin.members) as SerializedMemberInfo[];
+  const membersById = useAppSelector(selectMembersById);
   const membersLoading = useAppSelector((state) => state.admin.membersLoading);
   const membersFetched = useAppSelector((state) => state.admin.membersFetched);
   // Agents share the id space with users and appear wherever they act
   // (thread participants, channel rosters). Read-only: whichever surface owns
   // the agent list fetches it, so an id nobody loaded stays on the fallback.
   const agents = useAppSelector((state) => state.agents.agents);
-  const groups = useAppSelector((state) => state.admin.groups) as SerializedGroupInfo[];
+  const groupsById = useAppSelector(selectGroupsById);
   const groupsLoading = useAppSelector((state) => state.admin.groupsLoading);
   const groupsFetched = useAppSelector((state) => state.admin.groupsFetched);
 
@@ -55,22 +70,6 @@ export function useSubjectResolver(
     });
   }, [dispatch, organizationId, groupsFetched, groupsLoading]);
 
-  const memberMap = useMemo(() => {
-    const map: Record<string, SerializedMemberInfo> = {};
-    for (const m of members) {
-      map[m.userId] = m;
-    }
-    return map;
-  }, [members]);
-
-  const groupMap = useMemo(() => {
-    const map: Record<string, SerializedGroupInfo> = {};
-    for (const g of groups) {
-      map[g.id] = g;
-    }
-    return map;
-  }, [groups]);
-
   const subjects = useMemo(() => {
     const known = new Map(knownSubjects.map((subject) => [subject.id, subject]));
     return (ids ?? []).map((id): Subject => {
@@ -85,7 +84,7 @@ export function useSubjectResolver(
           avatarUrl: currentUser.avatarUrl || undefined,
         };
       }
-      const member = memberMap[id];
+      const member = membersById.get(id);
       if (member) {
         return {
           id: member.userId,
@@ -105,7 +104,7 @@ export function useSubjectResolver(
           avatarEmoji: agent.avatarEmoji || undefined,
         };
       }
-      const group = groupMap[id];
+      const group = groupsById.get(id);
       if (group) {
         return {
           id: group.id,
@@ -122,7 +121,7 @@ export function useSubjectResolver(
         name: id.slice(-6),
       };
     });
-  }, [ids, knownSubjects, currentUser, memberMap, groupMap, agents]);
+  }, [ids, knownSubjects, currentUser, membersById, groupsById, agents]);
 
   return { subjects, loading: membersLoading || groupsLoading };
 }

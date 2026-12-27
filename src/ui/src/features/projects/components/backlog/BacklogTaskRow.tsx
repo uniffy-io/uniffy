@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from "react";
+import { memo, useState, useRef, useMemo } from "react";
 import { ArrowRight, CalendarBlank, CheckCircle, ArrowsClockwise } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
@@ -23,7 +23,7 @@ interface BacklogTaskRowProps {
   currentSprintId: string | null;
 }
 
-export function BacklogTaskRow({
+export const BacklogTaskRow = memo(function BacklogTaskRow({
   task,
   projectId,
   projectSlug,
@@ -206,4 +206,4 @@ export function BacklogTaskRow({
       ) : null}
     </div>
   );
-}
+});

@@ -1,19 +1,14 @@
-import type { ReactNode } from "react";
 import { LAYOUT } from "@/features/projects/constants";
+import type { DependencyEdge } from "@/features/projects/components/views/roadmap/dependencyEdges";
+import type { RowWindow } from "@/features/projects/utils/rowWindow";
 
 const CORNER_RADIUS = 6;
 const STUB_LENGTH = 16; // horizontal stub out of bar before turning
 
 interface DependencyLinesProps {
-  tasks: Array<{
-    id: string;
-    key: string;
-    groupKey: string | null;
-    blockedByTaskIds: string[];
-    row: number;
-    left: number;
-    width: number;
-  }>;
+  edges: readonly DependencyEdge[];
+  rowCount: number;
+  rowWindow: RowWindow;
 }
 
 /** Right-stub then vertical then horizontal with rounded corners. */
@@ -75,34 +70,37 @@ function buildOrthogonalPath(sx: number, sy: number, ex: number, ey: number): st
   ].join(" ");
 }
 
-export function DependencyLines({ tasks }: DependencyLinesProps) {
-  const occurrences = new Map<string, DependencyLinesProps["tasks"]>();
-  for (const task of tasks) {
-    const rows = occurrences.get(task.id) ?? [];
-    rows.push(task);
-    occurrences.set(task.id, rows);
-  }
-  const lines: ReactNode[] = [];
+function rowCenter(row: number): number {
+  return (row + 0.5) * LAYOUT.ROADMAP_ROW_HEIGHT;
+}
 
-  tasks.forEach((task) => {
-    if (!task.blockedByTaskIds || task.blockedByTaskIds.length === 0) return;
+/** Draws the edges that touch or cross the mounted rows. */
+export function DependencyLines({ edges, rowCount, rowWindow }: DependencyLinesProps) {
+  const visible = edges.filter(
+    ({ from, to }) =>
+      Math.min(from.row, to.row) < rowWindow.end && Math.max(from.row, to.row) >= rowWindow.start,
+  );
+  if (visible.length === 0) return null;
 
-    task.blockedByTaskIds.forEach((blockerId) => {
-      const candidates = occurrences.get(blockerId);
-      const blocker = candidates?.find((row) => row.groupKey === task.groupKey) ?? candidates?.[0];
-      if (!blocker) return;
-
-      const sx = blocker.left + blocker.width;
-      const sy = blocker.row * LAYOUT.ROADMAP_ROW_HEIGHT + LAYOUT.ROADMAP_ROW_HEIGHT / 2;
-      const ex = task.left;
-      const ey = task.row * LAYOUT.ROADMAP_ROW_HEIGHT + LAYOUT.ROADMAP_ROW_HEIGHT / 2;
-
-      const d = buildOrthogonalPath(sx, sy, ex, ey);
-
-      lines.push(
-        <g key={JSON.stringify([blocker.key, task.key])}>
+  return (
+    <svg
+      className="absolute top-0 left-0 w-full h-full pointer-events-none z-0 text-muted-foreground"
+      style={{ minHeight: rowCount * LAYOUT.ROADMAP_ROW_HEIGHT }}
+    >
+      <defs>
+        <marker id="dep-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="currentColor" opacity="0.8" />
+        </marker>
+      </defs>
+      {visible.map(({ key, from, to }) => (
+        <g key={key}>
           <path
-            d={d}
+            d={buildOrthogonalPath(
+              from.left + from.width,
+              rowCenter(from.row),
+              to.left,
+              rowCenter(to.row),
+            )}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.5"
@@ -110,24 +108,8 @@ export function DependencyLines({ tasks }: DependencyLinesProps) {
             opacity="0.8"
             markerEnd="url(#dep-arrow)"
           />
-        </g>,
-      );
-    });
-  });
-
-  if (lines.length === 0) return null;
-
-  return (
-    <svg
-      className="absolute top-0 left-0 w-full h-full pointer-events-none z-0 text-muted-foreground"
-      style={{ minHeight: (tasks.at(-1)!.row + 1) * LAYOUT.ROADMAP_ROW_HEIGHT }}
-    >
-      <defs>
-        <marker id="dep-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-          <polygon points="0 0, 8 3, 0 6" fill="currentColor" opacity="0.8" />
-        </marker>
-      </defs>
-      {lines}
+        </g>
+      ))}
     </svg>
   );
 }

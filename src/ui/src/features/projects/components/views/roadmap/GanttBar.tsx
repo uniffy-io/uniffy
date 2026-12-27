@@ -1,14 +1,16 @@
-import { useRef, useCallback, useEffect, useState, useMemo } from "react";
+import { memo, useRef, useCallback, useEffect, useState, useMemo } from "react";
 import { format } from "date-fns";
 import { cn } from "@/shared/utils/cn";
-import { useAppSelector } from "@/app/hooks";
-import type { SerializedMemberInfo } from "@/features/admin";
-import { LAYOUT } from "../../../constants";
-import type { Task } from "../../../types";
-import type { StatusPaint } from "../../../utils/statusPaint";
-import type { GanttBarPosition } from "../../../utils/ganttPositioning";
-import { pixelToDate } from "../../../utils/ganttPositioning";
-import type { ZoomLevel } from "../../../utils/ganttPositioning";
+import { useSubjectResolver } from "@/components/subject/hooks/useSubjectResolver";
+import { getInitials } from "@/components/subject/utils";
+import { LAYOUT } from "@/features/projects/constants";
+import type { Task } from "@/features/projects/types";
+import type { StatusPaint } from "@/features/projects/utils/statusPaint";
+import {
+  pixelToDate,
+  type GanttBarPosition,
+  type ZoomLevel,
+} from "@/features/projects/utils/ganttPositioning";
 
 const HANDLE_WIDTH = 8;
 const MIN_BAR_WIDTH = 20;
@@ -19,20 +21,20 @@ interface GanttBarProps {
   paint: StatusPaint;
   isSelected: boolean;
   isOverdue: boolean;
-  onClick: (e: React.MouseEvent) => void;
+  onOpen: (taskId: string, e: React.MouseEvent) => void;
   rowIndex: number;
   viewStartDate: Date;
   zoom: ZoomLevel;
   onResizeEnd?: (taskId: string, startDate: string, dueDate: string) => void;
 }
 
-export function GanttBar({
+export const GanttBar = memo(function GanttBar({
   task,
   position,
   paint,
   isSelected,
   isOverdue,
-  onClick,
+  onOpen,
   rowIndex,
   viewStartDate,
   zoom,
@@ -42,15 +44,9 @@ export function GanttBar({
     rowIndex * LAYOUT.ROADMAP_ROW_HEIGHT +
     (LAYOUT.ROADMAP_ROW_HEIGHT - LAYOUT.GANTT_BAR_HEIGHT) / 2;
 
-  // Resolve assignee IDs to display names
-  const members = useAppSelector((state) => state.admin.members) as SerializedMemberInfo[];
-  const memberMap = useMemo(() => {
-    const map: Record<string, SerializedMemberInfo> = {};
-    for (const m of members) {
-      map[m.userId] = m;
-    }
-    return map;
-  }, [members]);
+  const leadAssigneeIds = useMemo(() => task.assigneeIds.slice(0, 1), [task.assigneeIds]);
+  const { subjects } = useSubjectResolver(leadAssigneeIds);
+  const leadAssignee = subjects.at(0);
 
   // Drag state - use refs for event handlers to avoid stale closures,
   // state for rendering only
@@ -211,9 +207,9 @@ export function GanttBar({
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
       if (didDragRef.current) return;
-      onClick(e);
+      onOpen(task.id, e);
     },
-    [onClick],
+    [onOpen, task.id],
   );
 
   // Apply drag delta to position
@@ -228,7 +224,7 @@ export function GanttBar({
         !isDragging && "transition-all",
         isDragging && dragEdge === "move" ? "cursor-grabbing" : "cursor-grab",
         isSelected && "ring-2 ring-primary ring-offset-1 ring-offset-background",
-        isOverdue && !isSelected && "ring-2 ring-destructive ring-dashed",
+        isOverdue && !isSelected && "outline-2 outline-dashed outline-offset-1 outline-destructive",
       )}
       style={{
         left: displayLeft,
@@ -272,31 +268,14 @@ export function GanttBar({
         {task.title}
       </span>
 
-      {/* Assignee avatar */}
-      {task.assigneeIds.length > 0 &&
-        displayWidth > 80 &&
-        (() => {
-          const member = memberMap[task.assigneeIds[0]];
-          const name = member?.displayName;
-          let initials: string;
-          if (!name) {
-            initials = task.assigneeIds[0].slice(-2).toUpperCase();
-          } else {
-            const parts = name.split(" ").filter(Boolean);
-            initials =
-              parts.length >= 2
-                ? (parts[0][0] + parts[1][0]).toUpperCase()
-                : name.slice(0, 2).toUpperCase();
-          }
-          return (
-            <div
-              className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[9px] text-white shrink-0"
-              title={name}
-            >
-              {initials}
-            </div>
-          );
-        })()}
+      {leadAssignee && displayWidth > 80 && (
+        <div
+          className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[9px] text-white shrink-0"
+          title={leadAssignee.name}
+        >
+          {getInitials(leadAssignee.name)}
+        </div>
+      )}
 
       {/* Right resize handle */}
       {!position.isPartialEnd && (
@@ -310,7 +289,7 @@ export function GanttBar({
       )}
     </div>
   );
-}
+});
 
 interface EmptyGanttRowProps {
   rowIndex: number;
@@ -341,21 +320,22 @@ export function GroupGanttRow({ rowIndex }: EmptyGanttRowProps) {
 }
 
 interface SummaryBarProps {
+  taskId: string;
   position: GanttBarPosition;
   rowIndex: number;
-  onClick: (e: React.MouseEvent) => void;
+  onOpen: (taskId: string, e: React.MouseEvent) => void;
 }
 
 /** Read-only rollup bracket for a parent with no dates of its own; spans the
  *  date range of its descendants. Distinct from a draggable task bar. */
-export function SummaryBar({ position, rowIndex, onClick }: SummaryBarProps) {
+export function SummaryBar({ taskId, position, rowIndex, onOpen }: SummaryBarProps) {
   const top = rowIndex * LAYOUT.ROADMAP_ROW_HEIGHT + LAYOUT.ROADMAP_ROW_HEIGHT / 2;
 
   return (
     <div
       className="absolute -translate-y-1/2 text-muted-foreground/70 hover:text-muted-foreground cursor-pointer"
       style={{ left: position.left, width: position.width, top, height: 14 }}
-      onClick={onClick}
+      onClick={(e) => onOpen(taskId, e)}
       title="Rolled up from subtasks"
     >
       <span className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-current" />

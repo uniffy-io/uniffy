@@ -14,11 +14,7 @@ import {
   selectActiveView,
   selectIsViewSaving,
 } from "@/features/projects/store/viewSelectors";
-import {
-  definitionsEqual,
-  toggleCollapsedKey,
-  withColumnWidth,
-} from "@/features/projects/utils/viewDraft";
+import { definitionsEqual, toggleCollapsedKey } from "@/features/projects/utils/viewDraft";
 
 type DraftThunk = ThunkAction<void, RootState, undefined, UnknownAction>;
 
@@ -59,12 +55,6 @@ export const setDraftGroupBy = (projectId: string, groupBy: ViewGroupBy | null) 
 
 export const setDraftVisibleFields = (projectId: string, visibleFields: ViewFieldRef[]) =>
   editActiveDraft(projectId, (definition) => ({ ...definition, visibleFields }));
-
-export const setDraftColumnWidth = (projectId: string, field: ViewFieldRef, width: number) =>
-  editActiveDraft(projectId, (definition) => ({
-    ...definition,
-    columnWidths: withColumnWidth(definition.columnWidths, field, width),
-  }));
 
 export const toggleDraftCollapsedGroup = (projectId: string, key: string) =>
   editActiveDraft(projectId, (definition) => ({

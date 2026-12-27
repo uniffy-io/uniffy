@@ -315,13 +315,30 @@ const migrations: MigrationManifest = {
     }
     return state;
   },
+  7: (state: PersistedState) => {
+    // Column widths left the view definition; a draft that still carries them reads as unsaved.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const s = state as any;
+    if (!s?.projectsUi?.viewDrafts) return state;
+    const viewDrafts = Object.fromEntries(
+      Object.entries(s.projectsUi.viewDrafts).map(([projectId, drafts]) => [
+        projectId,
+        Object.fromEntries(
+          Object.entries(drafts as Record<string, Record<string, unknown>>).map(
+            ([viewId, { columnWidths: _widths, ...draft }]) => [viewId, draft],
+          ),
+        ),
+      ]),
+    );
+    return { ...s, projectsUi: { ...s.projectsUi, viewDrafts } };
+  },
 };
 
 type RootReducerState = ReturnType<typeof rootReducer>;
 
 const persistConfig: Parameters<typeof persistReducer<RootReducerState>>[0] = {
   key: "root",
-  version: 6,
+  version: 7,
   storage: credentialSafeStorage,
   whitelist: [
     "auth",

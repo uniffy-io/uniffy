@@ -149,7 +149,6 @@ const fullDefinition = create(ViewDefinitionSchema, {
     { ref: { case: "fieldId", value: "field_title" } },
     { ref: { case: "pseudo", value: TaskPseudoField.NUMBER } },
   ],
-  columnWidths: [{ field: { ref: { case: "fieldId", value: "field_title" } }, width: 320 }],
   collapsedGroupKeys: ["untagged"],
 });
 

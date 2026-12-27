@@ -1,4 +1,4 @@
-import { useRef, useEffect } from "react";
+import { memo, useEffect, useMemo, useRef, type Ref } from "react";
 import { Circle, CheckCircle, Spinner, CaretRight, CaretDown } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,12 +21,18 @@ import {
   GroupHeaderLabel,
   GroupHeaderStats,
 } from "@/features/projects/components/views/GroupHeaderLabel";
-import type { RoadmapRow } from "./roadmapRows";
+import type { RowWindow } from "@/features/projects/utils/rowWindow";
+import type { RoadmapRow } from "@/features/projects/components/views/roadmap/roadmapRows";
+
+const UNKNOWN_STATUS_PAINT = statusPaint([], undefined);
 
 interface RoadmapTaskListProps {
   rows: RoadmapRow[];
+  rowWindow: RowWindow;
+  /** The element the timeline shifts to mirror its vertical scroll. */
+  contentRef: Ref<HTMLDivElement>;
   statusOptions: SelectOption[];
-  selectedTaskIds: string[];
+  selectedTaskIds: ReadonlySet<string>;
   projectSlug: string;
   collapsedIds: Set<string>;
   onTaskClick: (taskId: string, e: React.MouseEvent) => void;
@@ -36,11 +42,12 @@ interface RoadmapTaskListProps {
   /** Number fields a group header sums beside estimate and time spent. */
   numberFields: FieldDefinition[];
   onWheel: (deltaY: number) => void;
-  scrollTop: number;
 }
 
 export function RoadmapTaskList({
   rows,
+  rowWindow,
+  contentRef,
   statusOptions,
   selectedTaskIds,
   projectSlug,
@@ -51,10 +58,20 @@ export function RoadmapTaskList({
   onToggleGroup,
   numberFields,
   onWheel,
-  scrollTop,
 }: RoadmapTaskListProps) {
   const { isMobile } = useBreakpoint();
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const statusById = useMemo(
+    () =>
+      new Map(
+        statusOptions.map((option) => [
+          option.id,
+          { option, paint: statusPaint(statusOptions, option.id) },
+        ]),
+      ),
+    [statusOptions],
+  );
 
   // Non-passive wheel listener to prevent page scroll and forward delta
   const onWheelRef = useRef(onWheel);
@@ -89,15 +106,21 @@ export function RoadmapTaskList({
         Tasks
       </div>
 
-      {/* Task List - no independent scroll, mirrors timeline via transform */}
+      {/* Task List - no independent scroll, the timeline shifts the content */}
       <div ref={containerRef} className="flex-1 overflow-hidden border-r border-border">
-        <div style={{ transform: `translateY(-${scrollTop}px)` }}>
-          {rows.map((row) => {
+        <div
+          ref={contentRef}
+          className="relative"
+          style={{ height: rows.length * LAYOUT.ROADMAP_ROW_HEIGHT }}
+        >
+          {rows.slice(rowWindow.start, rowWindow.end).map((row, offset) => {
+            const top = (rowWindow.start + offset) * LAYOUT.ROADMAP_ROW_HEIGHT;
             if (row.kind === "group") {
               return (
                 <RoadmapGroupHeader
                   key={row.key}
                   group={row.group}
+                  top={top}
                   collapsed={row.collapsed}
                   sums={groupSums(row.group.tasks, numberFields)}
                   onToggle={() => onToggleGroup(row.group.key)}
@@ -105,24 +128,22 @@ export function RoadmapTaskList({
               );
             }
             const { task, depth, hasChildren } = row;
-            const statusOption = statusOptions.find((s) => s.id === task.status);
-            const hasDates = task.startDate && task.dueDate;
-
+            const status = statusById.get(task.status);
             return (
               <RoadmapTaskRow
                 key={row.key}
                 task={task}
-                statusOption={statusOption}
-                paint={statusPaint(statusOptions, task.status)}
-                hasDates={!!hasDates}
-                isSelected={selectedTaskIds.includes(task.id)}
+                top={top}
+                statusOption={status?.option}
+                paint={status?.paint ?? UNKNOWN_STATUS_PAINT}
+                isSelected={selectedTaskIds.has(task.id)}
                 projectSlug={projectSlug}
                 depth={depth}
                 hasChildren={hasChildren}
                 isCollapsed={collapsedIds.has(task.id)}
-                onClick={(e) => onTaskClick(task.id, e)}
-                onCheckboxChange={() => onCheckboxChange(task.id)}
-                onToggleCollapse={() => onToggleCollapse(task.id)}
+                onOpen={onTaskClick}
+                onCheckboxChange={onCheckboxChange}
+                onToggleCollapse={onToggleCollapse}
               />
             );
           })}
@@ -134,11 +155,13 @@ export function RoadmapTaskList({
 
 function RoadmapGroupHeader({
   group,
+  top,
   collapsed,
   sums,
   onToggle,
 }: {
   group: TaskGroup;
+  top: number;
   collapsed: boolean;
   sums: GroupSum[];
   onToggle: () => void;
@@ -148,8 +171,8 @@ function RoadmapGroupHeader({
       type="button"
       onClick={onToggle}
       aria-expanded={!collapsed}
-      className="flex w-full items-center gap-2 px-3 border-b border-border bg-muted/40 hover:bg-muted/60 transition-colors text-left"
-      style={{ height: LAYOUT.ROADMAP_ROW_HEIGHT }}
+      className="absolute inset-x-0 flex items-center gap-2 px-3 border-b border-border bg-muted/40 hover:bg-muted/60 transition-colors text-left"
+      style={{ top, height: LAYOUT.ROADMAP_ROW_HEIGHT }}
     >
       {collapsed ? (
         <CaretRight size={12} weight="bold" className="text-muted-foreground shrink-0" />
@@ -164,43 +187,44 @@ function RoadmapGroupHeader({
 
 interface RoadmapTaskRowProps {
   task: Task;
+  top: number;
   statusOption?: SelectOption;
   paint: StatusPaint;
-  hasDates: boolean;
   isSelected: boolean;
   projectSlug: string;
   depth: number;
   hasChildren: boolean;
   isCollapsed: boolean;
-  onClick: (e: React.MouseEvent) => void;
-  onCheckboxChange: () => void;
-  onToggleCollapse: () => void;
+  onOpen: (taskId: string, e: React.MouseEvent) => void;
+  onCheckboxChange: (taskId: string) => void;
+  onToggleCollapse: (taskId: string) => void;
 }
 
-function RoadmapTaskRow({
+const RoadmapTaskRow = memo(function RoadmapTaskRow({
   task,
+  top,
   statusOption,
   paint,
-  hasDates,
   isSelected,
   projectSlug,
   depth,
   hasChildren,
   isCollapsed,
-  onClick,
+  onOpen,
   onCheckboxChange,
   onToggleCollapse,
 }: RoadmapTaskRowProps) {
+  const hasDates = !!(task.startDate && task.dueDate);
   return (
     <div
       className={cn(
-        "flex items-center gap-2 px-3 border-b border-border cursor-pointer",
+        "absolute inset-x-0 flex items-center gap-2 px-3 border-b border-border cursor-pointer",
         "hover:bg-muted/30 transition-colors",
         isSelected && "bg-primary/5",
         !hasDates && "opacity-50",
       )}
-      style={{ height: LAYOUT.ROADMAP_ROW_HEIGHT }}
-      onClick={onClick}
+      style={{ top, height: LAYOUT.ROADMAP_ROW_HEIGHT }}
+      onClick={(e) => onOpen(task.id, e)}
     >
       {/* Selection indicator */}
       {isSelected && <div className="absolute left-0 w-0.5 h-full bg-primary" />}
@@ -212,7 +236,7 @@ function RoadmapTaskRow({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onToggleCollapse();
+              onToggleCollapse(task.id);
             }}
             className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             title={isCollapsed ? "Expand subtasks" : "Collapse subtasks"}
@@ -234,7 +258,7 @@ function RoadmapTaskRow({
           size="sm"
           aria-label={`Select ${task.title}`}
           checked={isSelected}
-          onChange={() => onCheckboxChange()}
+          onChange={() => onCheckboxChange(task.id)}
         />
       </span>
 
@@ -286,7 +310,7 @@ function RoadmapTaskRow({
       )}
     </div>
   );
-}
+});
 
 interface StatusIconProps {
   semantic: TaskStatusSemantic | null;

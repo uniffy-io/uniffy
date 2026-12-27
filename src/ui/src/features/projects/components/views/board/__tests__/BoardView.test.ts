@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useMemo: (fn: () => unknown) => fn(),
+  useCallback: (fn: unknown) => fn,
   useEffect: () => {},
   useRef: (value: unknown) => ({ current: value }),
   useState: (value: unknown) => [typeof value === "function" ? value() : value, vi.fn()],

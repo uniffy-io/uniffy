@@ -1,12 +1,14 @@
 import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store";
 import type { ViewConfig, ViewDefinition, ViewType } from "@/features/projects/types/views";
+import type { ColumnWidths } from "@/features/projects/types/ui";
 import { definitionsEqual, emptyDefinition } from "@/features/projects/utils/viewDraft";
 
 const NO_VIEWS: readonly ViewConfig[] = Object.freeze([]);
 const NO_VIEW_ORDER: readonly string[] = Object.freeze([]);
 const NO_DRAFTS: Readonly<Record<string, ViewDefinition>> = Object.freeze({});
 const NO_DIRTY_VIEWS: readonly string[] = Object.freeze([]);
+const NO_COLUMN_WIDTHS: ColumnWidths = Object.freeze({});
 const FALLBACK_DEFINITION: ViewDefinition = Object.freeze(emptyDefinition("table"));
 
 /** One memoized selector per project, so a component keeps the same instance across renders. */
@@ -117,3 +119,9 @@ export const selectDraftGroupBy = (projectId: string) => (state: RootState) =>
 
 export const selectDraftLayout = (projectId: string) => (state: RootState) =>
   selectActiveDefinition(projectId)(state).layout;
+
+/** Widths the viewer dragged in one view; columns missing here use their default. */
+export const selectColumnWidths =
+  (projectId: string, viewId: string) =>
+  (state: RootState): ColumnWidths =>
+    state.projectsUi.columnWidths[projectId]?.[viewId] ?? NO_COLUMN_WIDTHS;

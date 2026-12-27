@@ -9,7 +9,6 @@ from protobuf import Oneof
 from uniffy_proto.projects.v1.projects_pb import (
     BacklogLayout,
     BoardLayout,
-    ColumnWidth,
     FilterLogic,
     GraphLayout,
     RelativeDate,
@@ -204,7 +203,6 @@ def full_definition() -> ViewDefinition:
             hide_empty=True,
         ),
         visible_fields=[ref("field_title"), pseudo(TaskPseudoField.NUMBER)],
-        column_widths=[ColumnWidth(field=ref("field_title"), width=320)],
         collapsed_group_keys=["none"],
     )
 
@@ -556,17 +554,6 @@ def test_group_by_needs_a_groupable_field() -> None:
     )
 
 
-def test_column_widths_stay_in_range() -> None:
-    for width in (39, 2001):
-        rejects(
-            ViewDefinition(
-                layout=Oneof(field="table", value=TableLayout()),
-                column_widths=[ColumnWidth(field=ref("field_title"), width=width)],
-            ),
-            "between 40 and 2000",
-        )
-
-
 def test_board_columns_need_a_single_select_field() -> None:
     rejects(
         ViewDefinition(
@@ -650,7 +637,6 @@ def test_migration_seed_matches_application_defaults() -> None:
         table(condition(None, Op.IS_EMPTY)),
         table(sort=[TaskSort()]),
         table(group_by=TaskGroupBy()),
-        table(column_widths=[ColumnWidth(width=100)]),
         table(
             condition(
                 ref("field_due_date"),

@@ -69,6 +69,7 @@ export {
   selectDraftSort,
   selectDraftGroupBy,
   selectDraftLayout,
+  selectColumnWidths,
 } from "./viewSelectors";
 
 export {
@@ -77,7 +78,6 @@ export {
   setDraftSort,
   setDraftGroupBy,
   setDraftVisibleFields,
-  setDraftColumnWidth,
   toggleDraftCollapsedGroup,
   setDraftLayout,
 } from "./viewDraftThunks";

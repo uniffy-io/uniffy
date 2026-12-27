@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -37,6 +37,7 @@ import {
 } from "@/features/projects/store/projectsUiSlice";
 import { useFilteredTasks } from "@/features/projects/hooks/useTasks";
 import { useTaskGroups } from "@/features/projects/hooks/useTaskGroups";
+import { REVEAL_ROOT_ATTRIBUTE } from "@/features/projects/hooks/useRevealedCount";
 import { selectActiveDefinition } from "@/features/projects/store/viewSelectors";
 import { toggleDraftCollapsedGroup } from "@/features/projects/store/viewDraftThunks";
 import { fieldRef, isFieldRef, isPseudoRef } from "@/features/projects/utils/viewFields";
@@ -79,6 +80,10 @@ import { randomUUID } from "@/shared/utils/uuid";
 const NONE_COLUMN_KEY = "__none__";
 
 const NO_FIELDS: FieldDefinition[] = [];
+const NO_TASKS: Task[] = [];
+const NO_OPTIONS: SelectOption[] = [];
+
+const ignoreOpen = () => {};
 
 function bucketByColumn(
   tasks: readonly Task[],
@@ -140,7 +145,99 @@ export function BoardView() {
     () => new Set(definition.collapsedGroupKeys),
     [definition.collapsedGroupKeys],
   );
-  const toggleLane = (laneKey: string) => dispatch(toggleDraftCollapsedGroup(projectId, laneKey));
+  const toggleLane = useCallback(
+    (laneKey: string) => dispatch(toggleDraftCollapsedGroup(projectId, laneKey)),
+    [dispatch, projectId],
+  );
+
+  const layoutColumnId = definition.layout.type === "board" ? definition.layout.columnFieldId : "";
+  const { statusField, columnField, statusOptions, priorityOptions } = useMemo(() => {
+    const status = fieldsById.get(SYSTEM_FIELD_IDS.STATUS);
+    // Columns come from the layout's single-select field; a field deleted since falls back to status.
+    const picked = layoutColumnId ? fieldsById.get(layoutColumnId) : undefined;
+    return {
+      statusField: status,
+      columnField: picked?.type === "single_select" ? picked : status,
+      statusOptions: status?.config.options ?? NO_OPTIONS,
+      priorityOptions: fieldsById.get(SYSTEM_FIELD_IDS.PRIORITY)?.config.options ?? NO_OPTIONS,
+    };
+  }, [fieldsById, layoutColumnId]);
+  const isStatusColumns = columnField?.id === SYSTEM_FIELD_IDS.STATUS;
+  const sameFieldAxes = !!groupBy && !!columnField && isFieldRef(groupBy.field, columnField.id);
+
+  const columnKeyOf = useMemo(() => {
+    const known = new Set(columnField?.config.options?.map((option) => option.id));
+    return (task: Task): string => {
+      if (!columnField) return NONE_COLUMN_KEY;
+      const value = getTaskFieldValue(task, columnField.id);
+      return typeof value === "string" && known.has(value) ? value : NONE_COLUMN_KEY;
+    };
+  }, [columnField]);
+  const columns = useMemo((): BoardColumnSpec[] => {
+    const options = [...(columnField?.config.options ?? [])].sort(
+      (a, b) => a.sortOrder - b.sortOrder,
+    );
+    const specs = options.map((option) => ({
+      key: option.id,
+      label: option.label,
+      paint: optionPaint(options, option.id, isStatusColumns),
+    }));
+    if (
+      !isStatusColumns &&
+      columnField &&
+      tasks.some((task) => columnKeyOf(task) === NONE_COLUMN_KEY)
+    ) {
+      specs.push({
+        key: NONE_COLUMN_KEY,
+        label: `No ${columnField.name.toLowerCase()}`,
+        paint: optionPaint([], undefined, false),
+      });
+    }
+    return specs;
+  }, [columnField, isStatusColumns, tasks, columnKeyOf]);
+
+  const laneContents = useMemo(() => {
+    const numberFields = fields.filter((field) => field.type === "number");
+    const doneStatusIds = new Set(
+      statusOptions.filter((s) => statusSemanticOf(s) === "completed").map((s) => s.id),
+    );
+    return lanes.map((lane) => {
+      const tasksByColumn = bucketByColumn(lane.tasks, columnKeyOf);
+      return {
+        lane,
+        tasksByColumn,
+        sums: isSwimlaneMode ? groupSums(lane.tasks, numberFields) : [],
+        columnSums: new Map(
+          isSwimlaneMode
+            ? []
+            : [...tasksByColumn].map(([key, bucket]) => [key, groupSums(bucket, numberFields)]),
+        ),
+        doneCount: lane.tasks.filter((t) => doneStatusIds.has(t.status)).length,
+      };
+    });
+  }, [lanes, fields, statusOptions, columnKeyOf, isSwimlaneMode]);
+
+  // The order cards read in, which the full task page walks with previous and next.
+  const navigationIds = useMemo(
+    () =>
+      laneContents
+        .filter(({ lane }) => !isSwimlaneMode || !collapsedLanes.has(lane.key))
+        .flatMap(({ tasksByColumn }) =>
+          columns.flatMap((column) => (tasksByColumn.get(column.key) ?? []).map((t) => t.id)),
+        ),
+    [laneContents, columns, collapsedLanes, isSwimlaneMode],
+  );
+
+  const handleTaskClick = useCallback(
+    (taskId: string) => {
+      dispatch(selectTask(taskId));
+      dispatch(openDetailPanel());
+    },
+    [dispatch],
+  );
+  const handleAddTask = useCallback(() => {
+    dispatch(openCreateTaskModal());
+  }, [dispatch]);
 
   const pointerSensor = useSensor(PointerSensor, {
     activationConstraint: {
@@ -183,64 +280,6 @@ export function BoardView() {
   if (!project) {
     return null;
   }
-
-  const statusField = fieldsById.get(SYSTEM_FIELD_IDS.STATUS);
-  const statusOptions = statusField?.config.options || [];
-  const priorityOptions = fieldsById.get(SYSTEM_FIELD_IDS.PRIORITY)?.config.options || [];
-  const numberFields = fields.filter((field) => field.type === "number");
-
-  // Columns come from the layout's single-select field; a field deleted since falls back to status.
-  const layoutColumnId = definition.layout.type === "board" ? definition.layout.columnFieldId : "";
-  const layoutColumnField = layoutColumnId ? fieldsById.get(layoutColumnId) : undefined;
-  const columnField = layoutColumnField?.type === "single_select" ? layoutColumnField : statusField;
-  const isStatusColumns = columnField?.id === SYSTEM_FIELD_IDS.STATUS;
-  const sameFieldAxes = !!groupBy && !!columnField && isFieldRef(groupBy.field, columnField.id);
-  const columnOptions = [...(columnField?.config.options ?? [])].sort(
-    (a, b) => a.sortOrder - b.sortOrder,
-  );
-  const columnIds = new Set(columnOptions.map((option) => option.id));
-  const columnKeyOf = (task: Task): string => {
-    if (!columnField) return NONE_COLUMN_KEY;
-    const value = getTaskFieldValue(task, columnField.id);
-    return typeof value === "string" && columnIds.has(value) ? value : NONE_COLUMN_KEY;
-  };
-  const columns: BoardColumnSpec[] = columnOptions.map((option) => ({
-    key: option.id,
-    label: option.label,
-    paint: optionPaint(columnOptions, option.id, isStatusColumns),
-  }));
-  if (
-    !isStatusColumns &&
-    columnField &&
-    tasks.some((task) => columnKeyOf(task) === NONE_COLUMN_KEY)
-  ) {
-    columns.push({
-      key: NONE_COLUMN_KEY,
-      label: `No ${columnField.name.toLowerCase()}`,
-      paint: optionPaint([], undefined, false),
-    });
-  }
-
-  // The order cards read in, which the full task page walks with previous and next.
-  const navigationKey = lanes
-    .filter((lane) => !isSwimlaneMode || !collapsedLanes.has(lane.key))
-    .flatMap((lane) => {
-      const byColumn = bucketByColumn(lane.tasks, columnKeyOf);
-      return columns.flatMap((column) => (byColumn.get(column.key) ?? []).map((t) => t.id));
-    })
-    .join(",");
-  const doneStatusIds = new Set(
-    statusOptions.filter((s) => statusSemanticOf(s) === "completed").map((s) => s.id),
-  );
-
-  const handleTaskClick = (taskId: string) => {
-    dispatch(selectTask(taskId));
-    dispatch(openDetailPanel());
-  };
-
-  const handleAddTask = () => {
-    dispatch(openCreateTaskModal());
-  };
 
   const handleAddStatus = (label: string) => {
     if (!statusField) return;
@@ -462,7 +501,6 @@ export function BoardView() {
   const activePriorityOption = activeTask
     ? priorityOptions.find((o) => o.id === activeTask.priority)
     : undefined;
-  const singleLaneColumns = bucketByColumn(tasks, columnKeyOf);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -489,11 +527,11 @@ export function BoardView() {
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex-1 overflow-x-auto overflow-y-auto">
+        <div className="flex-1 overflow-auto" {...{ [REVEAL_ROOT_ATTRIBUTE]: "" }}>
           {isSwimlaneMode ? (
             <div className="p-4 min-w-max">
               <SwimlaneColumnHeaderRow columns={columns} />
-              {lanes.map((lane) => (
+              {laneContents.map(({ lane, tasksByColumn, sums, doneCount }) => (
                 <BoardSwimlane
                   key={lane.key}
                   group={lane}
@@ -504,43 +542,39 @@ export function BoardView() {
                   }
                   columns={columns}
                   sameFieldAxes={sameFieldAxes}
-                  tasksByColumn={bucketByColumn(lane.tasks, columnKeyOf)}
-                  sums={groupSums(lane.tasks, numberFields)}
-                  doneCount={lane.tasks.filter((t) => doneStatusIds.has(t.status)).length}
+                  tasksByColumn={tasksByColumn}
+                  sums={sums}
+                  doneCount={doneCount}
                   statusOptions={statusOptions}
+                  priorityOptions={priorityOptions}
+                  onTaskClick={handleTaskClick}
+                  projectSlug={project.slug || ""}
+                  reparentHintActive={reparentHintActive}
+                  activeDragTaskId={activeTask?.id ?? null}
+                  collapsed={collapsedLanes.has(lane.key)}
+                  onToggleCollapse={toggleLane}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex gap-4 p-4 h-full min-w-max">
+              {columns.map((column) => (
+                <BoardColumn
+                  key={column.key}
+                  label={column.label}
+                  paint={column.paint}
+                  tasks={laneContents[0].tasksByColumn.get(column.key) ?? NO_TASKS}
+                  sums={laneContents[0].columnSums.get(column.key)}
                   priorityOptions={priorityOptions}
                   onTaskClick={handleTaskClick}
                   onAddTask={canEdit ? handleAddTask : undefined}
                   projectSlug={project.slug || ""}
                   reparentHintActive={reparentHintActive}
                   activeDragTaskId={activeTask?.id ?? null}
-                  collapsed={collapsedLanes.has(lane.key)}
-                  onToggleCollapse={() => toggleLane(lane.key)}
+                  dropId={buildLaneDropId(SINGLE_LANE_KEY, column.key)}
+                  laneKey={SINGLE_LANE_KEY}
                 />
               ))}
-            </div>
-          ) : (
-            <div className="flex gap-4 p-4 h-full min-w-max">
-              {columns.map((column) => {
-                const columnTasks = singleLaneColumns.get(column.key) ?? [];
-                return (
-                  <BoardColumn
-                    key={column.key}
-                    label={column.label}
-                    paint={column.paint}
-                    tasks={columnTasks}
-                    sums={groupSums(columnTasks, numberFields)}
-                    priorityOptions={priorityOptions}
-                    onTaskClick={handleTaskClick}
-                    onAddTask={canEdit ? handleAddTask : undefined}
-                    projectSlug={project.slug || ""}
-                    reparentHintActive={reparentHintActive}
-                    activeDragTaskId={activeTask?.id ?? null}
-                    dropId={buildLaneDropId(SINGLE_LANE_KEY, column.key)}
-                    laneKey={SINGLE_LANE_KEY}
-                  />
-                );
-              })}
 
               {canEdit && isStatusColumns && (
                 <div className="shrink-0 w-85 relative">
@@ -572,7 +606,7 @@ export function BoardView() {
               <TaskCard
                 task={activeTask}
                 priorityOption={activePriorityOption}
-                onClick={(e) => e.stopPropagation()}
+                onOpen={ignoreOpen}
                 projectSlug={project.slug || ""}
                 sortableId={`overlay:${activeTask.id}`}
               />
@@ -580,7 +614,7 @@ export function BoardView() {
           )}
         </DragOverlay>
       </DndContext>
-      <PublishTaskOrder orderKey={navigationKey} />
+      <PublishTaskOrder taskIds={navigationIds} />
     </div>
   );
 }

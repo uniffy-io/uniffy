@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { memo, useState, useMemo, useCallback, useEffect, useRef } from "react";
 import {
   ShareNetwork,
   MagnifyingGlassMinus,
@@ -11,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
+import { formatDateShort } from "@/shared/utils/dateFormatting";
 import { SubjectAvatarStack } from "@/components/subject";
 import { selectCurrentProject, selectTasksMap } from "@/features/projects/store/projectsSlice";
 import { useFilteredTasks } from "@/features/projects/hooks/useTasks";
@@ -27,6 +28,12 @@ import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
 import { computeCriticalPath } from "@/features/projects/utils/criticalPath";
 import { isTaskBlocked, type TaskLookup } from "@/features/projects/utils/taskRelations";
 import type { CriticalPathResult } from "@/features/projects/utils/criticalPath";
+import {
+  boundsOverlap,
+  visibleBounds,
+  type Bounds,
+  type ViewTransform,
+} from "@/features/projects/components/views/graph/graphViewport";
 
 const NODE_W = 280;
 const NODE_H = 100;
@@ -41,6 +48,8 @@ const GROUP_GAP = 40;
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 2.5;
 const ZOOM_SENSITIVITY = 0.002;
+/** Below this zoom only a node's colour and title still read, so the rest is left out. */
+const DETAIL_ZOOM = 0.4;
 
 type NodeState = "completed" | "blocker" | "blocked" | "free" | "neutral";
 
@@ -67,6 +76,12 @@ interface LayoutEdge {
   satisfied: boolean;
 }
 
+/** An edge with its curve, ready to draw. */
+interface DrawnEdge extends LayoutEdge {
+  path: string;
+  bounds: Bounds;
+}
+
 interface SprintGroup {
   sprintId: string | null;
   label: string;
@@ -76,18 +91,12 @@ interface SprintGroup {
 
 interface GraphLayout {
   nodes: LayoutNode[];
-  edges: LayoutEdge[];
-  containmentEdges: LayoutEdge[];
+  edges: DrawnEdge[];
+  containmentEdges: DrawnEdge[];
   groups: SprintGroup[];
   canvasWidth: number;
   canvasHeight: number;
   criticalPath: CriticalPathResult;
-}
-
-interface ViewTransform {
-  scale: number;
-  offsetX: number;
-  offsetY: number;
 }
 
 interface PanState {
@@ -97,8 +106,6 @@ interface PanState {
   startOffsetY: number;
   moved: boolean;
 }
-
-// Layout algorithm
 
 function computeNodeState(task: Task, blockerSet: Set<string>, lookup: TaskLookup): NodeState {
   if (task.completedAt) return "completed";
@@ -196,6 +203,41 @@ function layoutTaskGroup(
   };
 }
 
+function drawEdges(edges: LayoutEdge[], nodes: LayoutNode[]): DrawnEdge[] {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  return edges.flatMap((edge) => {
+    const from = nodeById.get(edge.fromId);
+    const to = nodeById.get(edge.toId);
+    if (!from || !to) return [];
+
+    const sx = from.x + NODE_W;
+    const sy = from.y + NODE_H / 2;
+    const ex = to.x;
+    const ey = to.y + NODE_H / 2;
+    const dy = ey - sy;
+    // Control point offset accounts for both horizontal and vertical distance so cross-group
+    // edges (large dy, small dx) still curve smoothly instead of degenerating into straight lines.
+    const cpOffset = Math.max(Math.abs(ex - sx) * 0.4, Math.abs(dy) * 0.25, H_GAP * 0.4);
+    const cp1x = sx + cpOffset;
+    const cp2x = ex - cpOffset;
+    // Offset cp2 Y toward the source so the curve (and an arrow marker with orient="auto")
+    // arrives at the correct angle instead of always entering horizontally.
+    const cp2y = ey - dy * 0.2;
+    return [
+      {
+        ...edge,
+        path: `M ${sx} ${sy} C ${cp1x} ${sy}, ${cp2x} ${cp2y}, ${ex} ${ey}`,
+        bounds: {
+          left: Math.min(sx, cp2x),
+          top: Math.min(sy, ey) - NODE_H / 2,
+          right: Math.max(ex, cp1x),
+          bottom: Math.max(sy, ey) + NODE_H / 2,
+        },
+      },
+    ];
+  });
+}
+
 /** `lookup` reaches every loaded task, so a blocker hidden by a filter still counts. */
 function buildGraphLayout(
   tasks: Task[],
@@ -259,8 +301,8 @@ function buildGraphLayout(
     );
     return {
       nodes: result.nodes,
-      edges: allEdges,
-      containmentEdges,
+      edges: drawEdges(allEdges, result.nodes),
+      containmentEdges: drawEdges(containmentEdges, result.nodes),
       groups: [],
       canvasWidth: result.width + MARGIN * 2,
       canvasHeight: result.height + MARGIN * 2,
@@ -341,16 +383,14 @@ function buildGraphLayout(
 
   return {
     nodes: allNodes,
-    edges: allEdges,
-    containmentEdges,
+    edges: drawEdges(allEdges, allNodes),
+    containmentEdges: drawEdges(containmentEdges, allNodes),
     groups,
     canvasWidth: currentX - GROUP_GAP + MARGIN,
     canvasHeight: Math.max(maxCanvasHeight, MARGIN * 2),
     criticalPath: critPath,
   };
 }
-
-// Main component
 
 export function DependencyGraphView() {
   const dispatch = useAppDispatch();
@@ -364,17 +404,18 @@ export function DependencyGraphView() {
   const tasks = useFilteredTasks(projectId ?? "", { includeSubtasks: true });
   const sprints = useAppSelector(selectSprintsForProject(currentProject?.id ?? ""));
 
-  const statusOptions = useMemo(() => {
+  const statusById = useMemo(() => {
     const statusField = currentProject?.fieldDefinitions.find(
       (f) => f.id === SYSTEM_FIELD_IDS.STATUS,
     );
     const options = statusField?.config.options ?? [];
-    const map: Record<string, { color: string; label: string }> = {};
-    for (const opt of options) {
-      map[opt.id] = { color: statusPaint(options, opt.id).solid, label: opt.label };
-    }
-    return map;
-  }, [currentProject]);
+    return new Map(
+      options.map((opt): [string, NodeStatus] => [
+        opt.id,
+        { color: statusPaint(options, opt.id).solid, label: opt.label },
+      ]),
+    );
+  }, [currentProject?.fieldDefinitions]);
 
   const allTasks = useAppSelector(selectTasksMap);
   const layout = useMemo(
@@ -393,6 +434,7 @@ export function DependencyGraphView() {
     offsetX: 0,
     offsetY: 0,
   });
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const panRef = useRef<PanState | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -433,6 +475,17 @@ export function DependencyGraphView() {
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
   }, []);
+
+  const hasLayout = layout !== null;
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() =>
+      setViewport({ width: el.clientWidth, height: el.clientHeight }),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasLayout]);
 
   // Pan handlers
   const handlePointerDown = useCallback(
@@ -561,8 +614,7 @@ export function DependencyGraphView() {
     );
   }
 
-  const { nodes, edges, containmentEdges, groups, canvasWidth, canvasHeight, criticalPath } =
-    layout;
+  const { containmentEdges, canvasWidth, canvasHeight, criticalPath } = layout;
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-muted/30">
@@ -597,167 +649,17 @@ export function DependencyGraphView() {
             height: canvasHeight,
           }}
         >
-          {/* Sprint group regions */}
-          {groups.map((group) => (
-            <SprintGroupRegion key={group.sprintId ?? "__backlog__"} group={group} />
-          ))}
-
-          {/* SVG edge layer */}
-          <svg
-            className="absolute top-0 left-0 pointer-events-none"
-            width={canvasWidth}
-            height={canvasHeight}
-            style={{ overflow: "visible" }}
-          >
-            <defs>
-              <marker
-                id="dg-arrow-active"
-                markerWidth="8"
-                markerHeight="6"
-                refX="7"
-                refY="3"
-                orient="auto"
-              >
-                <polygon points="0 0, 8 3, 0 6" fill="#ef4444" opacity="0.85" />
-              </marker>
-              <marker
-                id="dg-arrow-done"
-                markerWidth="8"
-                markerHeight="6"
-                refX="7"
-                refY="3"
-                orient="auto"
-              >
-                <polygon points="0 0, 8 3, 0 6" fill="#22c55e" opacity="0.65" />
-              </marker>
-              <marker
-                id="dg-arrow-critical"
-                markerWidth="10"
-                markerHeight="8"
-                refX="9"
-                refY="4"
-                orient="auto"
-              >
-                <polygon points="0 0, 10 4, 0 8" fill="hsl(var(--primary))" opacity="1" />
-              </marker>
-              <marker
-                id="dg-contain"
-                markerWidth="9"
-                markerHeight="9"
-                refX="4.5"
-                refY="4.5"
-                orient="auto"
-              >
-                <polygon
-                  points="0 4.5, 4.5 0, 9 4.5, 4.5 9"
-                  fill="hsl(var(--muted-foreground))"
-                  opacity="0.6"
-                />
-              </marker>
-            </defs>
-
-            {/* Containment links sit beneath dependency arrows, visually recessive */}
-            {showHierarchy &&
-              containmentEdges.map((edge) => {
-                const fromNode = nodes.find((n) => n.id === edge.fromId);
-                const toNode = nodes.find((n) => n.id === edge.toId);
-                if (!fromNode || !toNode) return null;
-
-                const sx = fromNode.x + NODE_W;
-                const sy = fromNode.y + NODE_H / 2;
-                const ex = toNode.x;
-                const ey = toNode.y + NODE_H / 2;
-                const absDx = Math.abs(ex - sx);
-                const absDy = Math.abs(ey - sy);
-                const dy = ey - sy;
-                const cpOffset = Math.max(absDx * 0.4, absDy * 0.25, H_GAP * 0.4);
-                const cp1x = sx + cpOffset;
-                const cp2x = ex - cpOffset;
-                const cp2y = ey - dy * 0.2;
-
-                return (
-                  <path
-                    key={`contain-${edge.fromId}-${edge.toId}`}
-                    d={`M ${sx} ${sy} C ${cp1x} ${sy}, ${cp2x} ${cp2y}, ${ex} ${ey}`}
-                    fill="none"
-                    stroke="hsl(var(--muted-foreground))"
-                    strokeWidth={1.25}
-                    strokeDasharray="2 5"
-                    opacity={0.45}
-                    markerStart="url(#dg-contain)"
-                  />
-                );
-              })}
-
-            {edges.map((edge) => {
-              const fromNode = nodes.find((n) => n.id === edge.fromId);
-              const toNode = nodes.find((n) => n.id === edge.toId);
-              if (!fromNode || !toNode) return null;
-
-              const sx = fromNode.x + NODE_W;
-              const sy = fromNode.y + NODE_H / 2;
-              const ex = toNode.x;
-              const ey = toNode.y + NODE_H / 2;
-              const absDx = Math.abs(ex - sx);
-              const absDy = Math.abs(ey - sy);
-              const edgeKey = `${edge.fromId}->${edge.toId}`;
-              const isOnCritPath = showCriticalPath && criticalPath.pathEdges.has(edgeKey);
-              const color = isOnCritPath
-                ? "hsl(var(--primary))"
-                : edge.satisfied
-                  ? "#22c55e"
-                  : "#ef4444";
-              const opacity = isOnCritPath ? 1 : edge.satisfied ? 0.5 : 0.8;
-              const markerId = isOnCritPath
-                ? "dg-arrow-critical"
-                : edge.satisfied
-                  ? "dg-arrow-done"
-                  : "dg-arrow-active";
-
-              // Control point offset accounts for both horizontal and vertical
-              // distance so cross-group edges (large dy, small dx) still curve
-              // smoothly instead of degenerating into straight lines.
-              const dy = ey - sy;
-              const cpOffset = Math.max(absDx * 0.4, absDy * 0.25, H_GAP * 0.4);
-              const cp1x = sx + cpOffset;
-              const cp2x = ex - cpOffset;
-              // Offset cp2 Y toward the source so the curve (and arrow
-              // marker with orient="auto") arrives at the correct angle
-              // instead of always entering horizontally.
-              const cp2y = ey - dy * 0.2;
-
-              return (
-                <path
-                  key={`${edge.fromId}-${edge.toId}`}
-                  d={`M ${sx} ${sy} C ${cp1x} ${sy}, ${cp2x} ${cp2y}, ${ex} ${ey}`}
-                  fill="none"
-                  stroke={color}
-                  strokeWidth={isOnCritPath ? 3 : 1.5}
-                  strokeDasharray={isOnCritPath ? undefined : edge.satisfied ? "5 3" : undefined}
-                  opacity={opacity}
-                  markerEnd={`url(#${markerId})`}
-                />
-              );
-            })}
-          </svg>
-
-          {/* HTML node layer */}
-          {nodes.map((node) => {
-            const status = statusOptions[node.statusId];
-            return (
-              <GraphNode
-                key={node.id}
-                node={node}
-                projectSlug={currentProject?.slug ?? ""}
-                statusColor={status?.color}
-                statusLabel={status?.label}
-                isSelected={node.id === selectedTaskId}
-                isOnCriticalPath={showCriticalPath && criticalPath.pathNodeIds.has(node.id)}
-                downstreamCount={criticalPath.downstreamCounts.get(node.id) ?? 0}
-                onClick={handleNodeClick}
-              />
-            );
-          })}
+          <GraphCanvas
+            layout={layout}
+            {...visibleBounds(transform, viewport, { width: canvasWidth, height: canvasHeight })}
+            detailed={transform.scale >= DETAIL_ZOOM}
+            showCriticalPath={showCriticalPath}
+            showHierarchy={showHierarchy}
+            selectedTaskId={selectedTaskId}
+            projectSlug={currentProject?.slug ?? ""}
+            statusById={statusById}
+            onNodeClick={handleNodeClick}
+          />
         </div>
 
         {/* Zoom controls (not transformed) */}
@@ -772,7 +674,172 @@ export function DependencyGraphView() {
   );
 }
 
-// GraphNode
+interface NodeStatus {
+  color: string;
+  label: string;
+}
+
+interface GraphCanvasProps extends Bounds {
+  layout: GraphLayout;
+  detailed: boolean;
+  showCriticalPath: boolean;
+  showHierarchy: boolean;
+  selectedTaskId: string | null;
+  projectSlug: string;
+  statusById: ReadonlyMap<string, NodeStatus>;
+  onNodeClick: (id: string) => void;
+}
+
+/** The graph itself, apart from pan and zoom: it renders again only when the bounds step. */
+const GraphCanvas = memo(function GraphCanvas({
+  layout,
+  left,
+  top,
+  right,
+  bottom,
+  detailed,
+  showCriticalPath,
+  showHierarchy,
+  selectedTaskId,
+  projectSlug,
+  statusById,
+  onNodeClick,
+}: GraphCanvasProps) {
+  const { nodes, edges, containmentEdges, groups, canvasWidth, canvasHeight, criticalPath } =
+    layout;
+  const visible = { left, top, right, bottom };
+  const isVisible = (edge: DrawnEdge) => boundsOverlap(edge.bounds, visible);
+  const visibleNodes = nodes.filter((node) =>
+    boundsOverlap(
+      { left: node.x, top: node.y, right: node.x + NODE_W, bottom: node.y + NODE_H },
+      visible,
+    ),
+  );
+
+  return (
+    <>
+      {/* Sprint group regions */}
+      {groups.map((group) => (
+        <SprintGroupRegion key={group.sprintId ?? "__backlog__"} group={group} />
+      ))}
+
+      {/* SVG edge layer */}
+      <svg
+        className="absolute top-0 left-0 pointer-events-none"
+        width={canvasWidth}
+        height={canvasHeight}
+        style={{ overflow: "visible" }}
+      >
+        <defs>
+          <marker
+            id="dg-arrow-active"
+            markerWidth="8"
+            markerHeight="6"
+            refX="7"
+            refY="3"
+            orient="auto"
+          >
+            <polygon points="0 0, 8 3, 0 6" fill="#ef4444" opacity="0.85" />
+          </marker>
+          <marker
+            id="dg-arrow-done"
+            markerWidth="8"
+            markerHeight="6"
+            refX="7"
+            refY="3"
+            orient="auto"
+          >
+            <polygon points="0 0, 8 3, 0 6" fill="#22c55e" opacity="0.65" />
+          </marker>
+          <marker
+            id="dg-arrow-critical"
+            markerWidth="10"
+            markerHeight="8"
+            refX="9"
+            refY="4"
+            orient="auto"
+          >
+            <polygon points="0 0, 10 4, 0 8" fill="hsl(var(--primary))" opacity="1" />
+          </marker>
+          <marker
+            id="dg-contain"
+            markerWidth="9"
+            markerHeight="9"
+            refX="4.5"
+            refY="4.5"
+            orient="auto"
+          >
+            <polygon
+              points="0 4.5, 4.5 0, 9 4.5, 4.5 9"
+              fill="hsl(var(--muted-foreground))"
+              opacity="0.6"
+            />
+          </marker>
+        </defs>
+
+        {/* Containment links sit beneath dependency arrows, visually recessive */}
+        {showHierarchy &&
+          containmentEdges
+            .filter(isVisible)
+            .map((edge) => (
+              <path
+                key={`contain-${edge.fromId}-${edge.toId}`}
+                d={edge.path}
+                fill="none"
+                stroke="hsl(var(--muted-foreground))"
+                strokeWidth={1.25}
+                strokeDasharray="2 5"
+                opacity={0.45}
+                markerStart="url(#dg-contain)"
+              />
+            ))}
+
+        {edges.filter(isVisible).map((edge) => {
+          const isOnCritPath =
+            showCriticalPath && criticalPath.pathEdges.has(`${edge.fromId}->${edge.toId}`);
+          const color = isOnCritPath
+            ? "hsl(var(--primary))"
+            : edge.satisfied
+              ? "#22c55e"
+              : "#ef4444";
+          const opacity = isOnCritPath ? 1 : edge.satisfied ? 0.5 : 0.8;
+          const markerId = isOnCritPath
+            ? "dg-arrow-critical"
+            : edge.satisfied
+              ? "dg-arrow-done"
+              : "dg-arrow-active";
+          return (
+            <path
+              key={`${edge.fromId}-${edge.toId}`}
+              d={edge.path}
+              fill="none"
+              stroke={color}
+              strokeWidth={isOnCritPath ? 3 : 1.5}
+              strokeDasharray={isOnCritPath ? undefined : edge.satisfied ? "5 3" : undefined}
+              opacity={opacity}
+              markerEnd={`url(#${markerId})`}
+            />
+          );
+        })}
+      </svg>
+
+      {/* HTML node layer */}
+      {visibleNodes.map((node) => (
+        <GraphNode
+          key={node.id}
+          node={node}
+          detailed={detailed}
+          projectSlug={projectSlug}
+          status={statusById.get(node.statusId)}
+          isSelected={node.id === selectedTaskId}
+          isOnCriticalPath={showCriticalPath && criticalPath.pathNodeIds.has(node.id)}
+          downstreamCount={criticalPath.downstreamCounts.get(node.id) ?? 0}
+          onClick={onNodeClick}
+        />
+      ))}
+    </>
+  );
+});
 
 const STATE_CLASSES: Record<NodeState, string> = {
   completed: "bg-muted/40 border-border text-muted-foreground",
@@ -801,31 +868,26 @@ const STATE_BADGE: Record<NodeState, { label: string; className: string } | null
 
 interface GraphNodeProps {
   node: LayoutNode;
+  detailed: boolean;
   projectSlug: string;
-  statusColor?: string;
-  statusLabel?: string;
+  status: NodeStatus | undefined;
   isSelected: boolean;
   isOnCriticalPath: boolean;
   downstreamCount: number;
   onClick: (id: string) => void;
 }
 
-function GraphNode({
+const GraphNode = memo(function GraphNode({
   node,
+  detailed,
   projectSlug,
-  statusColor,
-  statusLabel,
+  status,
   isSelected,
   isOnCriticalPath,
   downstreamCount,
   onClick,
 }: GraphNodeProps) {
   const badge = STATE_BADGE[node.state];
-
-  const formatShortDate = (dateStr: string) => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  };
 
   return (
     <div
@@ -854,31 +916,33 @@ function GraphNode({
       )}
       <div className="flex flex-col justify-between h-full p-2.5 overflow-hidden">
         {/* Top row: type icon + number + badge */}
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            {node.parentId && (
-              <ArrowElbowDownRight
-                size={11}
-                className="text-subtle-foreground shrink-0"
-                aria-label="Subtask"
-              />
-            )}
-            <TaskTypeIcon type={node.taskType} size={12} className="text-muted-foreground" />
-            <span className="text-[10px] font-mono text-muted-foreground leading-none whitespace-nowrap">
-              {projectSlug}-{node.number}
-            </span>
-          </div>
-          {badge && (
-            <span
-              className={cn(
-                "shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded border leading-none whitespace-nowrap",
-                badge.className,
+        {detailed && (
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {node.parentId && (
+                <ArrowElbowDownRight
+                  size={11}
+                  className="text-subtle-foreground shrink-0"
+                  aria-label="Subtask"
+                />
               )}
-            >
-              {badge.label}
-            </span>
-          )}
-        </div>
+              <TaskTypeIcon type={node.taskType} size={12} className="text-muted-foreground" />
+              <span className="text-[10px] font-mono text-muted-foreground leading-none whitespace-nowrap">
+                {projectSlug}-{node.number}
+              </span>
+            </div>
+            {badge && (
+              <span
+                className={cn(
+                  "shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded border leading-none whitespace-nowrap",
+                  badge.className,
+                )}
+              >
+                {badge.label}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Title */}
         <p
@@ -891,42 +955,42 @@ function GraphNode({
         </p>
 
         {/* Bottom row: status + due date + assignees */}
-        <div className="flex items-center justify-between gap-1.5 mt-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            {statusColor && (
-              <>
-                <div
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: statusColor }}
-                />
-                <span className="text-[10px] text-muted-foreground truncate">{statusLabel}</span>
-              </>
-            )}
-            {node.dueDate && (
-              <>
-                {statusColor && <span className="text-[10px] text-subtle-foreground">|</span>}
-                <CalendarBlank size={10} className="text-muted-foreground shrink-0" />
-                <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                  {formatShortDate(node.dueDate)}
-                </span>
-              </>
+        {detailed && (
+          <div className="flex items-center justify-between gap-1.5 mt-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {status && (
+                <>
+                  <div
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: status.color }}
+                  />
+                  <span className="text-[10px] text-muted-foreground truncate">{status.label}</span>
+                </>
+              )}
+              {node.dueDate && (
+                <>
+                  {status && <span className="text-[10px] text-subtle-foreground">|</span>}
+                  <CalendarBlank size={10} className="text-muted-foreground shrink-0" />
+                  <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                    {formatDateShort(node.dueDate)}
+                  </span>
+                </>
+              )}
+            </div>
+            {node.assigneeIds.length > 0 && (
+              <SubjectAvatarStack
+                subjectIds={node.assigneeIds}
+                maxDisplay={3}
+                size="xs"
+                className="shrink-0"
+              />
             )}
           </div>
-          {node.assigneeIds.length > 0 && (
-            <SubjectAvatarStack
-              subjectIds={node.assigneeIds}
-              maxDisplay={3}
-              size="xs"
-              className="shrink-0"
-            />
-          )}
-        </div>
+        )}
       </div>
     </div>
   );
-}
-
-// Sprint group region
+});
 
 function SprintGroupRegion({ group }: { group: SprintGroup }) {
   const borderClass =
@@ -963,8 +1027,6 @@ function SprintGroupRegion({ group }: { group: SprintGroup }) {
     </div>
   );
 }
-
-// Zoom controls
 
 interface ZoomControlsProps {
   scale: number;
@@ -1010,8 +1072,6 @@ function ZoomControls({ scale, onZoomIn, onZoomOut, onFit }: ZoomControlsProps) 
     </div>
   );
 }
-
-// Legend bar
 
 function LegendBar({
   showCriticalPath,
