@@ -7,23 +7,19 @@ import {
   Funnel,
   SquaresFour,
   CaretDown,
-  ClockCountdown,
   Plus,
-  SidebarSimple,
-  Gear,
-  DownloadSimple,
   TreeView,
   SlidersHorizontal,
   SortAscending,
   SortDescending,
   EyeSlash,
   Warning,
+  type Icon,
 } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
 import { cn } from "@/shared/utils/cn";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -33,6 +29,7 @@ import {
   PaneIconButton,
 } from "@/components/ui/pane-header";
 import { popoverShellClass } from "@/components/ui/popover";
+import { SearchField } from "@/components/ui/search-field";
 import { Select, type SelectOption as SelectMenuOption } from "@/components/ui/select";
 import {
   setSearchQuery,
@@ -40,12 +37,11 @@ import {
   selectSelectedTaskIds,
   clearSelection,
   openCreateTaskModal,
-  toggleSidebar,
-  selectIsSidebarOpen,
 } from "@/features/projects/store/projectsUiSlice";
 import { deleteTasks, bulkUpdateTasksThunk } from "@/features/projects/store/projectsThunks";
 import { ProjectIcon } from "@/features/projects/utils/projectIcons";
 import { SYSTEM_FIELD_IDS } from "@/features/projects/types";
+import { headerFit } from "@/features/projects/utils/headerFit";
 import { statusPaint } from "@/features/projects/utils/statusPaint";
 import type { Project } from "@/features/projects/types";
 import { FilterBuilder } from "@/features/projects/components/views/table/FilterBuilder";
@@ -57,13 +53,17 @@ import {
   describeNode,
   hasFilterProblems,
 } from "@/features/projects/utils/filterTree";
-import { selectTasksForProject } from "@/features/projects/store/projectsSlice";
+import {
+  selectTaskListLoadedIds,
+  selectTasksForProject,
+} from "@/features/projects/store/projectsSlice";
 import {
   selectActiveSprint,
   selectSprintsForProject,
 } from "@/features/projects/store/sprintsSlice";
 import { TASK_TYPES } from "@/features/projects/utils/taskTypes";
 import type { SelectOption, Sprint } from "@/features/projects/types";
+import { useProjectGroups } from "@/features/projects/hooks/useProjectGroups";
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
 import { TagPicker } from "@/features/tags";
 import type { AppDispatch } from "@/app/store";
@@ -77,7 +77,9 @@ import {
 } from "@/features/projects/store/viewSelectors";
 import { ViewTabs } from "@/features/projects/components/header/ViewTabs";
 import { ViewDraftActions } from "@/features/projects/components/header/ViewDraftActions";
-import { ExportTasksModal } from "@/features/projects/components/modals/ExportTasksModal";
+import { ProjectMenu } from "@/features/projects/components/header/ProjectMenu";
+import { SprintChip } from "@/features/projects/components/header/SprintChip";
+import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import { viewGates } from "@/features/projects/utils/viewGates";
 import {
   setDraftFilter,
@@ -97,6 +99,9 @@ interface ProjectHeaderProps {
   project: Project;
 }
 
+/** Bar width, in px, from which the filter builder fits when it hangs from its own button. */
+const FILTER_ANCHOR_WIDTH = 1000;
+
 interface Option {
   value: string | null;
   label: string;
@@ -115,8 +120,8 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
   const filter = definition.filter;
   const searchQuery = useAppSelector(selectSearchQuery);
   const selectedTaskIds = useAppSelector(selectSelectedTaskIds);
-  const isSidebarOpen = useAppSelector(selectIsSidebarOpen);
   const { canEdit, canManage } = useProjectPermission();
+  const { shades } = useProjectGroups();
   const activeGates = activeView
     ? viewGates(activeView, {
         canEdit,
@@ -137,6 +142,7 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
   const tableOutlineEnabled = definition.layout.type === "table" && !definition.layout.flat;
   const selectProjectTasks = useMemo(() => selectTasksForProject(project.id), [project.id]);
   const projectTasks = useAppSelector(selectProjectTasks);
+  const tasksLoaded = useAppSelector((state) => !!selectTaskListLoadedIds(state)[project.id]);
   const epicOptions = useMemo(
     () =>
       projectTasks
@@ -150,34 +156,36 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isDisplayOpen, setIsDisplayOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isExportOpen, setIsExportOpen] = useState(false);
 
-  // Label visibility tracks the real control-bar width, not the viewport: the
-  // surrounding panels are resizable, so a wide viewport can still leave the
-  // bar narrow.
-  const controlBarRef = useRef<HTMLDivElement>(null);
-  const [controlBarWidth, setControlBarWidth] = useState(0);
+  // What the bar spells out tracks its real width, not the viewport: the panels around it are
+  // resizable, so a wide viewport can still leave the bar narrow.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [measuredWidth, setMeasuredWidth] = useState(0);
   useEffect(() => {
-    const el = controlBarRef.current;
+    const el = barRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setControlBarWidth(el.clientWidth));
+    const observer = new ResizeObserver(() => setMeasuredWidth(el.clientWidth));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // The row never wraps, so a narrower bar sheds labels: first Filter and Display (search starts
-  // shrinking), then the active view's name.
-  const showActiveViewLabel = controlBarWidth === 0 || controlBarWidth >= 440;
-  const compactControls = isMobile || (controlBarWidth > 0 && controlBarWidth < 720);
+  const barWidth = measuredWidth || FILTER_ANCHOR_WIDTH;
+  const isDirty = activeView !== null && dirtyViewIds.includes(activeView.id);
+  const fit = headerFit({
+    barWidth,
+    projectName: project.name,
+    viewNames: views.map((view) => view.name),
+    activeViewName: activeView?.name ?? "",
+    isDirty,
+    touch: isMobileOrTablet,
+  });
+  const isStacked = isMobile || fit.stacked;
+  const anchorsFilter = !isStacked && barWidth >= FILTER_ANCHOR_WIDTH;
 
   const statusField = project.fieldDefinitions.find((f) => f.id === SYSTEM_FIELD_IDS.STATUS);
   const statusOptions = statusField?.config.options || [];
 
   const applyQuickFilter = (kind: QuickFilterKind, values: string[]) => {
     dispatch(setDraftFilter(project.id, setQuickFilter(filter, kind, values)));
-  };
-
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    dispatch(setSearchQuery(e.target.value));
   };
 
   const handleDeleteTasks = async () => {
@@ -283,247 +291,205 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
     dispatch(setDraftFilter(project.id, null));
   };
 
+  const projectMenu = (
+    <ProjectMenu
+      projectId={project.id}
+      canManage={canManage}
+      viewBlockedReason={
+        filterBlocksSave ? "This view's filter names a deleted field or option." : null
+      }
+    />
+  );
+  const newTask = canEdit && (
+    <Button
+      size="xs"
+      className="shrink-0 gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+      onClick={() => dispatch(openCreateTaskModal())}
+      title="New task"
+      aria-label="New task"
+    >
+      <Plus size={14} weight="bold" />
+      {(fit.sprint || (isStacked && !isMobile)) && "New task"}
+    </Button>
+  );
+
+  const viewControls = (
+    <>
+      <ViewTabs
+        project={project}
+        views={views}
+        activeViewId={activeView?.id ?? null}
+        dirtyViewIds={dirtyViewIds}
+        labels={fit.viewNames}
+        compact={isMobile}
+        canEdit={canEdit}
+        canManage={canManage}
+      />
+
+      {activeView && isDirty && (
+        <ViewDraftActions
+          projectId={project.id}
+          view={activeView}
+          canSave={activeGates?.canEdit ?? false}
+          canShare={canEdit}
+          blockedReason={
+            filterBlocksSave ? "A filter names a deleted field or option. Remove it to save." : null
+          }
+          compact={!fit.draftNames}
+        />
+      )}
+
+      <div className="min-w-0 flex-1" />
+
+      {activeSprint && fit.sprint && (
+        <SprintChip
+          sprint={activeSprint}
+          tasks={tasksLoaded ? projectTasks : null}
+          showEndDate={fit.roomy}
+        />
+      )}
+
+      {fit.searchField || isSearchOpen || searchQuery ? (
+        <SearchField
+          size="sm"
+          autoFocus={!fit.searchField}
+          placeholder="Search tasks"
+          aria-label="Search tasks"
+          value={searchQuery}
+          onChange={(query) => dispatch(setSearchQuery(query))}
+          onBlur={() => !searchQuery && setIsSearchOpen(false)}
+          className="h-7 pointer-coarse:h-11"
+          containerClassName={cn("min-w-28 shrink", fit.roomy ? "w-56" : "w-44")}
+        />
+      ) : (
+        <PaneIconButton
+          onClick={() => setIsSearchOpen(true)}
+          title="Search tasks"
+          aria-label="Search tasks"
+        >
+          <MagnifyingGlass size={16} />
+        </PaneIconButton>
+      )}
+
+      {/* A narrow bar anchors the builder to its whole width, so the popover fits. */}
+      <div className={cn("shrink-0", anchorsFilter && "relative")}>
+        <ToolButton
+          icon={Funnel}
+          label="Filter"
+          showLabel={fit.toolNames}
+          count={otherCount}
+          onClick={() => setIsFilterOpen(!isFilterOpen)}
+          data-filter-trigger
+        />
+        {isFilterOpen && (
+          <FilterBuilder
+            projectId={project.id}
+            fields={project.fieldDefinitions}
+            filter={filter}
+            onApply={(next) => dispatch(setDraftFilter(project.id, next))}
+            onClose={() => setIsFilterOpen(false)}
+            className={
+              anchorsFilter
+                ? undefined
+                : "right-3 max-w-[calc(100%-1.5rem)] md:right-4 md:max-w-[calc(100%-2rem)]"
+            }
+          />
+        )}
+      </div>
+
+      {/* Display: every quick filter + arrangement control in one panel */}
+      <div className="relative shrink-0">
+        <ToolButton
+          icon={SlidersHorizontal}
+          label="Display"
+          showLabel={fit.toolNames}
+          count={displayDirtyCount}
+          onClick={() => setIsDisplayOpen(!isDisplayOpen)}
+          data-display-trigger
+        />
+        {isDisplayOpen && (
+          <DisplayPanel
+            onClose={() => setIsDisplayOpen(false)}
+            typeOptions={typeOptions}
+            quickType={quickType}
+            onType={(v) => applyQuickFilter("taskType", v ? [v] : [])}
+            showSprint={showSprintControl}
+            sprintOptions={sprintOptions}
+            quickSprint={quickSprint}
+            onSprint={(v) => applyQuickFilter("sprint", v ? [v] : [])}
+            showEpic={showEpicControl}
+            epicOptions={epicFilterOptions}
+            quickEpic={quickEpic}
+            onEpic={(v) => applyQuickFilter("epic", v ? [v] : [])}
+            selectedTagIds={selectedTagIds}
+            onTags={(ids) => applyQuickFilter("tags", ids)}
+            quickRootOnly={quickRootOnly}
+            onRootOnly={() => applyQuickFilter("rootOnly", quickRootOnly ? [] : ["root"])}
+            showGroupBy={showGroupBy}
+            groupByOptions={groupByOptions}
+            groupByValue={groupByValue}
+            onGroupBy={handleGroupBy}
+            groupDirection={groupBy?.direction ?? SortDirection.ASC}
+            onGroupDirection={() =>
+              groupBy && updateGroupBy({ direction: flipDirection(groupBy.direction) })
+            }
+            hideEmptyGroups={groupBy?.hideEmpty ?? false}
+            onHideEmptyGroups={() => groupBy && updateGroupBy({ hideEmpty: !groupBy.hideEmpty })}
+            showColumnField={showManageStatuses}
+            columnFieldOptions={columnFieldOptions}
+            columnFieldId={columnFieldId}
+            onColumnField={handleColumnField}
+            showOutline={showOutline}
+            tableOutlineEnabled={tableOutlineEnabled}
+            onOutline={() =>
+              dispatch(setDraftLayout(project.id, { type: "table", flat: tableOutlineEnabled }))
+            }
+            showManageStatuses={showManageStatuses}
+            onManageStatuses={() => {
+              setIsDisplayOpen(false);
+              navigate(`/projects/${project.id}/settings?section=statuses`);
+            }}
+          />
+        )}
+      </div>
+    </>
+  );
+
   return (
     <>
       <PaneHeader>
-        <PaneHeaderBar
-          divided
-          leading={
-            isMobileOrTablet &&
-            !isSidebarOpen && (
-              <PaneIconButton
-                onClick={() => dispatch(toggleSidebar())}
-                className="text-primary"
-                title="Show sidebar"
-              >
-                <SidebarSimple size={16} />
-              </PaneIconButton>
-            )
-          }
-          icon={
-            <ProjectIcon
-              icon={project.icon}
-              size={isMobile ? 16 : 20}
-              weight="duotone"
-              className="text-primary shrink-0"
-            />
-          }
-          title={project.name}
-        >
-          {canEdit && (
-            <Button
-              size="sm"
-              className="shrink-0 gap-1.5"
-              onClick={() => dispatch(openCreateTaskModal())}
-            >
-              <Plus size={16} weight="bold" />
-              {!isMobile && "New Task"}
-            </Button>
-          )}
-
-          <PaneIconButton onClick={() => setIsExportOpen(true)} title="Export tasks">
-            <DownloadSimple size={16} />
-          </PaneIconButton>
-
-          <PaneIconButton
-            onClick={() => navigate(`/projects/${project.id}/time`)}
-            title="Time report"
-            data-testid="project-time"
+        <div ref={barRef} className="relative">
+          <PaneHeaderBar
+            leading={<SidebarDrawerButton />}
+            icon={
+              <ProjectIcon
+                icon={project.icon}
+                size={18}
+                weight="duotone"
+                className="shrink-0"
+                color={shades[project.id]}
+              />
+            }
+            title={
+              <span className={cn("truncate", !isStacked && "max-w-64")} title={project.name}>
+                {project.name}
+              </span>
+            }
+            fitTitle={!isStacked}
           >
-            <ClockCountdown size={16} />
-          </PaneIconButton>
-
-          {canManage && (
-            <PaneIconButton
-              onClick={() => navigate(`/projects/${project.id}/settings`)}
-              title="Project Settings"
-            >
-              <Gear size={16} />
-            </PaneIconButton>
-          )}
-        </PaneHeaderBar>
-
-        {/* Control bar: view switcher (left) vs slice controls (right) */}
-        <PaneHeaderControls ref={controlBarRef} className="relative flex-nowrap">
-          <ViewTabs
-            project={project}
-            views={views}
-            activeViewId={activeView?.id ?? null}
-            dirtyViewIds={dirtyViewIds}
-            showActiveLabel={showActiveViewLabel}
-            compact={isMobile}
-            canEdit={canEdit}
-            canManage={canManage}
-          />
-
-          {activeView && dirtyViewIds.includes(activeView.id) && (
-            <ViewDraftActions
-              projectId={project.id}
-              view={activeView}
-              canSave={activeGates?.canEdit ?? false}
-              canShare={canEdit}
-              blockedReason={
-                filterBlocksSave
-                  ? "A filter names a deleted field or option. Remove it to save."
-                  : null
-              }
-              compact={compactControls}
-            />
-          )}
-
-          {activeSprint && !compactControls && (
-            <span className="shrink-0 text-xs font-medium bg-primary/10 text-primary px-2 py-0.5 rounded-full">
-              {activeSprint.name}
-            </span>
-          )}
-
-          <div className="hidden md:block flex-1" />
-
-          {/* Search: full-width field on mobile, fixed field on desktop */}
-          {isMobile ? (
-            isSearchOpen || searchQuery ? (
-              <div className="relative flex-1 min-w-0">
-                <MagnifyingGlass
-                  size={16}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  type="text"
-                  autoFocus
-                  placeholder="Search tasks..."
-                  value={searchQuery}
-                  onChange={handleSearchChange}
-                  onBlur={() => !searchQuery && setIsSearchOpen(false)}
-                  className="pl-9 h-8 text-sm bg-muted border-0"
-                />
-              </div>
-            ) : (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 shrink-0"
-                onClick={() => setIsSearchOpen(true)}
-                title="Search tasks"
-              >
-                <MagnifyingGlass size={16} />
-              </Button>
-            )
-          ) : (
-            <div className="relative w-56 lg:w-64 min-w-28 shrink">
-              <MagnifyingGlass
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="text"
-                placeholder="Search tasks..."
-                value={searchQuery}
-                onChange={handleSearchChange}
-                className="pl-9 h-8 text-sm bg-muted border-0"
-              />
-            </div>
-          )}
-
-          {/* Advanced filter builder; a compact bar anchors the popover to the whole row so it fits. */}
-          <div className={cn("shrink-0", !compactControls && "relative")}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("h-8 gap-1.5", otherCount > 0 && "text-primary")}
-              onClick={() => setIsFilterOpen(!isFilterOpen)}
-              title="Filter"
-              data-filter-trigger
-            >
-              <Funnel size={16} weight={otherCount > 0 ? "fill" : "regular"} />
-              {!compactControls && "Filter"}
-              {otherCount > 0 && (
-                <span className="text-xs bg-primary text-primary-foreground rounded-full px-1.5 min-w-[18px] text-center">
-                  {otherCount}
-                </span>
-              )}
-            </Button>
-            {isFilterOpen && (
-              <FilterBuilder
-                projectId={project.id}
-                fields={project.fieldDefinitions}
-                filter={filter}
-                onApply={(next) => dispatch(setDraftFilter(project.id, next))}
-                onClose={() => setIsFilterOpen(false)}
-                className={
-                  compactControls
-                    ? "right-3 max-w-[calc(100%-1.5rem)] md:right-4 md:max-w-[calc(100%-2rem)]"
-                    : undefined
-                }
-              />
+            {projectMenu}
+            {!isStacked && (
+              <>
+                <div className="h-5 w-px shrink-0 bg-border" aria-hidden />
+                {viewControls}
+              </>
             )}
-          </div>
-
-          {/* Display: every quick filter + arrangement control in one panel */}
-          <div className="relative shrink-0">
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn("h-8 gap-1.5", displayDirtyCount > 0 && "text-primary")}
-              onClick={() => setIsDisplayOpen(!isDisplayOpen)}
-              title="Display"
-              data-display-trigger
-            >
-              <SlidersHorizontal size={16} weight={displayDirtyCount > 0 ? "fill" : "regular"} />
-              {!compactControls && "Display"}
-              {displayDirtyCount > 0 && (
-                <span className="text-xs bg-primary text-primary-foreground rounded-full px-1.5 min-w-[18px] text-center">
-                  {displayDirtyCount}
-                </span>
-              )}
-            </Button>
-            {isDisplayOpen && (
-              <DisplayPanel
-                onClose={() => setIsDisplayOpen(false)}
-                typeOptions={typeOptions}
-                quickType={quickType}
-                onType={(v) => applyQuickFilter("taskType", v ? [v] : [])}
-                showSprint={showSprintControl}
-                sprintOptions={sprintOptions}
-                quickSprint={quickSprint}
-                onSprint={(v) => applyQuickFilter("sprint", v ? [v] : [])}
-                showEpic={showEpicControl}
-                epicOptions={epicFilterOptions}
-                quickEpic={quickEpic}
-                onEpic={(v) => applyQuickFilter("epic", v ? [v] : [])}
-                selectedTagIds={selectedTagIds}
-                onTags={(ids) => applyQuickFilter("tags", ids)}
-                quickRootOnly={quickRootOnly}
-                onRootOnly={() => applyQuickFilter("rootOnly", quickRootOnly ? [] : ["root"])}
-                showGroupBy={showGroupBy}
-                groupByOptions={groupByOptions}
-                groupByValue={groupByValue}
-                onGroupBy={handleGroupBy}
-                groupDirection={groupBy?.direction ?? SortDirection.ASC}
-                onGroupDirection={() =>
-                  groupBy && updateGroupBy({ direction: flipDirection(groupBy.direction) })
-                }
-                hideEmptyGroups={groupBy?.hideEmpty ?? false}
-                onHideEmptyGroups={() =>
-                  groupBy && updateGroupBy({ hideEmpty: !groupBy.hideEmpty })
-                }
-                showColumnField={showManageStatuses}
-                columnFieldOptions={columnFieldOptions}
-                columnFieldId={columnFieldId}
-                onColumnField={handleColumnField}
-                showOutline={showOutline}
-                tableOutlineEnabled={tableOutlineEnabled}
-                onOutline={() =>
-                  dispatch(setDraftLayout(project.id, { type: "table", flat: tableOutlineEnabled }))
-                }
-                showManageStatuses={showManageStatuses}
-                onManageStatuses={() => {
-                  setIsDisplayOpen(false);
-                  navigate(`/projects/${project.id}/settings?section=statuses`);
-                }}
-              />
-            )}
-          </div>
-        </PaneHeaderControls>
+            {newTask}
+          </PaneHeaderBar>
+          {isStacked && (
+            <PaneHeaderControls className="flex-nowrap pt-0">{viewControls}</PaneHeaderControls>
+          )}
+        </div>
 
         {/* Active filters: one sentence per top-level condition; a nested group opens the builder */}
         {filter && filter.nodes.length > 0 && !hasSelection && (
@@ -574,17 +540,6 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
         )}
       </PaneHeader>
 
-      {isExportOpen && (
-        <ExportTasksModal
-          allowCurrentView
-          projectIds={[project.id]}
-          viewBlockedReason={
-            filterBlocksSave ? "This view's filter names a deleted field or option." : null
-          }
-          onClose={() => setIsExportOpen(false)}
-        />
-      )}
-
       <ConfirmDialog
         isOpen={showDeleteTasksConfirm}
         onClose={() => setShowDeleteTasksConfirm(false)}
@@ -596,6 +551,29 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
         loading={isDeleting}
       />
     </>
+  );
+}
+
+interface ToolButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  icon: Icon;
+  label: string;
+  showLabel: boolean;
+  /** How many settings behind the button are on. */
+  count: number;
+}
+
+function ToolButton({ icon: ToolIcon, label, showLabel, count, ...props }: ToolButtonProps) {
+  const active = count > 0;
+  return (
+    <PaneIconButton active={active} title={label} aria-label={label} className="gap-1.5" {...props}>
+      <ToolIcon size={16} weight={active ? "fill" : "regular"} />
+      {showLabel && <span className="text-xs font-medium">{label}</span>}
+      {active && (
+        <span className="min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground">
+          {count}
+        </span>
+      )}
+    </PaneIconButton>
   );
 }
 

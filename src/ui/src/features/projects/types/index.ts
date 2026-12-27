@@ -60,6 +60,6 @@ export type {
   ViewIdFlag,
 } from "./views";
 
-export type { LoadingState, ErrorState, HistoryEntry, ProjectsUiState, ProjectScope } from "./ui";
+export type { LoadingState, ErrorState, HistoryEntry, ProjectsUiState } from "./ui";
 
 export { initialProjectsUiState } from "./ui";

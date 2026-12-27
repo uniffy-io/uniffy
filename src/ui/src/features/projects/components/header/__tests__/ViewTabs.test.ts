@@ -30,7 +30,7 @@ function renderTabs(canEdit: boolean, canManage: boolean, visibility = ViewVisib
         views: [view],
         activeViewId: view.id,
         dirtyViewIds: [],
-        showActiveLabel: true,
+        labels: "active",
         compact: false,
         canEdit,
         canManage,

@@ -44,7 +44,6 @@ vi.mock("@/features/projects/components/layout/ProjectsLayout", () => ({
 vi.mock("@/features/projects/components/detail/TaskPageContent", () => ({
   TaskPageContent: () => null,
 }));
-vi.mock("@/components/layout/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/features/settings", () => ({ useShortcutHandlers: () => {} }));
 vi.mock("@/features/settings/hooks/useSettings", () => ({
   useAppearanceSettings: () => ({ taskOpenView: "panel" }),
@@ -103,7 +102,7 @@ describe("project and task routes", () => {
   });
 
   it.each(["revoked", "granted", "access_mode_changed"] as const)(
-    "revalidates full-page task and project list when parent access is %s",
+    "revalidates a full-page task when parent access is %s",
     (action) => {
       fixture.params = { taskId: "task" };
       fixture.location = { pathname: "/projects/task/task", search: "?view=page", state: null };
@@ -116,11 +115,10 @@ describe("project and task routes", () => {
       emitContentAccessChanged({ contentType: ContentType.PROJECT, contentId: "project", action });
       vi.advanceTimersByTime(500);
       expect(fixture.detail.retry).toHaveBeenCalledOnce();
-      expect(fixture.dispatch).toHaveBeenCalledOnce();
     },
   );
 
-  it("refreshes project list without refetching a task in another project", () => {
+  it("leaves a task alone when access changes on another project", () => {
     fixture.params = { taskId: "task" };
     fixture.location.search = "?view=page";
     ProjectsPage({});
@@ -135,6 +133,5 @@ describe("project and task routes", () => {
     });
     vi.advanceTimersByTime(500);
     expect(fixture.detail.retry).not.toHaveBeenCalled();
-    expect(fixture.dispatch).toHaveBeenCalledOnce();
   });
 });

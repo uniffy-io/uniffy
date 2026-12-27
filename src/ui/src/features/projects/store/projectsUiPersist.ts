@@ -11,7 +11,6 @@ const PERSISTED_KEYS = [
   "columnWidths",
   "isSidebarOpen",
   "sidebarWidth",
-  "projectScope",
 ] as const satisfies readonly (keyof ProjectsUiState)[];
 
 /** Project ids keep personal view preferences separate across organization switches. */

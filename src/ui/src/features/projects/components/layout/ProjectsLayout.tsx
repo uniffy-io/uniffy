@@ -1,15 +1,13 @@
 import { useState, useCallback, useEffect } from "react";
 import { Group, Panel } from "react-resizable-panels";
 import { PaneSeparator } from "@/components/ui/pane-separator";
-import { Kanban, SidebarSimple, SquaresFour, LockSimple, Buildings } from "@phosphor-icons/react";
+import { Kanban } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
-import { cn } from "@/shared/utils/cn";
 import { loadPanelLayout, savePanelLayout } from "@/shared/utils/panelStorage";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
-import { Drawer } from "@/components/ui/drawer";
 import { PageLoader } from "@/components/feedback/PageLoader";
 import { LAYOUT } from "@/features/projects/constants";
-import { ProjectsSidebar } from "@/features/projects/components/sidebar/ProjectsSidebar";
+import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import { ProjectHeader } from "@/features/projects/components/header/ProjectHeader";
 import { TableView } from "@/features/projects/components/views/table/TableView";
 import { BoardView } from "@/features/projects/components/views/board/BoardView";
@@ -21,14 +19,11 @@ import { TaskDetailModal } from "@/features/projects/components/detail/TaskDetai
 import { TaskDetailPanel } from "@/features/projects/components/detail/TaskDetailPanel";
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
 import { CreateTaskModal } from "@/features/projects/components/modals/CreateTaskModal";
-import { CreateProjectModal } from "@/features/projects/components/modals/CreateProjectModal";
 import { fetchSprints } from "@/features/projects/store/sprintsThunks";
 import { fetchMembers } from "@/features/admin";
 import {
   selectIsDetailPanelOpen,
-  selectIsSidebarOpen,
   selectSelectedTaskId,
-  toggleSidebar,
   closeDetailPanel,
   selectTask,
 } from "@/features/projects/store/projectsUiSlice";
@@ -41,16 +36,6 @@ import { selectActiveDefinition, selectActiveView } from "@/features/projects/st
 import { ProjectsEmptyState } from "@/features/projects/components/ProjectsEmptyState";
 import type { TaskOpenView } from "@/features/projects/utils/taskPath";
 import type { TaskDetail } from "@/features/projects/hooks/useTaskDetail";
-import {
-  CollapsibleSidebarRail,
-  type SidebarSection,
-} from "@/components/layout/CollapsibleSidebarRail";
-
-const PROJECTS_SECTIONS: SidebarSection[] = [
-  { id: "all", icon: SquaresFour, label: "All Projects" },
-  { id: "personal", icon: LockSimple, label: "Personal" },
-  { id: "organization", icon: Buildings, label: "Organization" },
-];
 
 export function ProjectsLayout({
   taskView,
@@ -60,9 +45,7 @@ export function ProjectsLayout({
   taskDetail: TaskDetail;
 }) {
   const dispatch = useAppDispatch();
-  const { isMobile, isMobileOrTablet } = useBreakpoint();
-  const isZenMode = useAppSelector((state) => state.zenMode.isActive);
-  const isSidebarOpen = useAppSelector(selectIsSidebarOpen);
+  const { isMobileOrTablet } = useBreakpoint();
   const isDetailPanelOpen = useAppSelector(selectIsDetailPanelOpen);
   const selectedTaskId = useAppSelector(selectSelectedTaskId);
   const currentProject = useAppSelector(selectCurrentProject);
@@ -73,9 +56,6 @@ export function ProjectsLayout({
   const viewKey = activeView?.id ?? viewType;
   const isCreateTaskModalOpen = useAppSelector((state) => state.projectsUi.isCreateTaskModalOpen);
   const { canEdit: canEditProject } = useProjectPermission();
-  const isCreateProjectModalOpen = useAppSelector(
-    (state) => state.projectsUi.isCreateProjectModalOpen,
-  );
 
   // A failed load falls through to the view, which reads as empty next to the error toast.
   const isFirstTaskLoad = useAppSelector((state) => {
@@ -99,26 +79,19 @@ export function ProjectsLayout({
     }
   }, [dispatch, membersFetched, membersLoading]);
 
-  const [defaultLayout] = useState(() => loadPanelLayout("projects"));
+  const [defaultLayout] = useState(() => loadPanelLayout("projects-detail"));
 
   const handleLayoutChange = useCallback((layout: Record<string, number>) => {
-    savePanelLayout("projects", layout);
+    savePanelLayout("projects-detail", layout);
   }, []);
 
-  const handleExpandSidebar = useCallback(() => {
-    dispatch(toggleSidebar());
-  }, [dispatch]);
-
-  const sidebarAsDrawer = isMobile;
   const useModalForDetail = isMobileOrTablet || taskView === "modal";
 
-  const showSidebar = !isZenMode && isSidebarOpen;
   const showDetailPanel =
     taskView !== "page" &&
     isDetailPanelOpen &&
     selectedTaskId &&
     taskDetail.task?.id === selectedTaskId;
-  const showCollapsedRail = !isZenMode && !isSidebarOpen && !sidebarAsDrawer;
 
   const handleCloseDetailPanel = () => {
     dispatch(closeDetailPanel());
@@ -127,107 +100,56 @@ export function ProjectsLayout({
 
   return (
     <>
-      <div
-        className={cn(
-          "relative flex flex-col bg-background text-foreground overflow-hidden",
-          "transition-[height] duration-300 ease-in-out",
-          isZenMode ? "h-dvh delay-150" : "h-[calc(100dvh-3rem)] delay-0",
-        )}
+      <Group
+        orientation="horizontal"
+        className="flex h-full w-full"
+        defaultLayout={defaultLayout}
+        onLayoutChange={handleLayoutChange}
       >
-        {showCollapsedRail && (
-          <div className="absolute inset-y-0 left-0 z-30 w-12">
-            <CollapsibleSidebarRail onExpand={handleExpandSidebar} sections={PROJECTS_SECTIONS}>
-              <ProjectsSidebar />
-            </CollapsibleSidebarRail>
-          </div>
-        )}
-
-        <Group
-          orientation="horizontal"
-          className="h-full w-full flex"
-          defaultLayout={defaultLayout}
-          onLayoutChange={handleLayoutChange}
+        <Panel
+          id="projects-view"
+          minSize={isMobileOrTablet ? 100 : 400}
+          className="flex flex-col overflow-hidden"
         >
-          {showSidebar && !sidebarAsDrawer && (
-            <>
-              <Panel
-                id="projects-sidebar"
-                defaultSize={isMobileOrTablet ? 200 : LAYOUT.SIDEBAR_WIDTH}
-                minSize={LAYOUT.SIDEBAR_MIN_WIDTH}
-                maxSize={LAYOUT.SIDEBAR_MAX_WIDTH}
-                className="bg-nav"
-              >
-                <ProjectsSidebar />
-              </Panel>
-
-              <PaneSeparator />
-            </>
-          )}
-
-          <Panel
-            id="projects-main"
-            minSize={isMobileOrTablet ? 100 : 400}
-            className="flex flex-col overflow-hidden"
-          >
-            {currentProject ? (
-              <div
-                className={cn(
-                  "h-full overflow-hidden bg-surface flex flex-col",
-                  showCollapsedRail && "ml-12",
+          {currentProject ? (
+            <div className="flex h-full flex-col overflow-hidden bg-surface">
+              <ProjectHeader project={currentProject} />
+              <div className="flex-1 overflow-hidden">
+                {isFirstTaskLoad ? (
+                  <PageLoader className="h-full min-h-0 bg-transparent" delayMs={150} />
+                ) : (
+                  <>
+                    {viewType === "table" && <TableView key={viewKey} />}
+                    {viewType === "board" && <BoardView key={viewKey} />}
+                    {viewType === "roadmap" && <RoadmapView key={viewKey} />}
+                    {viewType === "backlog" && <BacklogView key={viewKey} />}
+                    {viewType === "graph" && <DependencyGraphView key={viewKey} />}
+                    {viewType === "resources" && <ResourceView key={viewKey} />}
+                  </>
                 )}
-              >
-                <ProjectHeader project={currentProject} />
-                <div className="flex-1 overflow-hidden">
-                  {isFirstTaskLoad ? (
-                    <PageLoader className="h-full min-h-0 bg-transparent" delayMs={150} />
-                  ) : (
-                    <>
-                      {viewType === "table" && <TableView key={viewKey} />}
-                      {viewType === "board" && <BoardView key={viewKey} />}
-                      {viewType === "roadmap" && <RoadmapView key={viewKey} />}
-                      {viewType === "backlog" && <BacklogView key={viewKey} />}
-                      {viewType === "graph" && <DependencyGraphView key={viewKey} />}
-                      {viewType === "resources" && <ResourceView key={viewKey} />}
-                    </>
-                  )}
-                </div>
               </div>
-            ) : (
-              <div className={cn(showCollapsedRail && "ml-12")}>
-                <NoProjectSelected />
-              </div>
-            )}
-          </Panel>
-
-          {showDetailPanel && !useModalForDetail && (
-            <>
-              <PaneSeparator />
-
-              <Panel
-                id="projects-detail"
-                defaultSize={LAYOUT.DETAIL_PANEL_WIDTH}
-                minSize={LAYOUT.DETAIL_PANEL_MIN_WIDTH}
-                maxSize={LAYOUT.DETAIL_PANEL_MAX_WIDTH}
-                className="bg-background"
-              >
-                <TaskDetailPanel taskId={selectedTaskId} detail={taskDetail} view={taskView} />
-              </Panel>
-            </>
+            </div>
+          ) : (
+            <NoProjectSelected />
           )}
-        </Group>
-      </div>
+        </Panel>
 
-      {sidebarAsDrawer && (
-        <Drawer
-          open={showSidebar}
-          onClose={() => dispatch(toggleSidebar())}
-          side="left"
-          className="w-72"
-          ariaLabel="Projects sidebar"
-        >
-          <ProjectsSidebar />
-        </Drawer>
-      )}
+        {showDetailPanel && !useModalForDetail && (
+          <>
+            <PaneSeparator />
+
+            <Panel
+              id="projects-detail"
+              defaultSize={LAYOUT.DETAIL_PANEL_WIDTH}
+              minSize={LAYOUT.DETAIL_PANEL_MIN_WIDTH}
+              maxSize={LAYOUT.DETAIL_PANEL_MAX_WIDTH}
+              className="bg-background"
+            >
+              <TaskDetailPanel taskId={selectedTaskId} detail={taskDetail} view={taskView} />
+            </Panel>
+          </>
+        )}
+      </Group>
 
       {showDetailPanel && useModalForDetail && selectedTaskId && (
         <TaskDetailModal
@@ -239,28 +161,19 @@ export function ProjectsLayout({
       )}
 
       {isCreateTaskModalOpen && canEditProject && <CreateTaskModal />}
-      {isCreateProjectModalOpen && <CreateProjectModal />}
     </>
   );
 }
 
 function NoProjectSelected() {
-  const dispatch = useAppDispatch();
   const { isMobile } = useBreakpoint();
-  const isSidebarOpen = useAppSelector(selectIsSidebarOpen);
   const projects = useAppSelector(selectProjects);
 
   return (
-    <div className="flex-1 flex flex-col bg-background">
-      {isMobile && !isSidebarOpen && (
+    <div className="flex h-full flex-col bg-background">
+      {isMobile && (
         <div className="px-3 py-2">
-          <button
-            onClick={() => dispatch(toggleSidebar())}
-            className="p-1.5 rounded-md bg-transparent hover:bg-muted transition-colors"
-            title="Show sidebar"
-          >
-            <SidebarSimple size={16} className="text-primary" />
-          </button>
+          <SidebarDrawerButton />
         </div>
       )}
 

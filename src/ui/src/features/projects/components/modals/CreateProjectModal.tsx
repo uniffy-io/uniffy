@@ -2,16 +2,13 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { LockSimple, Buildings } from "@phosphor-icons/react";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { useNavigate } from "react-router-dom";
-import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
-import {
-  closeCreateProjectModal,
-  selectProjectScope,
-} from "@/features/projects/store/projectsUiSlice";
+import { closeCreateProjectModal } from "@/features/projects/store/projectsUiSlice";
 import { createProject, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
 import { ProjectIcon, type ProjectIconName } from "@/features/projects/utils/projectIcons";
 import { TagPicker, type TagPickerHandle } from "@/features/tags";
@@ -32,12 +29,11 @@ const ICON_OPTIONS: ProjectIconName[] = [
 export function CreateProjectModal() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const projectScope = useAppSelector(selectProjectScope);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [icon, setIcon] = useState<ProjectIconName>("kanban");
-  const [isOrgScope, setIsOrgScope] = useState(projectScope === "organization");
+  const [isOrgScope, setIsOrgScope] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Null until the user types a key of their own; the name-derived suggestion applies until then.
   const [manualSlug, setManualSlug] = useState<string | null>(null);
@@ -70,11 +66,11 @@ export function CreateProjectModal() {
     setName("");
     setDescription("");
     setIcon("kanban");
-    setIsOrgScope(projectScope === "organization");
+    setIsOrgScope(false);
     setManualSlug(null);
     setTagIds([]);
     dispatch(closeCreateProjectModal());
-  }, [dispatch, projectScope]);
+  }, [dispatch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

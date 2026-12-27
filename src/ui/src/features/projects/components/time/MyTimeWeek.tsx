@@ -56,7 +56,6 @@ import {
 import {
   createWorklog,
   deleteWorklog,
-  fetchTimePolicy,
   fetchTimesheet,
   fetchUserWorklogs,
   recallTimesheet,
@@ -83,6 +82,7 @@ import {
   type WeekRow,
   type WeekRowRef,
 } from "@/features/projects/utils/timeWeek";
+import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import {
   LogTimeModal,
   type LogTimePrefill,
@@ -214,11 +214,10 @@ function lockHint(sheet: Timesheet | undefined): string | undefined {
 interface MyTimeWeekProps {
   day: string;
   onDayChange: (day: string) => void;
-  headerExtra?: ReactNode;
 }
 
 /** The person's week, one row per task and one editable cell per day. */
-export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeekProps) {
+export function MyTimeWeek({ day: anchor, onDayChange }: MyTimeWeekProps) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -246,10 +245,6 @@ export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeek
   const openCellRef = useRef<HTMLButtonElement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Worklog | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    if (!policy) void dispatch(fetchTimePolicy());
-  }, [dispatch, policy]);
 
   useEffect(() => {
     void dispatch(fetchUserWorklogs({ from: days[0], to: days[6] }));
@@ -395,10 +390,8 @@ export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeek
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="my-time-week">
       <PaneHeader>
-        <PaneHeaderBar title={rangeLabel}>
-          {/* Left to right: which page, which week, where that week stands, how to see it, add. */}
-          {headerExtra}
-          {headerExtra && <HeaderDivider />}
+        <PaneHeaderBar wrap leading={<SidebarDrawerButton />} title={rangeLabel}>
+          {/* Left to right: which week, where that week stands, how to see it, add. */}
           <div className="flex items-center gap-1">
             <Button
               type="button"

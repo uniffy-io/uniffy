@@ -3,7 +3,6 @@ import { useParams, useNavigate, useSearchParams, useLocation } from "react-rout
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { useShortcutHandlers } from "@/features/settings";
-import { AppHeader } from "@/components/layout/AppHeader";
 import { PageLoader } from "@/components/feedback/PageLoader";
 import { TaskPageContent } from "@/features/projects/components/detail/TaskPageContent";
 import { OpenTaskContext } from "@/features/projects/hooks/useOpenTask";
@@ -15,8 +14,6 @@ import {
   openDetailPanel,
   closeDetailPanel,
   openCreateTaskModal,
-  openCreateProjectModal,
-  toggleSidebar,
   selectSelectedTaskId,
   selectIsDetailPanelOpen,
   openView,
@@ -24,11 +21,7 @@ import {
 } from "@/features/projects/store/projectsUiSlice";
 import { selectActiveView, selectProjectViews } from "@/features/projects/store/viewSelectors";
 import { VIEW_PARAM, nextViewParamStep } from "@/features/projects/utils/viewLinks";
-import {
-  fetchProject,
-  fetchProjects,
-  fetchProjectTasks,
-} from "@/features/projects/store/projectsThunks";
+import { fetchProject, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
 import { useContentAccessRefetch } from "@/features/notifications/hooks/useContentAccessRefetch";
 import {
@@ -46,7 +39,6 @@ import { useAppearanceSettings } from "@/features/settings/hooks/useSettings";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { WrongOrganizationNotice } from "@/features/auth/components/WrongOrganizationNotice";
 import { useContentOrganizationResolver } from "@/features/auth/hooks/useContentOrganizationResolver";
-import { cn } from "@/shared/utils/cn";
 import { buildUrn, UrnType } from "@/shared/utils/urn";
 
 interface ProjectsWorkspaceProps {
@@ -95,14 +87,13 @@ export function ProjectsPage({ fullPage = false }: { fullPage?: boolean }) {
   );
 
   useContentAccessRefetch(ContentType.PROJECT, (changes) => {
-    const accessChanges = changes.filter(
-      (change) => change.action !== "views_changed" && change.action !== "child_added",
+    const reachesTask = changes.some(
+      ({ action, contentId }) =>
+        action !== "views_changed" &&
+        action !== "child_added" &&
+        (!task || contentId === task.projectId),
     );
-    if (accessChanges.length === 0) return;
-    if (taskId && (!task || accessChanges.some((change) => change.contentId === task.projectId))) {
-      detail.retry();
-    }
-    void dispatch(fetchProjects());
+    if (taskId && reachesTask) detail.retry();
   });
 
   const ticketId = task ? (project ? `${project.slug}-${task.number}` : `#${task.number}`) : "";
@@ -149,7 +140,6 @@ function ProjectsWorkspace({ taskRoute, taskDetail }: ProjectsWorkspaceProps) {
   const isDetailPanelOpen = useAppSelector(selectIsDetailPanelOpen);
   const { canEdit } = useProjectPermission();
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
-  const isZenMode = useAppSelector((state) => state.zenMode.isActive);
 
   // The routed project is missing from a settled list, or the list itself failed to load. Either
   // way another organization of the user may hold it.
@@ -167,24 +157,14 @@ function ProjectsWorkspace({ taskRoute, taskDetail }: ProjectsWorkspaceProps) {
   const syncedRoute = useRef<TaskSelectionSync | null>(null);
 
   useShortcutHandlers({
-    "app.toggleSidebar": () => {
-      dispatch(toggleSidebar());
-    },
     "projects.newTask": () => {
       if (currentProject && canEdit) {
         dispatch(openCreateTaskModal());
       }
     },
-    "projects.newProject": () => {
-      dispatch(openCreateProjectModal());
-    },
   });
 
-  // A switch into another organization from this route resets the slice, so both run again.
-  useEffect(() => {
-    dispatch(fetchProjects());
-  }, [dispatch, organizationId]);
-
+  // A switch into another organization from this route resets the slice, so it runs again.
   useEffect(() => {
     if (projectId) {
       dispatch(setCurrentProject(projectId));
@@ -331,20 +311,16 @@ function ProjectsWorkspace({ taskRoute, taskDetail }: ProjectsWorkspaceProps) {
     navigate,
   ]);
 
-  return (
-    <>
-      <AppHeader />
-      {projectUrn && projectOrganization ? (
-        <WrongOrganizationNotice
-          urn={projectUrn}
-          organization={projectOrganization}
-          path={`${location.pathname}${location.search}`}
-          onDismiss={() => navigate("/projects", { replace: true })}
-          className={cn("bg-background", isZenMode ? "h-dvh" : "h-[calc(100dvh-3rem)]")}
-        />
-      ) : (
-        <ProjectsLayout taskView={taskRoute?.view ?? taskOpenView} taskDetail={taskDetail} />
-      )}
-    </>
-  );
+  if (projectUrn && projectOrganization) {
+    return (
+      <WrongOrganizationNotice
+        urn={projectUrn}
+        organization={projectOrganization}
+        path={`${location.pathname}${location.search}`}
+        onDismiss={() => navigate("/projects", { replace: true })}
+        className="h-full bg-background"
+      />
+    );
+  }
+  return <ProjectsLayout taskView={taskRoute?.view ?? taskOpenView} taskDetail={taskDetail} />;
 }

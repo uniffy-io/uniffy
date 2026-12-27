@@ -16,9 +16,14 @@ export const { load: loadCalendarPage, preload: preloadCalendarPage } = createRo
   () => import("@/features/calendar/pages/CalendarPage"),
 );
 
-export const { load: loadProjectsPage, preload: preloadProjectsPage } = createRouteLoader(
-  () => import("@/features/projects/pages/ProjectsPage"),
-);
+const projectsPage = createRouteLoader(() => import("@/features/projects/pages/ProjectsPage"));
+export const loadProjectsPage = projectsPage.load;
+
+/** The page is what the shell opens onto, so both downloads start together. */
+export const { load: loadProjectsShell, preload: preloadProjects } = createRouteLoader(() => {
+  projectsPage.preload();
+  return import("@/features/projects/components/layout/ProjectsShell");
+});
 
 export const { load: loadAgentsPage, preload: preloadAgentsPage } = createRouteLoader(
   () => import("@/features/agents/pages/AgentsPage"),

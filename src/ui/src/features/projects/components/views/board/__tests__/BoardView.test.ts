@@ -54,7 +54,6 @@ vi.mock("@/features/projects/store/projectsSlice", () => ({
   updateFieldDefinition: vi.fn(),
 }));
 vi.mock("@/features/projects/store/sprintsSlice", () => ({
-  selectActiveSprint: vi.fn(),
   selectSprintsForProject: vi.fn(),
 }));
 vi.mock("@/features/projects/store/projectsThunks", () => ({
@@ -141,11 +140,10 @@ function board(
     { id: "project", fieldDefinitions: definitions, slug: "PRJ" },
     "",
     { groupBy, layout: { type: "board", columnFieldId: columnField }, collapsedGroupKeys: [] },
-    null,
     [],
   ];
   const root = BoardView()!;
-  return root.props.children[1] as ReactElement<{
+  return root.props.children[0] as ReactElement<{
     onDragEnd: (event: DragEndEvent) => void;
     children: ReactNode;
   }>;

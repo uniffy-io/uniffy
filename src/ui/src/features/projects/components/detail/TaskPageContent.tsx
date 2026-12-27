@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, CaretDown, CaretUp } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { PageLoader } from "@/components/feedback/PageLoader";
-import { AppHeader } from "@/components/layout/AppHeader";
 import {
   PaneBackLink,
   PaneHeader,
@@ -31,8 +30,8 @@ import {
   taskProjectPath,
   taskUrn,
 } from "@/features/projects/utils/taskPath";
+import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import { TaskViewMenu } from "@/features/projects/components/detail/TaskViewMenu";
-import { cn } from "@/shared/utils/cn";
 
 interface TaskPageContentProps {
   taskId: string;
@@ -46,7 +45,6 @@ export function TaskPageContent({ taskId, detail, view, projectView }: TaskPageC
   const navigate = useNavigate();
   const location = useLocation();
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
-  const isZenMode = useAppSelector((state) => state.zenMode.isActive);
   const { task, project, loadFailed } = detail;
   const projectId = task?.projectId;
 
@@ -77,11 +75,6 @@ export function TaskPageContent({ taskId, detail, view, projectView }: TaskPageC
     else navigate("/projects");
   };
 
-  const shellClass = cn(
-    "flex flex-col bg-background transition-[height] duration-300",
-    isZenMode ? "h-dvh delay-150" : "h-[calc(100dvh-3rem)] delay-0",
-  );
-
   let body;
   if (loadFailed && otherOrganization) {
     body = (
@@ -107,6 +100,7 @@ export function TaskPageContent({ taskId, detail, view, projectView }: TaskPageC
             compact
             leading={
               <>
+                <SidebarDrawerButton />
                 <PaneBackLink
                   onClick={goBack}
                   className="max-w-48 shrink-0 truncate"
@@ -168,11 +162,8 @@ export function TaskPageContent({ taskId, detail, view, projectView }: TaskPageC
   }
 
   return (
-    <>
-      <AppHeader />
-      <main className={shellClass} data-testid="task-page">
-        {body}
-      </main>
-    </>
+    <main className="flex h-full flex-col bg-background" data-testid="task-page">
+      {body}
+    </main>
   );
 }

@@ -18,7 +18,6 @@ export {
   selectAllTasks,
   selectTasksMap,
   selectSubtasksByParentId,
-  selectProjectCompletion,
   selectProjectsLoading,
   selectProjectsErrors,
 } from "./projectsSlice";

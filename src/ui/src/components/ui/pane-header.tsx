@@ -25,6 +25,10 @@ interface PaneHeaderBarProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   /** Draws the seam under the bar when a controls row follows. */
   divided?: boolean;
   compact?: boolean;
+  /** The title keeps to its own width, for a bar whose controls follow it instead of facing it. */
+  fitTitle?: boolean;
+  /** Controls that do not fit drop to a second line, and the title is never cut to make room. */
+  wrap?: boolean;
 }
 
 export function PaneHeaderBar({
@@ -36,6 +40,8 @@ export function PaneHeaderBar({
   eyebrow,
   divided = false,
   compact = false,
+  fitTitle = false,
+  wrap = false,
   className,
   children,
   ...props
@@ -49,6 +55,7 @@ export function PaneHeaderBar({
         className={cn(
           "flex items-center gap-2 px-3 md:gap-3 md:px-4",
           compact ? "py-1" : "py-2 md:py-3",
+          wrap && "flex-wrap",
         )}
       >
         {leading}
@@ -56,7 +63,7 @@ export function PaneHeaderBar({
         {hideTitle ? (
           <h1 className="sr-only">{title}</h1>
         ) : (
-          <div className="min-w-0 flex-1">
+          <div className={cn(wrap ? "min-w-max" : "min-w-0", !fitTitle && "flex-1")}>
             <h1 className="flex items-center gap-2 truncate text-sm font-medium text-foreground md:text-base">
               {title}
             </h1>

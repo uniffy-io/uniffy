@@ -18,8 +18,8 @@ const ROUTE_TYPE_PRIORITY: Array<{ prefix: string; priority: SearchResultType[] 
     prefix: "/calendar",
     priority: [SearchResultType.CALENDAR_EVENT, SearchResultType.USER, SearchResultType.ROOM],
   },
+  { prefix: "/projects/portfolio", priority: [SearchResultType.PROJECT, SearchResultType.TASK] },
   { prefix: "/projects", priority: [SearchResultType.TASK, SearchResultType.PROJECT] },
-  { prefix: "/portfolio", priority: [SearchResultType.PROJECT, SearchResultType.TASK] },
   {
     prefix: "/agents",
     priority: [SearchResultType.AGENT, SearchResultType.AGENT_CHAT, SearchResultType.AGENT_FOLDER],

@@ -1,8 +1,6 @@
 import type { ViewDefinition } from "@/features/projects/types/views";
 import type { TimeReportState } from "@/features/projects/types/time";
 
-export type ProjectScope = "all" | "personal" | "organization";
-
 export interface LoadingState {
   projects: boolean;
   tasks: boolean;
@@ -51,6 +49,8 @@ export interface ProjectsUiState {
 
   isDetailPanelOpen: boolean;
   isSidebarOpen: boolean;
+  /** Transient: phones show the tree in a drawer, shut until asked for. */
+  isSidebarDrawerOpen: boolean;
   sidebarWidth: number;
 
   isCreateProjectModalOpen: boolean;
@@ -59,8 +59,6 @@ export interface ProjectsUiState {
   editingCell: { taskId: string; fieldId: string } | null;
 
   focusedCell: { taskId: string; fieldId: string } | null;
-
-  projectScope: ProjectScope;
 
   /** Transient: a search never belongs to a view and never makes one dirty. */
   searchQuery: string;
@@ -86,6 +84,7 @@ export const initialProjectsUiState: ProjectsUiState = {
 
   isDetailPanelOpen: false,
   isSidebarOpen: true,
+  isSidebarDrawerOpen: false,
   sidebarWidth: 280,
 
   isCreateProjectModalOpen: false,
@@ -94,8 +93,6 @@ export const initialProjectsUiState: ProjectsUiState = {
   editingCell: null,
 
   focusedCell: null,
-
-  projectScope: "all",
 
   searchQuery: "",
 

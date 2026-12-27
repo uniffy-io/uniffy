@@ -1,5 +1,7 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { RootState } from "@/app/store";
+import { ApprovalsInbox } from "@/features/projects/components/time/ApprovalsInbox";
+import { MyTimeWeek } from "@/features/projects/components/time/MyTimeWeek";
 import { MyTimePage } from "@/features/projects/pages/MyTimePage";
 import { initialTimeState } from "@/features/projects/store/timeSlice";
 
@@ -10,60 +12,64 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useEffect: () => {},
+  useMemo: (fn: () => unknown) => fn(),
 }));
 vi.mock("react-router-dom", () => ({
   useSearchParams: () => [fixture.params, fixture.setSearchParams],
+  useLocation: () => ({ pathname: "/projects/time", search: `?${fixture.params}` }),
 }));
 vi.mock("@/app/hooks", () => ({
   useAppSelector: (select: (state: RootState) => unknown) => select(fixture.state),
-  useAppDispatch: () => vi.fn(),
 }));
-vi.mock("@/components/layout/AppHeader", () => ({ AppHeader: () => null }));
 vi.mock("@/shared/hooks/useDocumentTitle", () => ({ useDocumentTitle: () => {} }));
 vi.mock("@/features/projects/components/time/MyTimeWeek", () => ({ MyTimeWeek: () => null }));
 vi.mock("@/features/projects/components/time/ApprovalsInbox", () => ({
   ApprovalsInbox: () => null,
 }));
 
+function open(params: string) {
+  fixture.params = new URLSearchParams(params);
+  return MyTimePage();
+}
+
+const reviewer = {
+  time: {
+    ...initialTimeState,
+    policy: { enabled: true, approvalsEnabled: true },
+    reviewEligibility: { eligible: true, loaded: true, loading: false },
+  },
+} as unknown as RootState;
+
+beforeEach(() => {
+  fixture.state = { time: initialTimeState } as RootState;
+});
+
 it("updates the visible week from notification URLs without discarding week drafts", () => {
-  fixture.state = { time: initialTimeState, zenMode: { isActive: false } } as RootState;
-  fixture.params = new URLSearchParams("day=2026-10-26");
-  const current = MyTimePage().props.children[1].props.children;
-  fixture.params = new URLSearchParams("day=2026-10-19");
-  const historical = MyTimePage().props.children[1].props.children;
+  const current = open("day=2026-10-26");
+  const historical = open("day=2026-10-19");
   expect(historical.props.day).toBe("2026-10-19");
   expect(historical.type).toBe(current.type);
   expect(historical.key).toBe(current.key);
 });
 
 it("stores week navigation in the return URL and restores it on remount", () => {
-  fixture.state = { time: initialTimeState, zenMode: { isActive: false } } as RootState;
-  fixture.params = new URLSearchParams("tab=week");
-  const week = MyTimePage().props.children[1].props.children;
-  week.props.onDayChange("2026-10-26");
+  open("tab=week").props.onDayChange("2026-10-26");
   const [params, options] = fixture.setSearchParams.mock.lastCall!;
   expect(params.get("tab")).toBe("week");
   expect(params.get("day")).toBe("2026-10-26");
   expect(options).toEqual({ replace: true });
-  fixture.params = new URLSearchParams(params.toString());
-  const restored = MyTimePage().props.children[1].props.children;
-  expect(restored.props.day).toBe("2026-10-26");
+  expect(open(params.toString()).props.day).toBe("2026-10-26");
 });
 
 it("passes changed notification periods to the still-visible approvals inbox", () => {
-  fixture.state = {
-    time: {
-      ...initialTimeState,
-      policy: { approvalsEnabled: true },
-      reviewEligibility: { eligible: true, loaded: true, loading: false },
-    },
-    zenMode: { isActive: false },
-  } as RootState;
-  fixture.params = new URLSearchParams("tab=approvals&period=2026-10-26");
-  const current = MyTimePage().props.children[1].props.children;
-  fixture.params = new URLSearchParams("tab=approvals&period=2026-10-19");
-  const historical = MyTimePage().props.children[1].props.children;
+  fixture.state = reviewer;
+  const current = open("tab=approvals&period=2026-10-26");
+  const historical = open("tab=approvals&period=2026-10-19");
+  expect(current.type).toBe(ApprovalsInbox);
   expect(historical.type).toBe(current.type);
   expect(historical.props.initialDay).toBe("2026-10-19");
+});
+
+it("answers an approvals link with the week for someone who reviews nobody", () => {
+  expect(open("tab=approvals").type).toBe(MyTimeWeek);
 });
