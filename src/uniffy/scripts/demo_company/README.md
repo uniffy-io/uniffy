@@ -19,6 +19,12 @@ starts see the sentinel and exit in a second. `./manage.py stack reset-data`
 wipes the sentinel with the rest of the data and starts the seeder again, so
 a fresh database always comes back populated.
 
+With billing on (`STRIPE_API_KEY` set), a new organization starts on the Free
+plan, whose member cap is far below the roster. The seeder then grants the
+organization extra members as special terms, the same way an operator does on
+`/platform/billing`. The organization stays on Free, so Checkout can still be
+tested on it.
+
 ```bash
 ./manage.py logs -s seeder                     # watch a seeding run
 
