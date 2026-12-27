@@ -6,7 +6,15 @@ import {
   setSprintsForProject,
   sprintsReducer,
 } from "@/features/projects/store/sprintsSlice";
-import type { Sprint } from "@/features/projects/types/project";
+import {
+  projectsReducer,
+  selectAllTasks,
+  selectSubtasksByParent,
+  selectTasksForProject,
+} from "@/features/projects/store/projectsSlice";
+import { fetchActivities } from "@/features/projects/store/projectsThunks";
+import type { Sprint, Task } from "@/features/projects/types/project";
+import { makeTask } from "@/features/projects/utils/__tests__/taskFixtures";
 
 function sprint(id: string, sortOrder: number): Sprint {
   return {
@@ -60,5 +68,45 @@ describe("selectSprintsForProject", () => {
     expect(empty).toEqual([]);
     expect(selectSprintsForProject("project-1")(state)).toHaveLength(2);
     expect(selectSprintsForProject("project-2")(state)).toBe(empty);
+  });
+});
+
+describe("task list selectors", () => {
+  const initial = projectsReducer(undefined, { type: "@@init" });
+  const withTasks = (tasks: Task[]) => ({
+    ...initial,
+    tasks: Object.fromEntries(tasks.map((task) => [task.id, task])),
+  });
+  const root = (projects: ReturnType<typeof projectsReducer>) =>
+    ({ projects }) as unknown as RootState;
+
+  it("keep their arrays when the slice changes but no task does", () => {
+    const loaded = withTasks([makeTask({ id: "a", projectId: "p" })]);
+    const selectProject = selectTasksForProject("p");
+    const all = selectAllTasks(root(loaded));
+    const own = selectProject(root(loaded));
+
+    const unrelated = projectsReducer(
+      loaded,
+      fetchActivities.fulfilled({ taskId: "a", activities: [] }, "request", "a"),
+    );
+    expect(unrelated).not.toBe(loaded);
+    expect(selectAllTasks(root(unrelated))).toBe(all);
+    expect(selectProject(root(unrelated))).toBe(own);
+  });
+
+  it("index live subtasks by parent in number order", () => {
+    const byParent = selectSubtasksByParent(
+      root(
+        withTasks([
+          makeTask({ id: "late", parentId: "epic", number: 9 }),
+          makeTask({ id: "gone", parentId: "epic", number: 3, deletedAt: "2026-12-01T00:00:00Z" }),
+          makeTask({ id: "early", parentId: "epic", number: 2 }),
+          makeTask({ id: "epic", number: 1 }),
+        ]),
+      ),
+    );
+    expect(byParent.get("epic")?.map((task) => task.id)).toEqual(["early", "late"]);
+    expect(byParent.has("early")).toBe(false);
   });
 });

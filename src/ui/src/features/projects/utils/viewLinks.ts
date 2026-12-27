@@ -23,6 +23,8 @@ interface ViewParamState {
 export interface SettledViewParam {
   projectId: string;
   param: string | null;
+  /** Set while a write is on its way: the value the URL shows until it lands. */
+  replacing?: string | null;
 }
 
 /** URL changes take priority over the remembered view within each project. */
@@ -31,6 +33,18 @@ export function nextViewParamStep(state: ViewParamState): {
   settled: SettledViewParam;
 } {
   const { projectId, param, settled, activeViewId, viewIds } = state;
+  const write = (viewId: string) => ({
+    step: { kind: "write", viewId } as const,
+    settled: { projectId, param: viewId, replacing: param },
+  });
+  // The router renders a write later than the store, so the old value is not a navigation yet.
+  const isWritePending =
+    settled?.projectId === projectId && settled.replacing === param && settled.param !== param;
+  if (isWritePending) {
+    return activeViewId !== null && activeViewId !== settled.param
+      ? write(activeViewId)
+      : { step: { kind: "none" }, settled };
+  }
   if (
     (projectId !== settled?.projectId || param !== settled.param) &&
     param !== null &&
@@ -42,10 +56,7 @@ export function nextViewParamStep(state: ViewParamState): {
     };
   }
   if (activeViewId !== null && activeViewId !== param) {
-    return {
-      step: { kind: "write", viewId: activeViewId },
-      settled: { projectId, param: activeViewId },
-    };
+    return write(activeViewId);
   }
   return { step: { kind: "none" }, settled: { projectId, param } };
 }

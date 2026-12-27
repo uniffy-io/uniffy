@@ -119,7 +119,6 @@ describe("definitionsEqual", () => {
     const a = emptyDefinition("table");
     const b = {
       collapsedGroupKeys: [],
-      columnWidths: [],
       visibleFields: [],
       groupBy: null,
       sort: [],

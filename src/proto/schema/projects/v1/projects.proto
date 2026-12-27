@@ -448,12 +448,9 @@ message GraphLayout {
 
 message ResourcesLayout {}
 
-message ColumnWidth {
-  TaskFieldRef field = 1;
-  int32 width = 2;
-}
-
 message ViewDefinition {
+  reserved 11;
+  reserved "column_widths";
   oneof layout {
     TableLayout table = 1;
     BoardLayout board = 2;
@@ -466,7 +463,6 @@ message ViewDefinition {
   repeated TaskSort sort = 8;
   optional TaskGroupBy group_by = 9;
   repeated TaskFieldRef visible_fields = 10;
-  repeated ColumnWidth column_widths = 11;
   repeated string collapsed_group_keys = 12;
 }
 

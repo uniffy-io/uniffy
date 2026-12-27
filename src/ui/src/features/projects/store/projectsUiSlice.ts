@@ -4,7 +4,7 @@ import type { HistoryEntry, ProjectScope } from "@/features/projects/types/ui";
 import type { ViewDefinition } from "@/features/projects/types/views";
 import type { TimeReportState } from "@/features/projects/types/time";
 import { initialProjectsUiState } from "@/features/projects/types/ui";
-import { deleteTasks } from "@/features/projects/store/projectsThunks";
+import { deleteTasks, deleteViewThunk } from "@/features/projects/store/projectsThunks";
 import { definitionsEqual } from "@/features/projects/utils/viewDraft";
 import { AUTH_ACTION_TYPES } from "@/features/auth/store/authActions";
 
@@ -99,6 +99,28 @@ export const projectsUiSlice = createSlice({
       const { projectId, taskId } = action.payload;
       const expanded = state.outlineExpanded[projectId] ?? [];
       if (!expanded.includes(taskId)) state.outlineExpanded[projectId] = [...expanded, taskId];
+    },
+
+    setColumnWidth: (
+      state,
+      action: PayloadAction<ViewKey & { columnKey: string; width: number }>,
+    ) => {
+      const { projectId, viewId, columnKey, width } = action.payload;
+      const views = state.columnWidths[projectId];
+      state.columnWidths[projectId] = {
+        ...views,
+        [viewId]: { ...views?.[viewId], [columnKey]: Math.round(width) },
+      };
+    },
+
+    /** A copied view opens with the widths its source shows. */
+    copyColumnWidths: (
+      state,
+      action: PayloadAction<{ projectId: string; fromViewId: string; toViewId: string }>,
+    ) => {
+      const { projectId, fromViewId, toViewId } = action.payload;
+      const views = state.columnWidths[projectId];
+      if (views?.[fromViewId]) views[toViewId] = { ...views[fromViewId] };
     },
 
     // The task open in the detail panel and the checkbox selection are independent:
@@ -204,7 +226,15 @@ export const projectsUiSlice = createSlice({
       state.viewDrafts = {};
       state.viewSaveRequests = {};
       state.outlineExpanded = {};
+      state.columnWidths = {};
       state.searchQuery = "";
+    });
+    builder.addCase(deleteViewThunk.fulfilled, (state, action) => {
+      const { projectId, viewId } = action.payload;
+      const views = state.columnWidths[projectId];
+      if (!views) return;
+      delete views[viewId];
+      if (Object.keys(views).length === 0) delete state.columnWidths[projectId];
     });
     builder.addCase(deleteTasks.fulfilled, (state, action) => {
       const deleted = new Set(action.payload);
@@ -228,6 +258,8 @@ export const {
   finishViewSave,
   toggleOutlineRow,
   expandOutlineRow,
+  setColumnWidth,
+  copyColumnWidths,
   selectTask,
   toggleTaskSelection,
   selectAllTasks,

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { CaretDown, CaretRight } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
@@ -12,6 +13,8 @@ import {
 } from "@/features/projects/components/views/GroupHeaderLabel";
 import { BoardColumn } from "@/features/projects/components/views/board/BoardColumn";
 import { buildLaneDropId } from "@/features/projects/components/views/board/boardDropIds";
+
+const NO_TASKS: Task[] = [];
 
 export interface BoardColumnSpec {
   key: string;
@@ -31,15 +34,14 @@ interface BoardSwimlaneProps {
   statusOptions: SelectOption[];
   priorityOptions: SelectOption[];
   onTaskClick: (taskId: string) => void;
-  onAddTask?: () => void;
   projectSlug: string;
   reparentHintActive: boolean;
   activeDragTaskId: string | null;
   collapsed: boolean;
-  onToggleCollapse: () => void;
+  onToggleCollapse: (laneKey: string) => void;
 }
 
-export function BoardSwimlane({
+export const BoardSwimlane = memo(function BoardSwimlane({
   group,
   epic,
   columns,
@@ -50,7 +52,6 @@ export function BoardSwimlane({
   statusOptions,
   priorityOptions,
   onTaskClick,
-  onAddTask,
   projectSlug,
   reparentHintActive,
   activeDragTaskId,
@@ -67,7 +68,7 @@ export function BoardSwimlane({
     <div className="flex flex-col mb-3 last:mb-0">
       <button
         type="button"
-        onClick={onToggleCollapse}
+        onClick={() => onToggleCollapse(group.key)}
         aria-expanded={!collapsed}
         className="flex items-center gap-2 px-3 min-h-11 md:min-h-9 touch:min-h-11 py-2 bg-muted/60 hover:bg-muted rounded-md text-left transition-colors"
       >
@@ -119,25 +120,23 @@ export function BoardSwimlane({
               key={column.key}
               label={column.label}
               paint={column.paint}
-              tasks={tasksByColumn.get(column.key) ?? []}
+              tasks={tasksByColumn.get(column.key) ?? NO_TASKS}
               dropDisabled={sameFieldAxes && group.key !== column.key}
               priorityOptions={priorityOptions}
               onTaskClick={onTaskClick}
-              onAddTask={onAddTask}
               projectSlug={projectSlug}
               reparentHintActive={reparentHintActive}
               activeDragTaskId={activeDragTaskId}
               dropId={buildLaneDropId(group.key, column.key)}
               laneKey={group.key}
-              showHeader={false}
-              showFooter={false}
+              inLane
             />
           ))}
         </div>
       )}
     </div>
   );
-}
+});
 
 export function SwimlaneColumnHeaderRow({ columns }: { columns: BoardColumnSpec[] }) {
   const { isMobile } = useBreakpoint();

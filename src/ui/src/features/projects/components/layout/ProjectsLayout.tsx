@@ -7,6 +7,7 @@ import { cn } from "@/shared/utils/cn";
 import { loadPanelLayout, savePanelLayout } from "@/shared/utils/panelStorage";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { Drawer } from "@/components/ui/drawer";
+import { PageLoader } from "@/components/feedback/PageLoader";
 import { LAYOUT } from "@/features/projects/constants";
 import { ProjectsSidebar } from "@/features/projects/components/sidebar/ProjectsSidebar";
 import { ProjectHeader } from "@/features/projects/components/header/ProjectHeader";
@@ -31,7 +32,11 @@ import {
   closeDetailPanel,
   selectTask,
 } from "@/features/projects/store/projectsUiSlice";
-import { selectCurrentProject, selectProjects } from "@/features/projects/store/projectsSlice";
+import {
+  selectCurrentProject,
+  selectProjects,
+  selectTaskListLoadedIds,
+} from "@/features/projects/store/projectsSlice";
 import { selectActiveDefinition, selectActiveView } from "@/features/projects/store/viewSelectors";
 import { ProjectsEmptyState } from "@/features/projects/components/ProjectsEmptyState";
 import type { TaskOpenView } from "@/features/projects/utils/taskPath";
@@ -71,6 +76,12 @@ export function ProjectsLayout({
   const isCreateProjectModalOpen = useAppSelector(
     (state) => state.projectsUi.isCreateProjectModalOpen,
   );
+
+  // A failed load falls through to the view, which reads as empty next to the error toast.
+  const isFirstTaskLoad = useAppSelector((state) => {
+    if (!currentProjectId || state.projects.errors.tasks !== null) return false;
+    return !selectTaskListLoadedIds(state)[currentProjectId];
+  });
 
   // Fetch sprints whenever the current project changes
   useEffect(() => {
@@ -167,12 +178,18 @@ export function ProjectsLayout({
               >
                 <ProjectHeader project={currentProject} />
                 <div className="flex-1 overflow-hidden">
-                  {viewType === "table" && <TableView key={viewKey} />}
-                  {viewType === "board" && <BoardView key={viewKey} />}
-                  {viewType === "roadmap" && <RoadmapView key={viewKey} />}
-                  {viewType === "backlog" && <BacklogView key={viewKey} />}
-                  {viewType === "graph" && <DependencyGraphView key={viewKey} />}
-                  {viewType === "resources" && <ResourceView key={viewKey} />}
+                  {isFirstTaskLoad ? (
+                    <PageLoader className="h-full min-h-0 bg-transparent" delayMs={150} />
+                  ) : (
+                    <>
+                      {viewType === "table" && <TableView key={viewKey} />}
+                      {viewType === "board" && <BoardView key={viewKey} />}
+                      {viewType === "roadmap" && <RoadmapView key={viewKey} />}
+                      {viewType === "backlog" && <BacklogView key={viewKey} />}
+                      {viewType === "graph" && <DependencyGraphView key={viewKey} />}
+                      {viewType === "resources" && <ResourceView key={viewKey} />}
+                    </>
+                  )}
                 </div>
               </div>
             ) : (

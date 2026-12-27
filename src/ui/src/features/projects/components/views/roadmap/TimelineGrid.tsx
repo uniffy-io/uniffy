@@ -1,153 +1,74 @@
-import { useRef, useEffect, useMemo } from "react";
+import { memo, useMemo, type Ref } from "react";
 import { parseISO } from "date-fns";
 import { cn } from "@/shared/utils/cn";
-import { LAYOUT } from "../../../constants";
-import type { ZoomLevel, TimelineColumn } from "../../../utils/ganttPositioning";
-import { COLUMN_WIDTHS, dateToPixelX } from "../../../utils/ganttPositioning";
-import type { Sprint } from "../../../types";
+import { LAYOUT } from "@/features/projects/constants";
+import {
+  COLUMN_WIDTHS,
+  dateToPixelX,
+  type TimelineColumn,
+  type ZoomLevel,
+} from "@/features/projects/utils/ganttPositioning";
+import type { RowWindow } from "@/features/projects/utils/rowWindow";
+import type { Sprint } from "@/features/projects/types";
 
 interface TimelineGridProps {
   columns: TimelineColumn[];
   zoom: ZoomLevel;
-  rowCount: number;
-  scrollLeft: number;
-  onScroll: (scrollLeft: number) => void;
-  onScrollTop: (scrollTop: number) => void;
-  /** External ref for the scroll container - allows parent to directly scroll */
-  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  rowWindow: RowWindow;
+  scrollerRef: Ref<HTMLDivElement>;
+  /** The element the roadmap shifts to mirror the horizontal scroll. */
+  headerRef: Ref<HTMLDivElement>;
   children: React.ReactNode;
   /** Sprints to render as boundary lines on the timeline */
-  sprints?: Sprint[];
-  /** Start date of the timeline view (needed for sprint line positioning) */
-  timelineStart?: Date;
+  sprints: Sprint[];
+  timelineStart: Date;
 }
 
 export function TimelineGrid({
   columns,
   zoom,
-  rowCount,
-  scrollLeft,
-  onScroll,
-  onScrollTop,
-  scrollContainerRef,
+  rowWindow,
+  scrollerRef,
+  headerRef,
   children,
   sprints,
   timelineStart,
 }: TimelineGridProps) {
-  const internalRef = useRef<HTMLDivElement>(null);
-  const scrollRef = scrollContainerRef ?? internalRef;
   const columnWidth = COLUMN_WIDTHS[zoom];
   const totalWidth = columns.length * columnWidth;
 
-  // Handle scroll events (both horizontal and vertical)
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    onScroll(e.currentTarget.scrollLeft);
-    onScrollTop(e.currentTarget.scrollTop);
-  };
-
-  // Sync horizontal scroll position from parent
-  useEffect(() => {
-    if (scrollRef.current && Math.abs(scrollRef.current.scrollLeft - scrollLeft) > 1) {
-      scrollRef.current.scrollLeft = scrollLeft;
-    }
-  }, [scrollLeft, scrollRef]);
-
-  // Group columns for top header row: by year for month zoom, by month otherwise
-  const topGroups =
-    zoom === "month"
-      ? groupColumnsByYear(columns, columnWidth)
-      : groupColumnsByMonth(columns, columnWidth);
-
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {/* Header with month and day labels */}
-      <div className="shrink-0 bg-muted/50">
-        {/* Month row */}
-        <div
-          className="flex border-b border-border"
-          style={{ height: LAYOUT.ROADMAP_ROW_HEIGHT / 2 }}
-        >
-          <div
-            className="flex"
-            style={{
-              width: totalWidth,
-              transform: `translateX(-${scrollLeft}px)`,
-            }}
-          >
-            {topGroups.map((group) => (
-              <div
-                key={group.key}
-                className="flex items-center justify-center text-xs font-medium text-muted-foreground border-r border-border"
-                style={{ width: group.width }}
-              >
-                {group.label}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Day/Week row */}
-        <div
-          className="flex border-b border-border"
-          style={{ height: LAYOUT.ROADMAP_ROW_HEIGHT / 2 }}
-        >
-          <div
-            className="flex"
-            style={{
-              width: totalWidth,
-              transform: `translateX(-${scrollLeft}px)`,
-            }}
-          >
-            {columns.map((column, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "flex items-center justify-center text-xs border-r border-border",
-                  column.isToday && "bg-primary/10 font-semibold text-primary",
-                  zoom === "day" && column.isWeekend && !column.isToday && "bg-muted/30",
-                )}
-                style={{ width: columnWidth }}
-              >
-                {column.label}
-              </div>
-            ))}
-          </div>
+      <div className="shrink-0 overflow-hidden bg-muted/50">
+        <div ref={headerRef} style={{ width: totalWidth }}>
+          <TimelineHeader columns={columns} zoom={zoom} />
         </div>
       </div>
 
       {/* Grid body with task bars */}
-      <div ref={scrollRef} className="flex-1 overflow-auto" onScroll={handleScroll}>
+      <div ref={scrollerRef} className="flex-1 overflow-auto">
         <div className="relative" style={{ width: totalWidth }}>
-          {/* Vertical grid lines */}
-          <div className="absolute inset-0 flex pointer-events-none">
-            {columns.map((column, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "border-r border-border h-full",
-                  zoom === "day" && column.isWeekend && "bg-muted/20",
-                )}
-                style={{ width: columnWidth }}
-              />
-            ))}
-          </div>
+          <ColumnLines columns={columns} zoom={zoom} />
 
           {/* Horizontal row lines */}
           <div className="absolute inset-0 pointer-events-none">
-            {Array.from({ length: rowCount }).map((_, index) => (
-              <div
-                key={index}
-                className="absolute inset-x-0 h-px bg-border"
-                style={{ top: (index + 1) * LAYOUT.ROADMAP_ROW_HEIGHT - 1 }}
-              />
-            ))}
+            {Array.from({ length: rowWindow.end - rowWindow.start }, (_, offset) => {
+              const index = rowWindow.start + offset;
+              return (
+                <div
+                  key={index}
+                  className="absolute inset-x-0 h-px bg-border"
+                  style={{ top: (index + 1) * LAYOUT.ROADMAP_ROW_HEIGHT - 1 }}
+                />
+              );
+            })}
           </div>
 
           {/* Today marker */}
           <TodayMarker columns={columns} columnWidth={columnWidth} />
 
           {/* Sprint boundary lines */}
-          {sprints && timelineStart && sprints.length > 0 && (
+          {sprints.length > 0 && (
             <SprintBoundaryLines sprints={sprints} timelineStart={timelineStart} zoom={zoom} />
           )}
 
@@ -158,6 +79,77 @@ export function TimelineGrid({
     </div>
   );
 }
+
+interface TimelineColumnsProps {
+  columns: TimelineColumn[];
+  zoom: ZoomLevel;
+}
+
+const TimelineHeader = memo(function TimelineHeader({ columns, zoom }: TimelineColumnsProps) {
+  const columnWidth = COLUMN_WIDTHS[zoom];
+  // Group columns for top header row: by year for month zoom, by month otherwise
+  const topGroups =
+    zoom === "month"
+      ? groupColumnsByYear(columns, columnWidth)
+      : groupColumnsByMonth(columns, columnWidth);
+
+  return (
+    <>
+      {/* Month row */}
+      <div
+        className="flex border-b border-border"
+        style={{ height: LAYOUT.ROADMAP_ROW_HEIGHT / 2 }}
+      >
+        {topGroups.map((group) => (
+          <div
+            key={group.key}
+            className="shrink-0 flex items-center justify-center text-xs font-medium text-muted-foreground border-r border-border"
+            style={{ width: group.width }}
+          >
+            {group.label}
+          </div>
+        ))}
+      </div>
+
+      {/* Day/Week row */}
+      <div
+        className="flex border-b border-border"
+        style={{ height: LAYOUT.ROADMAP_ROW_HEIGHT / 2 }}
+      >
+        {columns.map((column, index) => (
+          <div
+            key={index}
+            className={cn(
+              "shrink-0 flex items-center justify-center text-xs border-r border-border",
+              column.isToday && "bg-primary/10 font-semibold text-primary",
+              zoom === "day" && column.isWeekend && !column.isToday && "bg-muted/30",
+            )}
+            style={{ width: columnWidth }}
+          >
+            {column.label}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+});
+
+const ColumnLines = memo(function ColumnLines({ columns, zoom }: TimelineColumnsProps) {
+  return (
+    <div className="absolute inset-0 flex pointer-events-none">
+      {columns.map((column, index) => (
+        <div
+          key={index}
+          className={cn(
+            "border-r border-border h-full",
+            zoom === "day" && column.isWeekend && "bg-muted/20",
+          )}
+          style={{ width: COLUMN_WIDTHS[zoom] }}
+        />
+      ))}
+    </div>
+  );
+});
 
 interface TodayMarkerProps {
   columns: TimelineColumn[];

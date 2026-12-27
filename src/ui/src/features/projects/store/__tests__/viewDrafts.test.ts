@@ -13,19 +13,22 @@ import { AUTH_ACTION_TYPES } from "@/features/auth/store/authActions";
 import type { Project } from "@/features/projects/types/project";
 import type { ViewConfig, ViewDefinition, ViewType } from "@/features/projects/types/views";
 import { projectsReducer } from "@/features/projects/store/projectsSlice";
+import { deleteViewThunk } from "@/features/projects/store/projectsThunks";
 import {
+  copyColumnWidths,
   openView,
   projectsUiReducer,
+  setColumnWidth,
   setSearchQuery,
 } from "@/features/projects/store/projectsUiSlice";
 import {
   selectActiveDefinition,
   selectActiveView,
+  selectColumnWidths,
   selectDirtyViewIds,
   selectIsActiveViewDirty,
 } from "@/features/projects/store/viewSelectors";
 import {
-  setDraftColumnWidth,
   setDraftFilter,
   setDraftGroupBy,
   setDraftLayout,
@@ -123,10 +126,9 @@ describe("view drafts", () => {
     expect(state().projectsUi.viewDrafts).toEqual({});
   });
 
-  it("keeps each view's own widths, sort, grouping and collapsed groups", () => {
+  it("keeps each view's own sort, grouping and collapsed groups", () => {
     const { dispatch, state } = makeStore();
     dispatch(openView({ projectId: "a", viewId: "view_table" }));
-    dispatch(setDraftColumnWidth("a", fieldRef("field_title"), 420));
     dispatch(
       setDraftGroupBy("a", {
         field: pseudoRef(TaskPseudoField.SPRINT),
@@ -142,7 +144,6 @@ describe("view drafts", () => {
 
     dispatch(openView({ projectId: "a", viewId: "view_table" }));
     const table = selectActiveDefinition("a")(state());
-    expect(table.columnWidths).toEqual([{ field: fieldRef("field_title"), width: 420 }]);
     expect(table.sort).toEqual(SORTED_TABLE.sort);
     expect(table.collapsedGroupKeys).toEqual(["sprint-1"]);
     expect(selectDirtyViewIds("a")(state())).toEqual(["view_table", "view_board"]);
@@ -162,13 +163,11 @@ describe("view drafts", () => {
     expect(selectIsActiveViewDirty("a")(state())).toBe(false);
   });
 
-  it("clamps widths to what a save accepts and ignores a layout of another type", () => {
+  it("ignores a layout of another type", () => {
     const { dispatch, state } = makeStore();
     dispatch(openView({ projectId: "a", viewId: "view_table" }));
-    dispatch(setDraftColumnWidth("a", fieldRef("field_title"), 5));
     dispatch(setDraftLayout("a", { type: "roadmap", zoom: RoadmapZoom.DAY }));
     const definition = selectActiveDefinition("a")(state());
-    expect(definition.columnWidths[0].width).toBe(40);
     expect(definition.layout.type).toBe("table");
   });
 
@@ -185,6 +184,45 @@ describe("view drafts", () => {
     dispatch({ type: AUTH_ACTION_TYPES.LOGOUT });
     expect(state().projectsUi.viewDrafts).toEqual({});
     expect(state().projectsUi.activeViewIds).toEqual({});
+  });
+});
+
+describe("column widths", () => {
+  const resize = (viewId: string, width: number, columnKey = "field_title") =>
+    setColumnWidth({ projectId: "a", viewId, columnKey, width });
+
+  it("never ask for a save", () => {
+    const { dispatch, state } = makeStore();
+    dispatch(openView({ projectId: "a", viewId: "view_table" }));
+    dispatch(resize("view_table", 420.4));
+    expect(selectColumnWidths("a", "view_table")(state())).toEqual({ field_title: 420 });
+    expect(selectIsActiveViewDirty("a")(state())).toBe(false);
+    expect(state().projectsUi.viewDrafts).toEqual({});
+  });
+
+  it("belong to one view, and a copy of the view starts with them", () => {
+    const { dispatch, state } = makeStore();
+    dispatch(resize("view_table", 420));
+    expect(selectColumnWidths("a", "view_board")(state())).toEqual({});
+    expect(selectColumnWidths("b", "view_table")(state())).toEqual({});
+
+    dispatch(copyColumnWidths({ projectId: "a", fromViewId: "view_table", toViewId: "copy" }));
+    dispatch(resize("view_table", 200, "__id__"));
+    expect(selectColumnWidths("a", "copy")(state())).toEqual({ field_title: 420 });
+  });
+
+  it("survive a reload, and go with a deleted view or the signed out person", () => {
+    const { dispatch, state } = makeStore();
+    dispatch(resize("view_table", 420));
+    dispatch(resize("view_board", 300));
+    const stored = JSON.parse(JSON.stringify(persistedProjectsUi(state().projectsUi)));
+    expect(rehydrateProjectsUi(stored).columnWidths).toEqual(state().projectsUi.columnWidths);
+
+    const deleted = { projectId: "a", viewId: "view_table" };
+    dispatch(deleteViewThunk.fulfilled(deleted, "request", deleted));
+    expect(state().projectsUi.columnWidths).toEqual({ a: { view_board: { field_title: 300 } } });
+    dispatch({ type: AUTH_ACTION_TYPES.LOGOUT });
+    expect(state().projectsUi.columnWidths).toEqual({});
   });
 });
 

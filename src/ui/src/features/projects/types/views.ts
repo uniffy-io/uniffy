@@ -75,18 +75,12 @@ export type ViewLayout =
   | { type: "graph"; hideParentEdges: boolean }
   | { type: "resources" };
 
-export interface ViewColumnWidth {
-  field: ViewFieldRef;
-  width: number;
-}
-
 export interface ViewDefinition {
   layout: ViewLayout;
   filter: ViewFilterGroup | null;
   sort: ViewSortKey[];
   groupBy: ViewGroupBy | null;
   visibleFields: ViewFieldRef[];
-  columnWidths: ViewColumnWidth[];
   collapsedGroupKeys: string[];
 }
 

@@ -190,12 +190,6 @@ export function protoViewDefinitionToFrontend(
         : null;
     })(),
     visibleFields: proto.visibleFields.map(fieldRefFromProto).filter(isPresent),
-    columnWidths: proto.columnWidths
-      .map((column) => {
-        const field = fieldRefFromProto(column.field);
-        return field ? { field, width: column.width } : null;
-      })
-      .filter(isPresent),
     collapsedGroupKeys: [...proto.collapsedGroupKeys],
   };
 }
@@ -313,10 +307,6 @@ export function frontendViewDefinitionToProto(definition: ViewDefinition): Proto
         }
       : undefined,
     visibleFields: definition.visibleFields.map(fieldRefToProto),
-    columnWidths: definition.columnWidths.map((column) => ({
-      field: fieldRefToProto(column.field),
-      width: column.width,
-    })),
     collapsedGroupKeys: [...definition.collapsedGroupKeys],
   });
 }

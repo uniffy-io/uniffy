@@ -8,6 +8,7 @@ const PERSISTED_KEYS = [
   "viewTabOrder",
   "viewDrafts",
   "outlineExpanded",
+  "columnWidths",
   "isSidebarOpen",
   "sidebarWidth",
   "projectScope",

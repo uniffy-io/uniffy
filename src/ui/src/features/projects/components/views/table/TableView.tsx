@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useRef, useEffect, type RefObject } from "react";
+import { memo, useCallback, useMemo, useState, useRef, useEffect, type RefObject } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -39,6 +39,8 @@ import { popoverShellClass } from "@/components/ui/popover";
 import { PortalMenu } from "@/components/ui/portal-menu";
 import {
   selectCurrentProject,
+  selectSubtasksByParent,
+  selectTasksMap,
   optimisticUpdateTask,
 } from "@/features/projects/store/projectsSlice";
 import { updateTask } from "@/features/projects/store/projectsThunks";
@@ -65,16 +67,21 @@ import {
   selectOutlineExpanded,
   toggleOutlineRow,
   expandOutlineRow,
+  setColumnWidth,
 } from "@/features/projects/store/projectsUiSlice";
-import { selectActiveDefinition } from "@/features/projects/store/viewSelectors";
 import {
-  setDraftColumnWidth,
+  selectActiveDefinition,
+  selectActiveView,
+  selectColumnWidths,
+} from "@/features/projects/store/viewSelectors";
+import {
   setDraftSort,
   setDraftVisibleFields,
   toggleDraftCollapsedGroup,
 } from "@/features/projects/store/viewDraftThunks";
 import { useFilteredTasks } from "@/features/projects/hooks/useTasks";
 import { useTaskGroups } from "@/features/projects/hooks/useTaskGroups";
+import { useRowWindow } from "@/features/projects/hooks/useRowWindow";
 import { groupSums } from "@/features/projects/utils/groupTasks";
 import {
   GroupHeaderLabel,
@@ -101,20 +108,36 @@ import { getTaskFieldValue, toIdList } from "@/features/projects/utils/taskField
 import { checkReparent } from "@/features/projects/utils/reparent";
 import { getHierarchyRuleViolation } from "@/features/projects/utils/taskTypes";
 import { toast } from "sonner";
-import { SortDirection, TaskPseudoField } from "@uniffy/proto/projects/v1/projects_pb";
-import type { ViewColumnWidth, ViewFieldRef } from "@/features/projects/types/views";
-import {
-  capabilitiesOf,
-  fieldRef,
-  pseudoRef,
-  sameFieldRef,
-} from "@/features/projects/utils/viewFields";
+import { SortDirection } from "@uniffy/proto/projects/v1/projects_pb";
+import type { ViewFieldRef } from "@/features/projects/types/views";
+import { capabilitiesOf, fieldRef, sameFieldRef } from "@/features/projects/utils/viewFields";
 import { useViewCatalog } from "@/features/projects/hooks/useViewCatalog";
 import {
   isFieldVisible,
   toggleSortKey,
   toggleVisibleField,
 } from "@/features/projects/utils/viewDraft";
+import {
+  ESTIMATE_COLUMN_KEY,
+  ID_COLUMN_KEY,
+  SPENT_COLUMN_KEY,
+  TAGS_COLUMN_KEY,
+  TITLE_COLUMN_KEY,
+  VIRTUAL_FIELDS,
+  columnRef,
+  columnStyle,
+  tableWidthStyle,
+} from "@/features/projects/components/views/table/tableColumns";
+import {
+  COLUMN_WIDTHS_ATTRIBUTE,
+  ColumnResizeHandle,
+} from "@/features/projects/components/views/table/ColumnResizeHandle";
+import {
+  buildTableRows,
+  mountedRows,
+  type MountedRow,
+  type TableRowItem,
+} from "@/features/projects/components/views/table/tableRows";
 
 type RowDropZone = "before" | "reparent" | "after";
 interface DropIndicator {
@@ -122,7 +145,29 @@ interface DropIndicator {
   zone: RowDropZone;
 }
 
-const MAX_SUBTASK_DEPTH = 5;
+const NO_FIELDS: FieldDefinition[] = [];
+const NO_IDS: string[] = [];
+
+/** Consecutive mounted rows of one group; each group sorts on its own. */
+interface RowSegment {
+  groupKey: string | null;
+  rows: MountedRow[];
+}
+
+function segmentRows(mounted: readonly MountedRow[]): RowSegment[] {
+  const segments: RowSegment[] = [];
+  for (const row of mounted) {
+    const groupKey = row.item.kind === "group" ? row.item.group.key : row.item.groupKey;
+    const last = segments.at(-1);
+    if (last && last.groupKey === groupKey) last.rows.push(row);
+    else segments.push({ groupKey, rows: [row] });
+  }
+  return segments;
+}
+
+function rowTop(index: number): number {
+  return index * LAYOUT.TABLE_ROW_HEIGHT;
+}
 
 export function TableView() {
   const dispatch = useAppDispatch();
@@ -136,6 +181,8 @@ export function TableView() {
   );
   const viewCatalog = useViewCatalog();
   const definition = useAppSelector(selectActiveDefinition(projectId));
+  const viewId = useAppSelector(selectActiveView(projectId))?.id ?? "";
+  const columnWidths = useAppSelector(selectColumnWidths(projectId, viewId));
   const sortKeys = definition.sort;
   const groupBy = definition.groupBy;
   const { canEdit } = useProjectPermission();
@@ -143,15 +190,12 @@ export function TableView() {
   const focusedCell = useAppSelector(selectFocusedCell);
   const undoStack = useAppSelector(selectUndoStack);
   const redoStack = useAppSelector(selectRedoStack);
-  const allTasks = useAppSelector((state) => state.projects.tasks);
+  const allTasks = useAppSelector(selectTasksMap);
+  const subtasksByParent = useAppSelector(selectSubtasksByParent);
   const outlineEnabled = definition.layout.type === "table" && !definition.layout.flat;
   const filteredTasks = useFilteredTasks(projectId, {
     includeSubtasks: !outlineEnabled,
   });
-  const columnWidths = useMemo(
-    () => columnWidthsByKey(definition.columnWidths),
-    [definition.columnWidths],
-  );
   const collapsedGroups = useMemo(
     () => new Set(definition.collapsedGroupKeys),
     [definition.collapsedGroupKeys],
@@ -159,10 +203,6 @@ export function TableView() {
   // Expanded outline rows are the viewer's own row state; they survive a reload but never dirty a view.
   const expandedRows = useAppSelector(selectOutlineExpanded(projectId));
   const expandedRowSet = useMemo(() => new Set(expandedRows), [expandedRows]);
-  const isParentExpanded = useCallback(
-    (taskId: string) => expandedRowSet.has(taskId),
-    [expandedRowSet],
-  );
   const toggleParentExpand = useCallback(
     (taskId: string) => dispatch(toggleOutlineRow({ projectId, taskId })),
     [dispatch, projectId],
@@ -204,9 +244,9 @@ export function TableView() {
   // The unified-tags Tags column is appended as a synthetic field so the
   // user can hide it via the existing column visibility menu.
   const allNonTitleFields = useMemo(() => {
-    if (!project) return [];
+    if (!project) return NO_FIELDS;
     const real = project.fieldDefinitions.filter((f) => f.id !== SYSTEM_FIELD_IDS.TITLE);
-    return [...real, TAGS_VIRTUAL_FIELD, ESTIMATE_VIRTUAL_FIELD, SPENT_VIRTUAL_FIELD];
+    return [...real, ...VIRTUAL_FIELDS];
   }, [project]);
 
   // A view that lists its fields shows them in its own order; one that lists none shows them all.
@@ -244,37 +284,68 @@ export function TableView() {
     if (!groups) return filteredTasks.map((t) => t.id);
     return groups.flatMap((g) => g.tasks.map((t) => t.id));
   }, [groups, filteredTasks]);
+  const selectedTaskIdSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
 
-  // Ordered task IDs for keyboard navigation (excludes collapsed groups)
-  const orderedTaskIds = useMemo(() => {
-    if (!groups) return filteredTasks.map((t) => t.id);
-    return groups.flatMap((g) => (collapsedGroups.has(g.key) ? [] : g.tasks.map((t) => t.id)));
+  // Tasks in the order the rows read, collapsed groups left out.
+  const orderedTasks = useMemo(() => {
+    if (!groups) return filteredTasks;
+    return groups.flatMap((g) => (collapsedGroups.has(g.key) ? [] : g.tasks));
   }, [groups, filteredTasks, collapsedGroups]);
+  const orderedTaskIds = useMemo(() => orderedTasks.map((t) => t.id), [orderedTasks]);
+  const sortableIdsByGroup = useMemo(
+    () =>
+      new Map<string | null, string[]>(
+        groups ? groups.map((g) => [g.key, g.tasks.map((t) => t.id)]) : [[null, orderedTaskIds]],
+      ),
+    [groups, orderedTaskIds],
+  );
+
+  const rows = useMemo(
+    () =>
+      buildTableRows({
+        tasks: filteredTasks,
+        groups,
+        collapsedGroups,
+        outline: outlineEnabled,
+        expandedIds: expandedRowSet,
+        subtasksByParent,
+      }),
+    [filteredTasks, groups, collapsedGroups, outlineEnabled, expandedRowSet, subtasksByParent],
+  );
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const rowWindow = useRowWindow(scroller, rows.length, LAYOUT.TABLE_ROW_HEIGHT);
 
   // Ordered field IDs for keyboard navigation (title + visible fields)
   const orderedFieldIds = useMemo(() => {
     return [SYSTEM_FIELD_IDS.TITLE, ...visibleFields.map((f) => f.id)];
   }, [visibleFields]);
 
-  // Resolved widths for the two system columns (id, title)
-  const idColumnWidth = resolveSystemColumnWidth(
-    ID_COLUMN_KEY,
-    columnWidths,
-    TABLE_COLUMNS.ID_WIDTH,
+  const widthStyle = useMemo(
+    () => tableWidthStyle(visibleFields, columnWidths),
+    [visibleFields, columnWidths],
   );
-  const titleColumnWidth = resolveSystemColumnWidth(TITLE_COLUMN_KEY, columnWidths, 300);
+  const handleColumnResize = useCallback(
+    (columnKey: string, width: number) =>
+      dispatch(setColumnWidth({ projectId, viewId, columnKey, width })),
+    [dispatch, projectId, viewId],
+  );
 
-  // Compute total table width for horizontal scroll
-  const totalTableWidth = useMemo(() => {
-    const dragCol = 28;
-    const checkboxCol = TABLE_COLUMNS.CHECKBOX_WIDTH;
-    const fieldCols = visibleFields.reduce(
-      (sum, f) => sum + resolveColumnWidth(f, columnWidths),
-      0,
-    );
-    const columnsMenuCol = 40;
-    return dragCol + checkboxCol + idColumnWidth + titleColumnWidth + fieldCols + columnsMenuCol;
-  }, [visibleFields, columnWidths, idColumnWidth, titleColumnWidth]);
+  /** Focus can land on a row that is not mounted, so the table scrolls by row position. */
+  const focusCell = useCallback(
+    (taskId: string, fieldId: string) => {
+      dispatch(setFocusedCell({ taskId, fieldId }));
+      const index = rows.findIndex((row) => row.kind === "task" && row.task.id === taskId);
+      if (!scroller || index === -1) return;
+      const top = rowTop(index);
+      const viewport = scroller.clientHeight - LAYOUT.TABLE_HEADER_HEIGHT;
+      if (top < scroller.scrollTop) {
+        scroller.scrollTo({ top });
+      } else if (top + LAYOUT.TABLE_ROW_HEIGHT > scroller.scrollTop + viewport) {
+        scroller.scrollTo({ top: top + LAYOUT.TABLE_ROW_HEIGHT - viewport });
+      }
+    },
+    [dispatch, rows, scroller],
+  );
 
   // Keyboard navigation handler
   useEffect(() => {
@@ -338,23 +409,13 @@ export function TableView() {
           e.preventDefault();
           if (!focusedCell) {
             if (orderedTaskIds.length > 0 && orderedFieldIds.length > 0) {
-              dispatch(
-                setFocusedCell({
-                  taskId: orderedTaskIds[0],
-                  fieldId: orderedFieldIds[0],
-                }),
-              );
+              focusCell(orderedTaskIds[0], orderedFieldIds[0]);
             }
             return;
           }
           const rowIdx = orderedTaskIds.indexOf(focusedCell.taskId);
           if (rowIdx < orderedTaskIds.length - 1) {
-            dispatch(
-              setFocusedCell({
-                taskId: orderedTaskIds[rowIdx + 1],
-                fieldId: focusedCell.fieldId,
-              }),
-            );
+            focusCell(orderedTaskIds[rowIdx + 1], focusedCell.fieldId);
           }
           break;
         }
@@ -362,23 +423,13 @@ export function TableView() {
           e.preventDefault();
           if (!focusedCell) {
             if (orderedTaskIds.length > 0 && orderedFieldIds.length > 0) {
-              dispatch(
-                setFocusedCell({
-                  taskId: orderedTaskIds[orderedTaskIds.length - 1],
-                  fieldId: orderedFieldIds[0],
-                }),
-              );
+              focusCell(orderedTaskIds[orderedTaskIds.length - 1], orderedFieldIds[0]);
             }
             return;
           }
           const rowIdx = orderedTaskIds.indexOf(focusedCell.taskId);
           if (rowIdx > 0) {
-            dispatch(
-              setFocusedCell({
-                taskId: orderedTaskIds[rowIdx - 1],
-                fieldId: focusedCell.fieldId,
-              }),
-            );
+            focusCell(orderedTaskIds[rowIdx - 1], focusedCell.fieldId);
           }
           break;
         }
@@ -387,12 +438,7 @@ export function TableView() {
           if (!focusedCell) return;
           const colIdx = orderedFieldIds.indexOf(focusedCell.fieldId);
           if (colIdx < orderedFieldIds.length - 1) {
-            dispatch(
-              setFocusedCell({
-                taskId: focusedCell.taskId,
-                fieldId: orderedFieldIds[colIdx + 1],
-              }),
-            );
+            focusCell(focusedCell.taskId, orderedFieldIds[colIdx + 1]);
           }
           break;
         }
@@ -401,12 +447,7 @@ export function TableView() {
           if (!focusedCell) return;
           const colIdx = orderedFieldIds.indexOf(focusedCell.fieldId);
           if (colIdx > 0) {
-            dispatch(
-              setFocusedCell({
-                taskId: focusedCell.taskId,
-                fieldId: orderedFieldIds[colIdx - 1],
-              }),
-            );
+            focusCell(focusedCell.taskId, orderedFieldIds[colIdx - 1]);
           }
           break;
         }
@@ -416,40 +457,20 @@ export function TableView() {
           const colIdx = orderedFieldIds.indexOf(focusedCell.fieldId);
           if (e.shiftKey) {
             if (colIdx > 0) {
-              dispatch(
-                setFocusedCell({
-                  taskId: focusedCell.taskId,
-                  fieldId: orderedFieldIds[colIdx - 1],
-                }),
-              );
+              focusCell(focusedCell.taskId, orderedFieldIds[colIdx - 1]);
             } else {
               const rowIdx = orderedTaskIds.indexOf(focusedCell.taskId);
               if (rowIdx > 0) {
-                dispatch(
-                  setFocusedCell({
-                    taskId: orderedTaskIds[rowIdx - 1],
-                    fieldId: orderedFieldIds[orderedFieldIds.length - 1],
-                  }),
-                );
+                focusCell(orderedTaskIds[rowIdx - 1], orderedFieldIds[orderedFieldIds.length - 1]);
               }
             }
           } else {
             if (colIdx < orderedFieldIds.length - 1) {
-              dispatch(
-                setFocusedCell({
-                  taskId: focusedCell.taskId,
-                  fieldId: orderedFieldIds[colIdx + 1],
-                }),
-              );
+              focusCell(focusedCell.taskId, orderedFieldIds[colIdx + 1]);
             } else {
               const rowIdx = orderedTaskIds.indexOf(focusedCell.taskId);
               if (rowIdx < orderedTaskIds.length - 1) {
-                dispatch(
-                  setFocusedCell({
-                    taskId: orderedTaskIds[rowIdx + 1],
-                    fieldId: orderedFieldIds[0],
-                  }),
-                );
+                focusCell(orderedTaskIds[rowIdx + 1], orderedFieldIds[0]);
               }
             }
           }
@@ -481,7 +502,16 @@ export function TableView() {
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [editingCell, focusedCell, dispatch, orderedTaskIds, orderedFieldIds, undoStack, redoStack]);
+  }, [
+    editingCell,
+    focusedCell,
+    dispatch,
+    focusCell,
+    orderedTaskIds,
+    orderedFieldIds,
+    undoStack,
+    redoStack,
+  ]);
 
   const handleRowClick = useCallback(
     (taskId: string, e: React.MouseEvent) => {
@@ -642,10 +672,10 @@ export function TableView() {
 
   const handleDragStart = useCallback(
     (event: DragStartEvent) => {
-      const task = filteredTasks.find((t) => t.id === event.active.id);
+      const task = allTasks[String(event.active.id)];
       if (task) setActiveTask(task);
     },
-    [filteredTasks],
+    [allTasks],
   );
 
   const handleDragMove = useCallback((event: DragMoveEvent) => {
@@ -692,7 +722,7 @@ export function TableView() {
 
       const activeId = active.id as string;
       const overId = over.id as string;
-      const activeTaskRow = filteredTasks.find((t) => t.id === activeId);
+      const activeTaskRow = orderedTasks.find((t) => t.id === activeId);
       if (!activeTaskRow) return;
 
       const overTask = allTasks[overId];
@@ -713,23 +743,22 @@ export function TableView() {
         return;
       }
 
-      const activeIdx = orderedTaskIds.indexOf(activeId);
-      const overIdx = orderedTaskIds.indexOf(overId);
-      if (activeIdx === -1 || overIdx === -1) return;
+      const overIdx = orderedTasks.findIndex((t) => t.id === overId);
+      if (overIdx === -1) return;
 
-      const orderedOver = filteredTasks[overIdx];
+      const orderedOver = orderedTasks[overIdx];
       const insertBefore = zone === "before";
       const direction = insertBefore ? -1 : 1;
       let neighborIdx = overIdx + direction;
       while (
         neighborIdx >= 0 &&
-        neighborIdx < filteredTasks.length &&
-        filteredTasks[neighborIdx].id === activeId
+        neighborIdx < orderedTasks.length &&
+        orderedTasks[neighborIdx].id === activeId
       ) {
         neighborIdx += direction;
       }
       const neighbor =
-        neighborIdx >= 0 && neighborIdx < filteredTasks.length ? filteredTasks[neighborIdx] : null;
+        neighborIdx >= 0 && neighborIdx < orderedTasks.length ? orderedTasks[neighborIdx] : null;
 
       let newSortOrder: number;
       if (insertBefore) {
@@ -747,16 +776,30 @@ export function TableView() {
       dispatch(optimisticUpdateTask({ id: activeId, sortOrder: newSortOrder }));
       dispatch(moveTask({ id: activeId, status: activeTaskRow.status, sortOrder: newSortOrder }));
     },
-    [dispatch, orderedTaskIds, filteredTasks, allTasks, allTasksList],
+    [dispatch, orderedTasks, allTasks, allTasksList],
   );
 
-  const getSubtasksForParent = useCallback(
-    (parentId: string): Task[] => {
-      return Object.values(allTasks)
-        .filter((t) => t.parentId === parentId && !t.deletedAt)
-        .sort((a, b) => a.number - b.number);
-    },
-    [allTasks],
+  const rowActions = useMemo<TableRowActions>(
+    () => ({
+      onRowClick: handleRowClick,
+      onCheckboxClick: handleCheckboxClick,
+      onStartEdit: handleStartEdit,
+      onEndEdit: handleEndEdit,
+      onSaveField: handleSaveField,
+      onCellClick: handleCellClick,
+      onTitleClick: handleTitleClick,
+      onToggleExpand: toggleParentExpand,
+    }),
+    [
+      handleRowClick,
+      handleCheckboxClick,
+      handleStartEdit,
+      handleEndEdit,
+      handleSaveField,
+      handleCellClick,
+      handleTitleClick,
+      toggleParentExpand,
+    ],
   );
 
   if (!project) {
@@ -767,91 +810,68 @@ export function TableView() {
     return <EmptyState onCreateTask={canEdit ? handleAddTask : undefined} />;
   }
 
-  const renderSubtaskRow = (task: Task, depth: number = 1): React.ReactNode => {
-    const hasChildren = task.subtaskTotal > 0 && depth < MAX_SUBTASK_DEPTH;
-    const isExp = isParentExpanded(task.id);
-    const childSubtasks = isExp ? getSubtasksForParent(task.id) : [];
-    const rowZone = dropIndicator?.overId === task.id ? dropIndicator.zone : null;
-
+  const renderRow = (item: TableRowItem, index: number) => {
+    const top = rowTop(index);
+    if (item.kind === "group") {
+      const { group, collapsed } = item;
+      return (
+        <div
+          key={item.key}
+          className="absolute inset-x-0 flex items-center gap-2 px-3 py-1.5 bg-muted/40 border-b border-border cursor-pointer hover:bg-muted/60 transition-colors select-none"
+          style={{ top, height: LAYOUT.TABLE_ROW_HEIGHT }}
+          onClick={() => toggleGroup(group.key)}
+        >
+          <div style={{ width: TABLE_COLUMNS.DRAG_WIDTH }} className="shrink-0" />
+          {collapsed ? (
+            <CaretRight size={14} className="text-muted-foreground shrink-0" />
+          ) : (
+            <CaretDown size={14} className="text-muted-foreground shrink-0" />
+          )}
+          <GroupHeaderLabel group={group} className="shrink min-w-0" />
+          <GroupHeaderStats
+            count={group.tasks.length}
+            sums={groupSums(group.tasks, summedFields)}
+          />
+        </div>
+      );
+    }
+    const { task, depth, expandable, expanded } = item;
+    const Row = depth === 0 ? SortableTableRow : SubtaskTableRow;
     return (
-      <div key={task.id}>
-        <TableRow
-          task={task}
-          fields={visibleFields}
-          columnWidths={columnWidths}
-          idColumnWidth={idColumnWidth}
-          titleColumnWidth={titleColumnWidth}
-          isSelected={selectedTaskIds.includes(task.id)}
-          editingFieldId={editingCell?.taskId === task.id ? editingCell.fieldId : null}
-          focusedFieldId={focusedCell?.taskId === task.id ? focusedCell.fieldId : null}
-          onClick={(e) => handleRowClick(task.id, e)}
-          onCheckboxClick={(e) => handleCheckboxClick(task.id, e)}
-          onStartEdit={(fieldId) => handleStartEdit(task.id, fieldId)}
-          onEndEdit={handleEndEdit}
-          onSaveField={(fieldId, value) => handleSaveField(task.id, fieldId, value)}
-          onCellClick={(fieldId) => handleCellClick(task.id, fieldId)}
-          onTitleClick={(e) => handleTitleClick(task.id, e)}
-          isSubtask
-          subtaskDepth={depth}
-          dropZone={rowZone}
-          expandable={hasChildren}
-          isExpanded={isExp}
-          onToggleExpand={() => toggleParentExpand(task.id)}
-        />
-        {isExp && childSubtasks.map((child) => renderSubtaskRow(child, depth + 1))}
-      </div>
+      <Row
+        key={item.key}
+        task={task}
+        fields={visibleFields}
+        top={top}
+        isSelected={selectedTaskIdSet.has(task.id)}
+        editingFieldId={editingCell?.taskId === task.id ? editingCell.fieldId : null}
+        focusedFieldId={focusedCell?.taskId === task.id ? focusedCell.fieldId : null}
+        actions={rowActions}
+        subtaskDepth={depth}
+        dropZone={dropIndicator?.overId === task.id ? dropIndicator.zone : null}
+        expandable={expandable}
+        isExpanded={expanded}
+      />
     );
   };
-
-  const renderSortableRowWithSubtasks = (task: Task) => {
-    const hasSubtasks = task.subtaskTotal > 0;
-    const expandable = outlineEnabled && hasSubtasks;
-    const isExpanded = expandable && isParentExpanded(task.id);
-    const subtasks = isExpanded ? getSubtasksForParent(task.id) : [];
-    const rowZone = dropIndicator?.overId === task.id ? dropIndicator.zone : null;
-
-    return (
-      <div key={task.id}>
-        <SortableTableRow
-          task={task}
-          fields={visibleFields}
-          columnWidths={columnWidths}
-          idColumnWidth={idColumnWidth}
-          titleColumnWidth={titleColumnWidth}
-          isSelected={selectedTaskIds.includes(task.id)}
-          editingFieldId={editingCell?.taskId === task.id ? editingCell.fieldId : null}
-          focusedFieldId={focusedCell?.taskId === task.id ? focusedCell.fieldId : null}
-          onClick={(e) => handleRowClick(task.id, e)}
-          onCheckboxClick={(e) => handleCheckboxClick(task.id, e)}
-          onStartEdit={(fieldId) => handleStartEdit(task.id, fieldId)}
-          onEndEdit={handleEndEdit}
-          onSaveField={(fieldId, value) => handleSaveField(task.id, fieldId, value)}
-          onCellClick={(fieldId) => handleCellClick(task.id, fieldId)}
-          onTitleClick={(e) => handleTitleClick(task.id, e)}
-          expandable={expandable}
-          isExpanded={isExpanded}
-          collapsedSubtaskCount={expandable && !isExpanded ? task.subtaskTotal : 0}
-          onToggleExpand={() => toggleParentExpand(task.id)}
-          dropZone={rowZone}
-        />
-        {isExpanded && subtasks.map((child) => renderSubtaskRow(child, 1))}
-      </div>
-    );
-  };
+  const segments = segmentRows(mountedRows(rows, rowWindow, [editingCell?.taskId, activeTask?.id]));
 
   return (
     <div className="flex flex-col h-full relative">
-      <PublishTaskOrder orderKey={orderedTaskIds.join(",")} />
+      <PublishTaskOrder taskIds={orderedTaskIds} />
       {/* Scrollable Table (header + body scroll together horizontally) */}
-      <ScrollArea className="flex-1">
-        <div style={{ minWidth: totalTableWidth }}>
+      <ScrollArea ref={setScroller} className="flex-1">
+        <div style={widthStyle} {...{ [COLUMN_WIDTHS_ATTRIBUTE]: "" }}>
           {/* Table Header (sticky for vertical scroll) */}
           <div
             className="sticky top-0 z-10 flex items-center border-b border-border bg-muted"
             style={{ height: LAYOUT.TABLE_HEADER_HEIGHT }}
           >
             {/* Drag Handle Column */}
-            <div className="shrink-0 border-r border-border bg-muted/30" style={{ width: 28 }} />
+            <div
+              className="shrink-0 border-r border-border bg-muted/30"
+              style={{ width: TABLE_COLUMNS.DRAG_WIDTH }}
+            />
 
             {/* Checkbox Column */}
             <div
@@ -875,35 +895,25 @@ export function TableView() {
             {/* ID Column */}
             <div
               className="shrink-0 flex items-center px-3 border-r border-border select-none relative"
-              style={{ width: idColumnWidth }}
+              style={columnStyle(ID_COLUMN_KEY)}
             >
               <span className="text-xs font-medium text-muted-foreground">ID</span>
-              {project && (
-                <ColumnResizeHandle
-                  columnKey={ID_COLUMN_KEY}
-                  projectId={project.id}
-                  currentWidth={idColumnWidth}
-                  minWidth={80}
-                />
-              )}
+              <ColumnResizeHandle columnKey={ID_COLUMN_KEY} onResize={handleColumnResize} />
             </div>
 
             {/* Title Column */}
             <div
               className="shrink-0 flex items-center px-3 border-r border-border cursor-pointer hover:bg-muted/30 transition-colors select-none relative"
-              style={{ width: titleColumnWidth }}
+              style={columnStyle(TITLE_COLUMN_KEY)}
               onClick={(e) => handleHeaderClick(SYSTEM_FIELD_IDS.TITLE, e)}
             >
               <span className="text-xs font-medium text-muted-foreground flex-1">Title</span>
               <SortIndicator sortKeys={sortKeys} columnKey={SYSTEM_FIELD_IDS.TITLE} />
-              {project && (
-                <ColumnResizeHandle
-                  columnKey={TITLE_COLUMN_KEY}
-                  projectId={project.id}
-                  currentWidth={titleColumnWidth}
-                  minWidth={150}
-                />
-              )}
+              <ColumnResizeHandle
+                columnKey={TITLE_COLUMN_KEY}
+                minWidth={TABLE_COLUMNS.MIN_TITLE_WIDTH}
+                onResize={handleColumnResize}
+              />
             </div>
 
             {/* Field Columns */}
@@ -915,7 +925,7 @@ export function TableView() {
                   capabilitiesOf(columnRef(field.id), fieldsById, viewCatalog)?.sortable &&
                     "cursor-pointer hover:bg-muted/30",
                 )}
-                style={{ width: resolveColumnWidth(field, columnWidths) }}
+                style={columnStyle(field.id)}
                 onClick={(e) => handleHeaderClick(field.id, e)}
               >
                 <span className="text-xs font-medium text-muted-foreground flex-1 truncate">
@@ -933,14 +943,7 @@ export function TableView() {
                 >
                   <EyeSlash size={12} />
                 </button>
-                {/* Resize handle */}
-                {project && (
-                  <ColumnResizeHandle
-                    columnKey={field.id}
-                    projectId={project.id}
-                    currentWidth={resolveColumnWidth(field, columnWidths)}
-                  />
-                )}
+                <ColumnResizeHandle columnKey={field.id} onResize={handleColumnResize} />
               </div>
             ))}
 
@@ -979,50 +982,17 @@ export function TableView() {
             onDragEnd={handleDragEnd}
           >
             <div>
-              {groups ? (
-                // Grouped rendering with per-group SortableContext
-                groups.map((group) => {
-                  const isCollapsed = collapsedGroups.has(group.key);
-                  const groupTaskIds = group.tasks.map((t) => t.id);
-                  return (
-                    <div key={group.key}>
-                      {/* Group Header */}
-                      <div
-                        className="flex items-center gap-2 px-3 py-1.5 bg-muted/40 border-b border-border cursor-pointer hover:bg-muted/60 transition-colors select-none"
-                        style={{ height: LAYOUT.TABLE_ROW_HEIGHT }}
-                        onClick={() => toggleGroup(group.key)}
-                      >
-                        <div style={{ width: 28 }} className="shrink-0" />
-                        {isCollapsed ? (
-                          <CaretRight size={14} className="text-muted-foreground shrink-0" />
-                        ) : (
-                          <CaretDown size={14} className="text-muted-foreground shrink-0" />
-                        )}
-                        <GroupHeaderLabel group={group} className="shrink min-w-0" />
-                        <GroupHeaderStats
-                          count={group.tasks.length}
-                          sums={groupSums(group.tasks, summedFields)}
-                        />
-                      </div>
-
-                      {/* Group Tasks - each group has its own sortable context */}
-                      {!isCollapsed && (
-                        <SortableContext
-                          items={groupTaskIds}
-                          strategy={verticalListSortingStrategy}
-                        >
-                          {group.tasks.map(renderSortableRowWithSubtasks)}
-                        </SortableContext>
-                      )}
-                    </div>
-                  );
-                })
-              ) : (
-                // Flat rendering with single SortableContext
-                <SortableContext items={orderedTaskIds} strategy={verticalListSortingStrategy}>
-                  {filteredTasks.map(renderSortableRowWithSubtasks)}
-                </SortableContext>
-              )}
+              <div className="relative" style={{ height: rowTop(rows.length) }}>
+                {segments.map((segment) => (
+                  <SortableContext
+                    key={segment.groupKey ?? ""}
+                    items={sortableIdsByGroup.get(segment.groupKey) ?? NO_IDS}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    {segment.rows.map(({ item, index }) => renderRow(item, index))}
+                  </SortableContext>
+                ))}
+              </div>
 
               {canEdit && (
                 <div
@@ -1030,7 +1000,7 @@ export function TableView() {
                   style={{ height: LAYOUT.TABLE_ROW_HEIGHT }}
                   onClick={handleAddTask}
                 >
-                  <div className="shrink-0" style={{ width: 28 }} />
+                  <div className="shrink-0" style={{ width: TABLE_COLUMNS.DRAG_WIDTH }} />
                   <div
                     className="shrink-0 flex items-center justify-center border-r border-border"
                     style={{ width: TABLE_COLUMNS.CHECKBOX_WIDTH }}
@@ -1050,7 +1020,10 @@ export function TableView() {
                   className={cn(popoverShellClass, "flex items-center rounded opacity-90")}
                   style={{ height: LAYOUT.TABLE_ROW_HEIGHT }}
                 >
-                  <div className="shrink-0 flex items-center justify-center" style={{ width: 28 }}>
+                  <div
+                    className="shrink-0 flex items-center justify-center"
+                    style={{ width: TABLE_COLUMNS.DRAG_WIDTH }}
+                  >
                     <DotsSixVertical size={14} className="text-muted-foreground" />
                   </div>
                   <div className="px-3 text-sm text-foreground truncate">{activeTask.title}</div>
@@ -1116,38 +1089,42 @@ export function TableView() {
   );
 }
 
-interface TableRowProps {
+/** Row callbacks take the task id, so one stable object serves every row. */
+interface TableRowActions {
+  onRowClick: (taskId: string, e: React.MouseEvent) => void;
+  onCheckboxClick: (taskId: string, e: React.MouseEvent) => void;
+  onStartEdit: (taskId: string, fieldId: string) => void;
+  onEndEdit: () => void;
+  onSaveField: (taskId: string, fieldId: string, value: unknown) => void;
+  onCellClick: (taskId: string, fieldId: string) => void;
+  onTitleClick: (taskId: string, e: React.MouseEvent) => void;
+  onToggleExpand: (taskId: string) => void;
+}
+
+interface TaskRowProps {
   task: Task;
   fields: FieldDefinition[];
-  columnWidths: Record<string, number>;
-  idColumnWidth: number;
-  titleColumnWidth: number;
+  /** Offset inside the table body, in pixels. */
+  top: number;
   isSelected: boolean;
   editingFieldId: string | null;
   focusedFieldId: string | null;
-  onClick: (e: React.MouseEvent) => void;
-  onCheckboxClick: (e: React.MouseEvent) => void;
-  onStartEdit: (fieldId: string) => void;
-  onEndEdit: () => void;
-  onSaveField: (fieldId: string, value: unknown) => void;
-  onCellClick: (fieldId: string) => void;
-  onTitleClick: (e: React.MouseEvent) => void;
+  actions: TableRowActions;
+  /** Zero for a row of the view itself, else how deep the subtask sits under one. */
+  subtaskDepth: number;
+  expandable: boolean;
+  isExpanded: boolean;
+  dropZone: RowDropZone | null;
+}
+
+interface TableRowProps extends TaskRowProps {
   dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
   isDragging?: boolean;
   style?: React.CSSProperties;
   rowRef?: (node: HTMLElement | null) => void;
-  isSubtask?: boolean;
-  subtaskDepth?: number;
-  expandable?: boolean;
-  isExpanded?: boolean;
-  collapsedSubtaskCount?: number;
-  onToggleExpand?: () => void;
-  dropZone?: RowDropZone | null;
 }
 
-function SortableTableRow(
-  props: Omit<TableRowProps, "dragHandleProps" | "isDragging" | "style" | "rowRef">,
-) {
+const SortableTableRow = memo(function SortableTableRow(props: TaskRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: props.task.id,
   });
@@ -1168,49 +1145,44 @@ function SortableTableRow(
       rowRef={setNodeRef}
     />
   );
-}
+});
+
+const SubtaskTableRow = memo(function SubtaskTableRow(props: TaskRowProps) {
+  return <TableRow {...props} />;
+});
 
 function TableRow({
   task,
   fields,
-  columnWidths,
-  idColumnWidth,
-  titleColumnWidth,
+  top,
   isSelected,
   editingFieldId,
   focusedFieldId,
-  onClick,
-  onCheckboxClick,
-  onStartEdit,
-  onEndEdit,
-  onSaveField,
-  onCellClick,
-  onTitleClick,
+  actions,
+  subtaskDepth,
+  expandable,
+  isExpanded,
+  dropZone,
   dragHandleProps,
   isDragging,
   style,
   rowRef,
-  isSubtask,
-  subtaskDepth,
-  expandable,
-  isExpanded,
-  collapsedSubtaskCount = 0,
-  onToggleExpand,
-  dropZone,
 }: TableRowProps) {
+  const isSubtask = subtaskDepth > 0;
+
   return (
     <div
       ref={rowRef}
       className={cn(
-        "flex items-center border-b border-border cursor-pointer relative",
+        "absolute inset-x-0 flex items-center border-b border-border cursor-pointer",
         "hover:bg-muted/30 transition-colors",
         isSelected && "bg-primary/5",
         isDragging && "bg-muted/50",
         isSubtask && "bg-muted/10",
         dropZone === "reparent" && "bg-primary/10 ring-2 ring-primary/50 ring-inset",
       )}
-      style={{ height: LAYOUT.TABLE_ROW_HEIGHT, ...style }}
-      onClick={onClick}
+      style={{ top, height: LAYOUT.TABLE_ROW_HEIGHT, ...style }}
+      onClick={(e) => actions.onRowClick(task.id, e)}
     >
       {/* Selection Indicator */}
       {isSelected && <div className="absolute left-0 w-0.5 h-full bg-primary" />}
@@ -1229,7 +1201,7 @@ function TableRow({
             ? "text-muted-foreground/30"
             : "cursor-grab active:cursor-grabbing text-subtle-foreground hover:text-muted-foreground",
         )}
-        style={{ width: 28 }}
+        style={{ width: TABLE_COLUMNS.DRAG_WIDTH }}
         {...(isSubtask ? {} : dragHandleProps)}
         onClick={(e) => e.stopPropagation()}
       >
@@ -1240,6 +1212,39 @@ function TableRow({
         )}
       </div>
 
+      <TaskRowCells
+        task={task}
+        fields={fields}
+        isSelected={isSelected}
+        editingFieldId={editingFieldId}
+        focusedFieldId={focusedFieldId}
+        actions={actions}
+        subtaskDepth={subtaskDepth}
+        expandable={expandable}
+        isExpanded={isExpanded}
+      />
+    </div>
+  );
+}
+
+/** Kept out of the sortable row, which renders again on every step of any drag. */
+const TaskRowCells = memo(function TaskRowCells({
+  task,
+  fields,
+  isSelected,
+  editingFieldId,
+  focusedFieldId,
+  actions,
+  subtaskDepth,
+  expandable,
+  isExpanded,
+}: Omit<TaskRowProps, "top" | "dropZone">) {
+  const isSubtask = subtaskDepth > 0;
+  const hiddenSubtasks = expandable && !isExpanded && !isSubtask ? task.subtaskTotal : 0;
+  const onTitleClick = (e: React.MouseEvent) => actions.onTitleClick(task.id, e);
+
+  return (
+    <>
       {/* Checkbox Column */}
       <div
         className="shrink-0 flex items-center justify-center border-r border-border"
@@ -1250,14 +1255,14 @@ function TableRow({
           aria-label={`Select ${task.title}`}
           checked={isSelected}
           onChange={() => {}}
-          onClick={onCheckboxClick}
+          onClick={(e) => actions.onCheckboxClick(task.id, e)}
         />
       </div>
 
       {/* ID Column */}
       <div
         className="shrink-0 flex items-center px-3 border-r border-border overflow-hidden"
-        style={{ width: idColumnWidth }}
+        style={columnStyle(ID_COLUMN_KEY)}
         onClick={onTitleClick}
       >
         <TaskIdCell task={task} />
@@ -1271,8 +1276,8 @@ function TableRow({
           !isSubtask && "px-3",
         )}
         style={{
-          width: titleColumnWidth,
-          ...(isSubtask ? { paddingLeft: 24 + (subtaskDepth ?? 1) * 16, paddingRight: 12 } : {}),
+          ...columnStyle(TITLE_COLUMN_KEY),
+          ...(isSubtask ? { paddingLeft: 24 + subtaskDepth * 16, paddingRight: 12 } : {}),
         }}
         onClick={onTitleClick}
       >
@@ -1283,7 +1288,7 @@ function TableRow({
             className="mr-1.5 p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors shrink-0"
             onClick={(e) => {
               e.stopPropagation();
-              onToggleExpand?.();
+              actions.onToggleExpand(task.id);
             }}
           >
             {isExpanded ? <CaretDown size={12} /> : <CaretRight size={12} />}
@@ -1298,12 +1303,12 @@ function TableRow({
             {task.subtaskCompleted}/{task.subtaskTotal}
           </span>
         )}
-        {collapsedSubtaskCount > 0 && (
+        {hiddenSubtasks > 0 && (
           <span
             className="mr-1.5 text-[10px] text-muted-foreground shrink-0"
-            title={`${collapsedSubtaskCount} subtask${collapsedSubtaskCount === 1 ? "" : "s"} hidden`}
+            title={`${hiddenSubtasks} subtask${hiddenSubtasks === 1 ? "" : "s"} hidden`}
           >
-            +{collapsedSubtaskCount}
+            +{hiddenSubtasks}
           </span>
         )}
         <TaskTitleCell task={task} showParent={!isSubtask} />
@@ -1319,10 +1324,10 @@ function TableRow({
                 "shrink-0 flex items-center px-3 border-r border-border relative overflow-hidden",
                 focusedFieldId === field.id && "ring-2 ring-inset ring-primary",
               )}
-              style={{ width: resolveColumnWidth(field, columnWidths) }}
+              style={columnStyle(field.id)}
               onClick={(e) => {
                 e.stopPropagation();
-                onCellClick(field.id);
+                actions.onCellClick(task.id, field.id);
               }}
             >
               <TagsRowCell task={task} />
@@ -1337,18 +1342,18 @@ function TableRow({
                 "shrink-0 flex items-center px-3 border-r border-border relative overflow-hidden",
                 focusedFieldId === field.id && "ring-2 ring-inset ring-primary",
               )}
-              style={{ width: resolveColumnWidth(field, columnWidths) }}
+              style={columnStyle(field.id)}
               onClick={(e) => {
                 e.stopPropagation();
-                onCellClick(field.id);
+                actions.onCellClick(task.id, field.id);
               }}
             >
               <TimeColumnCell
                 task={task}
                 kind={field.id === ESTIMATE_COLUMN_KEY ? "estimate" : "spent"}
                 isEditing={editingFieldId === field.id}
-                onStartEdit={() => onStartEdit(field.id)}
-                onEndEdit={onEndEdit}
+                onStartEdit={() => actions.onStartEdit(task.id, field.id)}
+                onEndEdit={actions.onEndEdit}
               />
             </div>
           );
@@ -1367,26 +1372,26 @@ function TableRow({
               isDropdownOpen ? "overflow-visible" : "overflow-hidden",
               focusedFieldId === field.id && "ring-2 ring-inset ring-primary",
             )}
-            style={{ width: resolveColumnWidth(field, columnWidths) }}
+            style={columnStyle(field.id)}
             onClick={(e) => {
               e.stopPropagation();
-              onCellClick(field.id);
+              actions.onCellClick(task.id, field.id);
             }}
           >
             <EditableFieldCell
               task={task}
               field={field}
               isEditing={editingFieldId === field.id}
-              onStartEdit={() => onStartEdit(field.id)}
-              onEndEdit={onEndEdit}
-              onSave={(value) => onSaveField(field.id, value)}
+              onStartEdit={() => actions.onStartEdit(task.id, field.id)}
+              onEndEdit={actions.onEndEdit}
+              onSave={(value) => actions.onSaveField(task.id, field.id, value)}
             />
           </div>
         );
       })}
-    </div>
+    </>
   );
-}
+});
 
 interface EditableFieldCellProps {
   task: Task;
@@ -2032,71 +2037,6 @@ function TagsRowCell({ task }: { task: Task }) {
   );
 }
 
-// Column keys of the table chrome; everything else is keyed by its field id.
-const ID_COLUMN_KEY = "__id__";
-const TITLE_COLUMN_KEY = SYSTEM_FIELD_IDS.TITLE;
-const TAGS_COLUMN_KEY = "__tags__";
-const ESTIMATE_COLUMN_KEY = "__estimate__";
-const SPENT_COLUMN_KEY = "__spent__";
-
-const TAGS_VIRTUAL_FIELD: FieldDefinition = {
-  id: TAGS_COLUMN_KEY,
-  projectId: "",
-  name: "Tags",
-  type: "text",
-  isRequired: false,
-  isSystem: true,
-  sortOrder: 1000,
-  config: {},
-  createdAt: "",
-  updatedAt: "",
-};
-
-// The two minute pseudo fields already drive filter and sort; these let the column
-// menu and the row renderer treat them like any other column.
-const ESTIMATE_VIRTUAL_FIELD: FieldDefinition = {
-  ...TAGS_VIRTUAL_FIELD,
-  id: ESTIMATE_COLUMN_KEY,
-  name: "Estimate",
-  type: "number",
-  sortOrder: 1001,
-};
-
-const SPENT_VIRTUAL_FIELD: FieldDefinition = {
-  ...TAGS_VIRTUAL_FIELD,
-  id: SPENT_COLUMN_KEY,
-  name: "Time spent",
-  type: "number",
-  sortOrder: 1002,
-};
-
-/** The saved-view field a table column stands for: the ID column is the task number. */
-function columnRef(columnKey: string): ViewFieldRef {
-  if (columnKey === ID_COLUMN_KEY) return pseudoRef(TaskPseudoField.NUMBER);
-  if (columnKey === TAGS_COLUMN_KEY) return pseudoRef(TaskPseudoField.TAGS);
-  if (columnKey === ESTIMATE_COLUMN_KEY) return pseudoRef(TaskPseudoField.ESTIMATED_MINUTES);
-  if (columnKey === SPENT_COLUMN_KEY) return pseudoRef(TaskPseudoField.TIME_SPENT_MINUTES);
-  return fieldRef(columnKey);
-}
-
-function columnKeyOf(ref: ViewFieldRef): string | null {
-  if (ref.kind === "field") return ref.fieldId;
-  if (ref.pseudo === TaskPseudoField.NUMBER) return ID_COLUMN_KEY;
-  if (ref.pseudo === TaskPseudoField.TAGS) return TAGS_COLUMN_KEY;
-  if (ref.pseudo === TaskPseudoField.ESTIMATED_MINUTES) return ESTIMATE_COLUMN_KEY;
-  if (ref.pseudo === TaskPseudoField.TIME_SPENT_MINUTES) return SPENT_COLUMN_KEY;
-  return null;
-}
-
-function columnWidthsByKey(widths: readonly ViewColumnWidth[]): Record<string, number> {
-  const byKey: Record<string, number> = {};
-  for (const { field, width } of widths) {
-    const key = columnKeyOf(field);
-    if (key) byKey[key] = width;
-  }
-  return byKey;
-}
-
 function SortIndicator({
   sortKeys,
   columnKey,
@@ -2113,27 +2053,6 @@ function SortIndicator({
       {sortKeys.length > 1 && <span className="text-[10px] font-medium">{index + 1}</span>}
     </span>
   );
-}
-
-function getDefaultColumnWidth(field: FieldDefinition): number {
-  const defaultWidth = TABLE_COLUMNS.DEFAULT_WIDTHS[field.type];
-  return defaultWidth || 150;
-}
-
-function resolveColumnWidth(field: FieldDefinition, widths: Record<string, number>): number {
-  const stored = widths[field.id];
-  if (typeof stored === "number" && stored > 0) return stored;
-  return getDefaultColumnWidth(field);
-}
-
-function resolveSystemColumnWidth(
-  columnKey: string,
-  widths: Record<string, number>,
-  defaultWidth: number,
-): number {
-  const stored = widths[columnKey];
-  if (typeof stored === "number" && stored > 0) return stored;
-  return defaultWidth;
 }
 
 interface ColumnsVisibilityMenuProps {
@@ -2180,85 +2099,5 @@ function ColumnsVisibilityMenu({
         })}
       </div>
     </PortalMenu>
-  );
-}
-
-interface ColumnResizeHandleProps {
-  columnKey: string;
-  projectId: string;
-  currentWidth: number;
-  minWidth?: number;
-  maxWidth?: number;
-}
-
-function ColumnResizeHandle({
-  columnKey,
-  projectId,
-  currentWidth,
-  minWidth = TABLE_COLUMNS.MIN_COLUMN_WIDTH,
-  maxWidth = 800,
-}: ColumnResizeHandleProps) {
-  const dispatch = useAppDispatch();
-  const [isResizing, setIsResizing] = useState(false);
-  const startXRef = useRef(0);
-  const startWidthRef = useRef(currentWidth);
-  const latestWidthRef = useRef(currentWidth);
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      startXRef.current = e.clientX;
-      startWidthRef.current = currentWidth;
-      latestWidthRef.current = currentWidth;
-      setIsResizing(true);
-    },
-    [currentWidth],
-  );
-
-  useEffect(() => {
-    if (!isResizing) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      const delta = e.clientX - startXRef.current;
-      const nextWidth = Math.min(maxWidth, Math.max(minWidth, startWidthRef.current + delta));
-      if (nextWidth !== latestWidthRef.current) {
-        latestWidthRef.current = nextWidth;
-        dispatch(setDraftColumnWidth(projectId, columnRef(columnKey), nextWidth));
-      }
-    };
-
-    const handleMouseUp = () => {
-      setIsResizing(false);
-    };
-
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-    };
-  }, [isResizing, dispatch, projectId, columnKey, minWidth, maxWidth]);
-
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      className={cn(
-        "absolute top-0 right-0 h-full w-1.5 cursor-col-resize select-none z-10",
-        "hover:bg-primary/60 transition-colors",
-        isResizing && "bg-primary",
-      )}
-      onMouseDown={handleMouseDown}
-      onClick={(e) => e.stopPropagation()}
-    />
   );
 }

@@ -11,6 +11,7 @@ import {
 } from "@/features/projects/store/projectsThunks";
 import {
   beginViewSave,
+  copyColumnWidths,
   dropViewDraft,
   finishViewSave,
   openView,
@@ -59,13 +60,23 @@ interface CreateViewArgs {
   name: string;
   definition: ViewDefinition;
   visibility: ViewVisibility;
+  /** The view this one copies, if any. */
+  sourceViewId?: string;
 }
 
-export function createAndOpenView(args: CreateViewArgs): ViewThunk<ViewConfig | null> {
+export function createAndOpenView({
+  sourceViewId,
+  ...args
+}: CreateViewArgs): ViewThunk<ViewConfig | null> {
   return async (dispatch) => {
     const result = await dispatch(createViewThunk(args));
     if (!createViewThunk.fulfilled.match(result)) return null;
-    dispatch(openView({ projectId: args.projectId, viewId: result.payload.id }));
+    const { projectId } = args;
+    const viewId = result.payload.id;
+    if (sourceViewId) {
+      dispatch(copyColumnWidths({ projectId, fromViewId: sourceViewId, toViewId: viewId }));
+    }
+    dispatch(openView({ projectId, viewId }));
     return result.payload;
   };
 }
@@ -78,7 +89,9 @@ export function saveViewAs(
 ): ViewThunk<ViewConfig | null> {
   return async (dispatch, getState) => {
     const definition = draftOf(getState(), projectId, source.id) ?? source.definition;
-    const created = await dispatch(createAndOpenView({ projectId, name, definition, visibility }));
+    const created = await dispatch(
+      createAndOpenView({ projectId, name, definition, visibility, sourceViewId: source.id }),
+    );
     const current = draftOf(getState(), projectId, source.id);
     if (created && current && definitionsEqual(current, definition)) {
       dispatch(dropViewDraft({ projectId, viewId: source.id }));
@@ -112,6 +125,7 @@ export function duplicateView(projectId: string, source: ViewConfig): ViewThunk<
         name: nextViewName(selectProjectViews(projectId)(state), `${source.name} copy`),
         definition: draftOf(state, projectId, source.id) ?? source.definition,
         visibility: ViewVisibility.PERSONAL,
+        sourceViewId: source.id,
       }),
     );
   };

@@ -29,6 +29,9 @@ export interface HistoryEntry {
   description: string;
 }
 
+/** Pixels by table column key. */
+export type ColumnWidths = Readonly<Record<string, number>>;
+
 export interface ProjectsUiState {
   /** Last opened view per project id. */
   activeViewIds: Record<string, string>;
@@ -40,6 +43,8 @@ export interface ProjectsUiState {
   viewSaveRequests: Record<string, Record<string, string>>;
   /** Expanded parent rows of the table outline per project; row state, never part of a view. */
   outlineExpanded: Record<string, string[]>;
+  /** Column widths this person dragged, by project, view and column key; never part of a view. */
+  columnWidths: Record<string, Record<string, ColumnWidths>>;
 
   selectedTaskId: string | null;
   selectedTaskIds: string[];
@@ -74,6 +79,7 @@ export const initialProjectsUiState: ProjectsUiState = {
   viewDrafts: {},
   viewSaveRequests: {},
   outlineExpanded: {},
+  columnWidths: {},
 
   selectedTaskId: null,
   selectedTaskIds: [],

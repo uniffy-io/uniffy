@@ -6,7 +6,6 @@ import {
   TaskPseudoField as Pseudo,
 } from "@uniffy/proto/projects/v1/projects_pb";
 import type {
-  ViewColumnWidth,
   ViewDefinition,
   ViewFieldRef,
   ViewFilterCondition,
@@ -21,8 +20,6 @@ import { fieldRefKey, pseudoRef, sameFieldRef } from "@/features/projects/utils/
 /** Mirrors the backend definition limits so a draft never grows past what a save accepts. */
 export const VIEW_LIMITS = {
   sortKeys: 5,
-  minColumnWidth: 40,
-  maxColumnWidth: 2000,
   collapsedKeys: 200,
   groupKeyLength: 200,
 } as const;
@@ -51,7 +48,6 @@ export function emptyDefinition(type: ViewType): ViewDefinition {
     sort: [],
     groupBy: null,
     visibleFields: [],
-    columnWidths: [],
     collapsedGroupKeys: [],
   };
 }
@@ -305,25 +301,6 @@ export function toggleVisibleField(
 
 export function isFieldVisible(visible: readonly ViewFieldRef[], field: ViewFieldRef): boolean {
   return visible.length === 0 || visible.some((ref) => sameFieldRef(ref, field));
-}
-
-export function columnWidthOf(
-  widths: readonly ViewColumnWidth[],
-  field: ViewFieldRef,
-): number | null {
-  return widths.find((column) => sameFieldRef(column.field, field))?.width ?? null;
-}
-
-export function withColumnWidth(
-  widths: readonly ViewColumnWidth[],
-  field: ViewFieldRef,
-  width: number,
-): ViewColumnWidth[] {
-  const clamped = Math.round(
-    Math.min(VIEW_LIMITS.maxColumnWidth, Math.max(VIEW_LIMITS.minColumnWidth, width)),
-  );
-  const rest = widths.filter((column) => !sameFieldRef(column.field, field));
-  return [...rest, { field, width: clamped }];
 }
 
 /** The oldest collapsed key gives way once the view holds as many as a save accepts. */

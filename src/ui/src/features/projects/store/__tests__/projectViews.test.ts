@@ -23,7 +23,6 @@ function view(id: string, visibility: ViewVisibility, sortOrder: number): ViewCo
       sort: [],
       groupBy: null,
       visibleFields: [],
-      columnWidths: [],
       collapsedGroupKeys: [],
     },
     ownerId: "user-1",

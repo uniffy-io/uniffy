@@ -130,7 +130,7 @@ describe("nextViewParamStep", () => {
       }),
     ).toEqual({
       step: { kind: "write", viewId: "table" },
-      settled: { projectId: "p", param: "table" },
+      settled: { projectId: "p", param: "table", replacing: "theirs" },
     });
   });
 
@@ -145,7 +145,7 @@ describe("nextViewParamStep", () => {
       }),
     ).toEqual({
       step: { kind: "write", viewId: "board" },
-      settled: { projectId: "p", param: "board" },
+      settled: { projectId: "p", param: "board", replacing: "table" },
     });
   });
 
@@ -160,7 +160,53 @@ describe("nextViewParamStep", () => {
       }),
     ).toEqual({
       step: { kind: "write", viewId: "table" },
+      settled: { projectId: "p", param: "table", replacing: null },
+    });
+  });
+
+  it("keeps the last opened view while an earlier write has not reached the URL", () => {
+    const base = { projectId: "p", viewIds };
+    const opened = nextViewParamStep({
+      ...base,
+      param: "table",
       settled: { projectId: "p", param: "table" },
+      activeViewId: "board",
+    });
+    const waiting = nextViewParamStep({
+      ...base,
+      param: "table",
+      settled: opened.settled,
+      activeViewId: "board",
+    });
+    expect(waiting).toEqual({ step: { kind: "none" }, settled: opened.settled });
+
+    const back = nextViewParamStep({
+      ...base,
+      param: "table",
+      settled: waiting.settled,
+      activeViewId: "table",
+    });
+    expect(back.step).toEqual({ kind: "write", viewId: "table" });
+    expect(
+      nextViewParamStep({
+        ...base,
+        param: "table",
+        settled: back.settled,
+        activeViewId: "table",
+      }),
+    ).toEqual({ step: { kind: "none" }, settled: { projectId: "p", param: "table" } });
+  });
+
+  it("reads the replaced value as a navigation once the write has landed", () => {
+    const base = { projectId: "p", viewIds, activeViewId: "board" };
+    const landed = nextViewParamStep({
+      ...base,
+      param: "board",
+      settled: { projectId: "p", param: "board", replacing: "table" },
+    });
+    expect(nextViewParamStep({ ...base, param: "table", settled: landed.settled }).step).toEqual({
+      kind: "open",
+      viewId: "table",
     });
   });
 

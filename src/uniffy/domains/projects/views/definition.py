@@ -64,9 +64,6 @@ MAX_IDS_PER_CONDITION = 100
 MAX_TEXT_LENGTH = 500
 MAX_SORT_KEYS = 5
 MAX_VISIBLE_FIELDS = 100
-MAX_COLUMN_WIDTHS = 100
-MIN_COLUMN_WIDTH = 40
-MAX_COLUMN_WIDTH = 2000
 MAX_COLLAPSED_KEYS = 200
 MAX_GROUP_KEY_LENGTH = 200
 MAX_VIEW_NAME_LENGTH = 100
@@ -429,20 +426,6 @@ class _Validator:
             if _ref_key(ref) in seen:
                 _fail(f"Visible field {index}: '{resolved.label}' is listed twice")
             seen.add(_ref_key(ref))
-
-        if len(definition.column_widths) > MAX_COLUMN_WIDTHS:
-            _fail(f"A view sizes at most {MAX_COLUMN_WIDTHS} columns")
-        sized: set[tuple[str | None, str, int]] = set()
-        for index, column in enumerate(definition.column_widths, start=1):
-            resolved = self.resolve(column.field, f"Column width {index}")
-            if _ref_key(column.field) in sized:
-                _fail(f"Column width {index}: '{resolved.label}' is sized twice")
-            sized.add(_ref_key(column.field))
-            if not MIN_COLUMN_WIDTH <= column.width <= MAX_COLUMN_WIDTH:
-                _fail(
-                    f"Column width {index}: '{resolved.label}' must be between "
-                    f"{MIN_COLUMN_WIDTH} and {MAX_COLUMN_WIDTH} pixels"
-                )
 
         if len(definition.collapsed_group_keys) > MAX_COLLAPSED_KEYS:
             _fail(f"A view collapses at most {MAX_COLLAPSED_KEYS} groups")
