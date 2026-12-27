@@ -229,7 +229,6 @@ function SkillsBrowse({
   return (
     <div className="flex h-full flex-col overflow-hidden" data-testid="skills-browse">
       <BrowseHeader
-        icon={Lightning}
         title="Skills"
         search={search}
         onSearchChange={setSearch}

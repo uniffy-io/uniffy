@@ -1,8 +1,7 @@
 import * as React from "react";
-import type { Icon } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
 
-/** Keeps pane titles, actions and controls in one shared header shell. */
+/** The band at the top of a pane: what is open, its actions and its controls. */
 export function PaneHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
@@ -15,9 +14,11 @@ export function PaneHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
 interface PaneHeaderBarProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "title"> {
   /** Chrome that sits before the icon, such as a sidebar toggle. */
   leading?: React.ReactNode;
-  /** Phosphor icon drawn in the accent, or any leading node (avatar, icon box). */
-  icon?: Icon | React.ReactNode;
+  /** The item's own avatar, emoji or type icon. A page has none. */
+  icon?: React.ReactNode;
   title: React.ReactNode;
+  /** For a page the navigation already names: the title is read out, not drawn. */
+  hideTitle?: boolean;
   subtitle?: React.ReactNode;
   /** Small row above the bar, typically a back link. */
   eyebrow?: React.ReactNode;
@@ -26,16 +27,11 @@ interface PaneHeaderBarProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   compact?: boolean;
 }
 
-function isPhosphorIcon(icon: PaneHeaderBarProps["icon"]): icon is Icon {
-  return (
-    typeof icon === "function" || (typeof icon === "object" && icon !== null && "render" in icon)
-  );
-}
-
 export function PaneHeaderBar({
   leading,
   icon,
   title,
+  hideTitle = false,
   subtitle,
   eyebrow,
   divided = false,
@@ -44,13 +40,6 @@ export function PaneHeaderBar({
   children,
   ...props
 }: PaneHeaderBarProps) {
-  let iconNode: React.ReactNode;
-  if (isPhosphorIcon(icon)) {
-    const IconComponent = icon;
-    iconNode = <IconComponent size={20} weight="duotone" className="shrink-0 text-primary" />;
-  } else {
-    iconNode = icon;
-  }
   return (
     <div className={cn(divided && "border-b border-border", className)} {...props}>
       {eyebrow && (
@@ -63,13 +52,17 @@ export function PaneHeaderBar({
         )}
       >
         {leading}
-        {iconNode}
-        <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 truncate text-sm font-medium text-foreground md:text-base">
-            {title}
-          </h1>
-          {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
-        </div>
+        {icon}
+        {hideTitle ? (
+          <h1 className="sr-only">{title}</h1>
+        ) : (
+          <div className="min-w-0 flex-1">
+            <h1 className="flex items-center gap-2 truncate text-sm font-medium text-foreground md:text-base">
+              {title}
+            </h1>
+            {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}
+          </div>
+        )}
         {children}
       </div>
     </div>

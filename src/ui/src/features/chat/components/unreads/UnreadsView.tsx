@@ -164,9 +164,9 @@ export function UnreadsView() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-card">
-        <span className="text-sm font-semibold text-foreground">Unreads</span>
-        {unreadChannels.length > 0 && (
+      <h1 className="sr-only">Unreads</h1>
+      {unreadChannels.length > 0 && (
+        <div className="flex items-center justify-end px-4 py-2 border-b border-border bg-card">
           <button
             onClick={handleMarkAllRead}
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-md hover:bg-muted"
@@ -174,8 +174,8 @@ export function UnreadsView() {
             <Check size={12} />
             <span>Mark all read</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto">
         {unreadChannels.length === 0 ? (

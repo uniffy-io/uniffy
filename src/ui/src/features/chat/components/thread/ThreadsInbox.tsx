@@ -33,10 +33,7 @@ export function ThreadsInbox() {
 
   return (
     <div className="flex flex-col h-full" data-testid="chat-threads-inbox" data-filter={filter}>
-      <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-card">
-        <span className="text-sm font-semibold text-foreground">Threads</span>
-      </div>
-
+      <h1 className="sr-only">Threads</h1>
       <div className="flex gap-1 px-4 py-2 border-b border-border">
         <button
           onClick={() => setFilter("all")}

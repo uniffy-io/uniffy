@@ -7,6 +7,7 @@ import { popoverShellClass } from "@/components/ui/popover";
 import { cn } from "@/shared/utils/cn";
 import { useFormattedKeybinding } from "@/features/settings";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
 import { recordRecentItem } from "@/features/search/utils/recentItems";
 import { openViewerWithFetch } from "@/features/files/store/viewerThunks";
 import { openRoomViewer } from "@/features/rooms/store/roomsThunks";
@@ -46,6 +47,11 @@ export function GlobalSearch() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useOverlayEscape(() => {
+    setIsOpen(false);
+    inputRef.current?.blur();
+  }, isOpen);
 
   const closeAfterSelect = () => {
     setIsOpen(false);

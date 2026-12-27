@@ -395,7 +395,7 @@ export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeek
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="my-time-week">
       <PaneHeader>
-        <PaneHeaderBar icon={Clock} title="My time" subtitle={rangeLabel}>
+        <PaneHeaderBar title={rangeLabel}>
           {/* Left to right: which page, which week, where that week stands, how to see it, add. */}
           {headerExtra}
           {headerExtra && <HeaderDivider />}

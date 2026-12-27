@@ -20,6 +20,7 @@ import {
   Warning,
 } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
+import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
 import { cn } from "@/shared/utils/cn";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { Input } from "@/components/ui/input";
@@ -700,6 +701,8 @@ function DisplayPanel(props: DisplayPanelProps) {
     };
   }, [handleClose]);
 
+  useOverlayEscape(handleClose);
+
   return (
     <div
       ref={containerRef}
@@ -975,6 +978,8 @@ function BulkActionToolbar({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [openDropdown, handleClose]);
+
+  useOverlayEscape(handleClose, openDropdown !== null);
 
   const priorityOptions: { value: string; label: string; color: string }[] = [
     { value: "priority_urgent", label: "Urgent", color: "#ef4444" },

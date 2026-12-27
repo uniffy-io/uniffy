@@ -1,15 +1,13 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   GlobeSimple,
   Lock,
-  UserPlus,
   Crown,
   ShieldStar,
   Trash,
   Archive,
   UserMinus,
-  MagnifyingGlass,
   CalendarBlank,
   Info,
   Gauge,
@@ -23,16 +21,14 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/moda
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SubjectAvatarById } from "@/components/subject/SubjectAvatar";
-import { SubjectAvatar } from "@/components/subject/SubjectAvatar";
 import { useSubjectResolver } from "@/components/subject/hooks/useSubjectResolver";
-import { useSubjectSearch } from "@/components/subject/hooks/useSubjectSearch";
 import { SUBJECT_TYPE } from "@/components/subject/types";
 import { AgentAvatar } from "@/features/agents/components/AgentAvatar";
+import { AddMemberSearch } from "@/features/chat/components/modals/AddMemberSearch";
 import { AgentContextBar } from "@/features/chat/components/channel/AgentContextBar";
 import { selectAllAgents } from "@/features/agents/store/agentsSlice";
 import { adminApi } from "@/features/admin/api/adminApi";
 import { cn } from "@/shared/utils/cn";
-import { popoverShellClass } from "@/components/ui/popover";
 import {
   selectActiveChannel,
   selectChannelMembers,
@@ -101,9 +97,6 @@ export function ChannelSettingsModal() {
   const [tagIds, setTagIds] = useState<string[]>(activeChannel?.tagIds ?? []);
 
   const [isSaving, setIsSaving] = useState(false);
-  const [addMemberQuery, setAddMemberQuery] = useState("");
-  const [showAddMember, setShowAddMember] = useState(false);
-  const [isAddingMembers, setIsAddingMembers] = useState(false);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
@@ -114,8 +107,6 @@ export function ChannelSettingsModal() {
   const [showVisibilityConfirm, setShowVisibilityConfirm] = useState(false);
   const [isChangingVisibility, setIsChangingVisibility] = useState(false);
   const [expandedAgentId, setExpandedAgentId] = useState<string | null>(null);
-
-  const addInputRef = useRef<HTMLInputElement>(null);
 
   const memberUserIds = useMemo(() => members.map((m) => m.userId), [members]);
   const { subjects: memberSubjects } = useSubjectResolver(memberUserIds);
@@ -218,28 +209,7 @@ export function ChannelSettingsModal() {
     (activeChannel?.channelType === "PUBLIC" || activeChannel?.channelType === "PRIVATE");
   const visibilityLocked = isChannelPublic && !!activeChannel?.isDefault;
 
-  const {
-    results: searchResults,
-    loading: searchLoading,
-    search,
-  } = useSubjectSearch({
-    subjectTypes: "all",
-    excludeIds: existingMemberIds,
-  });
-
-  useEffect(() => {
-    search(addMemberQuery);
-  }, [addMemberQuery, search]);
-
-  // Agents aren't in the subject search index; pull from the agents slice and let the backend reject dupes.
   const agentsMap = useAppSelector(selectAllAgents);
-  const agentMatches = useMemo(() => {
-    const needle = addMemberQuery.trim().toLowerCase();
-    if (!needle) return [];
-    return Object.values(agentsMap)
-      .filter((a) => a.name.toLowerCase().includes(needle))
-      .slice(0, 10);
-  }, [agentsMap, addMemberQuery]);
 
   if (
     !activeChannel ||
@@ -269,44 +239,25 @@ export function ChannelSettingsModal() {
   };
 
   const handleAddSubject = async (subject: { id: string; type: number }) => {
-    setIsAddingMembers(true);
-    try {
-      let userIds: string[];
-      if (subject.type === SUBJECT_TYPE.GROUP) {
-        const res = await adminApi.listGroupMembers({
-          organizationId: currentOrgId ?? "",
-          groupId: subject.id,
-        });
-        userIds = (res.members ?? [])
-          .map((m) => m.userId)
-          .filter((uid): uid is string => !!uid && !existingMemberIds.includes(uid));
-      } else {
-        userIds = [subject.id];
-      }
-      if (userIds.length > 0) {
-        await dispatch(addMembersThunk({ channelId, userIds })).unwrap();
-      }
-      setAddMemberQuery("");
-      addInputRef.current?.focus();
-    } finally {
-      setIsAddingMembers(false);
+    let userIds = [subject.id];
+    if (subject.type === SUBJECT_TYPE.GROUP) {
+      const res = await adminApi.listGroupMembers({
+        organizationId: currentOrgId ?? "",
+        groupId: subject.id,
+      });
+      userIds = (res.members ?? [])
+        .map((m) => m.userId)
+        .filter((uid): uid is string => !!uid && !existingMemberIds.includes(uid));
+    }
+    if (userIds.length > 0) {
+      await dispatch(addMembersThunk({ channelId, userIds })).unwrap();
     }
   };
 
   const handleAddAgent = async (agentId: string) => {
-    setIsAddingMembers(true);
-    try {
-      await dispatch(
-        addMembersThunk({
-          channelId,
-          subjects: [{ type: "AGENT", id: agentId }],
-        }),
-      ).unwrap();
-      setAddMemberQuery("");
-      addInputRef.current?.focus();
-    } finally {
-      setIsAddingMembers(false);
-    }
+    await dispatch(
+      addMembersThunk({ channelId, subjects: [{ type: "AGENT", id: agentId }] }),
+    ).unwrap();
   };
 
   const handleRemoveMember = async () => {
@@ -601,114 +552,13 @@ export function ChannelSettingsModal() {
                 )}
                 {canEdit && (
                   <div className="px-6 pt-4 pb-3">
-                    <div className="relative">
-                      <MagnifyingGlass
-                        size={14}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                      />
-                      <Input
-                        ref={addInputRef}
-                        type="text"
-                        value={addMemberQuery}
-                        onChange={(e) => {
-                          setAddMemberQuery(e.target.value);
-                          if (!showAddMember) setShowAddMember(true);
-                        }}
-                        onFocus={() => setShowAddMember(true)}
-                        placeholder="Search people, groups, or agents to add..."
-                        disabled={isAddingMembers}
-                        className="pl-8"
-                      />
-                    </div>
-
-                    {showAddMember && (
-                      <div className={cn(popoverShellClass, "mt-1 max-h-[260px] overflow-y-auto")}>
-                        {searchLoading &&
-                        searchResults.length === 0 &&
-                        agentMatches.length === 0 ? (
-                          <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-                            Searching...
-                          </div>
-                        ) : searchResults.length === 0 && agentMatches.length === 0 ? (
-                          <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-                            No results found
-                          </div>
-                        ) : (
-                          <>
-                            {searchResults.length > 0 && (
-                              <div className="py-1">
-                                {searchResults.map((subject) => (
-                                  <button
-                                    key={subject.id}
-                                    type="button"
-                                    onClick={() => handleAddSubject(subject)}
-                                    disabled={isAddingMembers}
-                                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
-                                  >
-                                    <SubjectAvatar subject={subject} size="sm" />
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-sm font-medium text-foreground truncate">
-                                        {subject.name}
-                                      </p>
-                                      {subject.type === SUBJECT_TYPE.GROUP ? (
-                                        <p className="text-xs text-muted-foreground truncate">
-                                          Group
-                                          {subject.memberCount
-                                            ? ` (${subject.memberCount} members)`
-                                            : ""}
-                                        </p>
-                                      ) : subject.email ? (
-                                        <p className="text-xs text-muted-foreground truncate">
-                                          {subject.email}
-                                        </p>
-                                      ) : null}
-                                    </div>
-                                    <div className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground shrink-0">
-                                      <UserPlus size={12} weight="bold" />
-                                    </div>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-
-                            {agentMatches.length > 0 && (
-                              <div className="py-1 border-t border-border">
-                                <div className="px-4 pt-2 pb-1 text-[10px] uppercase tracking-wide text-subtle-foreground">
-                                  Agents
-                                </div>
-                                {agentMatches.map((agent) => (
-                                  <button
-                                    key={agent.id}
-                                    type="button"
-                                    onClick={() => handleAddAgent(agent.id)}
-                                    disabled={isAddingMembers}
-                                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
-                                  >
-                                    <AgentAvatar
-                                      avatarKey={agent.avatarKey}
-                                      avatarEmoji={agent.avatarEmoji}
-                                      agentName={agent.name}
-                                      size="sm"
-                                    />
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-sm font-medium text-foreground truncate">
-                                        {agent.name}
-                                      </p>
-                                      <p className="text-xs text-muted-foreground truncate">
-                                        Agent
-                                      </p>
-                                    </div>
-                                    <div className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground shrink-0">
-                                      <UserPlus size={12} weight="bold" />
-                                    </div>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
+                    <AddMemberSearch
+                      placeholder="Search people, groups, or agents to add..."
+                      subjectTypes="all"
+                      excludeIds={existingMemberIds}
+                      onAddSubject={handleAddSubject}
+                      onAddAgent={handleAddAgent}
+                    />
                   </div>
                 )}
 

@@ -6,7 +6,6 @@ import {
   CaretRight,
   Check,
   HourglassHigh,
-  ListChecks,
   Lock,
   LockOpen,
   X,
@@ -249,7 +248,7 @@ export function ApprovalsInbox({ initialDay, headerExtra }: ApprovalsInboxProps)
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="approvals-inbox">
       <PaneHeader>
-        <PaneHeaderBar icon={ListChecks} title="Approvals" subtitle={rangeLabel}>
+        <PaneHeaderBar title={rangeLabel}>
           {/* Left to right: which page, which period, who to show, what to do with the period. */}
           {headerExtra}
           {headerExtra && <HeaderDivider />}

@@ -13,7 +13,7 @@ import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Drawer } from "@/components/ui/drawer";
-import { popoverShellClass } from "@/components/ui/popover";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { useAdminAccess } from "@/features/admin/hooks/useAdminHooks";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
@@ -450,6 +450,7 @@ function AuditLogHeader({
   showFiltersButton,
 }: AuditLogHeaderProps) {
   const [exportOpen, setExportOpen] = useState(false);
+  const exportButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <PageHeader title="Audit log">
@@ -480,41 +481,35 @@ function AuditLogHeader({
         </Button>
       </div>
 
-      <div className="relative">
-        <Button
-          variant="default"
-          size="md"
-          onClick={() => setExportOpen((open) => !open)}
-          loading={exporting !== null}
-        >
-          <DownloadSimple size={14} weight="duotone" />
-          <span className="hidden sm:inline">Export</span>
-        </Button>
-        {exportOpen && (
-          <div className={cn(popoverShellClass, "absolute right-0 top-full mt-1 z-20 w-48 py-1")}>
-            <button
-              type="button"
-              onClick={() => {
-                setExportOpen(false);
-                onExport("csv");
-              }}
-              className="w-full text-left px-3 py-2 text-sm hover:bg-muted/60"
-            >
-              Download as CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setExportOpen(false);
-                onExport("json");
-              }}
-              className="w-full text-left px-3 py-2 text-sm hover:bg-muted/60"
-            >
-              Download as JSON
-            </button>
-          </div>
-        )}
-      </div>
+      <Button
+        ref={exportButtonRef}
+        variant="default"
+        size="md"
+        onClick={() => setExportOpen((open) => !open)}
+        loading={exporting !== null}
+        aria-expanded={exportOpen}
+      >
+        <DownloadSimple size={14} weight="duotone" />
+        <span className="hidden sm:inline">Export</span>
+      </Button>
+      <ActionMenu
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        triggerRef={exportButtonRef}
+        label="Export"
+      >
+        {(["csv", "json"] as const).map((format) => (
+          <ActionMenuItem
+            key={format}
+            onClick={() => {
+              setExportOpen(false);
+              onExport(format);
+            }}
+          >
+            Download as {format.toUpperCase()}
+          </ActionMenuItem>
+        ))}
+      </ActionMenu>
     </PageHeader>
   );
 }

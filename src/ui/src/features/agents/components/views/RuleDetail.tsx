@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ArrowUUpLeft,
   ClockCounterClockwise,
-  ListChecks,
   PushPin,
   Trash,
 } from "@phosphor-icons/react";
@@ -236,7 +235,6 @@ function SavedRuleDetail({ rule }: { rule: SerializedRule }) {
               All rules
             </PaneBackLink>
           }
-          icon={ListChecks}
           title={rule.displayName || "Untitled rule"}
           subtitle={rule.description || undefined}
         >
@@ -420,7 +418,6 @@ function NewRuleDetail() {
               All rules
             </PaneBackLink>
           }
-          icon={ListChecks}
           title={displayName.trim() || "Untitled rule"}
           subtitle={description.trim() || "Not saved yet"}
         >

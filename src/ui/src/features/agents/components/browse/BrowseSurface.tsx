@@ -4,23 +4,19 @@ import { PaneHeader, PaneHeaderBar } from "@/components/ui/pane-header";
 import { SearchField } from "@/components/ui/search-field";
 
 /**
- * The shell every `/agents` section browses through: a titled header carrying
- * its own search plus a card grid. The sidebar only picks the section, so each
+ * The shell every `/agents` section browses through: a header with its own
+ * search and primary action, plus a card grid. The sidebar only picks the section, so each
  * section owns its filtering and its primary action.
  */
 export function BrowseHeader({
-  icon,
   title,
-  subtitle,
   search,
   onSearchChange,
   searchPlaceholder = "Search...",
   action,
   testId,
 }: {
-  icon?: Icon | React.ReactNode;
   title: string;
-  subtitle?: string;
   search?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
@@ -29,18 +25,18 @@ export function BrowseHeader({
 }) {
   return (
     <PaneHeader data-testid={testId}>
-      <PaneHeaderBar icon={icon} title={title} subtitle={subtitle}>
+      <PaneHeaderBar title={title} hideTitle>
         {onSearchChange && (
           <SearchField
             size="sm"
             value={search ?? ""}
             onChange={onSearchChange}
             placeholder={searchPlaceholder}
-            containerClassName="w-64"
+            containerClassName="min-w-0 flex-1 md:max-w-80"
             data-testid={testId ? `${testId}-search` : undefined}
           />
         )}
-        {action}
+        {action && <div className="ml-auto shrink-0">{action}</div>}
       </PaneHeaderBar>
     </PaneHeader>
   );

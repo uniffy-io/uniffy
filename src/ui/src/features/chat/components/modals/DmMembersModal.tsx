@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Users,
-  UserPlus,
   UserMinus,
-  MagnifyingGlass,
   Crown,
   ChatsCircle,
   ArrowsLeftRight,
@@ -16,14 +14,11 @@ import { Modal, ModalBody, ModalHeader } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { SubjectAvatar, SubjectAvatarById } from "@/components/subject/SubjectAvatar";
+import { SubjectAvatarById } from "@/components/subject/SubjectAvatar";
 import { useSubjectResolver } from "@/components/subject/hooks/useSubjectResolver";
-import { useSubjectSearch } from "@/components/subject/hooks/useSubjectSearch";
-import { SUBJECT_TYPE } from "@/components/subject/types";
 import { AgentAvatar } from "@/features/agents/components/AgentAvatar";
 import { selectAllAgents } from "@/features/agents/store/agentsSlice";
 import { cn } from "@/shared/utils/cn";
-import { popoverShellClass } from "@/components/ui/popover";
 import { selectActiveChannel, selectChannelMembers } from "@/features/chat/store/chatChannelsSlice";
 import { closeChannelSettingsModal } from "@/features/chat/store/chatUiSlice";
 import {
@@ -33,6 +28,7 @@ import {
   updateMemberRoleThunk,
   convertGroupDmToChannel,
 } from "@/features/chat/store/chatThunks";
+import { AddMemberSearch } from "@/features/chat/components/modals/AddMemberSearch";
 import { getChannelDisplayName } from "@/features/chat/utils/channelDisplay";
 import { GROUP_DM_MAX_PARTICIPANTS } from "@/features/chat/utils/limits";
 import { ChannelType } from "@uniffy/proto/chat/v1/chat_pb";
@@ -49,9 +45,6 @@ export function DmMembersModal() {
   const members = useAppSelector((s) => selectChannelMembers(s, channelId));
   const agentsMap = useAppSelector(selectAllAgents);
 
-  const [addMemberQuery, setAddMemberQuery] = useState("");
-  const [showAddMember, setShowAddMember] = useState(false);
-  const [isAddingMembers, setIsAddingMembers] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<ChatChannelMember | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
   const [changingRoleId, setChangingRoleId] = useState<string | null>(null);
@@ -59,7 +52,6 @@ export function DmMembersModal() {
   const [convertName, setConvertName] = useState("");
   const [convertType, setConvertType] = useState<"public" | "private">("private");
   const [isConverting, setIsConverting] = useState(false);
-  const addInputRef = useRef<HTMLInputElement>(null);
 
   const isGroupDm = channel?.channelType === "GROUP_DM";
 
@@ -92,40 +84,17 @@ export function DmMembersModal() {
   const atCap = isGroupDm && userIds.length >= GROUP_DM_MAX_PARTICIPANTS;
   const canAdd = isGroupDm && !atCap;
 
-  const {
-    results: searchResults,
-    loading: searchLoading,
-    search,
-  } = useSubjectSearch({
-    subjectTypes: "users",
-    excludeIds: userIds,
-  });
-
-  useEffect(() => {
-    search(addMemberQuery);
-  }, [addMemberQuery, search]);
-
   const displayTitle = channel ? getChannelDisplayName(channel) : "";
 
   if (!channel) return null;
 
   const handleClose = () => dispatch(closeChannelSettingsModal());
 
-  const handleAdd = async (subjectId: string) => {
-    setIsAddingMembers(true);
-    try {
-      await dispatch(
-        addMembersThunk({
-          channelId,
-          subjects: [{ type: "USER", id: subjectId }],
-        }),
-      ).unwrap();
-      setAddMemberQuery("");
-      dispatch(fetchMembers(channelId));
-      addInputRef.current?.focus();
-    } finally {
-      setIsAddingMembers(false);
-    }
+  const handleAdd = async (subject: { id: string }) => {
+    await dispatch(
+      addMembersThunk({ channelId, subjects: [{ type: "USER", id: subject.id }] }),
+    ).unwrap();
+    void dispatch(fetchMembers(channelId));
   };
 
   const handleConfirmRemove = async () => {
@@ -220,70 +189,13 @@ export function DmMembersModal() {
           <ModalBody scrollable={false} className="flex-1 min-h-0 overflow-y-auto p-0 space-y-0">
             {canAdd && (
               <div className="px-6 pt-4">
-                <div className="relative">
-                  <MagnifyingGlass
-                    size={14}
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                  />
-                  <Input
-                    ref={addInputRef}
-                    type="text"
-                    value={addMemberQuery}
-                    onChange={(e) => {
-                      setAddMemberQuery(e.target.value);
-                      if (!showAddMember) setShowAddMember(true);
-                    }}
-                    onFocus={() => setShowAddMember(true)}
-                    placeholder="Search people to add..."
-                    disabled={isAddingMembers}
-                    className="pl-8"
-                    data-testid="chat-dm-members-add-search"
-                  />
-                </div>
-
-                {showAddMember && (
-                  <div className={cn(popoverShellClass, "mt-1 max-h-[220px] overflow-y-auto")}>
-                    {searchLoading && searchResults.length === 0 ? (
-                      <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-                        Searching...
-                      </div>
-                    ) : searchResults.filter((r) => r.type === SUBJECT_TYPE.USER).length === 0 ? (
-                      <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-                        No results found
-                      </div>
-                    ) : (
-                      <div className="py-1">
-                        {searchResults
-                          .filter((r) => r.type === SUBJECT_TYPE.USER)
-                          .map((subject) => (
-                            <button
-                              key={subject.id}
-                              type="button"
-                              onClick={() => handleAdd(subject.id)}
-                              disabled={isAddingMembers}
-                              className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted disabled:opacity-50"
-                              data-testid={`chat-dm-members-add-${subject.id}`}
-                            >
-                              <SubjectAvatar subject={subject} size="sm" />
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-foreground truncate">
-                                  {subject.name}
-                                </p>
-                                {subject.email && (
-                                  <p className="text-xs text-muted-foreground truncate">
-                                    {subject.email}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground shrink-0">
-                                <UserPlus size={12} weight="bold" />
-                              </div>
-                            </button>
-                          ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                <AddMemberSearch
+                  placeholder="Search people to add..."
+                  subjectTypes="users"
+                  excludeIds={userIds}
+                  onAddSubject={handleAdd}
+                  testId="chat-dm-members-add"
+                />
               </div>
             )}
 
