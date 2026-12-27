@@ -44,6 +44,8 @@ class JobEnqueueOutcome(StrEnum):
     ENQUEUED = "enqueued"
     DEDUPLICATED = "deduplicated"
     UNAVAILABLE = "unavailable"
+    # The caller's deadline ran out before the queue answered.
+    CANCELLED = "cancelled"
     ERROR = "error"
 
 

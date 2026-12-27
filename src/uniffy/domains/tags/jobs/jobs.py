@@ -45,7 +45,9 @@ async def reindex_tag_urns(
                 await indexer.update_tags_bulk(organization_id=org_id, items=items)
                 processed += len(items)
             except Exception:
-                logger.warning(f"reindex_tag_urns: bulk update failed for chunk size={len(items)}")
+                logger.opt(exception=True).warning(
+                    f"reindex_tag_urns: bulk update failed for chunk size={len(items)}"
+                )
                 skipped += len(items)
 
     logger.info(f"reindex_tag_urns processed={processed} skipped={skipped}")

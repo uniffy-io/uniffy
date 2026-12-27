@@ -67,57 +67,54 @@ def _info_text(
     return f"{GREEN}INFO[{timestamp}]{RESET} {escape(message)}{_extra_text(extra, GREEN, escape)}\n"
 
 
+def _traceback_text(exc: RecordException) -> str:
+    """The stack without local variables, which can hold tokens and message text."""
+    try:
+        return "".join(traceback.format_exception(exc.type, exc.value, exc.traceback))
+    except Exception as e:
+        return f"traceback could not be formatted: {e}"
+
+
+def _exception_text(record: dict, color: str) -> str:
+    """Loguru appends an exception only to string formats, so each formatter here adds its own."""
+    exc = record.get("exception")
+    if exc is None or exc.type is None:
+        return ""
+    header = f"Exception: {exc.type.__name__}"
+    if exc.value:
+        header += f": {exc.value}"
+    text = f"{color}{escape_loguru_markup(header)}{RESET}\n"
+    if exc.traceback:
+        text += f"{color}{escape_loguru_markup(_traceback_text(exc))}{RESET}\n"
+    return text
+
+
 def format_info_log(record: dict) -> str:
     timestamp = record["time"].strftime("%m-%d %H:%M:%S")
-    return _info_text(timestamp, str(record["message"]), record["extra"], escape_loguru_markup)
+    line = _info_text(timestamp, str(record["message"]), record["extra"], escape_loguru_markup)
+    return line + _exception_text(record, GREEN)
 
 
 def format_warning_log(record: dict) -> str:
     timestamp = record["time"].strftime("%m-%d %H:%M:%S")
     message = escape_loguru_markup(str(record["message"]))
-    return f"{YELLOW}WARN[{timestamp}]{RESET} {message}{format_extra(record, YELLOW)}\n"
+    line = f"{YELLOW}WARN[{timestamp}]{RESET} {message}{format_extra(record, YELLOW)}\n"
+    return line + _exception_text(record, YELLOW)
 
 
 def format_error_log(record: dict) -> str:
     timestamp = record["time"].strftime("%m-%d %H:%M:%S")
     level = record["level"].name
     message = escape_loguru_markup(str(record["message"]))
-
-    base_msg = f"{RED}{level}[{timestamp}] {message}{format_extra(record, RED)}{RESET}"
-
-    exception_info = record.get("exception")
-    if exception_info is not None:
-        exception_parts = []
-
-        if exception_info.type is not None:
-            exc_header = f"Exception: {exception_info.type.__name__}"
-            if exception_info.value:
-                exc_header += f": {escape_loguru_markup(str(exception_info.value))}"
-            exception_parts.append(f"\n{RED}{exc_header}{RESET}")
-
-        if exception_info.traceback:
-            try:
-                tb_lines = traceback.format_exception(
-                    exception_info.type, exception_info.value, exception_info.traceback
-                )
-                formatted_tb = escape_loguru_markup("".join(tb_lines))
-                exception_parts.append(f"\n{RED}{formatted_tb}{RESET}")
-            except Exception as e:
-                safe_error = escape_loguru_markup(str(e))
-                exception_parts.append(
-                    f"\n{RED}Traceback information available but "
-                    f"could not be formatted (error: {safe_error}){RESET}"
-                )
-
-        base_msg += "".join(exception_parts)
-
-    return base_msg + "\n"
+    line = f"{RED}{level}[{timestamp}] {message}{format_extra(record, RED)}{RESET}\n"
+    return line + _exception_text(record, RED)
 
 
 def format_debug_log(record: dict) -> str:
     timestamp = record["time"].strftime("%m-%d %H:%M:%S")
     message = escape_loguru_markup(str(record["message"]))
-    return f"{CYAN}DEBUG[{timestamp}]{RESET} {message}{format_extra(record, CYAN)}\n"
+    line = f"{CYAN}DEBUG[{timestamp}]{RESET} {message}{format_extra(record, CYAN)}\n"
+    return line + _exception_text(record, CYAN)
 
 
 class InterceptHandler(logging.Handler):
@@ -184,7 +181,7 @@ def _json_text(
         exception = {
             "t": None if e.type is None else e.type.__name__,
             "value": e.value,
-            "traceback": bool(e.traceback),
+            "traceback": _traceback_text(e) if e.traceback else None,
         }
         subset["exc"] = exception
 

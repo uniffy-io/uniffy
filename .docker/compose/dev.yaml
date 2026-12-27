@@ -1,6 +1,6 @@
 # Containerized dev stack - edge (Caddy), backend, worker-core,
-# worker-egress, ui, landing, plus the mobile metro server under its
-# own `mobile` profile.
+# worker-egress, stripe webhook forwarder, ui, landing, plus the mobile
+# metro server under its own `mobile` profile.
 # All services bind-mount the repo, watch for changes, and reload.
 # Dependency installs (uv sync, pnpm install) are skipped on subsequent
 # starts when the lockfile hash is unchanged.
@@ -160,15 +160,18 @@ services:
         restart: "no"
         command: uv run python -m uniffy.scripts.demo_company --fresh-only
 
-    # Optional Stripe sandbox webhook forwarder for billing work. Start with
-    # `./manage.py stack up -p billing`. It reads STRIPE_API_KEY from the repo
-    # .env through compose interpolation, so no other variable reaches it.
-    # `docker compose run --rm stripe listen --print-secret` prints the
-    # STRIPE_WEBHOOK_SECRET the backend needs; it is stable per API key.
+    # Stripe sandbox webhook forwarder. Starts with the stack and idles unless
+    # STRIPE_API_KEY in the repo .env is a sandbox key (sk_test_ or rk_test_), so a
+    # stack without billing needs nothing and a live key is never listened on.
+    # The key arrives through compose interpolation, so no other variable
+    # reaches this container. To print the STRIPE_WEBHOOK_SECRET the backend
+    # needs (stable per API key):
+    #   docker compose run --rm --no-deps --entrypoint stripe stripe listen --print-secret
     stripe:
         <<: *contained
         image: stripe/stripe-cli:v1.56.0@sha256:099112e9c983d83b493e3fae60aa344e3a52e711df0a5ee963d714f77a375a28
         container_name: uniffy-dev-stripe
+        init: true
         cap_add: []
         tmpfs: [/tmp, /root/.config]
         restart: unless-stopped
@@ -176,16 +179,22 @@ services:
         environment:
             STRIPE_API_KEY: "${STRIPE_API_KEY:-}"
             STRIPE_CLI_TELEMETRY_OPTOUT: "1"
+        entrypoint: ["/bin/sh", "-c"]
         command:
-            - listen
-            - --skip-update
-            - --forward-to
-            - http://backend:8000/api/billing/stripe/webhook
-            - --events
-            - checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.pending_update_applied,customer.subscription.pending_update_expired,invoice.paid,invoice.payment_failed
+            - |
+                case "$$STRIPE_API_KEY" in
+                    sk_test_*|rk_test_*) ;;
+                    *)
+                        echo "STRIPE_API_KEY is not a sandbox key, nothing to forward"
+                        exec sleep infinity
+                        ;;
+                esac
+                exec stripe listen --skip-update \
+                    --forward-to http://backend:8000/api/billing/stripe/webhook \
+                    --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.pending_update_applied,customer.subscription.pending_update_expired,invoice.paid,invoice.payment_failed
         depends_on:
             - backend
-        profiles: [billing, all]
+        profiles: [dev, all]
         logging:
             driver: json-file
             options:

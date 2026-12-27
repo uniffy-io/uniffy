@@ -32,7 +32,7 @@ async def _acquire_lock() -> str | None:
     try:
         return await acquire_owned_job_lock(client, _LOCK_KEY, _LOCK_TTL_SECONDS)
     except Exception:
-        logger.warning("multipart_reaper: SET NX failed")
+        logger.opt(exception=True).warning("multipart_reaper: SET NX failed")
         return None
 
 
@@ -43,7 +43,7 @@ async def _release_lock(token: str) -> None:
     try:
         await release_owned_job_lock(client, _LOCK_KEY, token)
     except Exception:
-        logger.warning("multipart_reaper: DEL failed")
+        logger.opt(exception=True).warning("multipart_reaper: DEL failed")
 
 
 async def reap_expired_multipart_uploads(ctx: dict[str, Any]) -> dict[str, Any]:

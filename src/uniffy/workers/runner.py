@@ -72,14 +72,15 @@ def run_worker_with_restart(
         except (ValkeyError, ConnectionError, OSError, RuntimeError) as exc:
             uptime = time.monotonic() - started_at
             WORKER_READY.labels(queue=queue).set(0)
-            WORKER_RESTARTS_TOTAL.labels(queue=queue, reason=_restart_reason(exc)).inc()
-            logger.warning(
-                "Worker lost Valkey connection, restarting in "
-                "{delay:.1f}s (uptime was {uptime:.0f}s, app={app}): {err}",
+            reason = _restart_reason(exc)
+            WORKER_RESTARTS_TOTAL.labels(queue=queue, reason=reason).inc()
+            logger.opt(exception=True).warning(
+                "Worker stopped ({reason}), restarting in "
+                "{delay:.1f}s (uptime was {uptime:.0f}s, app={app})",
+                reason=reason.value,
                 delay=backoff,
                 uptime=uptime,
                 app=app_name,
-                err=str(exc),
             )
             if uptime >= _STABLE_THRESHOLD:
                 backoff = 1.0

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
     from .typing import (
         HealthCheck,
         JobRejected,
+        ReadJobReport,
         SecondsTimedelta,
         StartupShutdown,
         WorkerCoroutine,
@@ -65,6 +66,8 @@ _JOB_STATUS_SUCCESS: Final = "success"
 _JOB_STATUS_RETRY: Final = "retry"
 _JOB_STATUS_ABORTED: Final = "aborted"
 _JOB_STATUS_FAILED: Final = "failed"
+# The handler returned normally and its result says the work failed.
+_JOB_STATUS_REPORTED_FAILURE: Final = "reported_failure"
 
 
 def _job_log_fields(ctx: dict[Any, Any], event: str, **fields: Any) -> dict[str, Any]:
@@ -189,6 +192,8 @@ class Worker:
     :param after_job_end: coroutine function to run after job has ended and results have been recorded
     :param on_health_check: coroutine function to run after a successful worker health cycle
     :param on_job_rejected: coroutine function to run when a job is rejected before handler execution
+    :param read_job_report: reads the outcome a handler describes in its result, so a failure it caught
+      itself is logged and counted as one; the stored job result stays untouched
     :param handle_signals: default true, register signal handlers,
       set to false when running inside other async framework
     :param job_completion_wait: time to wait before cancelling tasks after a signal.
@@ -234,6 +239,7 @@ class Worker:
         after_job_end: Optional['StartupShutdown'] = None,
         on_health_check: Optional['HealthCheck'] = None,
         on_job_rejected: Optional['JobRejected'] = None,
+        read_job_report: Optional['ReadJobReport'] = None,
         handle_signals: bool = True,
         job_completion_wait: int = 0,
         max_jobs: int = 10,
@@ -278,6 +284,7 @@ class Worker:
         self.after_job_end = after_job_end
         self.on_health_check = on_health_check
         self.on_job_rejected = on_job_rejected
+        self.read_job_report = read_job_report
 
         self.max_jobs = max_jobs
         self.sem = asyncio.BoundedSemaphore(max_jobs + 1)
@@ -807,16 +814,26 @@ class Worker:
             success = True
             job_status = _JOB_STATUS_SUCCESS
             finished_ms = timestamp_ms()
-            log_run(
-                'Finished job %s',
-                function_name,
-                extra=_job_log_fields(
-                    ctx,
-                    _JOB_COMPLETED_EVENT,
-                    job_status=job_status,
-                    duration_ms=max(0, finished_ms - start_ms),
-                ),
-            )
+            report = self.read_job_report(result) if self.read_job_report else None
+            log_fields = {'duration_ms': max(0, finished_ms - start_ms)}
+            if report is not None:
+                log_fields['result_status'] = report.status
+                if report.reason:
+                    log_fields['result_reason'] = report.reason
+            if report is not None and report.failed:
+                job_status = _JOB_STATUS_REPORTED_FAILURE
+                logger.warning(
+                    'Job %s reported a failure: %s',
+                    function_name,
+                    report.reason or report.status,
+                    extra=_job_log_fields(ctx, _JOB_FAILED_EVENT, job_status=job_status, **log_fields),
+                )
+            else:
+                log_run(
+                    'Finished job %s',
+                    function_name,
+                    extra=_job_log_fields(ctx, _JOB_COMPLETED_EVENT, job_status=job_status, **log_fields),
+                )
             finish = True
             self.jobs_complete += 1
 

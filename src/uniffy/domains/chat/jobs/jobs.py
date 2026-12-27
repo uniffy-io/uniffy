@@ -100,7 +100,7 @@ async def _acquire_lock(channel_id: UUID) -> str | None:
             _LOCK_TTL_SECONDS,
         )
     except Exception:
-        logger.warning(f"Chat search ACL lock failed for channel {channel_id}")
+        logger.opt(exception=True).warning(f"Chat search ACL lock failed for channel {channel_id}")
         return None
 
 
@@ -111,7 +111,9 @@ async def _release_lock(channel_id: UUID, token: str) -> None:
     try:
         await release_owned_job_lock(client, _lock_key(channel_id), token)
     except Exception:
-        logger.warning(f"Chat search ACL lock release failed for channel {channel_id}")
+        logger.opt(exception=True).warning(
+            f"Chat search ACL lock release failed for channel {channel_id}"
+        )
 
 
 async def _record_failure(channel_id: UUID, version: int) -> None:
@@ -261,8 +263,9 @@ async def flush_chat_search_acl_refreshes(ctx: dict[str, Any]) -> dict[str, Any]
                 str(channel_id),
             )
             enqueued += 1
-        except Exception:
+        except Exception as exc:
             failed += 1
+            logger.warning(f"Chat search ACL {channel_id} not enqueued: {exc!r}")
 
     if stuck:
         logger.error(f"Chat search ACL refresh has {stuck} persistently failing rows")

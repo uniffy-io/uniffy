@@ -24,6 +24,8 @@ LOG_METHODS = frozenset({
 LOGGER_NAMES = frozenset({"logger", "log", "_logger"})
 LOGGER_CHAIN_METHODS = frozenset({"bind", "opt", "patch"})
 VENDORED_PACKAGE = ("uniffy", "vendor")
+JOB_PACKAGES = frozenset({"jobs", "workers"})
+BROAD_EXCEPTIONS = frozenset({"Exception", "BaseException"})
 
 
 @dataclass(frozen=True, order=True)
@@ -50,6 +52,12 @@ def is_vendored(path: Path) -> bool:
         parts[index : index + len(VENDORED_PACKAGE)] == VENDORED_PACKAGE
         for index in range(len(parts))
     )
+
+
+def is_job_code(path: Path) -> bool:
+    if "tests" in path.parts or is_vendored(path):
+        return False
+    return path.stem == "jobs" or not JOB_PACKAGES.isdisjoint(path.parts[:-1])
 
 
 def is_logger(node: ast.expr) -> bool:
@@ -83,6 +91,32 @@ def formatted_log_message(node: ast.Call) -> ast.expr | None:
     return message
 
 
+def logs_traceback(node: ast.Call) -> bool:
+    if not (isinstance(node.func, ast.Attribute) and is_logger(node.func.value)):
+        return False
+    if node.func.attr == "exception":
+        return True
+    return node.func.attr == "opt" and any(keyword.arg == "exception" for keyword in node.keywords)
+
+
+def drops_failure_cause(node: ast.ExceptHandler) -> bool:
+    """A job has no caller to tell, so a cause its broad handler drops is gone for good."""
+    caught = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
+    if not any(
+        kind is None or (isinstance(kind, ast.Name) and kind.id in BROAD_EXCEPTIONS)
+        for kind in caught
+    ):
+        return False
+    for child in (inner for statement in node.body for inner in ast.walk(statement)):
+        if isinstance(child, ast.Raise):
+            return False
+        if node.name and isinstance(child, ast.Name) and child.id == node.name:
+            return False
+        if isinstance(child, ast.Call) and logs_traceback(child):
+            return False
+    return True
+
+
 def inspect_file(path: Path) -> list[Violation]:
     with tokenize.open(path) as source_file:
         source = source_file.read()
@@ -105,6 +139,7 @@ def inspect_file(path: Path) -> list[Violation]:
         return violations
 
     check_log_messages = not is_vendored(path)
+    check_job_failures = is_job_code(path)
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module in {"typing", "typing_extensions"}:
             if any(alias.name == "no_type_check" for alias in node.names):
@@ -125,6 +160,16 @@ def inspect_file(path: Path) -> list[Violation]:
                     message="no_type_check is forbidden",
                 )
             )
+        elif check_job_failures and isinstance(node, ast.ExceptHandler):
+            if drops_failure_cause(node):
+                violations.append(
+                    Violation(
+                        path=path,
+                        line=node.lineno,
+                        column=node.col_offset + 1,
+                        message="a broad except in job code must log, use or re-raise the exception",
+                    )
+                )
         elif check_log_messages and isinstance(node, ast.Call):
             message = formatted_log_message(node)
             if message is not None:

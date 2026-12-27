@@ -106,7 +106,7 @@ async def _acquire_lock() -> str | None:
     try:
         return await acquire_owned_job_lock(client, _LOCK_KEY, _LOCK_TTL_SECONDS)
     except Exception:
-        logger.warning("search removal flush lock SET NX failed")
+        logger.opt(exception=True).warning("search removal flush lock SET NX failed")
         return None
 
 
@@ -117,7 +117,7 @@ async def _release_lock(token: str) -> None:
     try:
         await release_owned_job_lock(client, _LOCK_KEY, token)
     except Exception:
-        logger.warning("search removal flush lock release failed")
+        logger.opt(exception=True).warning("search removal flush lock release failed")
 
 
 async def flush_search_removals(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -170,9 +170,10 @@ async def flush_search_removals(ctx: dict[str, Any]) -> dict[str, Any]:
                         failed += 1
                         if row.attempts >= _ATTEMPTS_ALERT_THRESHOLD:
                             stuck += 1
-                except Exception:
+                except Exception as exc:
                     row.attempts += 1
                     failed += 1
+                    logger.warning(f"search removal {row.id} failed: {exc!r}")
                     if row.attempts >= _ATTEMPTS_ALERT_THRESHOLD:
                         stuck += 1
             await session.commit()

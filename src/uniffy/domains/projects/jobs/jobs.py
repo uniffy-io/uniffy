@@ -50,7 +50,9 @@ async def _acquire_lock(project_id: UUID) -> str | None:
             _LOCK_TTL_SECONDS,
         )
     except Exception:
-        logger.warning(f"Project search ACL lock failed for project {project_id}")
+        logger.opt(exception=True).warning(
+            f"Project search ACL lock failed for project {project_id}"
+        )
         return None
 
 
@@ -61,7 +63,9 @@ async def _release_lock(project_id: UUID, token: str) -> None:
     try:
         await release_owned_job_lock(client, _lock_key(project_id), token)
     except Exception:
-        logger.warning(f"Project search ACL lock release failed for project {project_id}")
+        logger.opt(exception=True).warning(
+            f"Project search ACL lock release failed for project {project_id}"
+        )
 
 
 async def _record_failure(project_id: UUID, version: int) -> None:
@@ -224,8 +228,9 @@ async def flush_project_search_acl_refreshes(ctx: dict[str, Any]) -> dict[str, A
                 str(queued_project_id),
             )
             enqueued += 1
-        except Exception:
+        except Exception as exc:
             failed += 1
+            logger.warning(f"Project search ACL {queued_project_id} not enqueued: {exc!r}")
 
     if stuck:
         logger.error(f"Project search ACL refresh has {stuck} persistently failing rows")

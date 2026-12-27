@@ -2,6 +2,7 @@ from contextlib import AsyncExitStack
 from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from prometheus_client import REGISTRY
 
 from uniffy.core.database import SESSION_FACTORY_CTX_KEY
@@ -22,6 +23,11 @@ def sample(name: str, labels: dict[str, str]) -> float:
 
 def ready(queue: QueueName) -> float:
     return sample("uniffy_worker_ready", {"queue": queue})
+
+
+def queues_of(mock: AsyncMock) -> set[QueueName]:
+    """A handler may enqueue for any fleet, so every fleet holds a pool for each queue."""
+    return {call.args[0] for call in mock.await_args_list}
 
 
 def _patch_shared_resources(monkeypatch):
@@ -94,13 +100,13 @@ async def test_core_lifecycle_opens_and_closes_its_runtime_resources(monkeypatch
     assert UPDATE_BUFFER_CTX_KEY not in ctx
     assert DELIVERY_ADAPTERS_CTX_KEY not in ctx
     register_realtime.assert_called_once()
-    resources["init_queue"].assert_awaited_once_with(QueueName.CORE)
+    assert queues_of(resources["init_queue"]) == set(QueueName)
     load_vapid.assert_awaited_once_with()
     provision.assert_awaited_once_with(ctx)
     adapter_builder.assert_called_once_with(lifecycle.open_session)
     adapter.startup.assert_awaited_once_with()
     adapter.shutdown.assert_awaited_once_with()
-    resources["close_queue"].assert_awaited_once_with(QueueName.CORE)
+    assert queues_of(resources["close_queue"]) == set(QueueName)
     resources["close_db"].assert_awaited_once_with()
 
 
@@ -126,12 +132,12 @@ async def test_egress_lifecycle_owns_provider_and_integration_subscribers(monkey
         skip_migrations=True,
         application_name="uniffy-worker-egress",
     )
-    resources["init_queue"].assert_awaited_once_with(QueueName.EGRESS)
+    assert queues_of(resources["init_queue"]) == set(QueueName)
     provider_start.assert_awaited_once_with()
     integration_start.assert_awaited_once_with()
     provider_close.assert_awaited_once_with()
     integration_close.assert_awaited_once_with()
-    resources["close_queue"].assert_awaited_once_with(QueueName.EGRESS)
+    assert queues_of(resources["close_queue"]) == set(QueueName)
 
 
 async def test_media_lifecycle_owns_its_queue_without_delivery_or_provider_subscribers(monkeypatch):
@@ -150,11 +156,26 @@ async def test_media_lifecycle_owns_its_queue_without_delivery_or_provider_subsc
     resources["init_db"].assert_awaited_once_with(
         skip_migrations=True, application_name="uniffy-worker-media"
     )
-    resources["init_queue"].assert_awaited_once_with(QueueName.MEDIA)
-    resources["close_queue"].assert_awaited_once_with(QueueName.MEDIA)
+    assert queues_of(resources["init_queue"]) == set(QueueName)
+    assert queues_of(resources["close_queue"]) == set(QueueName)
     resources["storage"].shutdown.assert_awaited_once_with()
     delivery.assert_not_called()
     providers.assert_not_awaited()
+
+
+async def test_worker_does_not_start_without_a_queue_pool(monkeypatch) -> None:
+    resources = _patch_shared_resources(monkeypatch)
+
+    async def init_queue(name: QueueName) -> None:
+        if name is QueueName.EGRESS:
+            raise ConnectionError("valkey went away")
+
+    resources["init_queue"].side_effect = init_queue
+
+    with pytest.raises(ConnectionError, match="valkey went away"):
+        await lifecycle.core_on_startup({})
+
+    assert ready(QueueName.CORE) == 0
 
 
 async def test_media_workers_start_with_independent_encode_capacity(monkeypatch) -> None:

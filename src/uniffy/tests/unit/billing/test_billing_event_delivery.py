@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[5]
 HANDLED = {event.value for event in StripeEventType}
 _SECTION = re.compile(r"######## HOSTED BILLING SECTION ########\n(.*?)\n########", re.S)
 _EVENT_LINE = re.compile(r"^#\s+([a-z_]+(?:\.[a-z_]+)+)$", re.M)
-_FORWARDED = re.compile(r"- --events\n\s+- ([a-z_.,]+)\n")
+_FORWARDED = re.compile(r"--events ([a-z_.,]+)")
 
 
 def test_the_operator_endpoint_subscribes_to_every_handled_event() -> None:

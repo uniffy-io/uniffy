@@ -172,11 +172,11 @@ async def _on_startup_shared(
     register_event_realtime_adapter(search_indexer)
     logger.info("Worker: Search engine initialized")
 
-    try:
-        await init_queue(queue_name)
-        logger.info(f"Worker: Queue pool initialized (queue={queue_name})")
-    except Exception as e:
-        logger.warning(f"Worker: Queue pool not available (queue={queue_name}): {e}")
+    # Handlers enqueue work for other fleets, so each one needs a pool for every queue. A failure
+    # stops the boot and the runner restarts it: a worker without a pool drops that work.
+    for name in QueueName:
+        await init_queue(name)
+    logger.info("Worker: Queue pools initialized")
 
     try:
         await init_pubsub()
@@ -231,7 +231,7 @@ async def _on_shutdown_shared(ctx: dict[str, Any]) -> None:
     for name, coro in [
         ("binary_client", close_binary_client()),
         ("ops_client", close_ops_client()),
-        ("queue", close_queue(queue_name)),
+        *((f"{name} queue", close_queue(name)) for name in QueueName),
         ("pubsub", close_pubsub()),
         ("db", close_db()),
     ]:

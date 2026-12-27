@@ -16,6 +16,7 @@ from uniffy.workers.lifecycle import (
     on_job_start,
 )
 from uniffy.workers.registry import EGRESS_CRON_JOBS, EGRESS_JOBS
+from uniffy.workers.reports import read_job_report
 
 _valkey_settings = ValkeyConfig.from_env().to_arq_valkey_settings()
 _job_timeout = int(os.getenv("EGRESS_WORKER_JOB_TIMEOUT", "900"))
@@ -38,6 +39,7 @@ class EgressWorkerSettings:
     on_job_end = on_job_end
     on_job_rejected = on_job_rejected
     on_health_check = on_health_check
+    read_job_report = read_job_report
     valkey_settings = _valkey_settings
     job_serializer = serialize_job_payload
     job_deserializer = deserialize_job_payload

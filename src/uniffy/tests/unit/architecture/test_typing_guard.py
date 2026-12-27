@@ -43,9 +43,7 @@ def test_clean_source_is_accepted(tmp_path: Path, source: str) -> None:
 )
 def test_ty_ignore_comments_are_rejected(tmp_path: Path, source: str) -> None:
     violations = inspect_source(tmp_path, source)
-    assert [violation.message for violation in violations] == [
-        "ty ignore comments are forbidden"
-    ]
+    assert [violation.message for violation in violations] == ["ty ignore comments are forbidden"]
 
 
 @pytest.mark.parametrize(
@@ -104,3 +102,44 @@ def test_vendored_code_is_not_checked_for_log_messages(tmp_path: Path) -> None:
     path.parent.mkdir(parents=True)
     path.write_text('logger.info(f"job {job_id} started", job_id=job_id)\n')
     assert CAPABILITIES.inspect_file(path) == []
+
+
+JOB_FAILURE_MESSAGE = "a broad except in job code must log, use or re-raise the exception"
+
+
+def inspect_job_source(tmp_path: Path, handler: str) -> list[str]:
+    path = tmp_path / "jobs" / "sample.py"
+    path.parent.mkdir()
+    path.write_text(f"try:\n    work()\n{handler}")
+    return [violation.message for violation in CAPABILITIES.inspect_file(path)]
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        'except Exception:\n    logger.warning("failed")\n',
+        "except Exception:\n    pass\n",
+        "except:\n    failed += 1\n",
+        "except (ValueError, Exception) as exc:\n    return None\n",
+    ],
+)
+def test_job_code_may_not_drop_the_cause_of_a_failure(tmp_path: Path, handler: str) -> None:
+    assert inspect_job_source(tmp_path, handler) == [JOB_FAILURE_MESSAGE]
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        'except Exception:\n    logger.exception("failed")\n',
+        'except Exception:\n    logger.opt(exception=True).warning("failed")\n',
+        'except Exception as exc:\n    logger.warning("failed", kind=type(exc).__name__)\n',
+        "except Exception:\n    raise\n",
+        "except ValueError:\n    pass\n",
+    ],
+)
+def test_job_code_that_keeps_the_cause_is_accepted(tmp_path: Path, handler: str) -> None:
+    assert inspect_job_source(tmp_path, handler) == []
+
+
+def test_code_outside_jobs_may_handle_a_failure_quietly(tmp_path: Path) -> None:
+    assert inspect_source(tmp_path, "try:\n    work()\nexcept Exception:\n    pass\n") == []

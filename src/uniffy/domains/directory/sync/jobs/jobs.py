@@ -42,7 +42,9 @@ async def _acquire_lock(source_id: UUID) -> str | None:
             _LOCK_TTL_SECONDS,
         )
     except Exception:
-        logger.warning(f"sync_identity_source: lock SET NX failed for {source_id}")
+        logger.opt(exception=True).warning(
+            f"sync_identity_source: lock SET NX failed for {source_id}"
+        )
         return None
 
 
@@ -57,7 +59,7 @@ async def _release_lock(source_id: UUID, token: str) -> None:
             token,
         )
     except Exception:
-        logger.warning(f"sync_identity_source: lock DEL failed for {source_id}")
+        logger.opt(exception=True).warning(f"sync_identity_source: lock DEL failed for {source_id}")
 
 
 async def _mark_failed(source_id: UUID, error: str) -> None:

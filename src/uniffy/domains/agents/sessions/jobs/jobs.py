@@ -40,7 +40,9 @@ async def _acquire_lock(session_id: UUID) -> str | None:
             _LOCK_TTL_SECONDS,
         )
     except Exception:
-        logger.warning(f"compact_session: lock SET NX failed for session {session_id}")
+        logger.opt(exception=True).warning(
+            f"compact_session: lock SET NX failed for session {session_id}"
+        )
         return None
 
 
@@ -55,7 +57,9 @@ async def _release_lock(session_id: UUID, token: str) -> None:
             token,
         )
     except Exception:
-        logger.warning(f"compact_session: lock DEL failed for session {session_id}")
+        logger.opt(exception=True).warning(
+            f"compact_session: lock DEL failed for session {session_id}"
+        )
 
 
 async def compact_session(
@@ -113,7 +117,9 @@ async def compact_session(
                         context_window = m.context_window
                         break
             except Exception:
-                pass
+                logger.opt(exception=True).warning(
+                    f"compact_session: context window lookup failed, using {context_window}"
+                )
 
             result = await session_ops.compact_session_if_needed(
                 user_id=agent_session.user_id,

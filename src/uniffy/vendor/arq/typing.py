@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, Optional, Protocol, Union
@@ -13,6 +14,8 @@ __all__ = (
     'HealthCheck',
     'JobRejected',
     'JobRejectionReason',
+    'JobReport',
+    'ReadJobReport',
     'WorkerSettingsType',
 )
 
@@ -33,6 +36,18 @@ class JobRejectionReason(StrEnum):
     ABORTED_BEFORE_START = 'aborted_before_start'
     FUNCTION_NOT_FOUND = 'function_not_found'
     MAX_RETRIES_EXCEEDED = 'max_retries_exceeded'
+
+
+@dataclass(frozen=True)
+class JobReport:
+    """The outcome a handler describes in its return value."""
+
+    status: str
+    reason: Optional[str]
+    failed: bool
+
+
+ReadJobReport = Callable[[Any], Optional[JobReport]]
 
 
 class WorkerCoroutine(Protocol):
@@ -81,6 +96,7 @@ class WorkerSettingsBase(Protocol):
     on_shutdown: Optional[StartupShutdown] = None
     on_health_check: Optional[HealthCheck] = None
     on_job_rejected: Optional[JobRejected] = None
+    read_job_report: Optional[ReadJobReport] = None
     # and many more...
 
 

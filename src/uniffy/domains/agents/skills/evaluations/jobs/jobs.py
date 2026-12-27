@@ -154,8 +154,13 @@ async def _execute(run_id: UUID) -> None:
                                 "status": JudgeStatus.ERROR,
                                 "error": "provider_required",
                             }
-                        except Exception:
+                        except Exception as exc:
                             judge_result = {"status": JudgeStatus.ERROR, "error": "provider_error"}
+                            logger.warning(
+                                "Evaluation judge failed",
+                                evaluation_id=str(run_id),
+                                error_type=type(exc).__name__,
+                            )
                         finally:
                             provider, key_id, model = original_provider, original_key, original_model
         except PermissionDeniedError, NotFoundError:
@@ -169,9 +174,14 @@ async def _execute(run_id: UUID) -> None:
                 error = SkillEvaluationError.INTERRUPTED
             else:
                 judge_result = {"status": JudgeStatus.ERROR, "error": "interrupted"}
-        except Exception:
+        except Exception as exc:
             error = SkillEvaluationError.PROVIDER_ERROR
-            logger.warning("Evaluation provider failed", evaluation_id=str(run_id))
+            # The type only: a provider error can quote the prompt or a fixture.
+            logger.warning(
+                "Evaluation provider failed",
+                evaluation_id=str(run_id),
+                error_type=type(exc).__name__,
+            )
         finally:
             duration_ms = int((time.monotonic() - started) * 1000)
             if model:
@@ -224,15 +234,19 @@ async def run_skill_evaluation(ctx: dict[str, Any], run_id: str) -> None:
         token = await acquire_owned_job_lock(client, key, EVALUATION_TIMEOUT_SECONDS + 60)
         if token is not None:
             await _execute(identifier)
-    except Exception:
-        logger.warning("Evaluation worker failed", evaluation_id=run_id)
+    except Exception as exc:
+        logger.warning(
+            "Evaluation worker failed", evaluation_id=run_id, error_type=type(exc).__name__
+        )
         await finish_evaluation(identifier, error=SkillEvaluationError.INTERRUPTED)
     finally:
         if token is not None:
             try:
                 await release_owned_job_lock(client, key, token)
             except Exception:
-                logger.warning("Evaluation lock release failed", evaluation_id=run_id)
+                logger.opt(exception=True).warning(
+                    "Evaluation lock release failed", evaluation_id=run_id
+                )
 
 
 async def expire_skill_evaluations(ctx: dict[str, Any]) -> None:

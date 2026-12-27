@@ -276,7 +276,6 @@ async def _lease_pushes(session: AsyncSession, now: datetime) -> list[tuple[UUID
 
 
 async def _enqueue(ref: JobRef, item_id: str, generation: int, *, job_id: str) -> int:
-    # The core fleet holds only its own queue pool; this one opens the egress pool on demand.
     try:
         result = await enqueue_job_reconnecting(ref, item_id, generation, _job_id=job_id)
     except Exception:
@@ -303,7 +302,7 @@ async def _locked(key: str, ttl: int, work: Callable[[], Awaitable[dict]]) -> di
         try:
             token = await acquire_owned_job_lock(client, key, ttl)
         except Exception:
-            logger.warning("Calendar provider lock unavailable", key=key)
+            logger.opt(exception=True).warning("Calendar provider lock unavailable", key=key)
         else:
             if token is None:
                 return {"status": SyncStatus.SKIPPED.value, "reason": "lock_held"}
@@ -314,7 +313,7 @@ async def _locked(key: str, ttl: int, work: Callable[[], Awaitable[dict]]) -> di
             try:
                 await release_owned_job_lock(client, key, token)
             except Exception:
-                logger.warning("Calendar provider lock not released", key=key)
+                logger.opt(exception=True).warning("Calendar provider lock not released", key=key)
 
 
 def _parse(value: str) -> UUID | None:

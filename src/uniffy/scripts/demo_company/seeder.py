@@ -13,6 +13,7 @@ from uniffy.core.search import SearchIndexer, WorkspaceSearch
 from uniffy.core.storage import ObjectStorage
 from uniffy.infrastructure.database.session import open_session
 from uniffy.scripts.demo_company.agents import seed_agents
+from uniffy.scripts.demo_company.billing import ensure_member_room
 from uniffy.scripts.demo_company.bookmarks import seed_bookmarks
 from uniffy.scripts.demo_company.chat import seed_chat
 from uniffy.scripts.demo_company.context import (
@@ -99,6 +100,7 @@ async def seed_demo_company(
             dry_run=dry_run,
         )
 
+        await ensure_member_room(ctx, organization, content)
         tag_ids = await ensure_tags(ctx, content.manifest.tags)
         await _run_domains(ctx, content, tag_ids, only, report)
 

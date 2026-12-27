@@ -16,6 +16,7 @@ from uniffy.workers.lifecycle import (
     on_job_start,
 )
 from uniffy.workers.registry import MEDIA_JOBS
+from uniffy.workers.reports import read_job_report
 
 
 class MediaWorkerSettings:
@@ -29,6 +30,7 @@ class MediaWorkerSettings:
     on_job_end = on_job_end
     on_job_rejected = on_job_rejected
     on_health_check = on_health_check
+    read_job_report = read_job_report
     valkey_settings = ValkeyConfig.from_env().to_arq_valkey_settings()
     job_serializer = serialize_job_payload
     job_deserializer = deserialize_job_payload

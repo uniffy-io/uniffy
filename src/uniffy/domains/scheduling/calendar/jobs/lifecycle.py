@@ -79,9 +79,11 @@ async def complete_calendar_connection(
                     str(completed.connection_id),
                     generation,
                 )
-        except Exception:
+        except Exception as exc:
             # next_discovery_at already committed; the dispatcher recovers the wake.
-            logger.warning("Connected calendar discovery wake deferred")
+            logger.warning(
+                "Connected calendar discovery wake deferred", error_type=type(exc).__name__
+            )
     return {
         "connection_id": str(completed.connection_id),
         "return_path": completed.return_path,
