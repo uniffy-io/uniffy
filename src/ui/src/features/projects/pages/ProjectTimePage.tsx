@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { CaretLeft, ClockCountdown } from "@phosphor-icons/react";
+import { CaretLeft } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { AppHeader } from "@/components/layout/AppHeader";
 import {
@@ -84,19 +84,16 @@ export function ProjectTimePage() {
                 <PaneHeaderBar
                   compact
                   divided={!isWide}
-                  icon={<ClockCountdown size={16} />}
                   title="Time"
+                  hideTitle
                   leading={
-                    <>
-                      <PaneBackLink
-                        onClick={() => navigate(`/projects/${projectId}`)}
-                        className="max-w-48 shrink-0"
-                      >
-                        <CaretLeft size={12} className="shrink-0" />
-                        <span className="truncate">{project.name}</span>
-                      </PaneBackLink>
-                      <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-                    </>
+                    <PaneBackLink
+                      onClick={() => navigate(`/projects/${projectId}`)}
+                      className="mr-auto min-w-0 max-w-64 py-1.5"
+                    >
+                      <CaretLeft size={12} className="shrink-0" />
+                      <span className="truncate">{project.name}</span>
+                    </PaneBackLink>
                   }
                 >
                   {isWide && controls}
@@ -107,7 +104,6 @@ export function ProjectTimePage() {
           />
         ) : (
           <PaneHeader>
-            <PaneHeaderBar compact icon={<ClockCountdown size={16} />} title="Time" />
             <div className="animate-pulse space-y-4 p-4" data-testid="report-loading">
               <div className="h-8 w-64 rounded bg-muted" />
               <div className="h-60 rounded-lg bg-muted" />

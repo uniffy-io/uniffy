@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   CaretLeft,
@@ -17,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DurationInput } from "@/components/ui/duration-input";
 import { PaneHeader, PaneHeaderBar } from "@/components/ui/pane-header";
-import { popoverShellClass } from "@/components/ui/popover";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Table,
@@ -29,7 +37,6 @@ import {
 } from "@/components/ui/table";
 import { STATUS_HEX_COLORS } from "@/config/theme/statusColors";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
 import { cn } from "@/shared/utils/cn";
 import { effectiveDayKey, formatDateShort } from "@/shared/utils/dateFormatting";
 import { formatMinutes } from "@/shared/utils/durationFormatting";
@@ -137,6 +144,7 @@ function EntriesPopover({
   onEdit,
   onDelete,
   onClose,
+  triggerRef,
 }: {
   entries: Worklog[];
   readOnly: boolean;
@@ -144,15 +152,11 @@ function EntriesPopover({
   onEdit: (entry: Worklog) => void;
   onDelete: (entry: Worklog) => void;
   onClose: () => void;
+  triggerRef: RefObject<HTMLElement | null>;
 }) {
-  useOverlayEscape(onClose);
   return (
-    <>
-      <div className="fixed inset-0 z-20" onClick={onClose} aria-hidden />
-      <div
-        className={cn(popoverShellClass, "absolute right-0 top-full z-30 mt-1 w-64 p-2 text-left")}
-        data-testid="cell-entries"
-      >
+    <PortalMenu open onClose={onClose} triggerRef={triggerRef} className="w-64 p-2">
+      <div data-testid="cell-entries">
         <ul className="space-y-1">
           {entries.map((entry) => (
             <li key={entry.id} className="flex items-start gap-2 text-xs">
@@ -195,7 +199,7 @@ function EntriesPopover({
           </Button>
         )}
       </div>
-    </>
+    </PortalMenu>
   );
 }
 
@@ -239,6 +243,7 @@ export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeek
   const [view, setView] = useState<WeekView>(storedView);
   const [editor, setEditor] = useState<CellEditor | null>(null);
   const [openCell, setOpenCell] = useState<{ taskId: string; day: string } | null>(null);
+  const openCellRef = useRef<HTMLButtonElement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Worklog | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -390,7 +395,7 @@ export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeek
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="my-time-week">
       <PaneHeader>
-        <PaneHeaderBar icon={Clock} title="My time" subtitle={rangeLabel}>
+        <PaneHeaderBar title={rangeLabel}>
           {/* Left to right: which page, which week, where that week stands, how to see it, add. */}
           {headerExtra}
           {headerExtra && <HeaderDivider />}
@@ -582,7 +587,10 @@ export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeek
                               <button
                                 type="button"
                                 className="h-7 w-full rounded-md px-2 text-right text-xs tabular-nums hover:bg-muted"
-                                onClick={() => setOpenCell({ taskId: row.taskId, day })}
+                                onClick={(event) => {
+                                  openCellRef.current = event.currentTarget;
+                                  setOpenCell(cellOpen ? null : { taskId: row.taskId, day });
+                                }}
                                 title={hint ?? `${entries.length} entries`}
                                 data-testid="week-cell-multi"
                               >
@@ -608,6 +616,7 @@ export function MyTimeWeek({ day: anchor, onDayChange, headerExtra }: MyTimeWeek
                                 entries={entries}
                                 readOnly={locked}
                                 onClose={() => setOpenCell(null)}
+                                triggerRef={openCellRef}
                                 onAdd={() => {
                                   setOpenCell(null);
                                   setEditor({ taskId: row.taskId, title, workDate: day });

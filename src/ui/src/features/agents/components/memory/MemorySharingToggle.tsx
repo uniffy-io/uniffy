@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { SettingGroup, SettingRow } from "@/components/ui/settings";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { selectMemorySharing } from "@/features/agents/store/agentMemoriesSlice";
 import {
@@ -18,24 +19,22 @@ export function MemorySharingToggle() {
   }, [dispatch, sharing.loaded]);
 
   return (
-    <div className="rounded-xl bg-surface p-4 shadow-edge md:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">
-            Use my personal memory in shared spaces
-          </p>
-          <p className="text-sm font-medium text-muted-foreground mt-1">
-            {sharing.orgAllows
-              ? "When on, agents you trigger in channels and shared sessions can read these memories. Replies others see may draw on them. Agents still never save personal memory from shared spaces."
-              : "Disabled by your organization."}
-          </p>
-        </div>
+    <SettingGroup>
+      <SettingRow
+        title="Use my personal memory in shared spaces"
+        description={
+          sharing.orgAllows
+            ? "Agents you trigger in channels and shared sessions can read these memories, and replies others see may draw on them. Agents never save personal memory from shared spaces."
+            : "Disabled by your organization."
+        }
+      >
         <ToggleSwitch
+          ariaLabel="Use my personal memory in shared spaces"
           enabled={sharing.useInSharedSpaces}
           disabled={!sharing.loaded || !sharing.orgAllows}
           onChange={(enabled) => dispatch(updateMemorySharing({ useInSharedSpaces: enabled }))}
         />
-      </div>
-    </div>
+      </SettingRow>
+    </SettingGroup>
   );
 }

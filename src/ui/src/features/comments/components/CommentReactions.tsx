@@ -1,5 +1,6 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { Plus } from "@phosphor-icons/react";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { cn } from "@/shared/utils/cn";
 import type { SerializedReaction } from "@/features/comments/store/commentsSlice";
 
@@ -13,6 +14,7 @@ interface CommentReactionsProps {
 
 export function CommentReactions({ reactions, onReact, onUnreact }: CommentReactionsProps) {
   const [showPicker, setShowPicker] = useState(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleToggleReaction = useCallback(
     async (emoji: string, currentUserReacted: boolean) => {
@@ -70,8 +72,9 @@ export function CommentReactions({ reactions, onReact, onUnreact }: CommentReact
           <span>{reaction.count}</span>
         </button>
       ))}
-      <div className="relative">
+      <>
         <button
+          ref={addButtonRef}
           onClick={() => setShowPicker(!showPicker)}
           className={cn(
             "inline-flex items-center justify-center w-6 h-6 rounded-full",
@@ -81,14 +84,14 @@ export function CommentReactions({ reactions, onReact, onUnreact }: CommentReact
         >
           <Plus size={14} />
         </button>
-        {showPicker && (
-          <div
-            className={cn(
-              "absolute bottom-full left-0 mb-1 z-10",
-              "flex gap-0.5 p-1 rounded-lg",
-              "bg-card border border-border shadow-md",
-            )}
-          >
+        <PortalMenu
+          open={showPicker}
+          onClose={() => setShowPicker(false)}
+          triggerRef={addButtonRef}
+          align="left"
+          className="p-1"
+        >
+          <div className="flex justify-between">
             {QUICK_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -99,8 +102,8 @@ export function CommentReactions({ reactions, onReact, onUnreact }: CommentReact
               </button>
             ))}
           </div>
-        )}
-      </div>
+        </PortalMenu>
+      </>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { ClockCounterClockwise, Sparkle, Tag } from "@phosphor-icons/react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import type { PlatformBillingAccount } from "@uniffy/proto/superadmin/v1/platform_billing_pb";
-import { BillingPill } from "@/features/billing/components/BillingPill";
 import type { BillingPlanOfferInfo } from "@/features/billing/types/billing";
 import { planName } from "@/features/billing/utils/subscription";
 import {
@@ -12,6 +11,7 @@ import {
 } from "@/features/platform/utils/accountTerms";
 import { formatMinorUnits } from "@/shared/utils/currencyFormatting";
 import { formatDateFull } from "@/shared/utils/dateFormatting";
+import { StatusPill } from "@/components/ui/status-pill";
 
 interface PillProps {
   account: PlatformBillingAccount;
@@ -30,10 +30,10 @@ export function CustomPricePill({ account, plans, currency }: PillProps) {
     .join(". ");
   return (
     <span title={`${detail}.`}>
-      <BillingPill tone="info">
+      <StatusPill tone="info">
         <Tag size={11} weight="fill" />
         Custom price
-      </BillingPill>
+      </StatusPill>
     </span>
   );
 }
@@ -49,11 +49,11 @@ export function SpecialTermsPill({ account }: { account: PlatformBillingAccount 
   const reason = special.reason ? ` Reason: ${special.reason}` : "";
   return (
     <span title={`${specialTermsSummary(special)}.${reason}`}>
-      <BillingPill tone="info">
+      <StatusPill tone="info">
         <Sparkle size={11} weight="fill" />
         {label}
         {until}
-      </BillingPill>
+      </StatusPill>
     </span>
   );
 }
@@ -72,10 +72,10 @@ export function OldPricePill({ account, plans, currency }: PillProps) {
     .join(" ");
   return (
     <span title={detail || "Pays an older price."}>
-      <BillingPill tone="warning">
+      <StatusPill tone="warning">
         <ClockCounterClockwise size={11} weight="bold" />
         Old price
-      </BillingPill>
+      </StatusPill>
     </span>
   );
 }

@@ -76,10 +76,6 @@ export function PersonFilterInput({
       <button
         ref={triggerRef}
         type="button"
-        // The open picker closes on a document mousedown; swallowing it here lets this click toggle it shut.
-        onMouseDown={(e) => {
-          if (isOpen) e.stopPropagation();
-        }}
         onClick={() => setIsOpen((open) => !open)}
         className={cn(
           controlShellClass,
@@ -117,10 +113,8 @@ export function PersonFilterInput({
             const added = next.filter((id) => !ids.includes(id));
             onChange({ ...NO_ID_SET, ids: added.slice(-1) });
           }}
-          portal
           anchorRef={triggerRef}
           onClose={() => setIsOpen(false)}
-          autoFocus
         />
       )}
     </div>

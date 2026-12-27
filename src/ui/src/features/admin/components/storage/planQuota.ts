@@ -18,3 +18,11 @@ export function planQuotaRefusal(orgQuota: number | null, planQuota: number | nu
   }
   return null;
 }
+
+/** Billing writes its cap into the quota, except for an organization older than billing until an operator backfills it. */
+export function planCapApplied(
+  quota: { orgQuotaBytes: number | null; enforce: boolean },
+  planQuota: number,
+): boolean {
+  return quota.enforce && quota.orgQuotaBytes !== null && quota.orgQuotaBytes <= planQuota;
+}

@@ -87,7 +87,8 @@ async def test_buffer_calls_bring_the_client_back_after_a_failed_start_at_a_boun
         # Valkey is reachable again, but the next attempt waits for the retry spacing.
         with pytest.raises(BufferUnavailable):
             await buffer.bucket_usage(0)
-        clock[0] += READY_RETRY_SECONDS
+        # Past the spacing, not on it: float rounding can leave the difference just short of it.
+        clock[0] += READY_RETRY_SECONDS + 1
         usage = await buffer.bucket_usage(0)
     finally:
         await init_binary_client()

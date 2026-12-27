@@ -36,6 +36,7 @@ const (
 	ProjectsService_CreateField_FullMethodName               = "/projects.v1.ProjectsService/CreateField"
 	ProjectsService_UpdateField_FullMethodName               = "/projects.v1.ProjectsService/UpdateField"
 	ProjectsService_DeleteField_FullMethodName               = "/projects.v1.ProjectsService/DeleteField"
+	ProjectsService_ReorderFields_FullMethodName             = "/projects.v1.ProjectsService/ReorderFields"
 	ProjectsService_CreateView_FullMethodName                = "/projects.v1.ProjectsService/CreateView"
 	ProjectsService_UpdateView_FullMethodName                = "/projects.v1.ProjectsService/UpdateView"
 	ProjectsService_DeleteView_FullMethodName                = "/projects.v1.ProjectsService/DeleteView"
@@ -104,6 +105,7 @@ type ProjectsServiceClient interface {
 	CreateField(ctx context.Context, in *CreateFieldRequest, opts ...grpc.CallOption) (*CreateFieldResponse, error)
 	UpdateField(ctx context.Context, in *UpdateFieldRequest, opts ...grpc.CallOption) (*UpdateFieldResponse, error)
 	DeleteField(ctx context.Context, in *DeleteFieldRequest, opts ...grpc.CallOption) (*DeleteFieldResponse, error)
+	ReorderFields(ctx context.Context, in *ReorderFieldsRequest, opts ...grpc.CallOption) (*ReorderFieldsResponse, error)
 	// ----- View Configs -----
 	CreateView(ctx context.Context, in *CreateViewRequest, opts ...grpc.CallOption) (*CreateViewResponse, error)
 	UpdateView(ctx context.Context, in *UpdateViewRequest, opts ...grpc.CallOption) (*UpdateViewResponse, error)
@@ -335,6 +337,16 @@ func (c *projectsServiceClient) DeleteField(ctx context.Context, in *DeleteField
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteFieldResponse)
 	err := c.cc.Invoke(ctx, ProjectsService_DeleteField_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *projectsServiceClient) ReorderFields(ctx context.Context, in *ReorderFieldsRequest, opts ...grpc.CallOption) (*ReorderFieldsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReorderFieldsResponse)
+	err := c.cc.Invoke(ctx, ProjectsService_ReorderFields_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -776,6 +788,7 @@ type ProjectsServiceServer interface {
 	CreateField(context.Context, *CreateFieldRequest) (*CreateFieldResponse, error)
 	UpdateField(context.Context, *UpdateFieldRequest) (*UpdateFieldResponse, error)
 	DeleteField(context.Context, *DeleteFieldRequest) (*DeleteFieldResponse, error)
+	ReorderFields(context.Context, *ReorderFieldsRequest) (*ReorderFieldsResponse, error)
 	// ----- View Configs -----
 	CreateView(context.Context, *CreateViewRequest) (*CreateViewResponse, error)
 	UpdateView(context.Context, *UpdateViewRequest) (*UpdateViewResponse, error)
@@ -884,6 +897,9 @@ func (UnimplementedProjectsServiceServer) UpdateField(context.Context, *UpdateFi
 }
 func (UnimplementedProjectsServiceServer) DeleteField(context.Context, *DeleteFieldRequest) (*DeleteFieldResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteField not implemented")
+}
+func (UnimplementedProjectsServiceServer) ReorderFields(context.Context, *ReorderFieldsRequest) (*ReorderFieldsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReorderFields not implemented")
 }
 func (UnimplementedProjectsServiceServer) CreateView(context.Context, *CreateViewRequest) (*CreateViewResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateView not implemented")
@@ -1324,6 +1340,24 @@ func _ProjectsService_DeleteField_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ProjectsServiceServer).DeleteField(ctx, req.(*DeleteFieldRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProjectsService_ReorderFields_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReorderFieldsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProjectsServiceServer).ReorderFields(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProjectsService_ReorderFields_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProjectsServiceServer).ReorderFields(ctx, req.(*ReorderFieldsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2136,6 +2170,10 @@ var ProjectsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteField",
 			Handler:    _ProjectsService_DeleteField_Handler,
+		},
+		{
+			MethodName: "ReorderFields",
+			Handler:    _ProjectsService_ReorderFields_Handler,
 		},
 		{
 			MethodName: "CreateView",

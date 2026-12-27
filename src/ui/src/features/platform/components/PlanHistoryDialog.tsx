@@ -1,3 +1,4 @@
+import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import {
@@ -8,7 +9,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { BillingPill } from "@/features/billing/components/BillingPill";
 import {
   describeTerms,
   versionOrigin,
@@ -46,7 +46,7 @@ export function PlanHistoryDialog({ plan, currency, onClose }: PlanHistoryDialog
                       Version {entry.version}
                     </span>
                     {entry.version === plan.current.version && (
-                      <BillingPill tone="info">Current</BillingPill>
+                      <StatusPill tone="info">Current</StatusPill>
                     )}
                     <span className="max-w-40 text-xs text-muted-foreground">
                       {versionOrigin(entry)}

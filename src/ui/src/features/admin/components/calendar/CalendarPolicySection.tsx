@@ -1,8 +1,15 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { CalendarBlank } from "@phosphor-icons/react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
+import { Notice } from "@/components/ui/notice";
+import {
+  SettingGroup,
+  SettingsFooter,
+  SettingRow,
+  SettingGroupSkeleton,
+} from "@/components/ui/settings";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
@@ -79,63 +86,52 @@ export function CalendarPolicySection() {
   const disabled = !isAdmin || saving;
 
   return (
-    <div className="space-y-6 w-full mx-auto max-w-3xl">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <CalendarBlank size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Calendar</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Who may set up calendars for a team, who may open a calendar to the whole organization,
-          whether members may follow external calendars, and who may sync their Google or Microsoft
-          calendars. Calendar admins are granted on the Domain Admins page. These rules decide who
-          can make the change; they never give anyone access to a calendar.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Calendar" />
 
       {!form ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface shadow-edge p-6 text-sm text-muted-foreground">
-          {loadFailed ? "The calendar policy could not be loaded." : "Loading..."}
-          {loadFailed && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setLoadFailed(false);
-                void load();
-              }}
-            >
-              Retry
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="rounded-xl bg-surface shadow-edge divide-y divide-border/60">
-          <PolicyRow
-            title="Who can create additional calendars"
-            detail="Every member keeps their default calendar. This controls who can add calendars. Add co-admins through sharing."
+        loadFailed ? (
+          <Notice
+            tone="danger"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setLoadFailed(false);
+                  void load();
+                }}
+              >
+                Retry
+              </Button>
+            }
           >
+            The calendar policy could not be loaded.
+          </Notice>
+        ) : (
+          <SettingGroupSkeleton rows={5} />
+        )
+      ) : (
+        <SettingGroup>
+          <SettingRow stackOnMobile title="Who can create additional calendars">
             <AudienceSelect
               title="Who can create additional calendars"
               value={form.teamCalendarCreators}
               onChange={(value) => setDraft({ ...form, teamCalendarCreators: value })}
               disabled={disabled}
             />
-          </PolicyRow>
-          <PolicyRow
-            title="Who can share a calendar with the whole organization"
-            detail="Sharing with specific people and groups stays open to every calendar admin."
-          >
+          </SettingRow>
+          <SettingRow stackOnMobile title="Who can share a calendar with the whole organization">
             <AudienceSelect
               title="Who can share a calendar with the whole organization"
               value={form.orgWideCalendarSharers}
               onChange={(value) => setDraft({ ...form, orgWideCalendarSharers: value })}
               disabled={disabled}
             />
-          </PolicyRow>
-          <PolicyRow
+          </SettingRow>
+          <SettingRow
             title="Members can subscribe to external calendars"
-            detail="Members can follow a Google, Outlook or any other iCalendar link as a read-only calendar. Uniffy fetches each address on a schedule from your servers. Turning this off pauses existing subscriptions."
+            description="Your servers fetch each link on a schedule. Turning this off pauses existing subscriptions."
           >
             <ToggleSwitch
               enabled={form.allowExternalSubscriptions}
@@ -143,10 +139,11 @@ export function CalendarPolicySection() {
               disabled={disabled}
               ariaLabel="Members can subscribe to external calendars"
             />
-          </PolicyRow>
-          <PolicyRow
+          </SettingRow>
+          <SettingRow
+            stackOnMobile
             title="Who can connect Google and Microsoft calendars"
-            detail="Members sign in to their Google or Microsoft account and pick calendars to sync with Uniffy. Turning this off pauses every connected account."
+            description="Turning this off pauses every connected account."
           >
             <Select
               value={form.providerSyncAudience}
@@ -156,10 +153,10 @@ export function CalendarPolicySection() {
               triggerClassName="w-full sm:w-64"
               ariaLabel="Who can connect Google and Microsoft calendars"
             />
-          </PolicyRow>
-          <PolicyRow
+          </SettingRow>
+          <SettingRow
             title="Allow edits to sync back to Google and Microsoft"
-            detail="When on, members can make a connected calendar two-way, so events they change in Uniffy update in Google Calendar or Outlook. When off, every connected calendar is read-only in Uniffy."
+            description="When off, every connected calendar is read-only in Uniffy."
           >
             <ToggleSwitch
               enabled={form.allowProviderWrites}
@@ -167,41 +164,19 @@ export function CalendarPolicySection() {
               disabled={disabled || form.providerSyncAudience === "off"}
               ariaLabel="Allow edits to sync back to Google and Microsoft"
             />
-          </PolicyRow>
-        </div>
+          </SettingRow>
+        </SettingGroup>
       )}
 
-      <div className="flex items-center gap-3">
-        <Button onClick={() => void save()} disabled={disabled || !draft} loading={saving}>
-          Save changes
-        </Button>
-        {!isAdmin && (
-          <span className="text-xs text-muted-foreground">
-            You need owner or admin role to change these settings.
-          </span>
-        )}
-      </div>
+      <SettingsFooter
+        onSave={() => void save()}
+        saving={saving}
+        disabled={!draft}
+        canEdit={isAdmin}
+      />
 
       {isAdmin && organizationId && <CalendarProviderApps />}
-    </div>
-  );
-}
-
-interface PolicyRowProps {
-  title: string;
-  detail: string;
-  children: ReactNode;
-}
-
-function PolicyRow({ title, detail, children }: PolicyRowProps) {
-  return (
-    <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:gap-4">
-      <div className="flex-1 min-w-0">
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{detail}</p>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
+    </PageContainer>
   );
 }
 

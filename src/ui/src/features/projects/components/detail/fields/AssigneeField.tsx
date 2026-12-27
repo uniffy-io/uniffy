@@ -50,13 +50,11 @@ export function AssigneeField({
           value={assigneeIds}
           onChange={(ids) => onChange(ids)}
           pinnedOptions={pinnedOptions}
-          portal
           align="left"
-          dropdownWidth={320}
+          className="w-80"
           placeholder="Search assignees..."
           anchorRef={triggerRef}
           onClose={() => setIsOpen(false)}
-          autoFocus
         />
       )}
     </>

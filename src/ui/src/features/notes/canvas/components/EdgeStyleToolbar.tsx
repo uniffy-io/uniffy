@@ -5,11 +5,10 @@
  * shape, color, and width pickers. Closes on click-outside or Escape.
  */
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useState } from "react";
 import { BezierCurve, LineSegment, Path, ArrowBendRightDown } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
-import { popoverShellClass } from "@/components/ui/popover";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { cn } from "@/shared/utils/cn";
 import { NODE_COLORS, BORDER_WIDTHS } from "@/features/notes/canvas/components/nodeStyleConstants";
 import type { EdgeShape, CanvasEdgeData } from "@/features/notes/canvas/types";
@@ -25,7 +24,7 @@ interface EdgeStyleToolbarProps {
 const EDGE_SHAPES: { value: EdgeShape; label: string; icon: Icon }[] = [
   { value: "default", label: "Bezier", icon: BezierCurve },
   { value: "straight", label: "Straight", icon: LineSegment },
-  { value: "smoothstep", label: "Smooth Step", icon: Path },
+  { value: "smoothstep", label: "Smooth step", icon: Path },
   { value: "step", label: "Step", icon: ArrowBendRightDown },
 ];
 
@@ -36,31 +35,14 @@ export const EdgeStyleToolbar = memo(function EdgeStyleToolbar({
   onStyleChange,
   onClose,
 }: EdgeStyleToolbarProps) {
-  const toolbarRef = useRef<HTMLDivElement>(null);
   const [activePanel, setActivePanel] = useState<"color" | "width" | false>(false);
 
   const currentShape = edgeData?.edgeShape ?? "default";
   const currentColor = edgeData?.strokeColor ?? "";
   const currentWidth = edgeData?.strokeWidth;
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (toolbarRef.current && !toolbarRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
-  useOverlayEscape(onClose);
-
   return (
-    <div
-      ref={toolbarRef}
-      className={cn(popoverShellClass, "fixed z-50 p-2 min-w-[200px]")}
-      style={{ left: x, top: y }}
-    >
+    <PortalMenu open onClose={onClose} position={{ x, y }} className="w-52 p-2">
       {/* Shape picker */}
       <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5 px-1">
         Shape
@@ -164,6 +146,6 @@ export const EdgeStyleToolbar = memo(function EdgeStyleToolbar({
           ))}
         </div>
       )}
-    </div>
+    </PortalMenu>
   );
 });

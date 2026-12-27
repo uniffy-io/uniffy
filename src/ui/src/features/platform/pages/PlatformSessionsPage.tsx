@@ -1,18 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-  CheckCircle,
-  Clock,
-  Hourglass,
-  Lifebuoy,
-  MagnifyingGlass,
-  Prohibit,
-  XCircle,
-} from "@phosphor-icons/react";
+import { CheckCircle, Clock, Hourglass, Lifebuoy, Prohibit, XCircle } from "@phosphor-icons/react";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { cn } from "@/shared/utils/cn";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { SearchField } from "@/components/ui/search-field";
+import { StatGrid, StatTile } from "@/components/ui/stat-tile";
+import { TablePagination } from "@/components/ui/table-pagination";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import {
   Table,
   TableBody,
@@ -57,7 +52,7 @@ const STATE_FILTER_TO_PROTO: Record<StateFilter, SupportSessionState> = {
 };
 
 const STATE_FILTERS: { id: StateFilter; label: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All states" },
   { id: "pending", label: "Pending" },
   { id: "active", label: "Active" },
   { id: "expired", label: "Expired" },
@@ -116,7 +111,7 @@ interface SessionStats {
 }
 
 export function PlatformSessionsPage() {
-  useDocumentTitle("Platform Support Sessions");
+  useDocumentTitle("Platform support sessions");
   const [rows, setRows] = useState<SupportSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -185,78 +180,35 @@ export function PlatformSessionsPage() {
     fetchStats();
   }, [fetchRows, fetchStats]);
 
-  const pageInfo = useMemo(() => {
-    const start = page * PAGE_SIZE;
-    const end = Math.min(start + rows.length, totalCount);
-    return totalCount > 0 ? `${start + 1}-${end} of ${totalCount}` : "0";
-  }, [page, rows.length, totalCount]);
-
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <Lifebuoy size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Support sessions</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Every time-bound operator grant across the deployment. Read-only metadata.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Support sessions" />
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{stats?.active ?? "-"}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Active</p>
-        </div>
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{stats?.pending ?? "-"}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Pending approval</p>
-        </div>
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{stats?.total ?? "-"}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Total sessions</p>
-        </div>
-      </div>
+      <StatGrid>
+        <StatTile label="Active" value={stats?.active ?? "-"} />
+        <StatTile label="Pending approval" value={stats?.pending ?? "-"} />
+        <StatTile label="Total sessions" value={stats?.total ?? "-"} />
+      </StatGrid>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 md:gap-4">
-        <div className="relative flex-1 max-w-sm">
-          <MagnifyingGlass
-            size={16}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            placeholder="Search by org or operator email"
-            className="pl-9 pr-4"
-          />
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {STATE_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => {
-                setStateFilter(f.id);
-                setPage(0);
-              }}
-              className={cn(
-                "px-3 py-1 rounded-full text-xs font-medium transition-colors",
-                stateFilter === f.id
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-muted/60",
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        <SearchField
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(0);
+          }}
+          placeholder="Search by org or operator email..."
+          containerClassName="flex-1 max-w-sm"
+        />
+        <Select
+          ariaLabel="State"
+          value={stateFilter}
+          onChange={(state) => {
+            setStateFilter(state);
+            setPage(0);
+          }}
+          options={STATE_FILTERS.map((f) => ({ value: f.id, label: f.label }))}
+        />
       </div>
 
       <Table>
@@ -357,30 +309,12 @@ export function PlatformSessionsPage() {
         </TableBody>
       </Table>
 
-      <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>{pageInfo}</span>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={page <= 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-          >
-            Prev
-          </Button>
-          <span>
-            Page {page + 1} / {totalPages}
-          </span>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={page + 1 >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      <TablePagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        totalCount={totalCount}
+        onChange={setPage}
+      />
 
       {selected && (
         <PlatformSessionDetailDialog
@@ -389,6 +323,6 @@ export function PlatformSessionsPage() {
           onChanged={refreshAll}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }

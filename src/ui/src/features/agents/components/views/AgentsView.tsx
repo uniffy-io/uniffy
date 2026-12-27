@@ -156,7 +156,6 @@ function AgentsBrowse({
   return (
     <>
       <BrowseHeader
-        icon={Robot}
         title="Agents"
         search={search}
         onSearchChange={setSearch}

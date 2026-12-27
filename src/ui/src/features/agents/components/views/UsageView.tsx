@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChartBar,
-  Lightning,
-  Clock,
-  ChatCircle,
   CircleNotch,
   SortAscending,
   SortDescending,
@@ -13,12 +10,6 @@ import {
   Robot,
   Wrench,
   Timer,
-  CheckCircle,
-  Database,
-  CurrencyDollar,
-  Image as ImageIcon,
-  ArrowsClockwise,
-  Stop as StopIcon,
 } from "@phosphor-icons/react";
 import {
   AreaChart,
@@ -44,10 +35,13 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { popoverShellClass } from "@/components/ui/popover";
 import { formatCurrency } from "@/shared/utils/currencyFormatting";
-import { useAdminAccess } from "@/features/admin";
+import { friendlyErrorMessage } from "@/config";
+import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { StatGrid, StatTile } from "@/components/ui/stat-tile";
+import { UsageScope } from "@uniffy/proto/agents/v1/runtime_pb";
 import {
-  selectUsageStats,
-  selectUsageLoading,
+  selectUsage,
   selectSelectedDays,
   selectSelectedInterval,
   setSelectedDays,
@@ -109,43 +103,6 @@ function formatDuration(ms: number): string {
   return `${ms}ms`;
 }
 
-const SECONDARY_TONES = {
-  emerald: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10",
-  amber: "text-amber-600 dark:text-amber-400 bg-amber-500/10",
-  red: "text-red-600 dark:text-red-400 bg-red-500/10",
-} as const;
-
-function SecondaryStat({
-  label,
-  value,
-  subtitle,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string;
-  subtitle?: string;
-  icon: React.ComponentType<{ size: number; className?: string }>;
-  tone: keyof typeof SECONDARY_TONES;
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl bg-surface p-4 shadow-edge">
-      <div
-        className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${SECONDARY_TONES[tone]}`}
-      >
-        <Icon size={18} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-          {label}
-        </p>
-        <p className="text-lg font-semibold text-foreground tabular-nums">{value}</p>
-        {subtitle && <p className="text-xs text-muted-foreground truncate">{subtitle}</p>}
-      </div>
-    </div>
-  );
-}
-
 interface TooltipPayloadEntry {
   name: string;
   value: number;
@@ -180,47 +137,6 @@ function ChartTooltip({
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  subtitle,
-  icon: Icon,
-  accentColor,
-}: {
-  label: string;
-  value: string;
-  subtitle?: string;
-  icon: React.ComponentType<{ size: number; className?: string; style?: React.CSSProperties }>;
-  accentColor: string;
-}) {
-  return (
-    <div className="group relative overflow-hidden rounded-xl bg-surface p-4 shadow-edge">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full blur-2xl opacity-25 group-hover:opacity-40 transition-opacity duration-300"
-        style={{ backgroundColor: accentColor }}
-      />
-      <div className="flex items-start justify-between mb-3 relative">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-          {label}
-        </span>
-        <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center opacity-60"
-          style={{ backgroundColor: `${accentColor}15` }}
-        >
-          <Icon
-            size={16}
-            className="transition-transform group-hover:scale-110"
-            style={{ color: accentColor }}
-          />
-        </div>
-      </div>
-      <p className="relative text-2xl font-bold text-foreground tracking-tight">{value}</p>
-      {subtitle && <p className="relative text-xs text-muted-foreground mt-1">{subtitle}</p>}
     </div>
   );
 }
@@ -331,7 +247,7 @@ function DailyUsageChart({ data, interval }: { data: UsageStats["dailyUsage"]; i
         />
         <Area
           type="monotone"
-          dataKey="Cache Reads"
+          dataKey="Cache reads"
           stroke="#10b981"
           strokeWidth={2}
           fill="url(#gradCache)"
@@ -342,7 +258,7 @@ function DailyUsageChart({ data, interval }: { data: UsageStats["dailyUsage"]; i
         />
         <Area
           type="monotone"
-          dataKey="Cache Writes"
+          dataKey="Cache writes"
           stroke="#f59e0b"
           strokeWidth={2}
           fill="url(#gradCacheWrite)"
@@ -807,23 +723,26 @@ function TokenLegend() {
   );
 }
 
-export function UsageView() {
+interface UsageViewProps {
+  scope: UsageScope.PERSONAL | UsageScope.ORGANIZATION;
+}
+
+export function UsageView({ scope }: UsageViewProps) {
   const dispatch = useAppDispatch();
-  const stats = useAppSelector(selectUsageStats);
-  const loading = useAppSelector(selectUsageLoading);
+  const { stats, loading, error } = useAppSelector((state) => selectUsage(state, scope));
   const selectedDays = useAppSelector(selectSelectedDays);
   const selectedInterval = useAppSelector(selectSelectedInterval);
-  const { isOrgAdmin, isSystemAdmin } = useAdminAccess();
-  const isAdmin = isOrgAdmin || isSystemAdmin;
 
   const availableModels = useAppSelector(selectAvailableModels);
 
-  useEffect(() => {
-    dispatch(fetchUsageStats({ days: selectedDays, interval: selectedInterval }));
-  }, [dispatch, selectedDays, selectedInterval]);
+  const load = useCallback(() => {
+    void dispatch(fetchUsageStats({ scope, days: selectedDays, interval: selectedInterval }));
+  }, [dispatch, scope, selectedDays, selectedInterval]);
+
+  useEffect(load, [load]);
 
   useEffect(() => {
-    // Settings > AI renders this outside the agents layout, where the catalog
+    // Settings and admin render this outside the agents layout, where the catalog
     // is normally prefetched. The thunk no-ops when it is already loaded.
     dispatch(fetchAvailableModels());
   }, [dispatch]);
@@ -846,6 +765,21 @@ export function UsageView() {
     );
   }
 
+  if (!stats && error) {
+    return (
+      <Notice
+        tone="danger"
+        action={
+          <Button variant="outline" size="sm" onClick={load}>
+            Retry
+          </Button>
+        }
+      >
+        {friendlyErrorMessage(error) ?? "Usage could not be loaded."}
+      </Notice>
+    );
+  }
+
   if (!stats) {
     return (
       <div className="flex flex-col h-full items-center justify-center gap-4">
@@ -853,7 +787,7 @@ export function UsageView() {
           <ChartBar size={32} className="text-muted-foreground" />
         </div>
         <div className="text-center">
-          <h2 className="text-lg font-semibold text-foreground">No Usage Data</h2>
+          <h2 className="text-lg font-semibold text-foreground">No usage yet</h2>
           <p className="text-sm text-muted-foreground mt-1 max-w-sm">
             Start chatting with an agent to see analytics and usage breakdowns here.
           </p>
@@ -900,421 +834,368 @@ export function UsageView() {
   const fmtNum = (v: number | string) => formatNumber(v as number);
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-[1400px] mx-auto p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex min-w-0 items-center gap-2 md:gap-3">
-            <ChartBar size={20} weight="duotone" className="shrink-0 text-primary" />
-            <div className="min-w-0">
-              <h2 className="text-sm md:text-base font-medium text-foreground">Usage Analytics</h2>
-              <p className="text-xs text-muted-foreground">
-                {isAdmin
-                  ? "Organization-wide token consumption, model distribution, and agent activity"
-                  : "Your personal token consumption, model distribution, and agent activity"}
-              </p>
-            </div>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground">
+          {scope === UsageScope.ORGANIZATION ? "Organization usage" : "Your usage"}
+        </h2>
+        <div className="flex items-center gap-2">
+          {loading && <CircleNotch size={14} className="animate-spin text-muted-foreground" />}
+          <div className="flex items-center bg-muted/50 rounded-lg p-0.5 border border-border">
+            {TIME_RANGES.map((r) => (
+              <button
+                key={r.days}
+                type="button"
+                onClick={() => dispatch(setSelectedDays(r.days))}
+                className={cn(
+                  "px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer",
+                  selectedDays === r.days
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {r.label}
+              </button>
+            ))}
           </div>
-          <div className="flex items-center gap-2">
-            {loading && <CircleNotch size={14} className="animate-spin text-muted-foreground" />}
+        </div>
+      </div>
+
+      <StatGrid className="grid-cols-2 lg:grid-cols-6">
+        <StatTile
+          label="Total cost"
+          value={formatCurrency(stats.totalCost, stats.displayCurrency)}
+          detail={
+            stats.totalImageCount > 0
+              ? `${formatNumber(stats.totalImageCount)} images`
+              : `${formatNumber(stats.totalRuns)} runs`
+          }
+        />
+        <StatTile
+          label="Total tokens"
+          value={formatNumber(totalTokens)}
+          detail={`${formatNumber(stats.totalInputTokens)} in / ${formatNumber(stats.totalOutputTokens)} out`}
+        />
+        <StatTile
+          label="Cache reads"
+          value={formatNumber(stats.totalCacheReadInputTokens)}
+          detail={
+            stats.totalInputTokens > 0
+              ? `${Math.round((stats.totalCacheReadInputTokens / stats.totalInputTokens) * 100)}% of prompt from cache`
+              : "no input yet"
+          }
+        />
+        <StatTile
+          label="Cache writes"
+          value={formatNumber(stats.totalCacheCreationInputTokens)}
+          detail={
+            stats.totalInputTokens > 0
+              ? `${Math.round((stats.totalCacheCreationInputTokens / stats.totalInputTokens) * 100)}% of prompt cached`
+              : "no input yet"
+          }
+        />
+        <StatTile
+          label="Average duration"
+          value={formatDuration(stats.avgDurationMs)}
+          detail={`${formatNumber(avgTokensPerRun)} tokens/run avg`}
+        />
+        <StatTile
+          label="Sessions"
+          value={formatNumber(stats.totalSessions)}
+          detail={`across ${stats.agentUsage.length} agents`}
+        />
+      </StatGrid>
+
+      {/* Robustness signals - only render when something fired */}
+      {(stats.totalRetries > 0 ||
+        stats.totalCancelled > 0 ||
+        stats.totalDeadlineExceeded > 0 ||
+        stats.totalImageCount > 0) && (
+        <StatGrid className="grid-cols-2 lg:grid-cols-4">
+          <StatTile label="Images generated" value={formatNumber(stats.totalImageCount)} />
+          <StatTile
+            label="Retries"
+            value={formatNumber(stats.totalRetries)}
+            detail="provider failovers"
+          />
+          <StatTile
+            label="Cancelled"
+            value={formatNumber(stats.totalCancelled)}
+            detail="user-initiated stops"
+          />
+          <StatTile
+            label="Deadline hits"
+            value={formatNumber(stats.totalDeadlineExceeded)}
+            detail="runtime limit exceeded"
+          />
+        </StatGrid>
+      )}
+
+      <div className="rounded-xl bg-surface p-5 shadow-edge">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h3 className="font-semibold text-foreground text-sm">Token usage</h3>
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center bg-muted/50 rounded-lg p-0.5 border border-border">
-              {TIME_RANGES.map((r) => (
+              {INTERVALS.map((iv) => (
                 <button
-                  key={r.days}
+                  key={iv.value}
                   type="button"
-                  onClick={() => dispatch(setSelectedDays(r.days))}
+                  onClick={() => dispatch(setSelectedInterval(iv.value))}
                   className={cn(
-                    "px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer",
-                    selectedDays === r.days
+                    "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
+                    selectedInterval === iv.value
                       ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {r.label}
+                  {iv.label}
                 </button>
               ))}
             </div>
+            <TokenLegend />
           </div>
         </div>
+        <DailyUsageChart data={stats.dailyUsage} interval={selectedInterval} />
+      </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
-          <StatCard
-            label="Total Cost"
-            value={formatCurrency(stats.totalCost, stats.displayCurrency)}
-            icon={CurrencyDollar}
-            subtitle={
-              stats.totalImageCount > 0
-                ? `${formatNumber(stats.totalImageCount)} images`
-                : `${formatNumber(stats.totalRuns)} runs`
-            }
-            accentColor={CHART_PALETTE[0]}
-          />
-          <StatCard
-            label="Total Tokens"
-            value={formatNumber(totalTokens)}
-            icon={ChartBar}
-            subtitle={`${formatNumber(stats.totalInputTokens)} in / ${formatNumber(stats.totalOutputTokens)} out`}
-            accentColor={CHART_PALETTE[1]}
-          />
-          <StatCard
-            label="Cache Reads"
-            value={formatNumber(stats.totalCacheReadInputTokens)}
-            icon={Database}
-            subtitle={
-              stats.totalInputTokens > 0
-                ? `${Math.round((stats.totalCacheReadInputTokens / stats.totalInputTokens) * 100)}% of prompt from cache`
-                : "no input yet"
-            }
-            accentColor="#10b981"
-          />
-          <StatCard
-            label="Cache Writes"
-            value={formatNumber(stats.totalCacheCreationInputTokens)}
-            icon={Database}
-            subtitle={
-              stats.totalInputTokens > 0
-                ? `${Math.round((stats.totalCacheCreationInputTokens / stats.totalInputTokens) * 100)}% of prompt cached`
-                : "no input yet"
-            }
-            accentColor="#f59e0b"
-          />
-          <StatCard
-            label="Avg Duration"
-            value={formatDuration(stats.avgDurationMs)}
-            icon={Clock}
-            subtitle={`${formatNumber(avgTokensPerRun)} tokens/run avg`}
-            accentColor={CHART_PALETTE[2]}
-          />
-          <StatCard
-            label="Sessions"
-            value={formatNumber(stats.totalSessions)}
-            icon={ChatCircle}
-            subtitle={`across ${stats.agentUsage.length} agents`}
-            accentColor={CHART_PALETTE[3]}
-          />
-        </div>
-
-        {/* Robustness signals - only render when something fired */}
-        {(stats.totalRetries > 0 ||
-          stats.totalCancelled > 0 ||
-          stats.totalDeadlineExceeded > 0 ||
-          stats.totalImageCount > 0) && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <SecondaryStat
-              label="Images generated"
-              value={formatNumber(stats.totalImageCount)}
-              icon={ImageIcon}
-              tone="emerald"
-            />
-            <SecondaryStat
-              label="Retries"
-              value={formatNumber(stats.totalRetries)}
-              icon={ArrowsClockwise}
-              tone="amber"
-              subtitle="provider failovers"
-            />
-            <SecondaryStat
-              label="Cancelled"
-              value={formatNumber(stats.totalCancelled)}
-              icon={StopIcon}
-              tone="red"
-              subtitle="user-initiated stops"
-            />
-            <SecondaryStat
-              label="Deadline hits"
-              value={formatNumber(stats.totalDeadlineExceeded)}
-              icon={Timer}
-              tone="red"
-              subtitle="runtime limit exceeded"
-            />
-          </div>
-        )}
-
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-xl bg-surface p-5 shadow-edge">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-foreground text-sm">Token Usage</h3>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center bg-muted/50 rounded-lg p-0.5 border border-border">
-                {INTERVALS.map((iv) => (
-                  <button
-                    key={iv.value}
-                    type="button"
-                    onClick={() => dispatch(setSelectedInterval(iv.value))}
-                    className={cn(
-                      "px-2.5 py-1 text-xs font-medium rounded-md transition-all cursor-pointer",
-                      selectedInterval === iv.value
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {iv.label}
-                  </button>
-                ))}
-              </div>
-              <TokenLegend />
-            </div>
+            <h3 className="font-semibold text-foreground text-sm">Model distribution</h3>
+            <TokenLegend />
           </div>
-          <DailyUsageChart data={stats.dailyUsage} interval={selectedInterval} />
+          <ModelBars data={stats.modelUsage} />
         </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-xl bg-surface p-5 shadow-edge">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Cube size={16} className="text-muted-foreground" />
-                <h3 className="font-semibold text-foreground text-sm">Model Distribution</h3>
-              </div>
-              <TokenLegend />
-            </div>
-            <ModelBars data={stats.modelUsage} />
-          </div>
-          <div className="rounded-xl bg-surface p-5 shadow-edge">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Robot size={16} className="text-muted-foreground" />
-                <h3 className="font-semibold text-foreground text-sm">Agent Activity</h3>
-              </div>
-              <TokenLegend />
-            </div>
-            <AgentUsageBars data={stats.agentUsage} />
-          </div>
-        </div>
-
-        {stats.providerKeyUsage.length > 0 && (
-          <div className="rounded-xl bg-surface p-5 shadow-edge">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Key size={16} className="text-muted-foreground" />
-                <h3 className="font-semibold text-foreground text-sm">Provider Keys</h3>
-              </div>
-              <TokenLegend />
-            </div>
-            <ProviderKeyBars data={stats.providerKeyUsage} />
-          </div>
-        )}
-
-        {stats.cronTotalRuns > 0 && (
-          <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard
-                label="Cron Runs"
-                value={formatNumber(stats.cronTotalRuns)}
-                icon={Timer}
-                subtitle={`${formatNumber(stats.cronUsage.length)} tasks`}
-                accentColor={CHART_PALETTE[5]}
-              />
-              <StatCard
-                label="Success Rate"
-                value={
-                  stats.cronTotalRuns > 0
-                    ? `${Math.round((stats.cronTotalSuccesses / stats.cronTotalRuns) * 100)}%`
-                    : "N/A"
-                }
-                icon={CheckCircle}
-                subtitle={`${formatNumber(stats.cronTotalSuccesses)} passed / ${formatNumber(stats.cronTotalFailures)} failed`}
-                accentColor={stats.cronTotalFailures > 0 ? CHART_PALETTE[4] : CHART_PALETTE[2]}
-              />
-              <StatCard
-                label="Cron Input Tokens"
-                value={formatNumber(stats.cronTotalInputTokens)}
-                icon={Lightning}
-                subtitle="from scheduled runs"
-                accentColor={CHART_PALETTE[0]}
-              />
-              <StatCard
-                label="Cron Output Tokens"
-                value={formatNumber(stats.cronTotalOutputTokens)}
-                icon={ChartBar}
-                subtitle="from scheduled runs"
-                accentColor={CHART_PALETTE[1]}
-              />
-            </div>
-            <SortableTable
-              title="Scheduled Task Breakdown"
-              icon={Timer}
-              defaultSortKey="totalRuns"
-              columns={[
-                { key: "task", label: "Task" },
-                { key: "agent", label: "Agent" },
-                {
-                  key: "totalRuns",
-                  label: "Runs",
-                  align: "right",
-                  format: fmtNum,
-                },
-                {
-                  key: "successes",
-                  label: "OK",
-                  align: "right",
-                  format: fmtNum,
-                },
-                {
-                  key: "failures",
-                  label: "Failed",
-                  align: "right",
-                  format: fmtNum,
-                },
-                {
-                  key: "totalTokens",
-                  label: "Tokens",
-                  align: "right",
-                  format: fmtNum,
-                },
-              ]}
-              rows={stats.cronUsage.map((c) => ({
-                task: c.taskName,
-                agent: c.agentName,
-                totalRuns: c.totalRuns,
-                successes: c.successes,
-                failures: c.failures,
-                totalTokens: c.inputTokens + c.outputTokens,
-              }))}
-            />
-          </>
-        )}
-
         <div className="rounded-xl bg-surface p-5 shadow-edge">
-          <div className="flex items-center gap-2 mb-4">
-            <Wrench size={16} className="text-muted-foreground" />
-            <h3 className="font-semibold text-foreground text-sm">Tool Calls</h3>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-foreground text-sm">Agent activity</h3>
+            <TokenLegend />
           </div>
-          <ToolUsageBars data={stats.toolUsage} />
+          <AgentUsageBars data={stats.agentUsage} />
         </div>
+      </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {stats.providerKeyUsage.length > 0 && (
+        <div className="rounded-xl bg-surface p-5 shadow-edge">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-foreground text-sm">Provider keys</h3>
+            <TokenLegend />
+          </div>
+          <ProviderKeyBars data={stats.providerKeyUsage} />
+        </div>
+      )}
+
+      {stats.cronTotalRuns > 0 && (
+        <>
+          <StatGrid className="grid-cols-2 lg:grid-cols-4">
+            <StatTile
+              label="Scheduled runs"
+              value={formatNumber(stats.cronTotalRuns)}
+              detail={`${formatNumber(stats.cronUsage.length)} tasks`}
+            />
+            <StatTile
+              label="Success rate"
+              value={
+                stats.cronTotalRuns > 0
+                  ? `${Math.round((stats.cronTotalSuccesses / stats.cronTotalRuns) * 100)}%`
+                  : "N/A"
+              }
+              detail={`${formatNumber(stats.cronTotalSuccesses)} passed / ${formatNumber(stats.cronTotalFailures)} failed`}
+            />
+            <StatTile
+              label="Scheduled input tokens"
+              value={formatNumber(stats.cronTotalInputTokens)}
+              detail="from scheduled runs"
+            />
+            <StatTile
+              label="Scheduled output tokens"
+              value={formatNumber(stats.cronTotalOutputTokens)}
+              detail="from scheduled runs"
+            />
+          </StatGrid>
           <SortableTable
-            title="Model Breakdown"
-            icon={Cube}
-            defaultSortKey="totalTokens"
+            title="Scheduled task breakdown"
+            icon={Timer}
+            defaultSortKey="totalRuns"
             columns={[
-              {
-                key: "model",
-                label: "Model",
-                mono: true,
-                format: formatProviderCell,
-              },
-              {
-                key: "runs",
-                label: "Runs",
-                align: "right",
-                format: fmtNum,
-              },
-              {
-                key: "inputTokens",
-                label: "Input",
-                align: "right",
-                format: fmtNum,
-              },
-              {
-                key: "outputTokens",
-                label: "Output",
-                align: "right",
-                format: fmtNum,
-              },
-              {
-                key: "totalTokens",
-                label: "Total",
-                align: "right",
-                format: fmtNum,
-              },
-              {
-                key: "cost",
-                label: "Cost",
-                align: "right",
-                format: (v: unknown) =>
-                  typeof v === "number" ? formatCurrency(v, stats.displayCurrency) : "—",
-              },
-            ]}
-            rows={modelRows}
-          />
-          <SortableTable
-            title="Agent Breakdown"
-            icon={Robot}
-            defaultSortKey="totalTokens"
-            columns={[
+              { key: "task", label: "Task" },
               { key: "agent", label: "Agent" },
               {
-                key: "runs",
+                key: "totalRuns",
                 label: "Runs",
                 align: "right",
                 format: fmtNum,
               },
               {
-                key: "inputTokens",
-                label: "Input",
+                key: "successes",
+                label: "OK",
                 align: "right",
                 format: fmtNum,
               },
               {
-                key: "outputTokens",
-                label: "Output",
+                key: "failures",
+                label: "Failed",
                 align: "right",
                 format: fmtNum,
               },
               {
                 key: "totalTokens",
-                label: "Total",
+                label: "Tokens",
                 align: "right",
                 format: fmtNum,
               },
             ]}
-            rows={agentRows}
+            rows={stats.cronUsage.map((c) => ({
+              task: c.taskName,
+              agent: c.agentName,
+              totalRuns: c.totalRuns,
+              successes: c.successes,
+              failures: c.failures,
+              totalTokens: c.inputTokens + c.outputTokens,
+            }))}
           />
-        </div>
+        </>
+      )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <SortableTable
-            title="Tool Usage"
-            icon={Wrench}
-            defaultSortKey="calls"
-            columns={[
-              { key: "tool", label: "Tool", mono: true },
-              {
-                key: "calls",
-                label: "Calls",
-                align: "right",
-                format: fmtNum,
-              },
-            ]}
-            rows={toolRows}
-          />
-          <SortableTable
-            title="Provider Key Breakdown"
-            icon={Key}
-            defaultSortKey="totalTokens"
-            columns={[
-              {
-                key: "key",
-                label: "Key",
-                format: formatProviderCell,
-              },
-              {
-                key: "runs",
-                label: "Runs",
-                align: "right",
-                format: fmtNum,
-              },
-              {
-                key: "inputTokens",
-                label: "Input",
-                align: "right",
-                format: fmtNum,
-              },
-              {
-                key: "outputTokens",
-                label: "Output",
-                align: "right",
-                format: fmtNum,
-              },
-              {
-                key: "totalTokens",
-                label: "Total",
-                align: "right",
-                format: fmtNum,
-              },
-            ]}
-            rows={providerKeyRows}
-          />
-        </div>
+      <div className="rounded-xl bg-surface p-5 shadow-edge">
+        <h3 className="mb-4 font-semibold text-foreground text-sm">Tool calls</h3>
+        <ToolUsageBars data={stats.toolUsage} />
+      </div>
+
+      <div className="space-y-6">
+        <SortableTable
+          title="Model breakdown"
+          icon={Cube}
+          defaultSortKey="totalTokens"
+          columns={[
+            {
+              key: "model",
+              label: "Model",
+              mono: true,
+              format: formatProviderCell,
+            },
+            {
+              key: "runs",
+              label: "Runs",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "inputTokens",
+              label: "Input",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "outputTokens",
+              label: "Output",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "totalTokens",
+              label: "Total",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "cost",
+              label: "Cost",
+              align: "right",
+              format: (v: unknown) =>
+                typeof v === "number" ? formatCurrency(v, stats.displayCurrency) : "—",
+            },
+          ]}
+          rows={modelRows}
+        />
+        <SortableTable
+          title="Agent breakdown"
+          icon={Robot}
+          defaultSortKey="totalTokens"
+          columns={[
+            { key: "agent", label: "Agent" },
+            {
+              key: "runs",
+              label: "Runs",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "inputTokens",
+              label: "Input",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "outputTokens",
+              label: "Output",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "totalTokens",
+              label: "Total",
+              align: "right",
+              format: fmtNum,
+            },
+          ]}
+          rows={agentRows}
+        />
+      </div>
+
+      <div className="space-y-6">
+        <SortableTable
+          title="Tool Usage"
+          icon={Wrench}
+          defaultSortKey="calls"
+          columns={[
+            { key: "tool", label: "Tool", mono: true },
+            {
+              key: "calls",
+              label: "Calls",
+              align: "right",
+              format: fmtNum,
+            },
+          ]}
+          rows={toolRows}
+        />
+        <SortableTable
+          title="Provider key breakdown"
+          icon={Key}
+          defaultSortKey="totalTokens"
+          columns={[
+            {
+              key: "key",
+              label: "Key",
+              format: formatProviderCell,
+            },
+            {
+              key: "runs",
+              label: "Runs",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "inputTokens",
+              label: "Input",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "outputTokens",
+              label: "Output",
+              align: "right",
+              format: fmtNum,
+            },
+            {
+              key: "totalTokens",
+              label: "Total",
+              align: "right",
+              format: fmtNum,
+            },
+          ]}
+          rows={providerKeyRows}
+        />
       </div>
     </div>
   );

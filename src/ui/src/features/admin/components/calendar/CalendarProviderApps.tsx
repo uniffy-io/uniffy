@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Info } from "@phosphor-icons/react";
+import { Check, Copy } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { Card } from "@/components/ui/card";
+import { PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -27,17 +29,9 @@ export function CalendarProviderApps() {
   if (!settings) return null;
 
   return (
-    <section className="space-y-4" data-testid="calendar-provider-apps">
-      <div>
-        <h2 className="text-base font-semibold text-foreground">Google and Microsoft apps</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Members sign in through an OAuth app. Use the deployment's app, or register your own and
-          enter its credentials here.
-        </p>
-      </div>
-
+    <PageSection title="Google and Microsoft apps" data-testid="calendar-provider-apps">
       {settings.redirectUri && (
-        <div className="rounded-xl bg-surface p-5 shadow-edge">
+        <Card tone="surface" className="p-4 md:p-5">
           <p className="mb-1 text-sm text-muted-foreground">Redirect URI</p>
           <div className="flex items-center gap-2">
             <code
@@ -59,13 +53,13 @@ export function CalendarProviderApps() {
           <p className="mt-2 text-xs text-subtle-foreground">
             Register this address as an authorized redirect URI in each app.
           </p>
-        </div>
+        </Card>
       )}
 
       {settings.providers.map((provider) => (
         <ProviderAppCard key={provider.provider} settings={provider} />
       ))}
-    </section>
+    </PageSection>
   );
 }
 
@@ -116,7 +110,7 @@ function ProviderAppCard({ settings }: { settings: ProviderAppSettingsInfo }) {
   };
 
   return (
-    <div className="rounded-xl bg-surface p-5 shadow-edge" data-testid="provider-app-card">
+    <Card tone="surface" className="p-4 md:p-5" data-testid="provider-app-card">
       <div className="mb-4 flex items-center gap-2">
         <ProviderMark provider={settings.provider} size={18} />
         <h3 className="text-sm font-semibold text-foreground">{name}</h3>
@@ -172,31 +166,25 @@ function ProviderAppCard({ settings }: { settings: ProviderAppSettingsInfo }) {
         )}
       </div>
 
-      <p className="mt-4 flex items-start gap-2 text-xs text-subtle-foreground">
-        <Info size={14} weight="duotone" className="mt-0.5 shrink-0" />
-        Changing the app means everyone who connected {name} must connect their account again before
-        their calendars sync.
-      </p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          onClick={() => (signsMembersOut ? setConfirming("save") : void save(false))}
-          disabled={!canSave}
-          loading={saving}
-        >
-          Save
-        </Button>
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
         {ownApp && (
           <Button
-            type="button"
             variant="ghost"
+            size="md"
             onClick={() => setConfirming("clear")}
             disabled={saving}
           >
             {clearLabel}
           </Button>
         )}
+        <Button
+          size="md"
+          onClick={() => (signsMembersOut ? setConfirming("save") : void save(false))}
+          disabled={!canSave}
+          loading={saving}
+        >
+          Save
+        </Button>
       </div>
 
       <ConfirmDialog
@@ -215,6 +203,6 @@ function ProviderAppCard({ settings }: { settings: ProviderAppSettingsInfo }) {
         variant="warning"
         loading={saving}
       />
-    </div>
+    </Card>
   );
 }

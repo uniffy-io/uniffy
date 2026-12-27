@@ -99,12 +99,22 @@ message RegenerateImageResponse {
   string result_metadata = 2;
 }
 
+enum UsageScope {
+  USAGE_SCOPE_UNSPECIFIED = 0;
+  // Only the caller's own runs, whatever their role.
+  USAGE_SCOPE_PERSONAL = 1;
+  // Every run in the organization. Requires organization admin.
+  USAGE_SCOPE_ORGANIZATION = 2;
+}
+
 message GetUsageStatsRequest {
   string organization_id = 1;
   // Number of days to look back (default 30)
   int32 days = 2;
   // Aggregation interval: "30m", "1h", "2h", "4h", "1d" (default "1d")
   string interval = 3;
+  // Unspecified reads as personal.
+  UsageScope scope = 4;
 }
 
 message GetUsageStatsResponse {

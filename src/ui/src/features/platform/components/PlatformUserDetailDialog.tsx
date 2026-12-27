@@ -23,7 +23,7 @@ import { formatProtoDateTime, formatRelativeTime } from "@/shared/utils/dateForm
 import { friendlyErrorMessage } from "@/config";
 import { getAvatarGradientStyle, getInitials } from "@/components/subject/utils";
 import { platformUsersApi } from "@/features/platform/api/systemDirectoryApi";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import {
   ChangeUserDeletionDialog,
   ScheduleUserDeletionDialog,
@@ -155,17 +155,13 @@ export function PlatformUserDetailDialog({ userId, onClose, onChanged, selfId }:
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {deletion && (
           <div className="sm:col-span-2">
-            <BillingNotice
-              tone={deletion.tone}
-              title={deletion.title}
-              testId="platform-user-deletion"
-            >
+            <Notice tone={deletion.tone} title={deletion.title} testId="platform-user-deletion">
               {deletion.lines.map((line) => (
                 <p key={line} className="break-words">
                   {line}
                 </p>
               ))}
-            </BillingNotice>
+            </Notice>
           </div>
         )}
         <Field label="Email" icon={EnvelopeSimple}>

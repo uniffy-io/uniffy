@@ -5,26 +5,6 @@ paths:
 
 # Architecture
 
-## Tech Stack
-
-| Technology | Purpose |
-|------------|---------|
-| Python 3.13+ | Backend language |
-| FastAPI + Granian | Web framework (async only) |
-| SQLModel + asyncpg | ORM and async database driver |
-| PostgreSQL 18 | Primary database |
-| Meilisearch | Typo-tolerant full-text search |
-| React 19 | Frontend framework |
-| TypeScript | Frontend language |
-| Vite | Frontend build tool |
-| Redux Toolkit | State management |
-| Tailwind CSS 4 | Styling framework |
-| ConnectRPC | API layer (Protocol Buffers + Connect) - not REST |
-| ARQ + Valkey | Background job queue |
-| Alembic | Database migrations |
-
----
-
 Uniffy uses **domain-driven vertical slices**. Each feature is self-contained:
 
 - **Backend**: `src/uniffy/domains/{feature}/` or
@@ -53,53 +33,7 @@ jobs into the validated core, egress and media ARQ fleets and manages their proc
 
 ## Backend Ownership Map
 
-Parent contexts group cohesive child domains without erasing their ownership:
-
-```text
-domains/
-├── organizations/
-│   ├── invitations/
-│   └── security/
-├── platform/
-│   ├── audit/
-│   ├── config/
-│   ├── directory/
-│   ├── encryption/
-│   ├── jobs/
-│   ├── mfa/
-│   └── support/
-├── directory/
-│   ├── collaborators/
-│   ├── groups/
-│   ├── people/
-│   ├── sync/
-│   ├── access.py
-│   ├── membership.py
-│   └── projection.py
-├── scheduling/
-│   ├── calendar/
-│   ├── rooms/
-│   └── intervals.py
-├── agents/
-├── audit/
-├── auth/
-├── bookmarks/
-├── calls/
-├── chat/
-├── comments/
-├── files/
-├── integrations/
-├── mail/
-├── notes/
-├── notifications/
-├── permissions/
-├── presence/
-├── projects/
-├── search/
-├── settings/
-├── tags/
-└── users/
-```
+Parent contexts group cohesive child domains without erasing their ownership.
 
 `users` owns global accounts, self-profile preferences, avatars, and platform-role facts. Tenant
 profiles, groups, identity synchronization, people-picker collaborator ranking, and USER/TEAM search projection belong to `directory`.
@@ -132,38 +66,7 @@ rules and executable boundaries live in `backend.md` and root `pyproject.toml`.
 
 ## Project Structure
 
-```
-uniffy/
-├── src/
-│   ├── proto/            # Shared API schemas, generated packages and test fixtures
-│   │   ├── schema/       # Source .proto definitions, grouped by domain and version
-│   │   ├── gen/          # Generated code (DO NOT EDIT)
-│   │   │   ├── python/   # Python package: uniffy-proto (uv workspace member)
-│   │   │   ├── typescript/ # TypeScript package: @uniffy/proto (pnpm workspace member)
-│   │   │   └── go/       # Go module: github.com/uniffy-io/uniffy-proto-go
-│   │   └── tests/fixtures/ # Shared web and SQL filter/sort cases
-│   ├── uniffy/           # Python backend (Granian + FastAPI + ConnectRPC)
-│   │   ├── core/         # Shared application kernel, contracts, models, auth, search policy
-│   │   ├── domains/      # Product/capability contexts and owned vertical use cases
-│   │   ├── infrastructure/ # Generic database, storage, Valkey, search, observability adapters
-│   │   ├── transport/      # Application HTTP and ConnectRPC middleware/instrumentation
-│   │   ├── data/         # Shipped content: agent templates, skills, prompts, model catalog, assets
-│   │   ├── migrations/   # Alembic application-schema history
-│   │   ├── workers/      # ARQ fleet composition, registry, lifecycle
-│   │   └── factory.py    # App factory mounting services
-│   ├── ui/               # React frontend (TypeScript + Vite)
-│   │   └── src/
-│   │       ├── app/      # Redux store, hooks, router
-│   │       ├── components/  # Shared UI primitives
-│   │       ├── config/   # API setup, theme system, error handling
-│   │       ├── features/ # Domain modules (auth, notes, files, etc.)
-│   │       └── shared/   # Shared hooks, utils, layouts
-│   └── mobile/           # React Native mobile app (Expo)
-├── pyproject.toml        # uv workspace root (backend + proto/gen/python)
-├── pnpm-workspace.yaml   # pnpm workspace root (ui + mobile + proto/gen/typescript)
-├── buf.yaml              # Protobuf lint/breaking config
-└── buf.gen.yaml          # Protobuf codegen (all languages, single pass)
-```
+Never hand-edit `src/proto/gen/`. `./manage.py proto` regenerates it.
 
 **Workspace architecture**: Generated protobuf code lives in `src/proto/gen/` as shared packages consumed by all projects. Python uses `uniffy-proto` via uv workspace. TypeScript uses `@uniffy/proto` via pnpm workspace. Go uses a Go module with `replace` directives for local dev.
 
@@ -221,20 +124,3 @@ When adding a new content type (e.g., `TASK`), update these files:
 | `src/ui/src/config/theme/contentTypes.ts` | Add to `CONTENT_TYPE_CONFIG` |
 | `src/ui/src/features/search/utils/queryParser.ts` | Add to `TYPE_KEYWORD_MAP` and `FILTER_PREFIXES` |
 | `src/ui/src/shared/utils/searchResultTypes.ts` | Add to `SEARCH_RESULT_TYPE_TO_URN_TYPE` |
-
----
-
-## Key Files
-
-| File | Purpose |
-|------|---------|
-| `src/uniffy/factory.py` | App factory - mounts all ConnectRPC services and HTTP routes |
-| `src/uniffy/main.py` | Application entrypoint |
-| `src/ui/src/app/store.ts` | Redux store - registers all feature reducers |
-| `src/ui/src/App.tsx` | Frontend routes (lazy-loaded pages via `<LazyRoute>`) |
-| `src/ui/src/config/api.ts` | ConnectRPC transport, token storage, auth interceptor |
-| `src/uniffy/core/types.py` | ContentType and other shared enums |
-| `src/uniffy/domains/settings/defaults.py` | Keyboard shortcuts source of truth |
-| `src/ui/src/config/theme/` | Theme engine (dark/light + user accent colors) |
-| `src/ui/src/config/errorMessages.ts` | Centralized error message mappings |
-| `manage.py` | All project commands (uv-run click CLI; `./manage.py --help`) |

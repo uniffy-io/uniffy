@@ -20,6 +20,7 @@ export { SubjectAvatar, SubjectAvatarById } from "@/components/subject/SubjectAv
 export { SubjectAvatarStack } from "@/components/subject/SubjectAvatarStack";
 export { SubjectChip } from "@/components/subject/SubjectChip";
 export { SubjectPicker, type SubjectPickerPinnedOption } from "@/components/subject/SubjectPicker";
+export { SubjectSelect } from "@/components/subject/SubjectSelect";
 export { SubjectSearchInput, SubjectSearchResults } from "@/components/subject/SubjectSearch";
 export { PersonHoverCard } from "@/components/subject/PersonHoverCard";
 

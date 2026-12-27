@@ -1,12 +1,10 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { createPortal } from "react-dom";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Hash, LockSimple, X, MagnifyingGlass, Check, Warning, Plus } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
 import { controlShellClass } from "@/components/ui/input";
 import { Input } from "@/components/ui/input";
-import { popoverShellClass } from "@/components/ui/popover";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { selectChannels } from "@/features/chat/store/chatChannelsSlice";
 import { fetchChannels, fetchMembers, createChannel } from "@/features/chat/store/chatThunks";
 import { countMissingAttendees } from "@/features/calendar/utils/meeting";
@@ -44,10 +42,6 @@ export function MeetingChannelPicker({
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(
-    null,
-  );
 
   const fetchedChannels = useRef(false);
   useEffect(() => {
@@ -94,46 +88,6 @@ export function MeetingChannelPicker({
     [selectedChannel, members, attendeeIds],
   );
 
-  const updatePosition = useCallback(() => {
-    if (!buttonRef.current) return;
-    const rect = buttonRef.current.getBoundingClientRect();
-    setPosition({
-      top: rect.bottom + 4,
-      left: rect.left,
-      width: Math.max(rect.width, 320),
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    updatePosition();
-    const handleScroll = () => updatePosition();
-    window.addEventListener("scroll", handleScroll, true);
-    window.addEventListener("resize", handleScroll);
-    return () => {
-      window.removeEventListener("scroll", handleScroll, true);
-      window.removeEventListener("resize", handleScroll);
-    };
-  }, [isOpen, updatePosition]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (
-        buttonRef.current &&
-        !buttonRef.current.contains(e.target as Node) &&
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [isOpen]);
-
-  useOverlayEscape(() => setIsOpen(false), isOpen);
-
   const handleSelect = (channel: ChatChannel) => {
     onSelect(channel.id);
     setIsOpen(false);
@@ -162,74 +116,62 @@ export function MeetingChannelPicker({
     }
   };
 
-  const dropdown =
-    isOpen && position
-      ? createPortal(
-          <div
-            ref={dropdownRef}
-            style={{
-              position: "fixed",
-              top: position.top,
-              left: position.left,
-              width: position.width,
-            }}
-            className={cn(
-              popoverShellClass,
-              "z-200",
-              "animate-in fade-in-0 slide-in-from-top-2 duration-100",
-            )}
-          >
-            <div className="p-2 border-b border-border">
-              <div className="relative">
-                <MagnifyingGlass
-                  size={14}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search channels..."
-                  className="h-8 pl-8 text-sm"
-                  autoFocus
-                />
-              </div>
-            </div>
+  const dropdown = (
+    <PortalMenu
+      open={isOpen}
+      autoFocus
+      onClose={() => setIsOpen(false)}
+      triggerRef={buttonRef}
+      align="left"
+      matchTriggerWidth
+      className="w-80 py-0"
+    >
+      <div className="p-2 border-b border-border">
+        <div className="relative">
+          <MagnifyingGlass
+            size={14}
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search channels..."
+            className="h-8 pl-8 text-sm"
+          />
+        </div>
+      </div>
 
-            <div className="max-h-60 overflow-y-auto py-1">
-              {filteredChannels.length === 0 ? (
-                <div className="px-3 py-4 text-center text-sm text-muted-foreground">
-                  No channels found
-                </div>
-              ) : (
-                filteredChannels.map((channel) => {
-                  const isSelected = channel.id === selectedChannelId;
-                  const Icon = channel.channelType === "PUBLIC" ? Hash : LockSimple;
-                  return (
-                    <button
-                      key={channel.id}
-                      type="button"
-                      onClick={() => handleSelect(channel)}
-                      className={cn(
-                        "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
-                        isSelected ? "bg-primary/10" : "hover:bg-muted",
-                      )}
-                    >
-                      <Icon size={16} weight="duotone" className="text-muted-foreground shrink-0" />
-                      <span className="text-sm font-medium text-foreground truncate flex-1">
-                        {channelLabel(channel)}
-                      </span>
-                      {isSelected && (
-                        <Check size={16} weight="bold" className="text-primary shrink-0" />
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
+      <div className="max-h-60 overflow-y-auto py-1">
+        {filteredChannels.length === 0 ? (
+          <div className="px-3 py-4 text-center text-sm text-muted-foreground">
+            No channels found
+          </div>
+        ) : (
+          filteredChannels.map((channel) => {
+            const isSelected = channel.id === selectedChannelId;
+            const Icon = channel.channelType === "PUBLIC" ? Hash : LockSimple;
+            return (
+              <button
+                key={channel.id}
+                type="button"
+                onClick={() => handleSelect(channel)}
+                className={cn(
+                  "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
+                  isSelected ? "bg-primary/10" : "hover:bg-muted",
+                )}
+              >
+                <Icon size={16} weight="duotone" className="text-muted-foreground shrink-0" />
+                <span className="text-sm font-medium text-foreground truncate flex-1">
+                  {channelLabel(channel)}
+                </span>
+                {isSelected && <Check size={16} weight="bold" className="text-primary shrink-0" />}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </PortalMenu>
+  );
 
   return (
     <div className={cn("space-y-2", className)}>

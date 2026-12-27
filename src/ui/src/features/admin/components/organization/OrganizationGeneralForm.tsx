@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppDispatch } from "@/app/hooks";
-import { Button } from "@/components/ui/button";
+import { SettingsFooter } from "@/components/ui/settings";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { friendlyErrorMessage } from "@/config";
@@ -33,7 +33,7 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-foreground">
+      <label htmlFor={htmlFor} className="mb-1 block text-sm text-muted-foreground">
         {label}
       </label>
       {children}
@@ -99,61 +99,46 @@ export function OrganizationGeneralForm({
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <Card tone="surface">
-        <div className="space-y-5 p-4 md:p-6">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">General</h2>
-            <p className="text-sm text-muted-foreground">
-              The name members see and the slug in links to this organization.
-            </p>
-          </div>
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <Card tone="surface" className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 md:p-5">
+        <Field label="Name" htmlFor="organization-name" error={errors.name}>
+          <Input
+            id="organization-name"
+            value={draft.name}
+            onChange={(e) => edit("name", e.target.value)}
+            maxLength={MAX_ORGANIZATION_NAME_LENGTH}
+            disabled={saving}
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? "organization-name-error" : undefined}
+          />
+        </Field>
 
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <Field label="Name" htmlFor="organization-name" error={errors.name}>
-              <Input
-                id="organization-name"
-                value={draft.name}
-                onChange={(e) => edit("name", e.target.value)}
-                maxLength={MAX_ORGANIZATION_NAME_LENGTH}
-                disabled={saving}
-                aria-invalid={errors.name ? true : undefined}
-                aria-describedby={errors.name ? "organization-name-error" : undefined}
-              />
-            </Field>
-
-            <Field
-              label="Slug"
-              htmlFor="organization-slug"
-              error={errors.slug}
-              hint={
-                slugChanged
-                  ? "Changing the slug changes links into this organization. Old links stop working."
-                  : undefined
-              }
-            >
-              <Input
-                id="organization-slug"
-                value={draft.slug}
-                onChange={(e) => edit("slug", toSlugDraft(e.target.value))}
-                maxLength={MAX_SLUG_LENGTH}
-                className="font-mono"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={saving}
-                aria-invalid={errors.slug ? true : undefined}
-                aria-describedby={errors.slug ? "organization-slug-error" : undefined}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="flex justify-end rounded-b-xl bg-background/60 px-4 py-3 md:px-6">
-          <Button type="submit" size="md" disabled={!isDirty} loading={saving}>
-            {saving ? "Saving..." : "Save changes"}
-          </Button>
-        </div>
+        <Field
+          label="Slug"
+          htmlFor="organization-slug"
+          error={errors.slug}
+          hint={
+            slugChanged
+              ? "Changing the slug changes links into this organization. Old links stop working."
+              : undefined
+          }
+        >
+          <Input
+            id="organization-slug"
+            value={draft.slug}
+            onChange={(e) => edit("slug", toSlugDraft(e.target.value))}
+            maxLength={MAX_SLUG_LENGTH}
+            className="font-mono"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={saving}
+            aria-invalid={errors.slug ? true : undefined}
+            aria-describedby={errors.slug ? "organization-slug-error" : undefined}
+          />
+        </Field>
       </Card>
+
+      <SettingsFooter saving={saving} disabled={!isDirty} />
     </form>
   );
 }

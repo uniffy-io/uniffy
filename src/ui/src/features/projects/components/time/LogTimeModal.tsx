@@ -9,7 +9,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { DurationInput } from "@/components/ui/duration-input";
 import { Input } from "@/components/ui/input";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
-import { popoverShellClass } from "@/components/ui/popover";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -148,6 +148,7 @@ function TaskSearch({ onPick }: { onPick: (task: TaskHit) => void }) {
   const assigned = useAssignedTasks();
   const [active, setActive] = useState(0);
   const typed = query.trim().length > 0;
+  const fieldRef = useRef<HTMLDivElement>(null);
 
   const groups = useMemo(() => {
     const recentIds = new Set(recent.map((hit) => hit.id));
@@ -189,7 +190,7 @@ function TaskSearch({ onPick }: { onPick: (task: TaskHit) => void }) {
   };
 
   return (
-    <div className="relative">
+    <div ref={fieldRef} className="relative">
       <Input
         autoFocus
         value={query}
@@ -228,13 +229,15 @@ function TaskSearch({ onPick }: { onPick: (task: TaskHit) => void }) {
         size={16}
         className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle-foreground"
       />
-      {open && (
-        // Floats over the fields below so the dialog keeps its size while the person types.
+      <PortalMenu
+        open={open}
+        triggerRef={fieldRef}
+        align="left"
+        matchTriggerWidth
+        className="w-52 py-0"
+      >
         <ul
-          className={cn(
-            popoverShellClass,
-            "absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto border border-border/60 py-1 text-sm",
-          )}
+          className="max-h-64 overflow-y-auto py-1"
           role="listbox"
           data-testid="log-time-task-hits"
         >
@@ -270,7 +273,7 @@ function TaskSearch({ onPick }: { onPick: (task: TaskHit) => void }) {
             </>
           )}
         </ul>
-      )}
+      </PortalMenu>
     </div>
   );
 }

@@ -83,6 +83,9 @@ const (
 	// ProjectsServiceDeleteFieldProcedure is the fully-qualified name of the ProjectsService's
 	// DeleteField RPC.
 	ProjectsServiceDeleteFieldProcedure = "/projects.v1.ProjectsService/DeleteField"
+	// ProjectsServiceReorderFieldsProcedure is the fully-qualified name of the ProjectsService's
+	// ReorderFields RPC.
+	ProjectsServiceReorderFieldsProcedure = "/projects.v1.ProjectsService/ReorderFields"
 	// ProjectsServiceCreateViewProcedure is the fully-qualified name of the ProjectsService's
 	// CreateView RPC.
 	ProjectsServiceCreateViewProcedure = "/projects.v1.ProjectsService/CreateView"
@@ -231,6 +234,7 @@ type ProjectsServiceClient interface {
 	CreateField(context.Context, *connect.Request[v1.CreateFieldRequest]) (*connect.Response[v1.CreateFieldResponse], error)
 	UpdateField(context.Context, *connect.Request[v1.UpdateFieldRequest]) (*connect.Response[v1.UpdateFieldResponse], error)
 	DeleteField(context.Context, *connect.Request[v1.DeleteFieldRequest]) (*connect.Response[v1.DeleteFieldResponse], error)
+	ReorderFields(context.Context, *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error)
 	// ----- View Configs -----
 	CreateView(context.Context, *connect.Request[v1.CreateViewRequest]) (*connect.Response[v1.CreateViewResponse], error)
 	UpdateView(context.Context, *connect.Request[v1.UpdateViewRequest]) (*connect.Response[v1.UpdateViewResponse], error)
@@ -392,6 +396,12 @@ func NewProjectsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ProjectsServiceDeleteFieldProcedure,
 			connect.WithSchema(projectsServiceMethods.ByName("DeleteField")),
+			connect.WithClientOptions(opts...),
+		),
+		reorderFields: connect.NewClient[v1.ReorderFieldsRequest, v1.ReorderFieldsResponse](
+			httpClient,
+			baseURL+ProjectsServiceReorderFieldsProcedure,
+			connect.WithSchema(projectsServiceMethods.ByName("ReorderFields")),
 			connect.WithClientOptions(opts...),
 		),
 		createView: connect.NewClient[v1.CreateViewRequest, v1.CreateViewResponse](
@@ -662,6 +672,7 @@ type projectsServiceClient struct {
 	createField               *connect.Client[v1.CreateFieldRequest, v1.CreateFieldResponse]
 	updateField               *connect.Client[v1.UpdateFieldRequest, v1.UpdateFieldResponse]
 	deleteField               *connect.Client[v1.DeleteFieldRequest, v1.DeleteFieldResponse]
+	reorderFields             *connect.Client[v1.ReorderFieldsRequest, v1.ReorderFieldsResponse]
 	createView                *connect.Client[v1.CreateViewRequest, v1.CreateViewResponse]
 	updateView                *connect.Client[v1.UpdateViewRequest, v1.UpdateViewResponse]
 	deleteView                *connect.Client[v1.DeleteViewRequest, v1.DeleteViewResponse]
@@ -788,6 +799,11 @@ func (c *projectsServiceClient) UpdateField(ctx context.Context, req *connect.Re
 // DeleteField calls projects.v1.ProjectsService.DeleteField.
 func (c *projectsServiceClient) DeleteField(ctx context.Context, req *connect.Request[v1.DeleteFieldRequest]) (*connect.Response[v1.DeleteFieldResponse], error) {
 	return c.deleteField.CallUnary(ctx, req)
+}
+
+// ReorderFields calls projects.v1.ProjectsService.ReorderFields.
+func (c *projectsServiceClient) ReorderFields(ctx context.Context, req *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error) {
+	return c.reorderFields.CallUnary(ctx, req)
 }
 
 // CreateView calls projects.v1.ProjectsService.CreateView.
@@ -1018,6 +1034,7 @@ type ProjectsServiceHandler interface {
 	CreateField(context.Context, *connect.Request[v1.CreateFieldRequest]) (*connect.Response[v1.CreateFieldResponse], error)
 	UpdateField(context.Context, *connect.Request[v1.UpdateFieldRequest]) (*connect.Response[v1.UpdateFieldResponse], error)
 	DeleteField(context.Context, *connect.Request[v1.DeleteFieldRequest]) (*connect.Response[v1.DeleteFieldResponse], error)
+	ReorderFields(context.Context, *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error)
 	// ----- View Configs -----
 	CreateView(context.Context, *connect.Request[v1.CreateViewRequest]) (*connect.Response[v1.CreateViewResponse], error)
 	UpdateView(context.Context, *connect.Request[v1.UpdateViewRequest]) (*connect.Response[v1.UpdateViewResponse], error)
@@ -1175,6 +1192,12 @@ func NewProjectsServiceHandler(svc ProjectsServiceHandler, opts ...connect.Handl
 		ProjectsServiceDeleteFieldProcedure,
 		svc.DeleteField,
 		connect.WithSchema(projectsServiceMethods.ByName("DeleteField")),
+		connect.WithHandlerOptions(opts...),
+	)
+	projectsServiceReorderFieldsHandler := connect.NewUnaryHandler(
+		ProjectsServiceReorderFieldsProcedure,
+		svc.ReorderFields,
+		connect.WithSchema(projectsServiceMethods.ByName("ReorderFields")),
 		connect.WithHandlerOptions(opts...),
 	)
 	projectsServiceCreateViewHandler := connect.NewUnaryHandler(
@@ -1459,6 +1482,8 @@ func NewProjectsServiceHandler(svc ProjectsServiceHandler, opts ...connect.Handl
 			projectsServiceUpdateFieldHandler.ServeHTTP(w, r)
 		case ProjectsServiceDeleteFieldProcedure:
 			projectsServiceDeleteFieldHandler.ServeHTTP(w, r)
+		case ProjectsServiceReorderFieldsProcedure:
+			projectsServiceReorderFieldsHandler.ServeHTTP(w, r)
 		case ProjectsServiceCreateViewProcedure:
 			projectsServiceCreateViewHandler.ServeHTTP(w, r)
 		case ProjectsServiceUpdateViewProcedure:
@@ -1616,6 +1641,10 @@ func (UnimplementedProjectsServiceHandler) UpdateField(context.Context, *connect
 
 func (UnimplementedProjectsServiceHandler) DeleteField(context.Context, *connect.Request[v1.DeleteFieldRequest]) (*connect.Response[v1.DeleteFieldResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("projects.v1.ProjectsService.DeleteField is not implemented"))
+}
+
+func (UnimplementedProjectsServiceHandler) ReorderFields(context.Context, *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("projects.v1.ProjectsService.ReorderFields is not implemented"))
 }
 
 func (UnimplementedProjectsServiceHandler) CreateView(context.Context, *connect.Request[v1.CreateViewRequest]) (*connect.Response[v1.CreateViewResponse], error) {

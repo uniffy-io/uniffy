@@ -398,6 +398,28 @@ export const updateFieldThunk = createAsyncThunk<
   },
 );
 
+/** The store shows the new order at once; reloading the project drops a refused one. */
+export const reorderFieldsThunk = createAsyncThunk<
+  FieldDefinition[],
+  { projectId: string; fieldIds: string[] },
+  { dispatch: AppDispatch; rejectValue: string }
+>(
+  "projects/reorderFields",
+  async ({ projectId, fieldIds }, { getState, dispatch, rejectWithValue }) => {
+    try {
+      const state = getState() as RootState;
+      const orgId = state.auth.currentOrganizationId;
+      if (!orgId) return rejectWithValue("No organization selected");
+
+      const response = await projectsApi.reorderFields(projectId, fieldIds, orgId);
+      return response.fields;
+    } catch (error) {
+      void dispatch(fetchProject(projectId));
+      return rejectWithValue(error instanceof Error ? error.message : "Failed to reorder fields");
+    }
+  },
+);
+
 export const deleteFieldThunk = createAsyncThunk<
   { projectId: string; fieldId: string },
   { projectId: string; fieldId: string },

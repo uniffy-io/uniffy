@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowSquareOut, Kanban, Warning } from "@phosphor-icons/react";
+import { ArrowSquareOut } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import {
+  SettingGroupSkeleton,
+  SettingGroup,
+  SettingsFooter,
+  SettingRow,
+} from "@/components/ui/settings";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select, type SelectOption } from "@/components/ui/select";
@@ -131,39 +139,19 @@ function TimePolicyForm() {
   const approvalsOff = !form?.approvalsEnabled;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
-      <div>
-        <div className="mb-2 flex items-center gap-3">
-          <Kanban size={24} weight="duotone" className="shrink-0 text-primary" />
-          <h1 className="text-xl font-bold md:text-2xl">Projects</h1>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Time tracking rules for every project in this organization.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Projects" />
 
-      {error && (
-        <div className="rounded-xl bg-surface p-4 shadow-edge">
-          <div className="flex items-center gap-2 text-sm" style={{ color: "var(--status-error)" }}>
-            <Warning size={20} weight="fill" />
-            {error}
-          </div>
-        </div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {loading || !form ? (
-        <div className="rounded-xl bg-surface p-6 text-sm text-muted-foreground shadow-edge">
-          Loading...
-        </div>
+        <SettingGroupSkeleton rows={6} />
       ) : (
         <>
-          <div
-            className="divide-y divide-border rounded-xl bg-surface shadow-edge"
-            data-testid="time-policy-tracking"
-          >
-            <Row
+          <SettingGroup data-testid="time-policy-tracking">
+            <SettingRow
               title="Time tracking"
-              description="Turn logging, timers, My time and the project time pages on or off. Time spent stays visible either way."
+              description="Time spent stays visible when this is off."
             >
               <ToggleSwitch
                 enabled={form.enabled}
@@ -171,10 +159,10 @@ function TimePolicyForm() {
                 disabled={disabled}
                 data-testid="policy-enabled"
               />
-            </Row>
-            <Row
+            </SettingRow>
+            <SettingRow
               title="Required hours per workday"
-              description="What a full day looks like on the week view and in reviews. Workdays come from each person's scheduling settings."
+              description="Workdays come from each person's scheduling settings."
             >
               <NumberInput
                 value={form.requiredMinutesPerDay / MINUTES_PER_HOUR}
@@ -193,8 +181,8 @@ function TimePolicyForm() {
                 className="w-28"
                 data-testid="policy-required-hours"
               />
-            </Row>
-            <Row
+            </SettingRow>
+            <SettingRow
               title="Internal time project"
               description="An organization-wide project with standing tasks for meetings, leave, training, support rotation and admin, pinned first on My time."
             >
@@ -219,11 +207,8 @@ function TimePolicyForm() {
                   {creatingInternal ? "Creating..." : "Create project"}
                 </Button>
               )}
-            </Row>
-            <Row
-              title="Timer rounding"
-              description="Timers round half up to this increment when they stop."
-            >
+            </SettingRow>
+            <SettingRow title="Timer rounding" description="Rounds half up when a timer stops.">
               <Select
                 value={form.timerRoundingMinutes}
                 onChange={(v) => update("timerRoundingMinutes", v)}
@@ -231,11 +216,8 @@ function TimePolicyForm() {
                 disabled={disabled}
                 triggerClassName="w-44"
               />
-            </Row>
-            <Row
-              title="Pause timers after"
-              description="Hours a timer may run before the background job pauses it (1 to 24)."
-            >
+            </SettingRow>
+            <SettingRow title="Pause timers after (hours)">
               <NumberInput
                 value={form.maxTimerHours}
                 min={1}
@@ -252,20 +234,17 @@ function TimePolicyForm() {
                 }}
                 className="w-28"
               />
-            </Row>
-            <Row
-              title="Allow future dates"
-              description="Let people log time on days that have not happened yet."
-            >
+            </SettingRow>
+            <SettingRow title="Allow future dates">
               <ToggleSwitch
                 enabled={form.allowFutureDates}
                 onChange={(v) => update("allowFutureDates", v)}
                 disabled={disabled}
               />
-            </Row>
-            <Row
-              title="Limit how far back"
-              description="Days into the past a person may still log or change time. Off means until the day is locked."
+            </SettingRow>
+            <SettingRow
+              title="Limit how far back (days)"
+              description="When off, time stays editable until the day is locked."
             >
               <div className="flex items-center gap-3">
                 <ToggleSwitch
@@ -290,8 +269,8 @@ function TimePolicyForm() {
                   />
                 )}
               </div>
-            </Row>
-            <Row
+            </SettingRow>
+            <SettingRow
               title="Log time for others"
               description="Reviewers and timekeeping admins may log on someone else's behalf; every such entry is audited."
             >
@@ -300,14 +279,11 @@ function TimePolicyForm() {
                 onChange={(v) => update("allowLogForOthers", v)}
                 disabled={disabled}
               />
-            </Row>
-          </div>
+            </SettingRow>
+          </SettingGroup>
 
-          <div
-            className="divide-y divide-border rounded-xl bg-surface shadow-edge"
-            data-testid="time-policy-approvals"
-          >
-            <Row
+          <SettingGroup data-testid="time-policy-approvals">
+            <SettingRow
               title="Approvals"
               description="People submit each period and their manager or team lead approves it. Submitted and approved periods lock."
             >
@@ -317,9 +293,9 @@ function TimePolicyForm() {
                 disabled={disabled}
                 data-testid="policy-approvals"
               />
-            </Row>
+            </SettingRow>
             <div className={cn("divide-y divide-border", approvalsOff && "opacity-50")}>
-              <Row title="Period" description="How long one timesheet covers.">
+              <SettingRow title="Period">
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <Select
                     value={form.periodType}
@@ -356,8 +332,8 @@ function TimePolicyForm() {
                     />
                   )}
                 </div>
-              </Row>
-              <Row
+              </SettingRow>
+              <SettingRow
                 title="Lock on submit"
                 description="A submitted period refuses edits until it is recalled. Off: an edit recalls the period on its own."
               >
@@ -366,11 +342,8 @@ function TimePolicyForm() {
                   onChange={(v) => update("lockOnSubmit", v)}
                   disabled={disabled || approvalsOff}
                 />
-              </Row>
-              <Row
-                title="Lock delay after a period ends"
-                description="Days people have to finish a period before its open sheets lock (0 to 30). Auto-submit fires then too."
-              >
+              </SettingRow>
+              <SettingRow title="Lock delay after a period ends (days)">
                 <NumberInput
                   value={form.periodLockDelayDays}
                   min={0}
@@ -388,8 +361,8 @@ function TimePolicyForm() {
                   className="w-28"
                   data-testid="policy-lock-delay"
                 />
-              </Row>
-              <Row
+              </SettingRow>
+              <SettingRow
                 title="Auto-submit"
                 description="At the lock date, submit every open period that has entries and remind the rest."
               >
@@ -398,8 +371,8 @@ function TimePolicyForm() {
                   onChange={(v) => update("autoSubmit", v)}
                   disabled={disabled || approvalsOff}
                 />
-              </Row>
-              <Row
+              </SettingRow>
+              <SettingRow
                 title="Reminders"
                 description="Remind people with an ended period they have not submitted, and reviewers with sheets waiting, once a day at this UTC hour."
               >
@@ -427,63 +400,34 @@ function TimePolicyForm() {
                     title="Hour of the day in UTC"
                   />
                 </div>
-              </Row>
+              </SettingRow>
             </div>
-            <div className="p-5">
-              <h3 className="text-sm font-semibold text-foreground">Holidays</h3>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Organization-wide days with no required hours, one YYYY-MM-DD date per line.
-              </p>
-              <Textarea
-                value={holidaysText}
-                onChange={(e) => setHolidaysText(e.target.value)}
-                disabled={disabled}
-                rows={4}
-                className="mt-3 font-mono text-xs"
-                placeholder="2026-12-25"
-                data-testid="policy-holidays"
-              />
-            </div>
-          </div>
+            <SettingRow
+              title="Holidays"
+              description="Days with no required hours. One date per line."
+              below={
+                <Textarea
+                  value={holidaysText}
+                  onChange={(e) => setHolidaysText(e.target.value)}
+                  disabled={disabled}
+                  rows={4}
+                  className="font-mono text-xs"
+                  placeholder="2026-12-25"
+                  data-testid="policy-holidays"
+                />
+              }
+            />
+          </SettingGroup>
         </>
       )}
 
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={disabled || !form}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          data-testid="policy-save"
-        >
-          {saving ? "Saving..." : "Save changes"}
-        </button>
-        {!isAdmin && (
-          <span className="text-xs text-muted-foreground">
-            You need owner or admin role to change these settings.
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Row({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-start gap-4 p-5">
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
+      <SettingsFooter
+        onSave={() => void save()}
+        saving={saving}
+        disabled={!form}
+        canEdit={isAdmin}
+        testId="policy-save"
+      />
+    </PageContainer>
   );
 }

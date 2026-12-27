@@ -1,14 +1,15 @@
-import { useEffect, useRef, useCallback, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useCallback, useState } from "react";
 import { X, CircleNotch } from "@phosphor-icons/react";
-import { popoverShellClass } from "@/components/ui/popover";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
-import { cn } from "@/shared/utils/cn";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { CommentThread } from "@/features/comments/components/CommentThread";
 import { serializeComment } from "@/features/comments/store/commentsSlice";
 import type { SerializedComment } from "@/features/comments/store/commentsSlice";
 import { commentsApi } from "@/features/comments/api/commentsApi";
 import { useAppSelector } from "@/app/hooks";
+
+/** `w-80`, centered under the commented text. */
+const WIDTH = 320;
+const GAP = 8;
 
 interface CommentThreadPopoverProps {
   comment: SerializedComment;
@@ -27,7 +28,6 @@ export function CommentThreadPopover({
   onClose,
   onRefresh,
 }: CommentThreadPopoverProps) {
-  const popoverRef = useRef<HTMLDivElement>(null);
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
   const [fullComment, setFullComment] = useState<SerializedComment>(comment);
   const [loading, setLoading] = useState(true);
@@ -54,47 +54,28 @@ export function CommentThreadPopover({
     fetchFullComment();
   }, [fetchFullComment]);
 
-  const top = anchorRect.bottom + 8 + window.scrollY;
-  const left = Math.max(16, anchorRect.left + anchorRect.width / 2);
-
-  useEffect(() => {
-    const handleMouseDown = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    // Defer attach: the click that opens the popover would otherwise fire mousedown on document and close it.
-    const timer = setTimeout(() => {
-      document.addEventListener("mousedown", handleMouseDown);
-    }, 0);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("mousedown", handleMouseDown);
-    };
-  }, [onClose]);
-
-  useOverlayEscape(onClose);
-
   const handleRefresh = useCallback(() => {
     onRefresh();
     fetchFullComment();
   }, [onRefresh, fetchFullComment]);
 
-  return createPortal(
-    <div
-      ref={popoverRef}
-      className={cn(
-        popoverShellClass,
-        "fixed z-50 transform -translate-x-1/2",
-        "w-80 max-h-96 overflow-y-auto",
-        "animate-in fade-in-0 zoom-in-95 duration-150",
-      )}
-      style={{ top, left }}
+  return (
+    <PortalMenu
+      open
+      onClose={onClose}
+      position={{
+        x: anchorRect.left + anchorRect.width / 2 - WIDTH / 2,
+        y: anchorRect.bottom + GAP,
+        height: anchorRect.height + 2 * GAP,
+      }}
+      className="max-h-96 w-80 py-0"
     >
       <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-        <span className="text-xs font-medium text-muted-foreground">Comment Thread</span>
+        <span className="text-xs font-medium text-muted-foreground">Comment thread</span>
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close"
           className="p-0.5 text-muted-foreground hover:text-foreground rounded transition-colors"
         >
           <X size={14} />
@@ -113,7 +94,6 @@ export function CommentThreadPopover({
           onRefresh={handleRefresh}
         />
       )}
-    </div>,
-    document.body,
+    </PortalMenu>
   );
 }

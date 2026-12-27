@@ -1,9 +1,8 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { CaretRight, DotsThreeOutline } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { popoverShellClass } from "@/components/ui/popover";
-import { cn } from "@/shared/utils/cn";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { setSelectedNode } from "@/features/notes/store/notesTreeSlice";
 import { setSidebarOpen } from "@/features/notes/store/editorSlice";
 import type { BreadcrumbItem } from "@/features/notes/utils/notesTreeUtils";
@@ -17,20 +16,7 @@ export function NoteBreadcrumbs({ items }: NoteBreadcrumbsProps) {
   const navigate = useNavigate();
   const isSidebarOpen = useAppSelector((state) => state.editor.isSidebarOpen);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isDropdownOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsDropdownOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isDropdownOpen]);
+  const foldersButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleItemClick = useCallback(
     (item: BreadcrumbItem, itemIndex: number) => {
@@ -89,38 +75,35 @@ export function NoteBreadcrumbs({ items }: NoteBreadcrumbsProps) {
 
       <CaretRight size={12} weight="bold" className="shrink-0" />
 
-      <div className="relative" ref={dropdownRef}>
-        <button
-          onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-          className="flex items-center justify-center w-6 h-6 rounded hover:bg-muted transition-colors"
-          title={`${collapsedItems.length} more folder${collapsedItems.length > 1 ? "s" : ""}`}
-        >
-          <DotsThreeOutline size={14} weight="fill" />
-        </button>
-
-        {isDropdownOpen && (
-          <div
-            className={cn(
-              popoverShellClass,
-              "absolute top-full left-0 mt-1 py-1 min-w-[160px] max-w-[240px] z-50",
-            )}
+      <button
+        ref={foldersButtonRef}
+        type="button"
+        onClick={() => setIsDropdownOpen((open) => !open)}
+        className="flex items-center justify-center w-6 h-6 shrink-0 rounded hover:bg-muted transition-colors"
+        title={`${collapsedItems.length} more folder${collapsedItems.length > 1 ? "s" : ""}`}
+      >
+        <DotsThreeOutline size={14} weight="fill" />
+      </button>
+      <ActionMenu
+        open={isDropdownOpen}
+        onClose={() => setIsDropdownOpen(false)}
+        triggerRef={foldersButtonRef}
+        label="More folders"
+        align="left"
+      >
+        {collapsedItems.map((item, index) => (
+          <ActionMenuItem
+            key={item.id}
+            onClick={() => {
+              handleItemClick(item, index + 1);
+              setIsDropdownOpen(false);
+            }}
+            title={item.title}
           >
-            {collapsedItems.map((item, index) => (
-              <button
-                key={item.id}
-                onClick={() => {
-                  handleItemClick(item, index + 1);
-                  setIsDropdownOpen(false);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted truncate"
-                title={item.title}
-              >
-                {item.title}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+            <span className="truncate">{item.title}</span>
+          </ActionMenuItem>
+        ))}
+      </ActionMenu>
 
       <CaretRight size={12} weight="bold" className="shrink-0" />
 

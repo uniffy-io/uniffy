@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { friendlyErrorMessage } from "@/config";
 import { renewSession } from "@/config/api";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mfaClient } from "@/features/mfa/api/mfaApi";
 import { RecoveryCodesView } from "@/features/mfa/components/RecoveryCodesView";
@@ -170,36 +171,24 @@ export function EnrollmentWizard({ onComplete, onCancel, renewsSession }: Enroll
                 <code className="flex-1 rounded-md border border-border bg-muted px-3 py-2 font-mono text-sm tracking-widest">
                   {material.secretB32}
                 </code>
-                <button
-                  type="button"
-                  onClick={handleCopySecret}
-                  className="rounded-md border border-border bg-card px-3 py-2 text-sm hover:bg-muted/60"
-                >
+                <Button variant="outline" size="md" onClick={handleCopySecret}>
                   Copy
-                </button>
+                </Button>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-between">
             {onCancel ? (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="text-sm text-muted-foreground hover:text-foreground"
-              >
+              <Button variant="ghost" size="md" onClick={onCancel}>
                 Not now
-              </button>
+              </Button>
             ) : (
               <span />
             )}
-            <button
-              type="button"
-              onClick={() => setStep("verify")}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-            >
+            <Button size="md" onClick={() => setStep("verify")}>
               Next
-            </button>
+            </Button>
           </div>
         </section>
       )}
@@ -237,24 +226,20 @@ export function EnrollmentWizard({ onComplete, onCancel, renewsSession }: Enroll
           )}
 
           <div className="flex items-center justify-between">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="md"
               onClick={() => {
                 setStep("scan");
                 setCode("");
                 setError(null);
               }}
-              className="text-sm text-muted-foreground hover:text-foreground"
             >
               Back
-            </button>
-            <button
-              type="submit"
-              disabled={loading || !code.trim()}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-            >
-              {loading ? "Verifying..." : "Verify and enable"}
-            </button>
+            </Button>
+            <Button type="submit" size="md" loading={loading} disabled={!code.trim()}>
+              Verify and enable
+            </Button>
           </div>
         </form>
       )}
@@ -272,8 +257,8 @@ export function EnrollmentWizard({ onComplete, onCancel, renewsSession }: Enroll
           <RecoveryCodesView codes={recoveryCodes} />
 
           <div className="flex items-center justify-end">
-            <button
-              type="button"
+            <Button
+              size="md"
               onClick={() =>
                 onComplete({
                   accessToken: issuedTokens.accessToken,
@@ -286,10 +271,9 @@ export function EnrollmentWizard({ onComplete, onCancel, renewsSession }: Enroll
                   domainAdminDomains: issuedTokens.domainAdminDomains,
                 })
               }
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
             >
               I have saved my codes
-            </button>
+            </Button>
           </div>
         </section>
       )}

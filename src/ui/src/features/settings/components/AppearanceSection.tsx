@@ -1,4 +1,5 @@
 import { Sun, Moon, Desktop, Check } from "@phosphor-icons/react";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
@@ -113,20 +114,10 @@ export function AppearanceSection() {
   };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-xl md:text-2xl font-bold text-foreground mb-2">Appearance</h1>
-        <p className="text-muted-foreground">Customize the look and feel of your Uniffy.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Appearance" />
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Theme</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Choose how the interface looks.
-          </p>
-        </div>
-
+      <PageSection title="Theme">
         <div className="grid grid-cols-3 gap-2 md:gap-4">
           {[
             { id: "light", label: "Light", icon: Sun },
@@ -149,16 +140,9 @@ export function AppearanceSection() {
             </button>
           ))}
         </div>
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Date &amp; time</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Times, dates and calendar weeks across the app follow these settings.
-          </p>
-        </div>
-
+      <PageSection title="Date and time">
         <div className="flex max-w-2xl flex-col gap-4 md:flex-row md:items-end">
           <div className="min-w-0 flex-1 space-y-1.5">
             <label className="text-sm font-medium text-foreground">Timezone</label>
@@ -195,16 +179,12 @@ export function AppearanceSection() {
             </div>
           </div>
         </div>
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Working hours</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Meeting suggestions and availability answers stay inside these hours, on your own clock.
-          </p>
-        </div>
-
+      <PageSection
+        title="Working hours"
+        description="Meeting suggestions stay inside these hours, on your own clock."
+      >
         <div className="flex max-w-2xl flex-col gap-4 md:flex-row md:items-end">
           <div className="flex shrink-0 items-end gap-2">
             <div className="space-y-1.5">
@@ -252,45 +232,25 @@ export function AppearanceSection() {
             </div>
           </div>
         </div>
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Mention Display</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Choose how mentions appear in chat, notes, and other content.
-          </p>
-        </div>
-
+      <PageSection title="Mention display">
         <MentionDisplayPicker
           value={appearance.mentionDisplay === "compact" ? "compact" : "expanded"}
           onChange={handleMentionDisplayChange}
           disabled={saving}
         />
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Task Display</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Choose how tasks open. This follows you across devices.
-          </p>
-        </div>
+      <PageSection title="Task display">
         <TaskViewPicker
           value={taskView.taskOpenView}
           onChange={(view) => void taskView.save(view)}
           disabled={taskView.disabled}
         />
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Accent Color</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Pick a color that represents you.
-          </p>
-        </div>
-
+      <PageSection title="Accent color">
         <div className="flex items-center gap-4">
           <div className="relative">
             <input
@@ -302,12 +262,7 @@ export function AppearanceSection() {
               title="Choose custom color"
             />
           </div>
-          <div className="flex-1">
-            <p className="text-sm font-medium text-foreground mb-1">Custom Color</p>
-            <p className="text-xs font-medium text-muted-foreground">
-              Click to open the color picker, or choose a preset below.
-            </p>
-          </div>
+          <p className="flex-1 text-sm font-medium text-foreground">Custom color</p>
           <Button
             variant="outline"
             size="sm"
@@ -340,16 +295,9 @@ export function AppearanceSection() {
             ))}
           </div>
         </div>
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Font</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Choose the typeface for the interface.
-          </p>
-        </div>
-
+      <PageSection title="Font">
         <div className="space-y-2">
           {FONT_FAMILIES.map(({ id, name, description, stack }) => (
             <button
@@ -385,16 +333,9 @@ export function AppearanceSection() {
             </button>
           ))}
         </div>
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Notes</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Configure the default editor for your notes.
-          </p>
-        </div>
-
+      <PageSection title="Default note editor">
         <div className="space-y-2">
           {EDITOR_OPTIONS.map(({ id, name, description }) => {
             const isSelected = appearance.defaultEditor === id;
@@ -419,13 +360,8 @@ export function AppearanceSection() {
                 {id === "markdown" && isSelected && (
                   <div className="ml-4 pl-4 border-l border-border space-y-2">
                     <div className="flex items-center justify-between gap-3 p-3 rounded-md bg-muted/40">
-                      <div>
-                        <div className="text-sm font-medium text-foreground">
-                          Show preview by default
-                        </div>
-                        <div className="text-xs font-medium text-muted-foreground">
-                          Open Markdown notes with the live preview pane visible.
-                        </div>
+                      <div className="text-sm font-medium text-foreground">
+                        Show preview by default
                       </div>
                       <ToggleSwitch
                         enabled={appearance.markdownShowPreview}
@@ -434,12 +370,7 @@ export function AppearanceSection() {
                       />
                     </div>
                     <div className="flex items-center justify-between gap-3 p-3 rounded-md bg-muted/40">
-                      <div>
-                        <div className="text-sm font-medium text-foreground">Show line numbers</div>
-                        <div className="text-xs font-medium text-muted-foreground">
-                          Display line numbers in the Markdown editor gutter.
-                        </div>
-                      </div>
+                      <div className="text-sm font-medium text-foreground">Show line numbers</div>
                       <ToggleSwitch
                         enabled={appearance.markdownShowLineNumbers}
                         onChange={handleMarkdownShowLineNumbersChange}
@@ -452,7 +383,7 @@ export function AppearanceSection() {
             );
           })}
         </div>
-      </section>
-    </div>
+      </PageSection>
+    </PageContainer>
   );
 }

@@ -24,6 +24,7 @@ import {
   createFieldThunk,
   updateFieldThunk,
   deleteFieldThunk,
+  reorderFieldsThunk,
   createViewThunk,
   updateViewThunk,
   deleteViewThunk,
@@ -51,6 +52,15 @@ function sortViews(views: ViewConfig[]): ViewConfig[] {
   return [...views].sort(
     (a, b) =>
       rank(a) - rank(b) || a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+  );
+}
+
+/** The order the server lists fields in: system fields first, then custom ones as arranged. */
+function compareFields(a: FieldDefinition, b: FieldDefinition): number {
+  return (
+    Number(b.isSystem) - Number(a.isSystem) ||
+    a.sortOrder - b.sortOrder ||
+    a.createdAt.localeCompare(b.createdAt)
   );
 }
 
@@ -513,6 +523,21 @@ export const projectsSlice = createSlice({
           project.fieldDefinitions[idx] = field;
         }
       }
+    });
+
+    builder.addCase(reorderFieldsThunk.pending, (state, action) => {
+      const { projectId, fieldIds } = action.meta.arg;
+      const project = state.projects[projectId];
+      if (!project) return;
+      const position = new Map(fieldIds.map((id, index) => [id, index]));
+      for (const field of project.fieldDefinitions) {
+        field.sortOrder = position.get(field.id) ?? field.sortOrder;
+      }
+      project.fieldDefinitions.sort(compareFields);
+    });
+    builder.addCase(reorderFieldsThunk.fulfilled, (state, action) => {
+      const project = state.projects[action.meta.arg.projectId];
+      if (project) project.fieldDefinitions = action.payload;
     });
 
     builder.addCase(deleteFieldThunk.fulfilled, (state, action) => {

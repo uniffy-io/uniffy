@@ -18,6 +18,7 @@ from uniffy.domains.projects.fields import handlers as field_handlers
 from uniffy.domains.projects.fields import operations as field_operations
 from uniffy.domains.projects.fields.operations import ProjectFieldOperations
 from uniffy.domains.projects.projects import ProjectOperations
+from uniffy.domains.projects.queries import field_order
 
 STATUS_CONFIG = {
     "options": [
@@ -237,3 +238,98 @@ async def test_delete_removes_a_custom_field(harness) -> None:
 
     harness.session.delete.assert_awaited_once_with(field)
     harness.session.commit.assert_awaited_once()
+
+
+def custom_fields(harness: Harness, *field_ids: str) -> dict[str, FieldDefinition]:
+    fields = {
+        field_id: FieldDefinition(
+            id=field_id, project_id=harness.project_id, name=field_id, type="text", sort_order=7
+        )
+        for field_id in field_ids
+    }
+    harness.session.scalars = AsyncMock(return_value=list(fields.values()))
+    return fields
+
+
+async def test_reorder_numbers_the_custom_fields_in_the_given_order(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fields = custom_fields(harness, "field_a", "field_b", "field_c")
+    listed = AsyncMock(return_value=[])
+    monkeypatch.setattr(field_operations, "get_fields_for_project", listed)
+
+    await ops(harness).reorder(
+        harness.user_id,
+        harness.organization_id,
+        harness.project_id,
+        ["field_c", "field_a", "field_b"],
+    )
+
+    assert {field_id: field.sort_order for field_id, field in fields.items()} == {
+        "field_c": 0,
+        "field_a": 1,
+        "field_b": 2,
+    }
+    harness.session.commit.assert_awaited_once()
+    listed.assert_awaited_once_with(harness.session, harness.project_id)
+
+
+@pytest.mark.parametrize(
+    "field_ids",
+    [
+        ["field_a"],
+        ["field_a", "field_a"],
+        ["field_a", "field_b", "field_status"],
+    ],
+)
+async def test_reorder_refuses_anything_but_every_custom_field_once(
+    harness: Harness, field_ids: list[str]
+) -> None:
+    custom_fields(harness, "field_a", "field_b")
+
+    with pytest.raises(ValidationError):
+        await ops(harness).reorder(
+            harness.user_id, harness.organization_id, harness.project_id, field_ids
+        )
+
+    harness.session.commit.assert_not_awaited()
+
+
+async def test_reorder_is_refused_without_manage(harness: Harness) -> None:
+    deny(harness)
+    custom_fields(harness, "field_a")
+
+    with pytest.raises(PermissionDeniedError):
+        await ops(harness).reorder(
+            harness.user_id, harness.organization_id, harness.project_id, ["field_a"]
+        )
+
+    harness.session.scalars.assert_not_awaited()
+
+
+def test_system_fields_stay_in_front_of_custom_ones_with_the_same_number(
+    harness: Harness,
+) -> None:
+    def field(field_id: str, sort_order: int, *, is_system: bool) -> FieldDefinition:
+        return FieldDefinition(
+            id=field_id,
+            project_id=harness.project_id,
+            name=field_id,
+            type="text",
+            is_system=is_system,
+            sort_order=sort_order,
+        )
+
+    fields = [
+        field("custom_first", 0, is_system=False),
+        field("system_last", 5, is_system=True),
+        field("custom_second", 1, is_system=False),
+        field("system_first", 0, is_system=True),
+    ]
+
+    assert [f.id for f in sorted(fields, key=field_order)] == [
+        "system_first",
+        "system_last",
+        "custom_first",
+        "custom_second",
+    ]

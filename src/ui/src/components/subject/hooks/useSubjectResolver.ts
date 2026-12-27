@@ -1,10 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
-import {
-  DIRECTORY_MEMBERS_PAGE_SIZE,
-  fetchMembers,
-  fetchGroups,
-} from "@/features/admin/store/adminThunks";
+import { fetchMembers, fetchGroups } from "@/features/admin/store/adminThunks";
 import type { SerializedMemberInfo, SerializedGroupInfo } from "@/features/admin/store/adminSlice";
 import { SUBJECT_TYPE, type Subject } from "@/components/subject/types";
 import { subjectKindFromGroupKind } from "@/components/subject/utils";
@@ -44,7 +40,7 @@ export function useSubjectResolver(
       return;
     }
     membersRequestInFlight = true;
-    void dispatch(fetchMembers({ pageSize: DIRECTORY_MEMBERS_PAGE_SIZE })).finally(() => {
+    void dispatch(fetchMembers()).finally(() => {
       membersRequestInFlight = false;
     });
   }, [dispatch, organizationId, membersFetched, membersLoading]);

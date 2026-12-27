@@ -309,39 +309,3 @@ content, and metric labels never carry tenant/resource identifiers.
 ## System prompt
 
 `runtime/prompt.py::build_system_prompt` assembles: agent identity, `soul_prompt` (the single user-editable instruction layer), `runtime/workspace.py::WORKSPACE_PROMPT` (appended to EVERY prompt; the text is `uniffy/data/prompts/workspace.md`, read once at import), memory index, the deferred-tool index, workspace context, selected agent rules, and at most one explicitly invoked skill. Advertised tools are not described in the prompt (the provider tools param carries name + description + schema); only groups held back for `tools.load_group` render, names-only. There is no prompts domain and no prompt template rows.
-
-## Key files
-
-| File | Purpose |
-|---|---|
-| `domains/agents/access.py` | `is_agents_builder` / `require_agents_builder` gate |
-| `domains/agents/runtime/operations.py` | Stable public façade for unary sends, streaming sends, and reruns |
-| `domains/agents/runtime/send.py` | Unary session-send preparation and orchestration |
-| `domains/agents/runtime/stream.py` | Streaming session/chat preparation, destination selection, and reruns |
-| `domains/agents/runtime/context/` | Canonical message/file, memory, chat, and thread context construction |
-| `domains/agents/runtime/runs/` | Provider/tool execution, stream framing, usage accumulation, and run persistence |
-| `domains/agents/runtime/tooling.py` | Runtime tool advertisement, turn partitioning, and isolated read execution |
-| `domains/agents/runtime/prompt.py` | System prompt assembly |
-| `domains/agents/runtime/models/resolver.py` | Shared provider/model resolution (org default tier) |
-| `domains/agents/runtime/settings/` | Org runtime settings blob + admin write surface |
-| `domains/agents/runtime/approvals.py` | In-memory approval store |
-| `uniffy/data/` | ALL shipped content: `catalog/` (agent templates), `skills/`, `prompts/`, `models/catalog.json`, `assets/` |
-| `core/data_files.py` | `DATA_DIR` + the frontmatter reader every shipped-content loader uses |
-| `domains/agents/skills/bundled.py` | Boot-time sync of `data/skills/*.md` into `agents_skills` |
-| `domains/agents/templates.py` | Loads `data/catalog/` into `AGENT_TEMPLATES` |
-| `domains/agents/tools/{registry,executor,definitions}.py` | ToolRegistry / ToolExecutor / dataclasses |
-| `domains/agents/tools/deferral.py` | Advertisement plan (core vs deferred groups) + loaded-group persistence |
-| `domains/agents/tools/builtin/` | Built-in executors grouped by domain |
-| `src/uniffy/tests/integration/agents/providers/` | Paid-provider tests (local-only, never collected by the unit tier) |
-| `domains/agents/providers/operations.py` + `clients.py` | Key management, two-tier resolution |
-| `src/ui/src/features/agents/config/providerBrands.ts` | Provider id -> mark, label, key placeholder, console + docs links; the add-key picker's source list |
-| `src/ui/src/features/agents/components/ProviderPicker.tsx` | Add-key provider tiles + the "how to get a key" card |
-| `src/ui/src/features/agents/components/ProviderLogo.tsx` | Renders a mark; nothing for an unmapped provider |
-| `src/landing/src/content/docs/docs/legal/trademarks.md` | Trademark notice + per-provider brand-guideline links |
-| `domains/agents/sessions/operations.py` | Session store, context query, compaction |
-| `domains/agents/cache.py` | Valkey helpers + reverse-index discipline |
-| `src/ui/src/features/agents/components/AgentTestDrawer.tsx` | Shared test / AI Builder drawer |
-| `domains/agents/tools/catalog.py` | Builder-facing projection of the registry + `GROUP_ORDER` |
-| `src/ui/src/features/agents/store/agentToolsSlice.ts` | Fetched tool catalog, grouped into builder sections |
-| `src/ui/src/features/agents/components/views/CatalogView.tsx` | Template browse grid + detail pane |
-| `src/ui/src/features/agents/store/agentTemplatesSlice.ts` | Fetched template catalog |

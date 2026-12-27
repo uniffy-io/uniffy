@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ReasonDialog } from "@/components/ui/reason-dialog";
 import { friendlyErrorMessage } from "@/config";
 import { ReauthFields } from "@/features/auth/components/ReauthFields";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import { platformUsersApi } from "@/features/platform/api/systemDirectoryApi";
 import { DialogError } from "@/features/platform/components/DialogError";
 import { TransferOwnershipDialog } from "@/features/platform/components/TransferOwnershipDialog";
@@ -44,17 +44,13 @@ function OrganizationsHoldingUp({
 }) {
   if (organizations.length === 0) {
     return (
-      <BillingNotice tone="neutral" testId="operator-deletion-owners-cleared">
+      <Notice tone="neutral" testId="operator-deletion-owners-cleared">
         A new owner is in place. Schedule the deletion again.
-      </BillingNotice>
+      </Notice>
     );
   }
   return (
-    <BillingNotice
-      tone="warning"
-      title="A new owner comes first"
-      testId="operator-deletion-needs-owner"
-    >
+    <Notice tone="warning" title="A new owner comes first" testId="operator-deletion-needs-owner">
       <p>Other people work in an organization that only {email} owns.</p>
       <ul className="mt-2 space-y-2">
         {organizations.map((organization) => (
@@ -74,7 +70,7 @@ function OrganizationsHoldingUp({
           </li>
         ))}
       </ul>
-    </BillingNotice>
+    </Notice>
   );
 }
 

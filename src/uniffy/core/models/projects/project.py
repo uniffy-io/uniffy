@@ -10,6 +10,9 @@ from sqlmodel import Field, SQLModel
 
 from uniffy.core.types import AccessMode, ContentRole, generate_id
 
+# One of the names in the clients' `projectIcons` lists.
+DEFAULT_PROJECT_ICON = "kanban"
+
 
 class Project(SQLModel, table=True):
     """Org-scoped project/workspace for tasks. `slug` prefixes generated task IDs."""
@@ -46,7 +49,7 @@ class Project(SQLModel, table=True):
     )
     name: str = Field(max_length=255, nullable=False)
     description: str = Field(default="", nullable=False)
-    icon: str = Field(default="folder", max_length=50, nullable=False)
+    icon: str = Field(default=DEFAULT_PROJECT_ICON, max_length=50, nullable=False)
     color: str = Field(default="#3b82f6", max_length=20, nullable=False)
     slug: str = Field(max_length=20, nullable=False)
     task_counter: int = Field(default=0, nullable=False)

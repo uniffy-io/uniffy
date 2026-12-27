@@ -7,6 +7,7 @@ from pathlib import Path
 
 from uniffy.core.json_codec import dumps_str
 from uniffy.core.models.projects.field_definition import ProjectFieldType
+from uniffy.core.models.projects.project import DEFAULT_PROJECT_ICON
 from uniffy.core.models.projects.task import TaskType
 
 FieldValue = str | int | float | tuple[str, ...]
@@ -146,7 +147,7 @@ def load_projects(path: Path, raw: object) -> tuple[ProjectSpec, ...]:
             slug=entry["slug"],
             description=entry.get("description", ""),
             color=entry.get("color", "#0d9488"),
-            icon=entry.get("icon", "folder"),
+            icon=entry.get("icon", DEFAULT_PROJECT_ICON),
             tags=tuple(entry.get("tags", [])),
             tasks=tasks,
             fields=fields,
@@ -194,7 +195,7 @@ def series_template(path: Path, entry: dict) -> SeriesTemplate:
         slug=entry["slug"],
         description=entry.get("description", ""),
         color=entry.get("color", "#0d9488"),
-        icon=entry.get("icon", "folder"),
+        icon=entry.get("icon", DEFAULT_PROJECT_ICON),
         tags=tuple(entry.get("tags", [])),
         task_count=task_count,
         start_in_days=start,

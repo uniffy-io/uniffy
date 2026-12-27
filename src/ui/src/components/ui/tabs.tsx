@@ -42,3 +42,47 @@ export function Tabs({ items, className }: TabsProps) {
     </nav>
   );
 }
+
+interface TabStripProps<T extends string> {
+  items: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+}
+
+/** Tab strip for state that lives in the page rather than in the route. */
+export function TabStrip<T extends string>({
+  items,
+  value,
+  onChange,
+  ariaLabel,
+}: TabStripProps<T>) {
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className="flex overflow-x-auto shadow-[inset_0_-1px_0_var(--color-border)]"
+    >
+      {items.map((item) => {
+        const active = item.value === value;
+        return (
+          <button
+            key={item.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(item.value)}
+            className={cn(
+              "min-h-11 shrink-0 whitespace-nowrap border-b-2 px-4 text-sm font-medium transition-colors focus-ring",
+              active
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

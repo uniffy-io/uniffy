@@ -1,8 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { X } from "@phosphor-icons/react";
-import { SubjectAvatar, SubjectPicker, type Subject } from "@/components/subject";
-import { controlShellClass } from "@/components/ui/input";
-import { cn } from "@/shared/utils/cn";
+import { SubjectSelect, type Subject } from "@/components/subject";
 
 const LABEL_CLASS = "mb-1 block text-sm text-muted-foreground";
 
@@ -40,48 +37,20 @@ export function NewOwnerField({
           New owner
         </label>
       )}
-      {selected ? (
-        <div
-          role="group"
-          aria-labelledby={labelId}
-          className={cn(
-            controlShellClass,
-            "flex items-center gap-2.5 px-3 py-2 hover:border-border",
-          )}
-        >
-          <SubjectAvatar subject={selected} size="sm" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-foreground">{selected.name}</p>
-            {selected.email && (
-              <p className="truncate text-xs text-muted-foreground">{selected.email}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => onPick(null)}
-            disabled={disabled}
-            className="focus-ring -m-2 rounded-md p-3 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-            aria-label="Pick another member"
-          >
-            <X size={14} weight="bold" />
-          </button>
-        </div>
-      ) : renderSearch ? (
+      {!selected && renderSearch ? (
         renderSearch(inputId)
       ) : (
-        // The picker's results float below its search box; the height keeps them in view.
-        <div className="min-h-64">
-          <SubjectPicker
-            mode="single"
-            inputId={inputId}
-            subjectTypes="users"
-            value={[]}
-            excludeIds={excludeIds}
-            onChange={(_ids, subjects) => onPick(subjects[0] ?? null)}
-            placeholder="Search members..."
-            autoFocus={autoFocus}
-          />
-        </div>
+        <SubjectSelect
+          id={inputId}
+          labelledBy={labelId}
+          value={selected}
+          onChange={onPick}
+          excludeIds={excludeIds}
+          placeholder="Select a member..."
+          clearLabel="Pick another member"
+          disabled={disabled}
+          autoFocus={autoFocus}
+        />
       )}
     </div>
   );

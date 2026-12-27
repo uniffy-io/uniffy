@@ -1,23 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import {
-  ChatCircleText,
-  Coins,
-  CurrencyDollar,
-  Gauge,
-  Lightbulb,
-  Robot,
-  Sliders,
-  Trash,
-} from "@phosphor-icons/react";
+import { Trash } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Card } from "@/components/ui/card";
+import {
+  SettingGroup,
+  SettingRow,
+  SettingGroupSkeleton,
+  SettingsFooter,
+} from "@/components/ui/settings";
+import { TabStrip } from "@/components/ui/tabs";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select } from "@/components/ui/select";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -49,6 +49,7 @@ import {
 } from "@/features/agents/store/agentProvidersSlice";
 import { ConfigView } from "@/features/agents/components/views/ConfigView";
 import { UsageView } from "@/features/agents/components/views/UsageView";
+import { UsageScope } from "@uniffy/proto/agents/v1/runtime_pb";
 import {
   COMMON_CURRENCIES,
   currencySymbol,
@@ -82,38 +83,23 @@ type TabId =
   | "currencies"
   | "skills";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "general", label: "General" },
-  { id: "runtime", label: "Runtime" },
-  { id: "keys", label: "Keys" },
-  { id: "usage", label: "Usage" },
-  { id: "budget", label: "Budget" },
-  { id: "rate-limits", label: "Rate limits" },
-  { id: "currencies", label: "Currencies" },
-  { id: "skills", label: "Skills" },
+const TABS: { value: TabId; label: string }[] = [
+  { value: "general", label: "General" },
+  { value: "runtime", label: "Runtime" },
+  { value: "keys", label: "Keys" },
+  { value: "usage", label: "Usage" },
+  { value: "budget", label: "Budget" },
+  { value: "rate-limits", label: "Rate limits" },
+  { value: "currencies", label: "Currencies" },
+  { value: "skills", label: "Skills" },
 ];
 
-const RATE_LIMIT_LABELS: Record<number, { name: string; description: string }> = {
-  1: {
-    name: "Agent messages (per user)",
-    description: "Max text-message requests one user can send across all agents.",
-  },
-  2: {
-    name: "Agent messages (per org)",
-    description: "Org-wide cap on text-message requests.",
-  },
-  3: {
-    name: "Agent messages (per agent / user)",
-    description: "Cap per user-agent pair so a runaway loop on one agent cannot starve the others.",
-  },
-  4: {
-    name: "Image generation (per user)",
-    description: "Cap on image generations per user.",
-  },
-  5: {
-    name: "Image generation (per org)",
-    description: "Org-wide cap on image generations.",
-  },
+const RATE_LIMIT_LABELS: Record<number, string> = {
+  1: "Agent messages (per user)",
+  2: "Agent messages (per org)",
+  3: "Agent messages (per agent / user)",
+  4: "Image generation (per user)",
+  5: "Image generation (per org)",
 };
 
 export function AgentsPage() {
@@ -122,7 +108,7 @@ export function AgentsPage() {
   // builder's missing-key notice pointing straight at Keys.
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const activeTab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : "general";
+  const activeTab: TabId = TABS.some((t) => t.value === tabParam) ? (tabParam as TabId) : "general";
 
   const setActiveTab = (id: TabId) => {
     const next = new URLSearchParams(searchParams);
@@ -138,76 +124,37 @@ export function AgentsPage() {
     // The keys tab hosts its own scroll regions, so on desktop the page becomes
     // a fixed-height column (viewport minus the admin header and gutters) and
     // the tab body takes whatever is left. Every other tab scrolls with the page.
-    <div
-      className={cn(
-        "space-y-6",
-        activeTab === "keys" &&
-          "md:flex md:h-[calc(100dvh-6rem)] md:flex-col md:space-y-0 md:gap-6",
-      )}
+    <PageContainer
+      className={cn(activeTab === "keys" && "pb-0 md:flex md:h-[calc(100dvh-6rem)] md:flex-col")}
     >
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <Robot size={24} weight="duotone" className="text-primary" />
-          <h1 className="text-2xl font-bold">Agents</h1>
-        </div>
-        <p className="text-muted-foreground">
-          Org-wide controls for AI agents: availability, spend caps, request rates, and cost
-          currency.
-        </p>
-      </div>
+      <PageHeader title="Agents" />
 
-      <div className="flex flex-wrap border-b border-border">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActiveTab(t.id)}
-            className={cn(
-              "min-h-11 px-4 py-2 text-sm font-medium transition-colors focus-ring",
-              activeTab === t.id
-                ? "text-primary border-b-2 border-primary bg-primary/5"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <TabStrip ariaLabel="Agents" items={TABS} value={activeTab} onChange={setActiveTab} />
 
       {activeTab === "general" && <GeneralTab />}
       {activeTab === "runtime" && <RuntimeTab />}
       {activeTab === "keys" && (
-        <div className="h-[70vh] min-h-[560px] overflow-hidden rounded-xl bg-surface shadow-edge md:h-auto md:min-h-0 md:flex-1">
+        <Card
+          tone="surface"
+          className="h-[70vh] min-h-[560px] overflow-hidden md:h-auto md:min-h-0 md:flex-1"
+        >
           <ConfigView embedded />
-        </div>
+        </Card>
       )}
-      {activeTab === "usage" && <UsageView />}
+      {activeTab === "usage" && <UsageView scope={UsageScope.ORGANIZATION} />}
       {activeTab === "budget" && <BudgetTab />}
       {activeTab === "rate-limits" && <RateLimitsTab />}
       {activeTab === "currencies" && <CurrenciesTab />}
       {activeTab === "skills" && <SkillsMetricsTab />}
-    </div>
+    </PageContainer>
   );
 }
 
 function SkillsMetricsTab() {
   return (
-    <section className="rounded-xl bg-surface shadow-edge" data-testid="admin-skill-metrics">
-      <header className="flex items-center gap-3 px-5 py-4 border-b border-border">
-        <Lightbulb size={20} weight="duotone" className="text-amber-500" />
-        <div>
-          <h2 className="text-base font-semibold">Skill observations</h2>
-          <p className="text-xs text-muted-foreground">
-            What happened each time an agent ran an exact skill version: how invocations ended, tool
-            errors, who used it, and the run logs it correlated with.
-          </p>
-        </div>
-      </header>
-
-      <div className="px-5 py-4">
-        <SkillMetricsPanel tone="card" testId="admin-skill-metrics-panel" />
-      </div>
-    </section>
+    <Card tone="surface" className="p-4 md:p-5" data-testid="admin-skill-metrics">
+      <SkillMetricsPanel tone="card" testId="admin-skill-metrics-panel" />
+    </Card>
   );
 }
 
@@ -237,35 +184,19 @@ function GeneralTab() {
   };
 
   return (
-    <section className="rounded-xl bg-surface shadow-edge">
-      <header className="flex items-center gap-3 px-5 py-4 border-b border-border">
-        <ChatCircleText size={20} weight="duotone" className="text-violet-500" />
-        <div>
-          <h2 className="text-base font-semibold">Availability</h2>
-          <p className="text-xs text-muted-foreground">
-            Where and how agents can be reached across the organization.
-          </p>
-        </div>
-      </header>
-
-      <div className="flex items-start justify-between gap-6 px-5 py-4">
-        <div className="flex items-start gap-3 min-w-0">
-          <Robot size={20} weight="duotone" className="mt-0.5 text-amber-500 shrink-0" />
-          <div className="min-w-0">
-            <div className="text-sm font-medium">Agents in chat</div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Allow members to DM agents and trigger them in channels via mentions, replies, or
-              threads. When off, agents are hidden from chat pickers and do not respond.
-            </p>
-          </div>
-        </div>
+    <SettingGroup>
+      <SettingRow
+        title="Agents in chat"
+        description="When off, agents are hidden from chat pickers and do not respond."
+      >
         <ToggleSwitch
+          ariaLabel="Agents in chat"
           enabled={agentsEnabled}
           onChange={handleToggleAgents}
           disabled={loading || saving || !organizationId}
         />
-      </div>
-    </section>
+      </SettingRow>
+    </SettingGroup>
   );
 }
 
@@ -338,11 +269,7 @@ function RuntimeTab() {
   );
 
   if (!form) {
-    return (
-      <section className="rounded-xl bg-surface shadow-edge px-5 py-6 text-sm text-muted-foreground">
-        Loading...
-      </section>
-    );
+    return <SettingGroupSkeleton rows={6} />;
   }
 
   const update = (patch: Partial<RuntimeSettingsPlain>) =>
@@ -351,23 +278,20 @@ function RuntimeTab() {
   const busy = loading || saving;
 
   return (
-    <section className="rounded-xl bg-surface shadow-edge">
-      <header className="flex items-center gap-3 px-5 py-4 border-b border-border">
-        <Sliders size={20} weight="duotone" className="text-violet-500" />
-        <div>
-          <h2 className="text-base font-semibold">Runtime</h2>
-          <p className="text-xs text-muted-foreground">
-            Org defaults and execution knobs. The default provider key and chat model let members
-            create agents with just a name; the run inherits these when the agent has none of its
-            own.
-          </p>
-        </div>
-      </header>
-
-      <div className="px-5 py-4 space-y-5">
-        <FieldRow
-          label="Default provider key"
-          description="Key used when an agent has no key of its own. Only enabled, valid organization keys appear here."
+    <>
+      <SettingGroup>
+        <SettingRow
+          stackOnMobile
+          title="Default provider key"
+          description="Used when an agent has no key of its own. Only enabled, valid keys are listed."
+          below={
+            defaultKeyMissing && (
+              <p className="text-sm text-amber-600 dark:text-amber-400">
+                The saved key was deleted, disabled or is no longer valid. Agents without their own
+                key cannot run until you pick another one and save.
+              </p>
+            )
+          }
         >
           <Select
             value={form.defaultProviderKeyId}
@@ -386,18 +310,12 @@ function RuntimeTab() {
             options={keyOptions}
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        {defaultKeyMissing && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
-            The saved default provider key is no longer available (deleted, disabled, or invalid).
-            Name-only agents cannot run until you pick another key and save.
-          </p>
-        )}
-
-        <FieldRow
-          label="Default chat model"
-          description="Model an agent runs on when it has no model configured. Limited to models served by the default key's provider."
+        <SettingRow
+          stackOnMobile
+          title="Default chat model"
+          description="Used when an agent has no model of its own. Limited to the default key's provider."
         >
           <Select
             value={form.defaultChatModel}
@@ -405,11 +323,11 @@ function RuntimeTab() {
             options={modelOptions}
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Image resolution ceiling"
-          description="Highest output size any agent may generate, whichever layer asks for more. A 4K image costs several times a 1K one."
+        <SettingRow
+          title="Image resolution ceiling"
+          description="A 4K image costs several times a 1K one."
         >
           <Select
             value={form.imageMaxResolution}
@@ -417,11 +335,11 @@ function RuntimeTab() {
             options={IMAGE_RESOLUTION_OPTIONS}
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Image quality ceiling"
-          description="Highest rendering effort any agent may request. High quality costs substantially more than low."
+        <SettingRow
+          title="Image quality ceiling"
+          description="High quality costs substantially more than low."
         >
           <Select
             value={form.imageMaxQuality}
@@ -429,21 +347,21 @@ function RuntimeTab() {
             options={IMAGE_QUALITY_OPTIONS}
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Personal memory bridge"
-          description="Allow opted-in members to widen shared-space agent runs with their own personal memory (read-only). When off, the bridge is disabled org-wide regardless of member opt-in."
+        <SettingRow
+          title="Personal memory bridge"
+          description="Opted-in members can add their own personal memory, read-only, to agent runs in shared spaces."
         >
           <ToggleSwitch
             enabled={form.personalMemoryBridgeEnabled}
             onChange={(v) => update({ personalMemoryBridgeEnabled: v })}
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Provider failover"
+        <SettingRow
+          title="Provider failover"
           description="On a provider error, retry the run against the agent's fallback models."
         >
           <ToggleSwitch
@@ -451,10 +369,10 @@ function RuntimeTab() {
             onChange={(v) => update({ failoverEnabled: v })}
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Resume interrupted runs"
+        <SettingRow
+          title="Resume interrupted runs"
           description="Let clients reconnect to an in-flight run after a reload."
         >
           <ToggleSwitch
@@ -462,10 +380,10 @@ function RuntimeTab() {
             onChange={(v) => update({ resumeEnabled: v })}
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Send deadline (seconds)"
+        <SettingRow
+          title="Send deadline (seconds)"
           description="Wall-clock budget for a single agent run before it is abandoned."
         >
           <NumberInput
@@ -475,10 +393,10 @@ function RuntimeTab() {
             className="w-28"
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Circuit breaker failure threshold"
+        <SettingRow
+          title="Circuit breaker failure threshold"
           description="Consecutive provider failures before the breaker opens."
         >
           <NumberInput
@@ -492,10 +410,10 @@ function RuntimeTab() {
             className="w-28"
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Circuit breaker recovery (seconds)"
+        <SettingRow
+          title="Circuit breaker recovery (seconds)"
           description="How long the breaker stays open before probing the provider again."
         >
           <NumberInput
@@ -509,15 +427,15 @@ function RuntimeTab() {
             className="w-28"
             disabled={busy}
           />
-        </FieldRow>
+        </SettingRow>
+      </SettingGroup>
 
-        <div className="flex justify-end pt-2">
-          <Button onClick={() => dispatch(saveRuntimeSettings(form))} disabled={busy}>
-            {saving ? "Saving..." : "Save"}
-          </Button>
-        </div>
-      </div>
-    </section>
+      <SettingsFooter
+        onSave={() => dispatch(saveRuntimeSettings(form))}
+        saving={saving}
+        disabled={loading}
+      />
+    </>
   );
 }
 
@@ -554,7 +472,6 @@ function BudgetTab() {
   }, [budget]);
 
   const budgetCurrency = budget?.currency || displayCurrency;
-  const symbol = currencySymbol(budgetCurrency);
 
   const parsedThresholds = useMemo(() => {
     return thresholds
@@ -590,57 +507,43 @@ function BudgetTab() {
   }, [spend, monthlyLimit]);
 
   return (
-    <section className="rounded-xl bg-surface shadow-edge">
-      <header className="flex items-center gap-3 px-5 py-4 border-b border-border">
-        <CurrencyDollar size={20} weight="duotone" className="text-emerald-500" />
-        <div>
-          <h2 className="text-base font-semibold">Monthly budget</h2>
-          <p className="text-xs text-muted-foreground">
-            Caps spend across all agents in this organization. Hard limits reject requests once the
-            cap is reached; soft limits log a warning and proceed.
-          </p>
-        </div>
-      </header>
-
-      <div className="px-5 py-4 space-y-5">
-        {spend && (
-          <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/50 px-4 py-3">
-            <div className="min-w-0">
-              <div className="text-xs text-muted-foreground">Current period spend</div>
-              <div className="text-lg font-semibold tabular-nums">
-                {formatCurrency(spend.spend || "0", spend.currency || budgetCurrency)}
-                {monthlyLimit && (
-                  <span className="text-sm font-normal text-muted-foreground ml-1">
-                    / {formatCurrency(monthlyLimit, budgetCurrency)}
-                  </span>
-                )}
-              </div>
+    <>
+      {spend && (
+        <Card tone="surface" className="flex items-center justify-between gap-4 p-4 md:px-5">
+          <div className="min-w-0">
+            <div className="text-xs text-muted-foreground">Current period spend</div>
+            <div className="text-lg font-semibold tabular-nums">
+              {formatCurrency(spend.spend || "0", spend.currency || budgetCurrency)}
+              {monthlyLimit && (
+                <span className="text-sm font-normal text-muted-foreground ml-1">
+                  / {formatCurrency(monthlyLimit, budgetCurrency)}
+                </span>
+              )}
             </div>
-            {spendPct !== null && (
-              <div className="w-32">
-                <div className="h-2 rounded-full bg-muted overflow-hidden">
-                  <div
-                    className={cn(
-                      "h-full",
-                      spendPct >= 90
-                        ? "bg-red-500"
-                        : spendPct >= 75
-                          ? "bg-amber-500"
-                          : "bg-emerald-500",
-                    )}
-                    style={{ width: `${spendPct}%` }}
-                  />
-                </div>
-                <div className="text-xs text-muted-foreground text-right mt-1">{spendPct}%</div>
-              </div>
-            )}
           </div>
-        )}
+          {spendPct !== null && (
+            <div className="w-32">
+              <div className="h-2 rounded-full bg-muted overflow-hidden">
+                <div
+                  className={cn(
+                    "h-full",
+                    spendPct >= 90
+                      ? "bg-red-500"
+                      : spendPct >= 75
+                        ? "bg-amber-500"
+                        : "bg-emerald-500",
+                  )}
+                  style={{ width: `${spendPct}%` }}
+                />
+              </div>
+              <div className="text-xs text-muted-foreground text-right mt-1">{spendPct}%</div>
+            </div>
+          )}
+        </Card>
+      )}
 
-        <FieldRow
-          label={`Monthly spend cap (${budgetCurrency})`}
-          description={`Leave blank for no cap. Combined cost (in ${symbol}) of every agent run in the period. Change the org's display currency on the Currencies tab.`}
-        >
+      <SettingGroup>
+        <SettingRow title={`Monthly spend cap (${budgetCurrency})`}>
           <NumberInput
             min="0"
             step="0.01"
@@ -650,12 +553,9 @@ function BudgetTab() {
             className="w-40"
             disabled={loading || saving}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Monthly image cap"
-          description="Combined image generations across the org. Leave blank for no cap."
-        >
+        <SettingRow title="Monthly image cap">
           <NumberInput
             min="0"
             placeholder="No cap"
@@ -664,18 +564,18 @@ function BudgetTab() {
             className="w-40"
             disabled={loading || saving}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Hard limit"
+        <SettingRow
+          title="Hard limit"
           description="When on, requests are rejected once the cap is reached. When off, requests proceed and a warning is logged."
         >
           <ToggleSwitch enabled={hardLimit} onChange={setHardLimit} disabled={loading || saving} />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow
-          label="Alert thresholds (%)"
-          description="Percentages of the cap at which to fire a notification to org admins. Comma-separated."
+        <SettingRow
+          title="Alert thresholds (%)"
+          description="Notifies org admins at each percentage of the cap."
         >
           <Input
             type="text"
@@ -685,9 +585,9 @@ function BudgetTab() {
             className="w-40"
             disabled={loading || saving}
           />
-        </FieldRow>
+        </SettingRow>
 
-        <FieldRow label="Reset day" description="Day of the month the budget period resets (1-28).">
+        <SettingRow title="Reset day of the month (1-28)">
           <NumberInput
             min="1"
             max="28"
@@ -696,15 +596,11 @@ function BudgetTab() {
             className="w-24"
             disabled={loading || saving}
           />
-        </FieldRow>
+        </SettingRow>
+      </SettingGroup>
 
-        <div className="flex justify-end pt-2">
-          <Button onClick={handleSave} disabled={loading || saving || !resetDayValid}>
-            {saving ? "Saving..." : "Save"}
-          </Button>
-        </div>
-      </div>
-    </section>
+      <SettingsFooter onSave={handleSave} saving={saving} disabled={loading || !resetDayValid} />
+    </>
   );
 }
 
@@ -719,35 +615,21 @@ function RateLimitsTab() {
     dispatch(fetchRateLimits());
   }, [dispatch, orgId]);
 
-  return (
-    <section className="rounded-xl bg-surface shadow-edge">
-      <header className="flex items-center gap-3 px-5 py-4 border-b border-border">
-        <Gauge size={20} weight="duotone" className="text-violet-500" />
-        <div>
-          <h2 className="text-base font-semibold">Rate limits</h2>
-          <p className="text-xs text-muted-foreground">
-            Per-org overrides for the five rate-limit buckets. Defaults are shown until you override
-            them. Lower limits help during cost incidents; raise the per-user cap if a power user
-            keeps getting throttled.
-          </p>
-        </div>
-      </header>
+  if (loading && limits.length === 0) return <SettingGroupSkeleton rows={5} />;
 
-      <div className="divide-y divide-border">
-        {loading && limits.length === 0 ? (
-          <div className="px-5 py-6 text-sm text-muted-foreground">Loading...</div>
-        ) : (
-          limits.map((row) => <RateLimitRow key={row.kind} row={row} />)
-        )}
-      </div>
-    </section>
+  return (
+    <SettingGroup>
+      {limits.map((row) => (
+        <RateLimitRow key={row.kind} row={row} />
+      ))}
+    </SettingGroup>
   );
 }
 
 function RateLimitRow({ row }: { row: RateLimitState }) {
   const dispatch = useAppDispatch();
   const saving = useAppSelector((s) => s.agentsGovernance.savingRateLimit);
-  const meta = RATE_LIMIT_LABELS[row.kind];
+  const label = RATE_LIMIT_LABELS[row.kind] ?? `Rate limit ${row.kind}`;
 
   const [limit, setLimit] = useState(row.limit.toString());
   const [windowSec, setWindowSec] = useState(row.windowSeconds.toString());
@@ -777,20 +659,11 @@ function RateLimitRow({ row }: { row: RateLimitState }) {
   };
 
   return (
-    <div className="px-5 py-4 flex items-center gap-4">
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <div className="text-sm font-medium">{meta?.name ?? `Rate limit ${row.kind}`}</div>
-          {!row.isOverride && (
-            <Badge variant="outline" className="text-xs">
-              Default
-            </Badge>
-          )}
-        </div>
-        {meta?.description && (
-          <p className="text-xs text-muted-foreground mt-0.5">{meta.description}</p>
-        )}
-      </div>
+    <SettingRow
+      stackOnMobile
+      title={label}
+      badge={!row.isOverride && <StatusPill tone="default">Default</StatusPill>}
+    >
       <div className="flex items-center gap-2">
         <div className="flex items-center gap-1">
           <NumberInput
@@ -819,7 +692,7 @@ function RateLimitRow({ row }: { row: RateLimitState }) {
           Save
         </Button>
       </div>
-    </div>
+    </SettingRow>
   );
 }
 
@@ -875,24 +748,9 @@ function CurrenciesTab() {
   };
 
   return (
-    <section className="rounded-xl bg-surface shadow-edge">
-      <header className="flex items-center gap-3 px-5 py-4 border-b border-border">
-        <Coins size={20} weight="duotone" className="text-amber-500" />
-        <div>
-          <h2 className="text-base font-semibold">Currencies</h2>
-          <p className="text-xs text-muted-foreground">
-            The display currency is what your team sees in cost columns, budgets, and quotas.
-            Provider pricing (e.g. Anthropic in USD, Azure Europe in EUR) is converted to this
-            currency at write time using the manual rates below.
-          </p>
-        </div>
-      </header>
-
-      <div className="px-5 py-4 space-y-6">
-        <FieldRow
-          label="Display currency"
-          description={`Costs are formatted in this currency throughout the app. Currently: ${displayCurrency}.`}
-        >
+    <>
+      <SettingGroup>
+        <SettingRow stackOnMobile title="Display currency">
           <div className="flex items-center gap-2">
             <Select
               value={picked}
@@ -904,128 +762,101 @@ function CurrenciesTab() {
               }))}
             />
             <Button
-              size="sm"
+              size="md"
               onClick={handleSaveDisplay}
               disabled={savingDisplay || picked === displayCurrency}
             >
               {savingDisplay ? "Saving..." : "Save"}
             </Button>
           </div>
-        </FieldRow>
+        </SettingRow>
+      </SettingGroup>
 
-        <div>
-          <div className="text-sm font-medium mb-2">Exchange rates</div>
-          <p className="text-xs text-muted-foreground mb-3">
-            Required when a model's pricing currency differs from the display currency. Enter each
-            direction explicitly (USD-&gt;EUR and EUR-&gt;USD are separate rows).
-          </p>
-          <Table tone="card">
-            <TableHeader>
-              <TableRow hoverable={false}>
-                <TableHead>From</TableHead>
-                <TableHead>To</TableHead>
-                <TableHead align="right">Rate</TableHead>
-                <TableHead className="hidden md:table-cell">Updated</TableHead>
-                <TableHead className="w-10" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading && rates.length === 0 ? (
-                <TableLoading colSpan={5} />
-              ) : rates.length === 0 ? (
-                <TableEmpty colSpan={5} title="No exchange rates configured." />
-              ) : (
-                rates.map((r) => (
-                  <TableRow key={`${r.fromCurrency}-${r.toCurrency}`}>
-                    <TableCell className="font-mono">{r.fromCurrency}</TableCell>
-                    <TableCell className="font-mono">{r.toCurrency}</TableCell>
-                    <TableCell align="right" className="tabular-nums">
-                      {r.rate}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground hidden md:table-cell">
-                      {new Date(r.updatedAt).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          dispatch(
-                            deleteCurrencyRate({
-                              fromCurrency: r.fromCurrency,
-                              toCurrency: r.toCurrency,
-                            }),
-                          )
-                        }
-                        aria-label="Delete rate"
-                        className="text-muted-foreground hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10"
-                      >
-                        <Trash size={14} />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-
-          <div className="flex items-end gap-2 mt-3 flex-wrap">
-            <div>
-              <label className="block text-xs text-muted-foreground mb-1">From</label>
-              <Select
-                value={newFrom}
-                onChange={setNewFrom}
-                options={COMMON_CURRENCIES.map((c) => ({ value: c, label: c }))}
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-muted-foreground mb-1">To</label>
-              <Select
-                value={newTo}
-                onChange={setNewTo}
-                options={COMMON_CURRENCIES.map((c) => ({ value: c, label: c }))}
-              />
-            </div>
-            <div className="flex-1 min-w-32">
-              <label className="block text-xs text-muted-foreground mb-1">Rate</label>
-              <NumberInput
-                step="0.0001"
-                min="0"
-                placeholder="e.g. 0.92"
-                value={newRate}
-                onChange={(e) => setNewRate(e.target.value)}
-              />
-            </div>
-            <Button
-              onClick={handleAddRate}
-              disabled={!canAddRate || savingRate}
-              className="self-end"
-            >
-              {savingRate ? "Saving..." : "Add / update"}
-            </Button>
+      <PageSection
+        title="Exchange rates"
+        description="Needed when a model is priced in another currency. Each direction is its own row. A new rate applies to costs recorded after it."
+      >
+        <Table>
+          <TableHeader>
+            <TableRow hoverable={false}>
+              <TableHead>From</TableHead>
+              <TableHead>To</TableHead>
+              <TableHead align="right">Rate</TableHead>
+              <TableHead className="hidden md:table-cell">Updated</TableHead>
+              <TableHead className="w-10" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading && rates.length === 0 ? (
+              <TableLoading colSpan={5} />
+            ) : rates.length === 0 ? (
+              <TableEmpty colSpan={5} title="No exchange rates configured." />
+            ) : (
+              rates.map((r) => (
+                <TableRow key={`${r.fromCurrency}-${r.toCurrency}`}>
+                  <TableCell className="font-mono">{r.fromCurrency}</TableCell>
+                  <TableCell className="font-mono">{r.toCurrency}</TableCell>
+                  <TableCell align="right" className="tabular-nums">
+                    {r.rate}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground hidden md:table-cell">
+                    {new Date(r.updatedAt).toLocaleDateString()}
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        dispatch(
+                          deleteCurrencyRate({
+                            fromCurrency: r.fromCurrency,
+                            toCurrency: r.toCurrency,
+                          }),
+                        )
+                      }
+                      aria-label="Delete rate"
+                      className="text-muted-foreground hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10"
+                    >
+                      <Trash size={14} />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+        <Card tone="surface" className="flex flex-wrap items-end gap-3 p-4 md:p-5">
+          <div>
+            <label className="mb-1 block text-sm text-muted-foreground">From</label>
+            <Select
+              value={newFrom}
+              onChange={setNewFrom}
+              options={COMMON_CURRENCIES.map((c) => ({ value: c, label: c }))}
+            />
           </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function FieldRow({
-  label,
-  description,
-  children,
-}: {
-  label: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-6">
-      <div className="min-w-0">
-        <div className="text-sm font-medium">{label}</div>
-        {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
+          <div>
+            <label className="mb-1 block text-sm text-muted-foreground">To</label>
+            <Select
+              value={newTo}
+              onChange={setNewTo}
+              options={COMMON_CURRENCIES.map((c) => ({ value: c, label: c }))}
+            />
+          </div>
+          <div className="flex-1 min-w-32">
+            <label className="mb-1 block text-sm text-muted-foreground">Rate</label>
+            <NumberInput
+              step="0.0001"
+              min="0"
+              placeholder="e.g. 0.92"
+              value={newRate}
+              onChange={(e) => setNewRate(e.target.value)}
+            />
+          </div>
+          <Button onClick={handleAddRate} disabled={!canAddRate || savingRate} size="lg">
+            {savingRate ? "Saving..." : "Add / update"}
+          </Button>
+        </Card>
+      </PageSection>
+    </>
   );
 }

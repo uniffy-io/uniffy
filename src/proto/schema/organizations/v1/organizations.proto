@@ -233,11 +233,22 @@ message ListMembersRequest {
   optional common.v1.OrganizationRole role_filter = 3;
   optional string search = 4;
   optional bool include_inactive = 5;
+  // Asks for role_counts, which cost one more query.
+  bool include_role_counts = 6;
 }
 
 message ListMembersResponse {
   repeated common.v1.MemberInfo members = 1;
   optional common.v1.PaginationResponse pagination = 2;
+  // Set when asked for.
+  optional MemberRoleCounts role_counts = 3;
+}
+
+// Active members of the whole organization, whatever the search, role filter and page.
+message MemberRoleCounts {
+  int32 owners = 1;
+  int32 admins = 2;
+  int32 members = 3;
 }
 
 message AddMemberRequest {

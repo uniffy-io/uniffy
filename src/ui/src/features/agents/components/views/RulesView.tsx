@@ -95,7 +95,6 @@ function RulesBrowse() {
   return (
     <div className="flex h-full flex-col overflow-hidden" data-testid="rules-browse">
       <BrowseHeader
-        icon={ListChecks}
         title="Rules"
         search={search}
         onSearchChange={setSearch}

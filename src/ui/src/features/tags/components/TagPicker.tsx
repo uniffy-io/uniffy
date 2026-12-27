@@ -10,7 +10,7 @@ import {
 import { Plus } from "@phosphor-icons/react";
 
 import { useAppDispatch } from "@/app/hooks";
-import { popoverShellClass } from "@/components/ui/popover";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { cn } from "@/shared/utils/cn";
 import { TagChip } from "@/features/tags/components/TagChip";
 import { bulkUpsertTags, type SerializedTag } from "@/features/tags/store/tagsSlice";
@@ -200,6 +200,8 @@ export function TagPicker({
     } else if (event.key === "Backspace" && !query && selectedTagIds.length > 0) {
       remove(selectedTagIds[selectedTagIds.length - 1]);
     } else if (event.key === "Escape") {
+      // Ends the tag, not the dialog or drawer around the field.
+      event.stopPropagation();
       stopEditing();
     }
   };
@@ -217,7 +219,7 @@ export function TagPicker({
   const dropdownOpen = !isDisabled && isEditing && query.trim().length >= MIN_PREFIX;
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={className}>
       <div className="flex flex-wrap items-center gap-2">
         {selectedTags.map((tag) => (
           <TagChip
@@ -267,13 +269,8 @@ export function TagPicker({
         )}
       </div>
 
-      {dropdownOpen && (
-        <div
-          className={cn(
-            popoverShellClass,
-            "absolute left-0 z-20 mt-1 max-h-60 w-64 overflow-y-auto",
-          )}
-        >
+      <PortalMenu open={dropdownOpen} triggerRef={inputRef} align="left" className="w-64 py-0">
+        <div className="max-h-60 overflow-y-auto">
           {suggestions.length === 0 ? (
             <button
               type="button"
@@ -304,7 +301,7 @@ export function TagPicker({
             ))
           )}
         </div>
-      )}
+      </PortalMenu>
     </div>
   );
 }

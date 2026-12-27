@@ -17,6 +17,7 @@ from uniffy.core.models.projects.field_definition import (
     SystemProjectFieldId,
 )
 from uniffy.domains.projects.projects import ProjectOperations
+from uniffy.domains.projects.queries import get_fields_for_project
 from uniffy.domains.projects.status_colors import assign_status_colors
 from uniffy.domains.projects.statuses import (
     ensure_removed_statuses_unused,
@@ -118,6 +119,33 @@ class ProjectFieldOperations:
         await self.session.commit()
         await self.session.refresh(field)
         return field
+
+    async def reorder(
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        project_id: UUID,
+        field_ids: list[str],
+    ) -> list[FieldDefinition]:
+        await self._require_project_manage(user_id, organization_id, project_id)
+        fields = await self.session.scalars(
+            select(FieldDefinition)
+            .where(
+                FieldDefinition.project_id == project_id,
+                FieldDefinition.is_system.is_(False),
+            )
+            .order_by(FieldDefinition.id)
+            .with_for_update()
+        )
+        by_id = {field.id: field for field in fields}
+        if len(set(field_ids)) != len(field_ids) or set(field_ids) != set(by_id):
+            raise ValidationError(
+                "field_ids", "Reorder must list every custom field of the project exactly once"
+            )
+        for sort_order, field_id in enumerate(field_ids):
+            by_id[field_id].sort_order = sort_order
+        await self.session.commit()
+        return await get_fields_for_project(self.session, project_id)
 
     async def delete(
         self,

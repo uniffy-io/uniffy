@@ -24,17 +24,25 @@ interface MenuPosition {
 
 export type MenuAnchor =
   | { triggerRef: RefObject<HTMLElement | null>; position?: never }
-  | { position: { x: number; y: number }; triggerRef?: RefObject<HTMLElement | null> };
+  | {
+      /** `height` is that of the thing the point hangs under, so a menu that flips up clears it. */
+      position: { x: number; y: number; height?: number };
+      triggerRef?: RefObject<HTMLElement | null>;
+    };
 
 type PortalMenuProps = MenuAnchor & {
   open: boolean;
+  /** Focuses the first field or button once the menu is placed; `autoFocus` on a child fires while it is still hidden. */
   autoFocus?: boolean;
-  onClose: () => void;
+  /** Runs on Escape and on a press outside. Omit when the trigger is a field that closes its own list. */
+  onClose?: () => void;
   children: ReactNode;
   /** Horizontal alignment relative to the trigger. Default: 'right'. */
   align?: "left" | "right";
   /** Menu width. Default: 'w-52'. */
   className?: string;
+  /** Grows the menu to the trigger's width, for triggers that look like a form field. */
+  matchTriggerWidth?: boolean;
 };
 
 const MENU_WIDTH = 208;
@@ -49,9 +57,11 @@ export function PortalMenu({
   children,
   align = "right",
   className = "w-52",
+  matchTriggerWidth = false,
 }: PortalMenuProps) {
   const anchorX = anchorPoint?.x;
   const anchorY = anchorPoint?.y;
+  const anchorHeight = anchorPoint?.height ?? 0;
   const isPointAnchor = anchorPoint !== undefined;
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<MenuPosition | null>(null);
@@ -67,11 +77,11 @@ export function PortalMenu({
     setPosition({
       top: anchorY ?? rect!.bottom + 4,
       left,
-      minWidth: MENU_WIDTH,
+      minWidth: matchTriggerWidth && rect ? rect.width : MENU_WIDTH,
       ready: false,
       ownerDocument: trigger?.ownerDocument ?? document,
     });
-  }, [open, triggerRef, align, anchorX, anchorY, isPointAnchor]);
+  }, [open, triggerRef, align, anchorX, anchorY, isPointAnchor, matchTriggerWidth]);
 
   const hasPosition = position !== null;
 
@@ -86,7 +96,7 @@ export function PortalMenu({
       const menuHeight = menu.offsetHeight;
       const menuWidth = menu.offsetWidth;
       const bottom = anchorY ?? rect!.bottom;
-      const topEdge = anchorY ?? rect!.top;
+      const topEdge = anchorY !== undefined ? anchorY - anchorHeight : rect!.top;
       const gap = isPointAnchor ? 0 : 4;
       const spaceBelow = ownerWindow.innerHeight - bottom;
       const spaceAbove = topEdge;
@@ -106,13 +116,18 @@ export function PortalMenu({
         VIEWPORT_MARGIN,
         Math.min(rawLeft, ownerWindow.innerWidth - menuWidth - VIEWPORT_MARGIN),
       );
+      const minWidth = matchTriggerWidth && rect ? rect.width : MENU_WIDTH;
       setPosition((p) =>
-        p && (!p.ready || p.top !== top || p.left !== left) ? { ...p, top, left, ready: true } : p,
+        p && (!p.ready || p.top !== top || p.left !== left || p.minWidth !== minWidth)
+          ? { ...p, top, left, minWidth, ready: true }
+          : p,
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(menu);
+    // A field that grows as values are added pushes its menu down.
+    if (trigger) observer.observe(trigger);
     ownerWindow.addEventListener("resize", measure);
     ownerWindow.addEventListener("scroll", measure, true);
     return () => {
@@ -120,15 +135,31 @@ export function PortalMenu({
       ownerWindow.removeEventListener("resize", measure);
       ownerWindow.removeEventListener("scroll", measure, true);
     };
-  }, [open, hasPosition, triggerRef, align, anchorX, anchorY, isPointAnchor]);
+  }, [
+    open,
+    hasPosition,
+    triggerRef,
+    align,
+    anchorX,
+    anchorY,
+    anchorHeight,
+    isPointAnchor,
+    matchTriggerWidth,
+  ]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !onClose) return;
+    const close = onClose;
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node;
-      if (menuRef.current?.contains(target)) return;
+      const menu = menuRef.current;
+      if (menu?.contains(target)) return;
+      // A list opened from inside this menu is mounted after it.
+      const nested = target instanceof Element && target.closest("[data-select-portal]");
+      if (nested && menu && menu.compareDocumentPosition(nested) & Node.DOCUMENT_POSITION_FOLLOWING)
+        return;
       if (triggerRef?.current?.contains(target)) return;
-      onClose();
+      close();
     }
     const ownerDocument = triggerRef?.current?.ownerDocument ?? document;
     ownerDocument.addEventListener("mousedown", handleClickOutside);
@@ -138,16 +169,19 @@ export function PortalMenu({
   const ready = position?.ready ?? false;
   useEffect(() => {
     if (open && ready && autoFocus)
-      menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+      menuRef.current
+        ?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")
+        ?.focus();
   }, [open, ready, autoFocus]);
 
-  useOverlayEscape(onClose, open, position?.ownerDocument);
+  useOverlayEscape(() => onClose?.(), open && !!onClose, position?.ownerDocument);
 
   if (!open || !position) return null;
 
   return createPortal(
     <div
       ref={menuRef}
+      data-select-portal=""
       style={{
         position: "fixed",
         top: position.top,

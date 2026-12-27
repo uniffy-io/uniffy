@@ -5,8 +5,8 @@ import {
   fetchPermissionDefaults,
   updatePermissionDefaults,
   fetchOrganizationOverview,
-  fetchMembers,
-  refreshMembersQuietly,
+  fetchMemberRoster,
+  refreshMemberRosterQuietly,
   updateMemberRole,
   removeMember,
   fetchGroups,
@@ -19,7 +19,7 @@ import {
   fetchDomainAdmins,
   grantDomainAdmin,
   revokeDomainAdmin,
-  type MemberPageQuery,
+  type MemberRosterQuery,
 } from "@/features/admin/store/adminThunks";
 import {
   ContentType,
@@ -109,21 +109,22 @@ export function useOrganizationOverview() {
 
 export function useOrgMembers() {
   const dispatch = useAppDispatch();
-  const members = useAppSelector((state) => state.admin.members);
-  const loading = useAppSelector((state) => state.admin.membersLoading);
-  const totalCount = useAppSelector((state) => state.admin.membersTotalCount);
+  const members = useAppSelector((state) => state.admin.roster);
+  const loading = useAppSelector((state) => state.admin.rosterLoading);
+  const totalCount = useAppSelector((state) => state.admin.rosterTotalCount);
+  const roleCounts = useAppSelector((state) => state.admin.rosterRoleCounts);
   const error = useAppSelector((state) => state.admin.error);
 
   const refresh = useCallback(
-    (options?: MemberPageQuery) => {
-      dispatch(fetchMembers(options || {}));
+    (query: MemberRosterQuery) => {
+      void dispatch(fetchMemberRoster(query));
     },
     [dispatch],
   );
 
   const refreshQuietly = useCallback(
-    (options?: MemberPageQuery) => {
-      dispatch(refreshMembersQuietly(options || {}));
+    (query: MemberRosterQuery) => {
+      void dispatch(refreshMemberRosterQuietly(query));
     },
     [dispatch],
   );
@@ -146,6 +147,7 @@ export function useOrgMembers() {
     members,
     loading,
     totalCount,
+    roleCounts,
     error,
     refresh,
     refreshQuietly,

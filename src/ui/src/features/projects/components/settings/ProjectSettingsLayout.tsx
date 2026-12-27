@@ -44,13 +44,13 @@ interface SectionDef {
 
 const SECTIONS: SectionDef[] = [
   { id: "general", label: "General", icon: Gear },
-  { id: "members", label: "Access & Members", icon: Users },
+  { id: "members", label: "Access & members", icon: Users },
   { id: "statuses", label: "Statuses", icon: CirclesThree },
-  { id: "fields", label: "Custom Fields", icon: Columns },
-  { id: "types", label: "Task Types", icon: StackSimple },
+  { id: "fields", label: "Custom fields", icon: Columns },
+  { id: "types", label: "Task types", icon: StackSimple },
   { id: "sprints", label: "Sprints", icon: Lightning },
-  { id: "audit", label: "Access History", icon: ClockCounterClockwise, adminOnly: true },
-  { id: "danger", label: "Danger Zone", icon: Warning, danger: true },
+  { id: "audit", label: "Access history", icon: ClockCounterClockwise, adminOnly: true },
+  { id: "danger", label: "Danger zone", icon: Warning, danger: true },
 ];
 
 const ALL_SECTION_IDS = new Set<string>(SECTIONS.map((s) => s.id));
@@ -130,11 +130,12 @@ export function ProjectSettingsLayout({ project }: ProjectSettingsLayoutProps) {
                 className={cn(
                   "flex items-center gap-2 md:gap-3 w-auto md:w-full px-3 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap",
                   activeSection === id
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-muted text-foreground"
                     : danger
                       ? "text-red-500 hover:bg-red-500/10"
-                      : "text-foreground hover:bg-muted/60 hover:text-accent-foreground",
+                      : "text-foreground/90 hover:bg-muted/60 hover:text-foreground",
                 )}
+                aria-label={label}
                 onClick={() => handleSectionChange(id)}
               >
                 <Icon size={18} weight="duotone" className="shrink-0" />

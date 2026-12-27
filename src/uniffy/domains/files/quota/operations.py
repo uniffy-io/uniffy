@@ -33,6 +33,8 @@ class UserUsageRow:
     """Admin storage table row; members without usage get used_bytes=0."""
 
     user_id: UUID
+    display_name: str
+    email: str
     organization_id: UUID
     used_bytes: int
     file_count: int
@@ -309,6 +311,9 @@ class QuotaOperations:
         stmt = (
             select(
                 OrganizationMember.user_id,
+                User.full_name,
+                User.username,
+                User.email,
                 used_col,
                 file_col,
                 StorageUsage.last_recalculated_at,
@@ -345,6 +350,8 @@ class QuotaOperations:
             rows.append(
                 UserUsageRow(
                     user_id=row.user_id,
+                    display_name=row.full_name or row.username,
+                    email=row.email,
                     organization_id=organization_id,
                     used_bytes=int(row.used_bytes),
                     file_count=int(row.file_count),

@@ -1,12 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { toast } from "sonner";
-import { CreditCard, Info } from "@phosphor-icons/react";
+import { CreditCard } from "@phosphor-icons/react";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import { CheckoutReturnNotices } from "@/features/billing/components/CheckoutReturnNotices";
 import { CurrentPlanCard } from "@/features/billing/components/CurrentPlanCard";
 import { InvoicesSection } from "@/features/billing/components/InvoicesSection";
@@ -52,18 +53,10 @@ export function BillingPage() {
   }
 
   return (
-    <div className="space-y-6 pb-12" data-testid="billing-page">
-      <div>
-        <div className="mb-2 flex items-center gap-3">
-          <CreditCard size={24} weight="duotone" className="shrink-0 text-primary" />
-          <h1 className="text-xl font-bold md:text-2xl">Billing</h1>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Your plan, seats and invoices for this organization.
-        </p>
-      </div>
+    <PageContainer data-testid="billing-page">
+      <PageHeader title="Billing" />
       {enabled === null ? <BillingSkeleton /> : <BillingContent />}
-    </div>
+    </PageContainer>
   );
 }
 
@@ -96,10 +89,7 @@ function BillingContent() {
   return (
     <>
       {overview && !canManage && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Info size={16} weight="duotone" className="shrink-0" />
-          Only the organization owner manages billing. You can view the plan and invoices.
-        </p>
+        <Notice tone="neutral">Only the organization owner can change the plan.</Notice>
       )}
 
       <CheckoutReturnNotices phase={phase} canceled={canceled} onRefresh={() => void refresh()} />
@@ -108,15 +98,16 @@ function BillingContent() {
         <ActivationCard />
       ) : !account || !usage ? (
         error && !loading ? (
-          <Card
-            tone="surface"
-            className="flex items-center justify-between gap-3 p-4 text-sm text-muted-foreground md:p-6"
+          <Notice
+            tone="danger"
+            action={
+              <Button variant="outline" size="sm" onClick={() => void refresh()}>
+                Retry
+              </Button>
+            }
           >
             Billing could not be loaded.
-            <Button variant="outline" size="sm" onClick={() => void refresh()}>
-              Retry
-            </Button>
-          </Card>
+          </Notice>
         ) : (
           <BillingSkeleton />
         )
@@ -131,7 +122,7 @@ function BillingContent() {
             onOpenPortal={() => void actions.openPortal()}
           />
 
-          <BillingSection title="Current plan">
+          <PageSection title="Current plan">
             <CurrentPlanCard
               account={account}
               plans={plans}
@@ -152,9 +143,9 @@ function BillingContent() {
                 onKeepCurrentPlan: () => void pending.keepCurrentPlan(),
               }}
             />
-          </BillingSection>
+          </PageSection>
 
-          <BillingSection title="Plans">
+          <PageSection title="Plans">
             <PlanTiles
               account={account}
               plans={plans}
@@ -164,16 +155,16 @@ function BillingContent() {
               onCheckout={(change) => void actions.checkout(change)}
               onSwitch={(plan) => setDialog({ kind: "change", plan })}
             />
-          </BillingSection>
+          </PageSection>
 
-          <BillingSection
+          <PageSection
             title="Invoices"
             description={
               canManage && account.hasCustomer
                 ? "Update the payment method, billing address and tax details in billing management."
                 : undefined
             }
-            action={
+            actions={
               canManage && account.hasCustomer ? (
                 <Button
                   variant="outline"
@@ -195,7 +186,7 @@ function BillingContent() {
               error={invoices.error}
               onRetry={() => void invoices.refresh()}
             />
-          </BillingSection>
+          </PageSection>
 
           {changeOffer && (
             <SubscriptionChangeDialog
@@ -282,7 +273,7 @@ function AccountNotices({
   return (
     <>
       {payment && (
-        <BillingNotice
+        <Notice
           tone={payment.unpaid ? "danger" : "warning"}
           title={payment.title}
           action={portalAction}
@@ -290,10 +281,10 @@ function AccountNotices({
         >
           {payment.detail}
           {askOwner}
-        </BillingNotice>
+        </Notice>
       )}
       {account.status === "incomplete" && (
-        <BillingNotice
+        <Notice
           tone="warning"
           title="Payment not complete"
           action={portalAction}
@@ -301,44 +292,17 @@ function AccountNotices({
         >
           The first payment needs another step before {plan} starts.
           {askOwner}
-        </BillingNotice>
+        </Notice>
       )}
       {isOverLimit(usage) && (
-        <BillingNotice tone="warning" title="Over the plan limits" testId="billing-over-limit">
+        <Notice tone="warning" title="Over the plan limits" testId="billing-over-limit">
           Nobody loses access. New invitations and uploads are paused until{" "}
           {canManage
             ? "you add seats or free up storage."
             : "the owner adds seats or storage is freed up."}
-        </BillingNotice>
+        </Notice>
       )}
     </>
-  );
-}
-
-function BillingSection({
-  title,
-  description,
-  action,
-  children,
-}: {
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-            {title}
-          </h2>
-          {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
   );
 }
 

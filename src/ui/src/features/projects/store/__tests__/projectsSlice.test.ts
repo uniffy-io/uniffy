@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Project, Task } from "@/features/projects/types/project";
-import { SYSTEM_FIELD_IDS, type SelectOption } from "@/features/projects/types/fields";
+import {
+  SYSTEM_FIELD_IDS,
+  type FieldDefinition,
+  type SelectOption,
+} from "@/features/projects/types/fields";
 import {
   applyLiveDescription,
   optimisticUpdateTask,
@@ -13,6 +17,7 @@ import {
   fetchProjects,
   fetchProjectTasks,
   fetchTask,
+  reorderFieldsThunk,
   updateTask,
 } from "@/features/projects/store/projectsThunks";
 
@@ -258,4 +263,58 @@ it("updates a collapsed task description after a content-change refetch", () => 
   );
   expect(next.tasks.t1.description).toBe("peer edit");
   expect(next.loading.tasks).toBe(false);
+});
+
+describe("reorderFieldsThunk", () => {
+  const field = (id: string, sortOrder: number, isSystem: boolean): FieldDefinition => ({
+    id,
+    projectId: "proj-1",
+    name: id,
+    type: "text",
+    isRequired: false,
+    isSystem,
+    sortOrder,
+    config: {},
+    createdAt: "",
+    updatedAt: "",
+  });
+
+  function fieldState(): ProjectsState {
+    const state = stateWith([]);
+    const project = {
+      ...state.projects["proj-1"],
+      fieldDefinitions: [
+        field("title", 0, true),
+        field("status", 1, true),
+        field("a", 0, false),
+        field("b", 1, false),
+        field("c", 2, false),
+      ],
+    };
+    return { ...state, projects: { "proj-1": project } };
+  }
+
+  const ids = (state: ProjectsState) =>
+    state.projects["proj-1"].fieldDefinitions.map((definition) => definition.id);
+
+  it("shows the new order before the server answers and keeps system fields in front", () => {
+    const state = reducer(
+      fieldState(),
+      reorderFieldsThunk.pending("r1", { projectId: "proj-1", fieldIds: ["c", "a", "b"] }),
+    );
+
+    expect(ids(state)).toEqual(["title", "status", "c", "a", "b"]);
+  });
+
+  it("takes over the list the server returns", () => {
+    const state = reducer(
+      fieldState(),
+      reorderFieldsThunk.fulfilled([field("title", 0, true), field("b", 0, false)], "r1", {
+        projectId: "proj-1",
+        fieldIds: ["b"],
+      }),
+    );
+
+    expect(ids(state)).toEqual(["title", "b"]);
+  });
 });

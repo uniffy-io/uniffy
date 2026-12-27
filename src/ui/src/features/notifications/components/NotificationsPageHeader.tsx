@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowCounterClockwise,
-  Bell,
   ChartBar,
   Check,
   CheckCircle,
@@ -226,33 +225,18 @@ export function NotificationsPageHeader() {
 
   return (
     <PaneHeader>
-      <PaneHeaderBar
-        icon={Bell}
-        divided
-        title={
-          <>
-            Notifications
-            {unreadCount > 0 && (
-              <span
-                className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold text-white"
-                style={{ backgroundColor: "var(--status-error)" }}
-              >
-                {unreadCount > 99 ? "99+" : unreadCount}
-              </span>
-            )}
-          </>
-        }
-      >
-        {/* Below desktop the search moves to the controls row so the title keeps its room. */}
+      <PaneHeaderBar divided title="Notifications" hideTitle>
+        {/* Below desktop the search has the controls row to itself. */}
         {!isMobileOrTablet && (
           <SearchField
             size="sm"
             value={searchQuery}
             onChange={handleSearchChange}
             placeholder="Search notifications..."
-            containerClassName="w-64"
+            containerClassName="w-80"
           />
         )}
+        <div className="flex-1" />
         {!isMobile && (
           <SegmentedControl
             value={viewMode}
@@ -471,10 +455,8 @@ export function NotificationsPageHeader() {
                   value={[]}
                   onChange={handleActorSelect}
                   placeholder="Search users..."
-                  portal
                   anchorRef={userButtonRef}
                   onClose={() => setShowUserPicker(false)}
-                  autoFocus
                 />
               )}
             </div>

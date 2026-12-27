@@ -12,6 +12,7 @@ from uniffy.core.models.projects.field_definition import FieldDefinition, Projec
 from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.task import Task
 from uniffy.domains.projects.export.labels import ExportLabels
+from uniffy.domains.projects.queries import field_order
 
 MAX_EXPORT_ROWS = 200_000
 MAX_EXPORT_PROJECTS = 100
@@ -101,7 +102,7 @@ def build_custom_columns(
     columns: dict[tuple[str, int], tuple[str, dict[UUID, str]]] = {}
     for project in projects:
         seen: dict[str, int] = {}
-        fields = sorted(fields_by_project.get(project.id, []), key=lambda f: f.sort_order)
+        fields = sorted(fields_by_project.get(project.id, []), key=field_order)
         for field in fields:
             if field.is_system:
                 continue

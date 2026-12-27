@@ -1,13 +1,10 @@
-import { useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { popoverShellClass } from "@/components/ui/popover";
+import type { RefObject } from "react";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { Select } from "@/components/ui/select";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
-import { cn } from "@/shared/utils/cn";
 import type { TocAttrs } from "@/components/editor/plugins/toc/tocTypes";
 
 interface TocConfigPopoverProps {
-  anchorRect: DOMRect;
+  triggerRef: RefObject<HTMLElement | null>;
   attrs: TocAttrs;
   onChange: (patch: Partial<TocAttrs>) => void;
   onClose: () => void;
@@ -25,38 +22,10 @@ const BULLET_OPTIONS = [
   { value: "number", label: "Number" },
 ] as const;
 
-export function TocConfigPopover({ anchorRect, attrs, onChange, onClose }: TocConfigPopoverProps) {
-  const popoverRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      const target = e.target as Node;
-      if (popoverRef.current && popoverRef.current.contains(target)) return;
-      // Allow Select portal interactions to bubble through.
-      if ((target as HTMLElement | null)?.closest?.("[data-select-portal]")) return;
-      onClose();
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
-  useOverlayEscape(onClose);
-
-  const top = anchorRect.bottom + 6;
-  const left = Math.max(8, anchorRect.right - 240);
-
-  return createPortal(
-    <div
-      ref={popoverRef}
-      style={{ position: "fixed", top, left, width: 240 }}
-      className={cn(
-        popoverShellClass,
-        "z-[200] p-3",
-        "animate-in fade-in-0 slide-in-from-top-1 duration-100",
-      )}
-      contentEditable={false}
-    >
-      <div className="space-y-3">
+export function TocConfigPopover({ triggerRef, attrs, onChange, onClose }: TocConfigPopoverProps) {
+  return (
+    <PortalMenu open onClose={onClose} triggerRef={triggerRef} className="w-60 p-3">
+      <div className="space-y-3" contentEditable={false}>
         <div className="flex items-center justify-between gap-2">
           <label className="text-xs font-medium text-muted-foreground">From</label>
           <Select<number>
@@ -104,7 +73,6 @@ export function TocConfigPopover({ anchorRect, attrs, onChange, onClose }: TocCo
           />
         </div>
       </div>
-    </div>,
-    document.body,
+    </PortalMenu>
   );
 }

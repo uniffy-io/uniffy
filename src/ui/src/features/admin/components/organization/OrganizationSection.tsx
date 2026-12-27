@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Buildings } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { Notice } from "@/components/ui/notice";
+import { SettingGroup, SettingRow } from "@/components/ui/settings";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -50,20 +52,12 @@ export function OrganizationSection() {
   }, [reload]);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
-      <div>
-        <div className="mb-2 flex items-center gap-3">
-          <Buildings size={24} weight="duotone" className="shrink-0 text-primary" />
-          <h1 className="text-xl font-bold md:text-2xl">Organization</h1>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          The name, slug and owner of this organization.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Organization" />
 
       {!organization ? (
         loading || !error ? (
-          <Card tone="surface" className="space-y-4 p-4 md:p-6">
+          <Card tone="surface" className="space-y-4 p-4 md:p-5">
             <Skeleton className="h-4 w-40" />
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Skeleton variant="rectangular" className="h-10 w-full" />
@@ -71,15 +65,16 @@ export function OrganizationSection() {
             </div>
           </Card>
         ) : (
-          <Card
-            tone="surface"
-            className="flex items-center justify-between gap-3 p-4 text-sm text-muted-foreground md:p-6"
+          <Notice
+            tone="danger"
+            action={
+              <Button variant="outline" size="sm" onClick={() => void reload()}>
+                Retry
+              </Button>
+            }
           >
             {error}
-            <Button variant="outline" size="sm" onClick={() => void reload()}>
-              Retry
-            </Button>
-          </Card>
+          </Notice>
         )
       ) : (
         <>
@@ -91,36 +86,35 @@ export function OrganizationSection() {
           />
 
           {role && (
-            <section className="space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-                Danger zone
-              </h2>
+            <PageSection title="Danger zone">
               {role === "OWNER" ? (
-                <Card tone="surface" className="divide-y divide-border/60">
-                  <DangerRow
+                <SettingGroup>
+                  <SettingRow
+                    stackOnMobile
                     title="Transfer ownership"
                     description="Hand this organization to another member. You stay as an admin."
                   >
                     <Button variant="outline" size="md" onClick={() => setDialog("transfer")}>
                       Transfer ownership
                     </Button>
-                  </DangerRow>
-                  <DangerRow
+                  </SettingRow>
+                  <SettingRow
+                    stackOnMobile
                     title="Delete organization"
                     description="Everyone loses access. A platform operator can restore it during the purge window."
                   >
                     <Button variant="destructive" size="md" onClick={() => setDialog("delete")}>
                       Delete organization
                     </Button>
-                  </DangerRow>
-                </Card>
+                  </SettingRow>
+                </SettingGroup>
               ) : (
                 <LeaveOrganizationCard
                   organizationId={organization.id}
                   organizationName={organization.name}
                 />
               )}
-            </section>
+            </PageSection>
           )}
 
           {dialog === "transfer" && (
@@ -143,26 +137,6 @@ export function OrganizationSection() {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function DangerRow({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center md:p-6">
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
+    </PageContainer>
   );
 }

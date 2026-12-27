@@ -30,6 +30,7 @@ from uniffy_proto.agents.v1.runtime_pb import (
     StreamSendMessageResponse,
     SubscribeToRunRequest,
     SubscribeToRunResponse,
+    UsageScope,
 )
 
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
@@ -43,7 +44,6 @@ from uniffy.core.errors import (
 from uniffy.core.jobs import enqueue_job
 from uniffy.core.json_codec import JSONDecodeError, dumps_str, loads
 from uniffy.core.models.agents.message import AgentMessageRole
-from uniffy.core.models.login.organization_member import OrganizationRole
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.types import generate_id
 from uniffy.domains.agents.budgets.operations import BudgetsOperations
@@ -717,7 +717,7 @@ class RuntimeHandlers:
         request: GetUsageStatsRequest,
         ctx: RequestContext,
     ) -> GetUsageStatsResponse:
-        """Aggregated usage statistics for an organization."""
+        """Aggregated usage statistics for the caller or for the whole organization."""
         user_id = current_user_id()
 
         try:
@@ -731,17 +731,15 @@ class RuntimeHandlers:
         try:
             async with open_session() as session:
                 org_ops = OrganizationOperations(session)
-                membership = await org_ops.require_org_member(user_id, org_id)
-
                 # Org-wide usage follows the org role only. A platform operator
-                # holding a plain member seat gets their own rows like anyone
-                # else; cross-tenant reach requires a SupportSession.
-                is_org_admin = membership.role in (
-                    OrganizationRole.ADMIN,
-                    OrganizationRole.OWNER,
-                )
-
-                scoped_user_id = None if is_org_admin else user_id
+                # holding a plain member seat is refused like any other member;
+                # cross-tenant reach requires a SupportSession.
+                if request.scope == UsageScope.ORGANIZATION:
+                    await org_ops.require_org_admin(user_id, org_id)
+                    scoped_user_id = None
+                else:
+                    await org_ops.require_org_member(user_id, org_id)
+                    scoped_user_id = user_id
 
                 ops = UsageOperations(session)
                 stats = await ops.get_usage_stats(

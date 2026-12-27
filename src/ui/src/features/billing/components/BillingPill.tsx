@@ -1,6 +1,4 @@
-import type { ReactNode } from "react";
 import { Gift } from "@phosphor-icons/react";
-import { cn } from "@/shared/utils/cn";
 import { formatDateFull } from "@/shared/utils/dateFormatting";
 import type {
   BillingAccountInfo,
@@ -14,36 +12,7 @@ import {
   STATUS_TONE,
   type StatusTone,
 } from "@/features/billing/utils/subscription";
-
-const TONE_CLASS: Record<StatusTone, string> = {
-  default: "bg-muted text-muted-foreground",
-  info: "bg-primary/10 text-primary",
-  success: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400",
-  warning: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400",
-  danger: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400",
-};
-
-export function BillingPill({
-  tone,
-  children,
-  className,
-}: {
-  tone: StatusTone;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium",
-        TONE_CLASS[tone],
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
+import { StatusPill } from "@/components/ui/status-pill";
 
 /**
  * A complimentary plan from the platform operator, with its end date when it has one. Operators
@@ -58,15 +27,15 @@ export function ComplimentaryPill({
 }) {
   const label = planLabel ? `Complimentary ${planLabel}` : "Complimentary";
   return (
-    <BillingPill tone="info">
+    <StatusPill tone="info">
       <Gift size={11} weight="fill" />
       {until ? `${label} until ${formatDateFull(until)}` : label}
-    </BillingPill>
+    </StatusPill>
   );
 }
 
 export function SubscriptionStatusPill({ status }: { status: BillingStatusId }) {
-  return <BillingPill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</BillingPill>;
+  return <StatusPill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusPill>;
 }
 
 /**
@@ -98,5 +67,5 @@ const INVOICE_TONE: Record<BillingInvoiceStatusId, StatusTone> = {
 };
 
 export function InvoiceStatusPill({ status }: { status: BillingInvoiceStatusId }) {
-  return <BillingPill tone={INVOICE_TONE[status]}>{INVOICE_LABEL[status]}</BillingPill>;
+  return <StatusPill tone={INVOICE_TONE[status]}>{INVOICE_LABEL[status]}</StatusPill>;
 }

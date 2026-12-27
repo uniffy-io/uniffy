@@ -116,6 +116,8 @@ export function FileCard({
   useEffect(() => {
     if (!isEditingTags) return;
     const handleClickOutside = (e: MouseEvent) => {
+      // Tag suggestions float outside this popover.
+      if (e.target instanceof Element && e.target.closest("[data-select-portal]")) return;
       if (tagsPopoverRef.current && !tagsPopoverRef.current.contains(e.target as Node)) {
         setIsEditingTags(false);
       }

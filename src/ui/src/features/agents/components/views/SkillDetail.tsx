@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowLeft,
-  ClockCounterClockwise,
-  Lightning,
-  PushPin,
-  Sparkle,
-  Trash,
-} from "@phosphor-icons/react";
+import { ArrowLeft, ClockCounterClockwise, PushPin, Sparkle, Trash } from "@phosphor-icons/react";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { SkillSource } from "@uniffy/proto/agents/v1/skills_pb";
 import { CrepeEditor } from "@/components/editor/CrepeEditor";
@@ -209,7 +202,6 @@ function SavedSkillDetail({ skill }: { skill: SerializedSkill }) {
               All skills
             </PaneBackLink>
           }
-          icon={Lightning}
           title={skill.displayName || "Untitled skill"}
           subtitle={skill.description || undefined}
         >
@@ -465,7 +457,6 @@ function DraftDetail({ draft }: { draft: SerializedSkillDraft }) {
               All skills
             </PaneBackLink>
           }
-          icon={Lightning}
           title={displayName.trim() || "Untitled skill"}
           subtitle={
             description.trim() ||

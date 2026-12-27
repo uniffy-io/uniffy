@@ -21,6 +21,57 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type UsageScope int32
+
+const (
+	UsageScope_USAGE_SCOPE_UNSPECIFIED UsageScope = 0
+	// Only the caller's own runs, whatever their role.
+	UsageScope_USAGE_SCOPE_PERSONAL UsageScope = 1
+	// Every run in the organization. Requires organization admin.
+	UsageScope_USAGE_SCOPE_ORGANIZATION UsageScope = 2
+)
+
+// Enum value maps for UsageScope.
+var (
+	UsageScope_name = map[int32]string{
+		0: "USAGE_SCOPE_UNSPECIFIED",
+		1: "USAGE_SCOPE_PERSONAL",
+		2: "USAGE_SCOPE_ORGANIZATION",
+	}
+	UsageScope_value = map[string]int32{
+		"USAGE_SCOPE_UNSPECIFIED":  0,
+		"USAGE_SCOPE_PERSONAL":     1,
+		"USAGE_SCOPE_ORGANIZATION": 2,
+	}
+)
+
+func (x UsageScope) Enum() *UsageScope {
+	p := new(UsageScope)
+	*p = x
+	return p
+}
+
+func (x UsageScope) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UsageScope) Descriptor() protoreflect.EnumDescriptor {
+	return file_agents_v1_runtime_proto_enumTypes[0].Descriptor()
+}
+
+func (UsageScope) Type() protoreflect.EnumType {
+	return &file_agents_v1_runtime_proto_enumTypes[0]
+}
+
+func (x UsageScope) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UsageScope.Descriptor instead.
+func (UsageScope) EnumDescriptor() ([]byte, []int) {
+	return file_agents_v1_runtime_proto_rawDescGZIP(), []int{0}
+}
+
 type RuntimeSettings struct {
 	state                          protoimpl.MessageState `protogen:"open.v1"`
 	SendDeadlineSeconds            int32                  `protobuf:"varint,1,opt,name=send_deadline_seconds,json=sendDeadlineSeconds,proto3" json:"send_deadline_seconds,omitempty"`
@@ -474,7 +525,9 @@ type GetUsageStatsRequest struct {
 	// Number of days to look back (default 30)
 	Days int32 `protobuf:"varint,2,opt,name=days,proto3" json:"days,omitempty"`
 	// Aggregation interval: "30m", "1h", "2h", "4h", "1d" (default "1d")
-	Interval      string `protobuf:"bytes,3,opt,name=interval,proto3" json:"interval,omitempty"`
+	Interval string `protobuf:"bytes,3,opt,name=interval,proto3" json:"interval,omitempty"`
+	// Unspecified reads as personal.
+	Scope         UsageScope `protobuf:"varint,4,opt,name=scope,proto3,enum=agents.v1.UsageScope" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -528,6 +581,13 @@ func (x *GetUsageStatsRequest) GetInterval() string {
 		return x.Interval
 	}
 	return ""
+}
+
+func (x *GetUsageStatsRequest) GetScope() UsageScope {
+	if x != nil {
+		return x.Scope
+	}
+	return UsageScope_USAGE_SCOPE_UNSPECIFIED
 }
 
 type GetUsageStatsResponse struct {
@@ -3950,11 +4010,12 @@ const file_agents_v1_runtime_proto_rawDesc = "" +
 	"\x17RegenerateImageResponse\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12'\n" +
-	"\x0fresult_metadata\x18\x02 \x01(\tR\x0eresultMetadata\"o\n" +
+	"\x0fresult_metadata\x18\x02 \x01(\tR\x0eresultMetadata\"\x9c\x01\n" +
 	"\x14GetUsageStatsRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x12\n" +
 	"\x04days\x18\x02 \x01(\x05R\x04days\x12\x1a\n" +
-	"\binterval\x18\x03 \x01(\tR\binterval\"\x9c\v\n" +
+	"\binterval\x18\x03 \x01(\tR\binterval\x12+\n" +
+	"\x05scope\x18\x04 \x01(\x0e2\x15.agents.v1.UsageScopeR\x05scope\"\x9c\v\n" +
 	"\x15GetUsageStatsResponse\x12\x1d\n" +
 	"\n" +
 	"total_runs\x18\x01 \x01(\x03R\ttotalRuns\x12,\n" +
@@ -4251,7 +4312,12 @@ const file_agents_v1_runtime_proto_rawDesc = "" +
 	"\x12to_provider_key_id\x18\x02 \x01(\tR\x0ftoProviderKeyId\x12\x19\n" +
 	"\bto_model\x18\x03 \x01(\tR\atoModel\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x18\n" +
-	"\aattempt\x18\x05 \x01(\x05R\aattempt2\xf3\x05\n" +
+	"\aattempt\x18\x05 \x01(\x05R\aattempt*a\n" +
+	"\n" +
+	"UsageScope\x12\x1b\n" +
+	"\x17USAGE_SCOPE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14USAGE_SCOPE_PERSONAL\x10\x01\x12\x1c\n" +
+	"\x18USAGE_SCOPE_ORGANIZATION\x10\x022\xf3\x05\n" +
 	"\x0eRuntimeService\x12N\n" +
 	"\vSendMessage\x12\x1d.agents.v1.SendMessageRequest\x1a\x1e.agents.v1.SendMessageResponse\"\x00\x12b\n" +
 	"\x11StreamSendMessage\x12#.agents.v1.StreamSendMessageRequest\x1a$.agents.v1.StreamSendMessageResponse\"\x000\x01\x12_\n" +
@@ -4277,125 +4343,128 @@ func file_agents_v1_runtime_proto_rawDescGZIP() []byte {
 	return file_agents_v1_runtime_proto_rawDescData
 }
 
+var file_agents_v1_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_agents_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_agents_v1_runtime_proto_goTypes = []any{
-	(*RuntimeSettings)(nil),                 // 0: agents.v1.RuntimeSettings
-	(*GetRuntimeSettingsRequest)(nil),       // 1: agents.v1.GetRuntimeSettingsRequest
-	(*UpdateRuntimeSettingsRequest)(nil),    // 2: agents.v1.UpdateRuntimeSettingsRequest
-	(*GetRuntimeSettingsResponse)(nil),      // 3: agents.v1.GetRuntimeSettingsResponse
-	(*UpdateRuntimeSettingsResponse)(nil),   // 4: agents.v1.UpdateRuntimeSettingsResponse
-	(*RegenerateImageRequest)(nil),          // 5: agents.v1.RegenerateImageRequest
-	(*RegenerateImageResponse)(nil),         // 6: agents.v1.RegenerateImageResponse
-	(*GetUsageStatsRequest)(nil),            // 7: agents.v1.GetUsageStatsRequest
-	(*GetUsageStatsResponse)(nil),           // 8: agents.v1.GetUsageStatsResponse
-	(*DailyUsage)(nil),                      // 9: agents.v1.DailyUsage
-	(*ModelUsage)(nil),                      // 10: agents.v1.ModelUsage
-	(*AgentUsageInfo)(nil),                  // 11: agents.v1.AgentUsageInfo
-	(*ToolUsage)(nil),                       // 12: agents.v1.ToolUsage
-	(*ProviderKeyUsage)(nil),                // 13: agents.v1.ProviderKeyUsage
-	(*CronTaskUsage)(nil),                   // 14: agents.v1.CronTaskUsage
-	(*SendMessageRequest)(nil),              // 15: agents.v1.SendMessageRequest
-	(*RerunFromMessageRequest)(nil),         // 16: agents.v1.RerunFromMessageRequest
-	(*StreamSendMessageRequest)(nil),        // 17: agents.v1.StreamSendMessageRequest
-	(*ChatChannelContext)(nil),              // 18: agents.v1.ChatChannelContext
-	(*SendMessageResponse)(nil),             // 19: agents.v1.SendMessageResponse
-	(*RespondToConfirmationRequest)(nil),    // 20: agents.v1.RespondToConfirmationRequest
-	(*SubscribeToRunRequest)(nil),           // 21: agents.v1.SubscribeToRunRequest
-	(*CancelStreamRequest)(nil),             // 22: agents.v1.CancelStreamRequest
-	(*CancelStreamResponse)(nil),            // 23: agents.v1.CancelStreamResponse
-	(*RespondToConfirmationResponse)(nil),   // 24: agents.v1.RespondToConfirmationResponse
-	(*AgentStreamEvent)(nil),                // 25: agents.v1.AgentStreamEvent
-	(*StreamSendMessageResponse)(nil),       // 26: agents.v1.StreamSendMessageResponse
-	(*RerunFromMessageResponse)(nil),        // 27: agents.v1.RerunFromMessageResponse
-	(*SubscribeToRunResponse)(nil),          // 28: agents.v1.SubscribeToRunResponse
-	(*StreamReplyStartEvent)(nil),           // 29: agents.v1.StreamReplyStartEvent
-	(*StreamModelCallStartEvent)(nil),       // 30: agents.v1.StreamModelCallStartEvent
-	(*StreamModelCallEndEvent)(nil),         // 31: agents.v1.StreamModelCallEndEvent
-	(*StreamTextBlockStartEvent)(nil),       // 32: agents.v1.StreamTextBlockStartEvent
-	(*StreamTextBlockDeltaEvent)(nil),       // 33: agents.v1.StreamTextBlockDeltaEvent
-	(*StreamTextBlockEndEvent)(nil),         // 34: agents.v1.StreamTextBlockEndEvent
-	(*StreamThinkingBlockStartEvent)(nil),   // 35: agents.v1.StreamThinkingBlockStartEvent
-	(*StreamThinkingBlockDeltaEvent)(nil),   // 36: agents.v1.StreamThinkingBlockDeltaEvent
-	(*StreamThinkingBlockEndEvent)(nil),     // 37: agents.v1.StreamThinkingBlockEndEvent
-	(*StreamToolCallStartEvent)(nil),        // 38: agents.v1.StreamToolCallStartEvent
-	(*StreamToolCallDeltaEvent)(nil),        // 39: agents.v1.StreamToolCallDeltaEvent
-	(*StreamToolCallEndEvent)(nil),          // 40: agents.v1.StreamToolCallEndEvent
-	(*StreamToolResultStartEvent)(nil),      // 41: agents.v1.StreamToolResultStartEvent
-	(*StreamToolResultDeltaEvent)(nil),      // 42: agents.v1.StreamToolResultDeltaEvent
-	(*StreamToolResultEndEvent)(nil),        // 43: agents.v1.StreamToolResultEndEvent
-	(*StreamExceedMaxItersEvent)(nil),       // 44: agents.v1.StreamExceedMaxItersEvent
-	(*StreamMessageStoredEvent)(nil),        // 45: agents.v1.StreamMessageStoredEvent
-	(*StreamDoneEvent)(nil),                 // 46: agents.v1.StreamDoneEvent
-	(*StreamErrorEvent)(nil),                // 47: agents.v1.StreamErrorEvent
-	(*StreamConfirmationRequiredEvent)(nil), // 48: agents.v1.StreamConfirmationRequiredEvent
-	(*StreamFailoverEvent)(nil),             // 49: agents.v1.StreamFailoverEvent
-	(*MessageInfo)(nil),                     // 50: agents.v1.MessageInfo
+	(UsageScope)(0),                         // 0: agents.v1.UsageScope
+	(*RuntimeSettings)(nil),                 // 1: agents.v1.RuntimeSettings
+	(*GetRuntimeSettingsRequest)(nil),       // 2: agents.v1.GetRuntimeSettingsRequest
+	(*UpdateRuntimeSettingsRequest)(nil),    // 3: agents.v1.UpdateRuntimeSettingsRequest
+	(*GetRuntimeSettingsResponse)(nil),      // 4: agents.v1.GetRuntimeSettingsResponse
+	(*UpdateRuntimeSettingsResponse)(nil),   // 5: agents.v1.UpdateRuntimeSettingsResponse
+	(*RegenerateImageRequest)(nil),          // 6: agents.v1.RegenerateImageRequest
+	(*RegenerateImageResponse)(nil),         // 7: agents.v1.RegenerateImageResponse
+	(*GetUsageStatsRequest)(nil),            // 8: agents.v1.GetUsageStatsRequest
+	(*GetUsageStatsResponse)(nil),           // 9: agents.v1.GetUsageStatsResponse
+	(*DailyUsage)(nil),                      // 10: agents.v1.DailyUsage
+	(*ModelUsage)(nil),                      // 11: agents.v1.ModelUsage
+	(*AgentUsageInfo)(nil),                  // 12: agents.v1.AgentUsageInfo
+	(*ToolUsage)(nil),                       // 13: agents.v1.ToolUsage
+	(*ProviderKeyUsage)(nil),                // 14: agents.v1.ProviderKeyUsage
+	(*CronTaskUsage)(nil),                   // 15: agents.v1.CronTaskUsage
+	(*SendMessageRequest)(nil),              // 16: agents.v1.SendMessageRequest
+	(*RerunFromMessageRequest)(nil),         // 17: agents.v1.RerunFromMessageRequest
+	(*StreamSendMessageRequest)(nil),        // 18: agents.v1.StreamSendMessageRequest
+	(*ChatChannelContext)(nil),              // 19: agents.v1.ChatChannelContext
+	(*SendMessageResponse)(nil),             // 20: agents.v1.SendMessageResponse
+	(*RespondToConfirmationRequest)(nil),    // 21: agents.v1.RespondToConfirmationRequest
+	(*SubscribeToRunRequest)(nil),           // 22: agents.v1.SubscribeToRunRequest
+	(*CancelStreamRequest)(nil),             // 23: agents.v1.CancelStreamRequest
+	(*CancelStreamResponse)(nil),            // 24: agents.v1.CancelStreamResponse
+	(*RespondToConfirmationResponse)(nil),   // 25: agents.v1.RespondToConfirmationResponse
+	(*AgentStreamEvent)(nil),                // 26: agents.v1.AgentStreamEvent
+	(*StreamSendMessageResponse)(nil),       // 27: agents.v1.StreamSendMessageResponse
+	(*RerunFromMessageResponse)(nil),        // 28: agents.v1.RerunFromMessageResponse
+	(*SubscribeToRunResponse)(nil),          // 29: agents.v1.SubscribeToRunResponse
+	(*StreamReplyStartEvent)(nil),           // 30: agents.v1.StreamReplyStartEvent
+	(*StreamModelCallStartEvent)(nil),       // 31: agents.v1.StreamModelCallStartEvent
+	(*StreamModelCallEndEvent)(nil),         // 32: agents.v1.StreamModelCallEndEvent
+	(*StreamTextBlockStartEvent)(nil),       // 33: agents.v1.StreamTextBlockStartEvent
+	(*StreamTextBlockDeltaEvent)(nil),       // 34: agents.v1.StreamTextBlockDeltaEvent
+	(*StreamTextBlockEndEvent)(nil),         // 35: agents.v1.StreamTextBlockEndEvent
+	(*StreamThinkingBlockStartEvent)(nil),   // 36: agents.v1.StreamThinkingBlockStartEvent
+	(*StreamThinkingBlockDeltaEvent)(nil),   // 37: agents.v1.StreamThinkingBlockDeltaEvent
+	(*StreamThinkingBlockEndEvent)(nil),     // 38: agents.v1.StreamThinkingBlockEndEvent
+	(*StreamToolCallStartEvent)(nil),        // 39: agents.v1.StreamToolCallStartEvent
+	(*StreamToolCallDeltaEvent)(nil),        // 40: agents.v1.StreamToolCallDeltaEvent
+	(*StreamToolCallEndEvent)(nil),          // 41: agents.v1.StreamToolCallEndEvent
+	(*StreamToolResultStartEvent)(nil),      // 42: agents.v1.StreamToolResultStartEvent
+	(*StreamToolResultDeltaEvent)(nil),      // 43: agents.v1.StreamToolResultDeltaEvent
+	(*StreamToolResultEndEvent)(nil),        // 44: agents.v1.StreamToolResultEndEvent
+	(*StreamExceedMaxItersEvent)(nil),       // 45: agents.v1.StreamExceedMaxItersEvent
+	(*StreamMessageStoredEvent)(nil),        // 46: agents.v1.StreamMessageStoredEvent
+	(*StreamDoneEvent)(nil),                 // 47: agents.v1.StreamDoneEvent
+	(*StreamErrorEvent)(nil),                // 48: agents.v1.StreamErrorEvent
+	(*StreamConfirmationRequiredEvent)(nil), // 49: agents.v1.StreamConfirmationRequiredEvent
+	(*StreamFailoverEvent)(nil),             // 50: agents.v1.StreamFailoverEvent
+	(*MessageInfo)(nil),                     // 51: agents.v1.MessageInfo
 }
 var file_agents_v1_runtime_proto_depIdxs = []int32{
-	0,  // 0: agents.v1.UpdateRuntimeSettingsRequest.settings:type_name -> agents.v1.RuntimeSettings
-	0,  // 1: agents.v1.GetRuntimeSettingsResponse.settings:type_name -> agents.v1.RuntimeSettings
-	0,  // 2: agents.v1.UpdateRuntimeSettingsResponse.settings:type_name -> agents.v1.RuntimeSettings
-	9,  // 3: agents.v1.GetUsageStatsResponse.daily_usage:type_name -> agents.v1.DailyUsage
-	10, // 4: agents.v1.GetUsageStatsResponse.model_usage:type_name -> agents.v1.ModelUsage
-	11, // 5: agents.v1.GetUsageStatsResponse.agent_usage:type_name -> agents.v1.AgentUsageInfo
-	12, // 6: agents.v1.GetUsageStatsResponse.tool_usage:type_name -> agents.v1.ToolUsage
-	13, // 7: agents.v1.GetUsageStatsResponse.provider_key_usage:type_name -> agents.v1.ProviderKeyUsage
-	14, // 8: agents.v1.GetUsageStatsResponse.cron_usage:type_name -> agents.v1.CronTaskUsage
-	18, // 9: agents.v1.SendMessageRequest.chat_context:type_name -> agents.v1.ChatChannelContext
-	18, // 10: agents.v1.StreamSendMessageRequest.chat_context:type_name -> agents.v1.ChatChannelContext
-	50, // 11: agents.v1.SendMessageResponse.user_message:type_name -> agents.v1.MessageInfo
-	50, // 12: agents.v1.SendMessageResponse.assistant_message:type_name -> agents.v1.MessageInfo
-	29, // 13: agents.v1.AgentStreamEvent.reply_start:type_name -> agents.v1.StreamReplyStartEvent
-	30, // 14: agents.v1.AgentStreamEvent.model_call_start:type_name -> agents.v1.StreamModelCallStartEvent
-	31, // 15: agents.v1.AgentStreamEvent.model_call_end:type_name -> agents.v1.StreamModelCallEndEvent
-	32, // 16: agents.v1.AgentStreamEvent.text_block_start:type_name -> agents.v1.StreamTextBlockStartEvent
-	33, // 17: agents.v1.AgentStreamEvent.text_block_delta:type_name -> agents.v1.StreamTextBlockDeltaEvent
-	34, // 18: agents.v1.AgentStreamEvent.text_block_end:type_name -> agents.v1.StreamTextBlockEndEvent
-	35, // 19: agents.v1.AgentStreamEvent.thinking_block_start:type_name -> agents.v1.StreamThinkingBlockStartEvent
-	36, // 20: agents.v1.AgentStreamEvent.thinking_block_delta:type_name -> agents.v1.StreamThinkingBlockDeltaEvent
-	37, // 21: agents.v1.AgentStreamEvent.thinking_block_end:type_name -> agents.v1.StreamThinkingBlockEndEvent
-	38, // 22: agents.v1.AgentStreamEvent.tool_call_start:type_name -> agents.v1.StreamToolCallStartEvent
-	39, // 23: agents.v1.AgentStreamEvent.tool_call_delta:type_name -> agents.v1.StreamToolCallDeltaEvent
-	40, // 24: agents.v1.AgentStreamEvent.tool_call_end:type_name -> agents.v1.StreamToolCallEndEvent
-	41, // 25: agents.v1.AgentStreamEvent.tool_result_start:type_name -> agents.v1.StreamToolResultStartEvent
-	42, // 26: agents.v1.AgentStreamEvent.tool_result_delta:type_name -> agents.v1.StreamToolResultDeltaEvent
-	43, // 27: agents.v1.AgentStreamEvent.tool_result_end:type_name -> agents.v1.StreamToolResultEndEvent
-	48, // 28: agents.v1.AgentStreamEvent.confirmation_required:type_name -> agents.v1.StreamConfirmationRequiredEvent
-	49, // 29: agents.v1.AgentStreamEvent.failover:type_name -> agents.v1.StreamFailoverEvent
-	44, // 30: agents.v1.AgentStreamEvent.exceed_max_iters:type_name -> agents.v1.StreamExceedMaxItersEvent
-	45, // 31: agents.v1.AgentStreamEvent.message_stored:type_name -> agents.v1.StreamMessageStoredEvent
-	46, // 32: agents.v1.AgentStreamEvent.done:type_name -> agents.v1.StreamDoneEvent
-	47, // 33: agents.v1.AgentStreamEvent.error:type_name -> agents.v1.StreamErrorEvent
-	25, // 34: agents.v1.StreamSendMessageResponse.event:type_name -> agents.v1.AgentStreamEvent
-	25, // 35: agents.v1.RerunFromMessageResponse.event:type_name -> agents.v1.AgentStreamEvent
-	25, // 36: agents.v1.SubscribeToRunResponse.event:type_name -> agents.v1.AgentStreamEvent
-	50, // 37: agents.v1.StreamMessageStoredEvent.message:type_name -> agents.v1.MessageInfo
-	50, // 38: agents.v1.StreamDoneEvent.assistant_message:type_name -> agents.v1.MessageInfo
-	15, // 39: agents.v1.RuntimeService.SendMessage:input_type -> agents.v1.SendMessageRequest
-	17, // 40: agents.v1.RuntimeService.StreamSendMessage:input_type -> agents.v1.StreamSendMessageRequest
-	16, // 41: agents.v1.RuntimeService.RerunFromMessage:input_type -> agents.v1.RerunFromMessageRequest
-	21, // 42: agents.v1.RuntimeService.SubscribeToRun:input_type -> agents.v1.SubscribeToRunRequest
-	22, // 43: agents.v1.RuntimeService.CancelStream:input_type -> agents.v1.CancelStreamRequest
-	20, // 44: agents.v1.RuntimeService.RespondToConfirmation:input_type -> agents.v1.RespondToConfirmationRequest
-	7,  // 45: agents.v1.RuntimeService.GetUsageStats:input_type -> agents.v1.GetUsageStatsRequest
-	5,  // 46: agents.v1.RuntimeService.RegenerateImage:input_type -> agents.v1.RegenerateImageRequest
-	1,  // 47: agents.v1.RuntimeSettingsService.GetRuntimeSettings:input_type -> agents.v1.GetRuntimeSettingsRequest
-	2,  // 48: agents.v1.RuntimeSettingsService.UpdateRuntimeSettings:input_type -> agents.v1.UpdateRuntimeSettingsRequest
-	19, // 49: agents.v1.RuntimeService.SendMessage:output_type -> agents.v1.SendMessageResponse
-	26, // 50: agents.v1.RuntimeService.StreamSendMessage:output_type -> agents.v1.StreamSendMessageResponse
-	27, // 51: agents.v1.RuntimeService.RerunFromMessage:output_type -> agents.v1.RerunFromMessageResponse
-	28, // 52: agents.v1.RuntimeService.SubscribeToRun:output_type -> agents.v1.SubscribeToRunResponse
-	23, // 53: agents.v1.RuntimeService.CancelStream:output_type -> agents.v1.CancelStreamResponse
-	24, // 54: agents.v1.RuntimeService.RespondToConfirmation:output_type -> agents.v1.RespondToConfirmationResponse
-	8,  // 55: agents.v1.RuntimeService.GetUsageStats:output_type -> agents.v1.GetUsageStatsResponse
-	6,  // 56: agents.v1.RuntimeService.RegenerateImage:output_type -> agents.v1.RegenerateImageResponse
-	3,  // 57: agents.v1.RuntimeSettingsService.GetRuntimeSettings:output_type -> agents.v1.GetRuntimeSettingsResponse
-	4,  // 58: agents.v1.RuntimeSettingsService.UpdateRuntimeSettings:output_type -> agents.v1.UpdateRuntimeSettingsResponse
-	49, // [49:59] is the sub-list for method output_type
-	39, // [39:49] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	1,  // 0: agents.v1.UpdateRuntimeSettingsRequest.settings:type_name -> agents.v1.RuntimeSettings
+	1,  // 1: agents.v1.GetRuntimeSettingsResponse.settings:type_name -> agents.v1.RuntimeSettings
+	1,  // 2: agents.v1.UpdateRuntimeSettingsResponse.settings:type_name -> agents.v1.RuntimeSettings
+	0,  // 3: agents.v1.GetUsageStatsRequest.scope:type_name -> agents.v1.UsageScope
+	10, // 4: agents.v1.GetUsageStatsResponse.daily_usage:type_name -> agents.v1.DailyUsage
+	11, // 5: agents.v1.GetUsageStatsResponse.model_usage:type_name -> agents.v1.ModelUsage
+	12, // 6: agents.v1.GetUsageStatsResponse.agent_usage:type_name -> agents.v1.AgentUsageInfo
+	13, // 7: agents.v1.GetUsageStatsResponse.tool_usage:type_name -> agents.v1.ToolUsage
+	14, // 8: agents.v1.GetUsageStatsResponse.provider_key_usage:type_name -> agents.v1.ProviderKeyUsage
+	15, // 9: agents.v1.GetUsageStatsResponse.cron_usage:type_name -> agents.v1.CronTaskUsage
+	19, // 10: agents.v1.SendMessageRequest.chat_context:type_name -> agents.v1.ChatChannelContext
+	19, // 11: agents.v1.StreamSendMessageRequest.chat_context:type_name -> agents.v1.ChatChannelContext
+	51, // 12: agents.v1.SendMessageResponse.user_message:type_name -> agents.v1.MessageInfo
+	51, // 13: agents.v1.SendMessageResponse.assistant_message:type_name -> agents.v1.MessageInfo
+	30, // 14: agents.v1.AgentStreamEvent.reply_start:type_name -> agents.v1.StreamReplyStartEvent
+	31, // 15: agents.v1.AgentStreamEvent.model_call_start:type_name -> agents.v1.StreamModelCallStartEvent
+	32, // 16: agents.v1.AgentStreamEvent.model_call_end:type_name -> agents.v1.StreamModelCallEndEvent
+	33, // 17: agents.v1.AgentStreamEvent.text_block_start:type_name -> agents.v1.StreamTextBlockStartEvent
+	34, // 18: agents.v1.AgentStreamEvent.text_block_delta:type_name -> agents.v1.StreamTextBlockDeltaEvent
+	35, // 19: agents.v1.AgentStreamEvent.text_block_end:type_name -> agents.v1.StreamTextBlockEndEvent
+	36, // 20: agents.v1.AgentStreamEvent.thinking_block_start:type_name -> agents.v1.StreamThinkingBlockStartEvent
+	37, // 21: agents.v1.AgentStreamEvent.thinking_block_delta:type_name -> agents.v1.StreamThinkingBlockDeltaEvent
+	38, // 22: agents.v1.AgentStreamEvent.thinking_block_end:type_name -> agents.v1.StreamThinkingBlockEndEvent
+	39, // 23: agents.v1.AgentStreamEvent.tool_call_start:type_name -> agents.v1.StreamToolCallStartEvent
+	40, // 24: agents.v1.AgentStreamEvent.tool_call_delta:type_name -> agents.v1.StreamToolCallDeltaEvent
+	41, // 25: agents.v1.AgentStreamEvent.tool_call_end:type_name -> agents.v1.StreamToolCallEndEvent
+	42, // 26: agents.v1.AgentStreamEvent.tool_result_start:type_name -> agents.v1.StreamToolResultStartEvent
+	43, // 27: agents.v1.AgentStreamEvent.tool_result_delta:type_name -> agents.v1.StreamToolResultDeltaEvent
+	44, // 28: agents.v1.AgentStreamEvent.tool_result_end:type_name -> agents.v1.StreamToolResultEndEvent
+	49, // 29: agents.v1.AgentStreamEvent.confirmation_required:type_name -> agents.v1.StreamConfirmationRequiredEvent
+	50, // 30: agents.v1.AgentStreamEvent.failover:type_name -> agents.v1.StreamFailoverEvent
+	45, // 31: agents.v1.AgentStreamEvent.exceed_max_iters:type_name -> agents.v1.StreamExceedMaxItersEvent
+	46, // 32: agents.v1.AgentStreamEvent.message_stored:type_name -> agents.v1.StreamMessageStoredEvent
+	47, // 33: agents.v1.AgentStreamEvent.done:type_name -> agents.v1.StreamDoneEvent
+	48, // 34: agents.v1.AgentStreamEvent.error:type_name -> agents.v1.StreamErrorEvent
+	26, // 35: agents.v1.StreamSendMessageResponse.event:type_name -> agents.v1.AgentStreamEvent
+	26, // 36: agents.v1.RerunFromMessageResponse.event:type_name -> agents.v1.AgentStreamEvent
+	26, // 37: agents.v1.SubscribeToRunResponse.event:type_name -> agents.v1.AgentStreamEvent
+	51, // 38: agents.v1.StreamMessageStoredEvent.message:type_name -> agents.v1.MessageInfo
+	51, // 39: agents.v1.StreamDoneEvent.assistant_message:type_name -> agents.v1.MessageInfo
+	16, // 40: agents.v1.RuntimeService.SendMessage:input_type -> agents.v1.SendMessageRequest
+	18, // 41: agents.v1.RuntimeService.StreamSendMessage:input_type -> agents.v1.StreamSendMessageRequest
+	17, // 42: agents.v1.RuntimeService.RerunFromMessage:input_type -> agents.v1.RerunFromMessageRequest
+	22, // 43: agents.v1.RuntimeService.SubscribeToRun:input_type -> agents.v1.SubscribeToRunRequest
+	23, // 44: agents.v1.RuntimeService.CancelStream:input_type -> agents.v1.CancelStreamRequest
+	21, // 45: agents.v1.RuntimeService.RespondToConfirmation:input_type -> agents.v1.RespondToConfirmationRequest
+	8,  // 46: agents.v1.RuntimeService.GetUsageStats:input_type -> agents.v1.GetUsageStatsRequest
+	6,  // 47: agents.v1.RuntimeService.RegenerateImage:input_type -> agents.v1.RegenerateImageRequest
+	2,  // 48: agents.v1.RuntimeSettingsService.GetRuntimeSettings:input_type -> agents.v1.GetRuntimeSettingsRequest
+	3,  // 49: agents.v1.RuntimeSettingsService.UpdateRuntimeSettings:input_type -> agents.v1.UpdateRuntimeSettingsRequest
+	20, // 50: agents.v1.RuntimeService.SendMessage:output_type -> agents.v1.SendMessageResponse
+	27, // 51: agents.v1.RuntimeService.StreamSendMessage:output_type -> agents.v1.StreamSendMessageResponse
+	28, // 52: agents.v1.RuntimeService.RerunFromMessage:output_type -> agents.v1.RerunFromMessageResponse
+	29, // 53: agents.v1.RuntimeService.SubscribeToRun:output_type -> agents.v1.SubscribeToRunResponse
+	24, // 54: agents.v1.RuntimeService.CancelStream:output_type -> agents.v1.CancelStreamResponse
+	25, // 55: agents.v1.RuntimeService.RespondToConfirmation:output_type -> agents.v1.RespondToConfirmationResponse
+	9,  // 56: agents.v1.RuntimeService.GetUsageStats:output_type -> agents.v1.GetUsageStatsResponse
+	7,  // 57: agents.v1.RuntimeService.RegenerateImage:output_type -> agents.v1.RegenerateImageResponse
+	4,  // 58: agents.v1.RuntimeSettingsService.GetRuntimeSettings:output_type -> agents.v1.GetRuntimeSettingsResponse
+	5,  // 59: agents.v1.RuntimeSettingsService.UpdateRuntimeSettings:output_type -> agents.v1.UpdateRuntimeSettingsResponse
+	50, // [50:60] is the sub-list for method output_type
+	40, // [40:50] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_agents_v1_runtime_proto_init() }
@@ -4435,13 +4504,14 @@ func file_agents_v1_runtime_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agents_v1_runtime_proto_rawDesc), len(file_agents_v1_runtime_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
 		GoTypes:           file_agents_v1_runtime_proto_goTypes,
 		DependencyIndexes: file_agents_v1_runtime_proto_depIdxs,
+		EnumInfos:         file_agents_v1_runtime_proto_enumTypes,
 		MessageInfos:      file_agents_v1_runtime_proto_msgTypes,
 	}.Build()
 	File_agents_v1_runtime_proto = out.File

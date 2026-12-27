@@ -26,7 +26,7 @@ Someone leaves the company. The notes they kept private stay private. Removing t
 
 ## What you do control
 
-You set the starting point for new content through default permissions on the Default Permissions admin page. If your organization wants new notes to open to everyone by default, you set that. If you want everything to start locked down, you set that instead. Members can still change the setting on their own items.
+You set the starting point for new content through default permissions on the Default permissions admin page. If your organization wants new notes to open to everyone by default, you set that. If you want everything to start locked down, you set that instead. Members can still change the setting on their own items.
 
 You decide who is in the org and what role they hold on the [Members](/docs/administration/access/members/) page. You bundle people into [groups](/docs/administration/access/teams-and-groups/) so that granting access stays simple.
 

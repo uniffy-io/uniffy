@@ -1,8 +1,8 @@
 /** Chips and a regenerate menu on a generated image, driven by `tool_meta`. */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowsClockwise, CaretDown, Image as ImageIcon } from "@phosphor-icons/react";
-import { popoverShellClass } from "@/components/ui/popover";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { cn } from "@/shared/utils/cn";
 import { useAppSelector } from "@/app/hooks";
 import { runtimeApi } from "@/features/agents/api/runtimeApi";
@@ -43,6 +43,7 @@ export function GeneratedImageCard({
   const organizationId = useAppSelector((s) => s.auth.currentOrganizationId ?? "");
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const chips = [
     meta.params.aspect_ratio,
@@ -84,8 +85,9 @@ export function GeneratedImageCard({
         {chips.length > 0 ? chips.join(" · ") : meta.model}
       </span>
       {presets.length > 0 && (
-        <div className="relative">
+        <>
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => setOpen((v) => !v)}
             disabled={pending}
@@ -101,23 +103,20 @@ export function GeneratedImageCard({
             {pending ? "Regenerating..." : "Regenerate with..."}
             <CaretDown size={9} />
           </button>
-          {open && (
-            <div
-              className={cn(popoverShellClass, "absolute left-0 top-full z-50 mt-1 min-w-52 p-1")}
-            >
-              {presets.map(({ label, patch }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => void regenerate(patch)}
-                  className="block w-full rounded-md px-2 py-1.5 text-left text-xs text-foreground hover:bg-muted transition-colors"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+          <ActionMenu
+            open={open}
+            onClose={() => setOpen(false)}
+            triggerRef={triggerRef}
+            label="Regenerate with"
+            align="left"
+          >
+            {presets.map(({ label, patch }) => (
+              <ActionMenuItem key={label} onClick={() => void regenerate(patch)}>
+                {label}
+              </ActionMenuItem>
+            ))}
+          </ActionMenu>
+        </>
       )}
     </div>
   );

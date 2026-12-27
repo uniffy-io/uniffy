@@ -1,22 +1,12 @@
 import { useState, useMemo, useEffect } from "react";
-import {
-  Lightning,
-  PencilSimple,
-  Trash,
-  Plus,
-  Clock,
-  CheckCircle,
-  Circle,
-  Play,
-  Flag,
-} from "@phosphor-icons/react";
+import { Plus } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { cn } from "@/shared/utils/cn";
+import { EmptyCard, SettingGroup } from "@/components/ui/settings";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { formatDateShort } from "@/shared/utils/dateFormatting";
 import { selectSprintsForProject } from "@/features/projects/store/sprintsSlice";
 import {
@@ -27,6 +17,7 @@ import {
   startSprint,
   completeSprint,
 } from "@/features/projects/store/sprintsThunks";
+import { RowActions } from "@/features/projects/components/settings/RowActions";
 import type { Project, Sprint } from "@/features/projects/types";
 
 interface SprintsSectionProps {
@@ -44,12 +35,10 @@ export function SprintsSection({ project }: SprintsSectionProps) {
   const [startTarget, setStartTarget] = useState<Sprint | null>(null);
   const [completeTarget, setCompleteTarget] = useState<Sprint | null>(null);
 
-  // Ensure sprints are loaded
   useEffect(() => {
     dispatch(fetchSprints(project.id));
   }, [dispatch, project.id]);
 
-  // Partition sprints by status for display
   const { activeSprint, plannedSprints, closedSprints } = useMemo(() => {
     const active = sprints.find((s) => s.status === "active") ?? null;
     const planned = sprints.filter((s) => s.status === "planned");
@@ -58,27 +47,17 @@ export function SprintsSection({ project }: SprintsSectionProps) {
   }, [sprints]);
 
   return (
-    <div className="space-y-8">
-      {/* Section Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground mb-2 flex items-center gap-3">
-          <Lightning size={24} weight="duotone" className="text-primary shrink-0" />
-          Sprints
-        </h1>
-        <p className="text-muted-foreground">
-          Sprints are time-boxed work cycles. Create sprints here and use the Backlog view to plan,
-          start, and complete them.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Sprints">
+        <Button size="md" disabled={isCreating} onClick={() => setIsCreating(true)}>
+          <Plus size={16} />
+          New sprint
+        </Button>
+      </PageHeader>
 
-      {/* Active Sprint */}
       {activeSprint && (
-        <section className="space-y-4">
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-            <CheckCircle size={18} weight="fill" className="text-green-500" />
-            Active Sprint
-          </h2>
-          <div className="rounded-xl bg-surface p-4 shadow-edge md:p-6">
+        <PageSection title="Active sprint">
+          <SettingGroup>
             <SprintRow
               sprint={activeSprint}
               isEditing={editingId === activeSprint.id}
@@ -89,79 +68,51 @@ export function SprintsSection({ project }: SprintsSectionProps) {
               projectId={project.id}
               hasActiveSprint={true}
             />
-          </div>
-        </section>
+          </SettingGroup>
+        </PageSection>
       )}
 
-      {/* Planned Sprints */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-            <Circle size={18} weight="duotone" className="text-muted-foreground" />
-            Planned Sprints
-            {plannedSprints.length > 0 && (
-              <span className="text-xs font-normal text-muted-foreground">
-                ({plannedSprints.length})
-              </span>
+      <PageSection title="Planned sprints" count={plannedSprints.length}>
+        {plannedSprints.length === 0 && !isCreating ? (
+          <EmptyCard title="No planned sprints" />
+        ) : (
+          <SettingGroup>
+            {plannedSprints.map((sprint) => (
+              <SprintRow
+                key={sprint.id}
+                sprint={sprint}
+                isEditing={editingId === sprint.id}
+                onStartEdit={() => setEditingId(sprint.id)}
+                onEndEdit={() => setEditingId(null)}
+                onDelete={() => setDeleteTarget(sprint)}
+                onStart={() => setStartTarget(sprint)}
+                projectId={project.id}
+                hasActiveSprint={!!activeSprint}
+              />
+            ))}
+            {isCreating && (
+              <CreateSprintInline
+                projectId={project.id}
+                onCancel={() => setIsCreating(false)}
+                onCreated={() => setIsCreating(false)}
+              />
             )}
-          </h2>
-        </div>
-        <div className="space-y-2 rounded-xl bg-surface p-4 shadow-edge md:p-6">
-          {plannedSprints.length === 0 && !isCreating && (
-            <p className="text-sm text-muted-foreground">No planned sprints. Create one below.</p>
-          )}
-          {plannedSprints.map((sprint) => (
-            <SprintRow
-              key={sprint.id}
-              sprint={sprint}
-              isEditing={editingId === sprint.id}
-              onStartEdit={() => setEditingId(sprint.id)}
-              onEndEdit={() => setEditingId(null)}
-              onDelete={() => setDeleteTarget(sprint)}
-              onStart={() => setStartTarget(sprint)}
-              projectId={project.id}
-              hasActiveSprint={!!activeSprint}
-            />
-          ))}
+          </SettingGroup>
+        )}
+      </PageSection>
 
-          {isCreating ? (
-            <CreateSprintInline
-              projectId={project.id}
-              onCancel={() => setIsCreating(false)}
-              onCreated={() => setIsCreating(false)}
-            />
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-dashed text-muted-foreground"
-              onClick={() => setIsCreating(true)}
-            >
-              <Plus size={14} className="mr-2" />
-              New Sprint
-            </Button>
-          )}
-        </div>
-      </section>
-
-      {/* Closed Sprints (collapsible) */}
       {closedSprints.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-              <Clock size={18} weight="duotone" className="text-muted-foreground" />
-              Closed Sprints
-              <span className="text-xs font-normal text-muted-foreground">
-                ({closedSprints.length})
-              </span>
-            </h2>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Show</span>
-              <ToggleSwitch enabled={showClosed} onChange={setShowClosed} size="sm" />
-            </div>
-          </div>
+        <PageSection
+          title="Closed sprints"
+          count={closedSprints.length}
+          actions={
+            <Button variant="ghost" size="md" onClick={() => setShowClosed(!showClosed)}>
+              {showClosed ? "Hide" : "Show"}
+            </Button>
+          }
+        >
           {showClosed && (
-            <div className="space-y-2 rounded-xl bg-surface p-4 shadow-edge md:p-6">
+            <SettingGroup>
               {closedSprints.map((sprint) => (
                 <SprintRow
                   key={sprint.id}
@@ -175,12 +126,11 @@ export function SprintsSection({ project }: SprintsSectionProps) {
                   readOnly
                 />
               ))}
-            </div>
+            </SettingGroup>
           )}
-        </section>
+        </PageSection>
       )}
 
-      {/* Delete Confirmation */}
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
@@ -189,17 +139,16 @@ export function SprintsSection({ project }: SprintsSectionProps) {
           await dispatch(deleteSprint({ sprintId: deleteTarget.id, projectId: project.id }));
           setDeleteTarget(null);
         }}
-        title="Delete Sprint"
+        title="Delete sprint"
         message={
           deleteTarget
             ? `Are you sure you want to delete "${deleteTarget.name}"? All ${deleteTarget.taskCount} task${deleteTarget.taskCount === 1 ? "" : "s"} in this sprint will be moved back to the backlog.`
             : ""
         }
-        confirmLabel="Delete Sprint"
+        confirmLabel="Delete sprint"
         variant="danger"
       />
 
-      {/* Start Sprint Confirmation */}
       <ConfirmDialog
         isOpen={!!startTarget}
         onClose={() => setStartTarget(null)}
@@ -214,16 +163,15 @@ export function SprintsSection({ project }: SprintsSectionProps) {
           );
           setStartTarget(null);
         }}
-        title="Start Sprint"
+        title="Start sprint"
         message={
           startTarget
             ? `Start "${startTarget.name}"? This will make it the active sprint for the project. Only one sprint can be active at a time.`
             : ""
         }
-        confirmLabel="Start Sprint"
+        confirmLabel="Start sprint"
       />
 
-      {/* Complete Sprint Confirmation */}
       <ConfirmDialog
         isOpen={!!completeTarget}
         onClose={() => setCompleteTarget(null)}
@@ -232,7 +180,7 @@ export function SprintsSection({ project }: SprintsSectionProps) {
           await dispatch(completeSprint(completeTarget.id));
           setCompleteTarget(null);
         }}
-        title="Complete Sprint"
+        title="Complete sprint"
         message={
           completeTarget
             ? `Mark "${completeTarget.name}" as complete? ${
@@ -242,9 +190,9 @@ export function SprintsSection({ project }: SprintsSectionProps) {
               }`
             : ""
         }
-        confirmLabel="Complete Sprint"
+        confirmLabel="Complete sprint"
       />
-    </div>
+    </PageContainer>
   );
 }
 
@@ -311,119 +259,118 @@ function SprintRow({
 
   if (isEditing) {
     return (
-      <div className="p-3 rounded-lg border border-primary/30 bg-background space-y-3">
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Sprint name"
-          autoFocus
+      <div className="space-y-4 p-4 md:px-5">
+        <SprintFields
+          name={name}
+          onNameChange={setName}
+          goal={goal}
+          onGoalChange={setGoal}
+          startDate={startDate}
+          onStartDateChange={setStartDate}
+          endDate={endDate}
+          onEndDateChange={setEndDate}
         />
-        <Input
-          value={goal}
-          onChange={(e) => setGoal(e.target.value)}
-          placeholder="Sprint goal (optional)"
-        />
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">
-              Start date
-            </label>
-            <DatePicker value={startDate} onChange={setStartDate} />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">End date</label>
-            <DatePicker value={endDate} onChange={setEndDate} />
-          </div>
-        </div>
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="ghost" onClick={onEndEdit} disabled={isSaving}>
+          <Button size="md" variant="ghost" onClick={onEndEdit} disabled={isSaving}>
             Cancel
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={!name.trim() || isSaving}>
-            {isSaving ? "Saving..." : "Save"}
+          <Button size="md" onClick={handleSave} disabled={!name.trim()} loading={isSaving}>
+            Save
           </Button>
         </div>
       </div>
     );
   }
 
-  const completionPct =
-    sprint.taskCount > 0 ? Math.round((sprint.completedTaskCount / sprint.taskCount) * 100) : 0;
-
   return (
-    <div className="group flex items-center gap-3 p-3 rounded-lg border border-transparent hover:bg-muted/40 transition-colors">
-      <StatusBadge status={sprint.status} />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-foreground truncate">{sprint.name}</span>
-          <span className="text-xs text-muted-foreground">
-            {sprint.completedTaskCount}/{sprint.taskCount}
-            {sprint.taskCount > 0 && ` (${completionPct}%)`}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-          {sprint.startDate && sprint.endDate ? (
-            <span>
-              {formatDateShort(sprint.startDate)} - {formatDateShort(sprint.endDate)}
-            </span>
-          ) : (
-            <span className="italic">No dates set</span>
-          )}
-          {sprint.goal && (
-            <>
-              <span>&middot;</span>
-              <span className="truncate">{sprint.goal}</span>
-            </>
-          )}
+    <div className="flex items-center gap-3 px-4 py-3 md:px-5">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium text-foreground">{sprint.name}</div>
+        <div className="mt-0.5 line-clamp-2 text-sm text-muted-foreground sm:line-clamp-1">
+          {[
+            `${sprint.completedTaskCount} of ${sprint.taskCount} done`,
+            sprint.startDate && sprint.endDate
+              ? `${formatDateShort(sprint.startDate)} - ${formatDateShort(sprint.endDate)}`
+              : "No dates",
+            sprint.goal,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </div>
       </div>
 
-      {/* Primary state-transition action (always visible) */}
+      <RowActions
+        name={sprint.name}
+        onEdit={readOnly ? undefined : onStartEdit}
+        onDelete={onDelete}
+      />
+
       {sprint.status === "planned" && onStart && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="shrink-0"
-          onClick={onStart}
-          disabled={hasActiveSprint}
-          title={hasActiveSprint ? "Complete the active sprint first" : "Start this sprint"}
-        >
-          <Play size={12} weight="fill" className="mr-1" />
-          Start
-        </Button>
+        <span title={hasActiveSprint ? "Complete the active sprint first" : undefined}>
+          <Button size="md" variant="outline" onClick={onStart} disabled={hasActiveSprint}>
+            Start
+          </Button>
+        </span>
       )}
       {sprint.status === "active" && onComplete && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="shrink-0 border-green-500/30 text-green-600 dark:text-green-400 hover:bg-green-500/10"
-          onClick={onComplete}
-        >
-          <Flag size={12} weight="fill" className="mr-1" />
+        <Button size="md" variant="outline" className="shrink-0" onClick={onComplete}>
           Complete
         </Button>
       )}
+    </div>
+  );
+}
 
-      {/* Secondary actions (hover-visible) */}
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={onStartEdit}
-            className="p-1 text-muted-foreground hover:text-foreground hover:bg-muted rounded"
-            title="Edit"
-          >
-            <PencilSimple size={14} />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onDelete}
-          className="p-1 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded"
-          title="Delete"
-        >
-          <Trash size={14} />
-        </button>
+interface SprintFieldsProps {
+  name: string;
+  onNameChange: (value: string) => void;
+  goal: string;
+  onGoalChange: (value: string) => void;
+  startDate: string;
+  onStartDateChange: (value: string) => void;
+  endDate: string;
+  onEndDateChange: (value: string) => void;
+  onEscape?: () => void;
+}
+
+function SprintFields({
+  name,
+  onNameChange,
+  goal,
+  onGoalChange,
+  startDate,
+  onStartDateChange,
+  endDate,
+  onEndDateChange,
+  onEscape,
+}: SprintFieldsProps) {
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      <Input
+        value={name}
+        onChange={(e) => onNameChange(e.target.value)}
+        aria-label="Sprint name"
+        placeholder="Sprint name"
+        autoFocus
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onEscape?.();
+        }}
+        className="col-span-2 sm:col-span-1"
+      />
+      <Input
+        value={goal}
+        onChange={(e) => onGoalChange(e.target.value)}
+        aria-label="Sprint goal"
+        placeholder="Goal (optional)"
+        className="col-span-2 sm:col-span-1"
+      />
+      <div>
+        <p className="mb-1 text-sm text-muted-foreground">Start date</p>
+        <DatePicker value={startDate} onChange={onStartDateChange} />
+      </div>
+      <div>
+        <p className="mb-1 text-sm text-muted-foreground">End date</p>
+        <DatePicker value={endDate} onChange={onEndDateChange} />
       </div>
     </div>
   );
@@ -463,61 +410,26 @@ function CreateSprintInline({ projectId, onCancel, onCreated }: CreateSprintInli
   };
 
   return (
-    <div className="space-y-3 rounded-xl bg-card p-3 shadow-edge">
-      <Input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Sprint name (e.g. Sprint 1)"
-        autoFocus
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
-        }}
+    <div className="space-y-4 p-4 md:px-5">
+      <SprintFields
+        name={name}
+        onNameChange={setName}
+        goal={goal}
+        onGoalChange={setGoal}
+        startDate={startDate}
+        onStartDateChange={setStartDate}
+        endDate={endDate}
+        onEndDateChange={setEndDate}
+        onEscape={onCancel}
       />
-      <Input
-        value={goal}
-        onChange={(e) => setGoal(e.target.value)}
-        placeholder="Sprint goal (optional)"
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1">Start date</label>
-          <DatePicker value={startDate} onChange={setStartDate} />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1">End date</label>
-          <DatePicker value={endDate} onChange={setEndDate} />
-        </div>
-      </div>
       <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
+        <Button size="md" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button size="sm" onClick={handleCreate} disabled={!name.trim() || isSubmitting}>
-          {isSubmitting ? "Creating..." : "Create Sprint"}
+        <Button size="md" onClick={handleCreate} disabled={!name.trim()} loading={isSubmitting}>
+          Create sprint
         </Button>
       </div>
     </div>
-  );
-}
-
-function StatusBadge({ status }: { status: Sprint["status"] }) {
-  const config = {
-    active: {
-      label: "Active",
-      className: "bg-green-500/10 text-green-600 dark:text-green-400",
-    },
-    planned: { label: "Planned", className: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
-    closed: { label: "Closed", className: "bg-muted text-muted-foreground" },
-  }[status];
-
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium uppercase tracking-wider shrink-0",
-        config.className,
-      )}
-    >
-      {config.label}
-    </span>
   );
 }

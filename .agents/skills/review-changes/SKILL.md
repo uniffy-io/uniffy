@@ -35,6 +35,8 @@ Also scan `.agents/local/scaling-reviews/`, open and resolved (`grep -h '^descri
 
 One subagent per dimension, scaled down for small diffs (a docs-only change does not need a performance pass). Subagents explore and report candidates; they do not judge and they do not fix.
 
+In Claude Code, run the Performance and Consistency explorers on `sonnet`. Security and Correctness explorers stay on the session model, because the judge cannot recover a finding nobody reported.
+
 | Dimension | What to hunt |
 |---|---|
 | Security | the full standard vulnerability sweep first, as if this were any exposed web app: injection of every kind (SQL, command, template, header), SSRF on any URL the server fetches, XSS and unsafe HTML/markdown rendering, path traversal on file and asset routes, authn/authz bypass and privilege escalation, IDOR, CSRF on state-changing routes, open redirects, unsafe deserialization, race conditions with security effect (double-spend, TOCTOU), timing and enumeration leaks, weak or homemade crypto, token/session lifetime and revocation, file upload abuse (type confusion, zip bombs, stored payloads), new dependencies (typosquats, postinstall scripts, telemetry). Then the repo-specific layer on top: every new RPC/route gates inside domain operations; `organization_id` scoping on every query; no org/domain admin content bypass (the hardest rule in `permissions.md`); actor vs target id confusion; secrets through `OrgCipher`/settings stores, never plaintext or shared-key; `except Exception` responds with the literal `"Internal server error"`, never `str(e)`; additions to `PUBLIC_METHODS`; missing cache invalidation after permission or membership mutations (a stale 600s perm cache is a live privilege) |

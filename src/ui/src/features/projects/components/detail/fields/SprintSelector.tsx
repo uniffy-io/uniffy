@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check } from "@phosphor-icons/react";
-import { popoverShellClass } from "@/components/ui/popover";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import type { Sprint } from "@/features/projects/types";
 import { cn } from "@/shared/utils/cn";
 
@@ -20,21 +20,15 @@ export function SprintSelector({
   triggerClassName,
 }: SprintSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const currentSprint = sprints.find((s) => s.id === currentSprintId);
   const activeSprints = sprints.filter((s) => s.status !== "closed");
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isOpen]);
+  const pick = (sprintId: string | null) => {
+    onSelect(sprintId);
+    setIsOpen(false);
+  };
 
   const statusColors: Record<string, string> = {
     active: "text-green-600",
@@ -43,8 +37,9 @@ export function SprintSelector({
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => !disabled && setIsOpen(!isOpen)}
         disabled={disabled}
@@ -59,57 +54,30 @@ export function SprintSelector({
         {currentSprint ? currentSprint.name : "Backlog"}
       </button>
 
-      {isOpen && (
-        <div
-          className={cn(
-            popoverShellClass,
-            "absolute top-full left-0 z-50 mt-1 w-56 py-1 animate-in fade-in-0 zoom-in-95",
-          )}
-        >
-          <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Move to
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              onSelect(null);
-              setIsOpen(false);
-            }}
-            className={cn(
-              "flex w-full items-center justify-between px-3 py-1.5 text-sm transition-colors",
-              !currentSprintId ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted",
-            )}
-          >
-            <span>Backlog</span>
+      <ActionMenu
+        open={isOpen}
+        onClose={() => setIsOpen(false)}
+        triggerRef={triggerRef}
+        label="Move to sprint"
+        align="left"
+        className="w-56"
+      >
+        <div className="max-h-72 overflow-y-auto">
+          <ActionMenuItem onClick={() => pick(null)}>
+            <span className="flex-1">Backlog</span>
             {!currentSprintId && <Check size={14} weight="bold" />}
-          </button>
-          {activeSprints.map((sprint) => {
-            const isActive = sprint.id === currentSprintId;
-            return (
-              <button
-                key={sprint.id}
-                type="button"
-                onClick={() => {
-                  onSelect(sprint.id);
-                  setIsOpen(false);
-                }}
-                className={cn(
-                  "flex w-full items-center justify-between px-3 py-1.5 text-sm transition-colors",
-                  isActive ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted",
-                )}
-              >
-                <div className="flex items-center gap-2">
-                  <span>{sprint.name}</span>
-                  <span className={cn("text-xs", statusColors[sprint.status])}>
-                    {sprint.status}
-                  </span>
-                </div>
-                {isActive && <Check size={14} weight="bold" />}
-              </button>
-            );
-          })}
+          </ActionMenuItem>
+          {activeSprints.map((sprint) => (
+            <ActionMenuItem key={sprint.id} onClick={() => pick(sprint.id)}>
+              <span className="min-w-0 truncate">{sprint.name}</span>
+              <span className={cn("flex-1 text-xs", statusColors[sprint.status])}>
+                {sprint.status}
+              </span>
+              {sprint.id === currentSprintId && <Check size={14} weight="bold" />}
+            </ActionMenuItem>
+          ))}
         </div>
-      )}
-    </div>
+      </ActionMenu>
+    </>
   );
 }

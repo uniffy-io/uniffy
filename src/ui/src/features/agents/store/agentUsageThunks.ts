@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import type { UsageScope } from "@uniffy/proto/agents/v1/runtime_pb";
 import { runtimeApi } from "@/features/agents/api/runtimeApi";
 import type { RootState } from "@/app/store";
 
@@ -95,7 +96,7 @@ export interface UsageStats {
 
 export const fetchUsageStats = createAsyncThunk<
   UsageStats,
-  { days?: number; interval?: string },
+  { scope: UsageScope; days?: number; interval?: string },
   { state: RootState; rejectValue: string }
 >("agentUsage/fetchUsageStats", async (params, { getState, rejectWithValue }) => {
   try {
@@ -106,6 +107,7 @@ export const fetchUsageStats = createAsyncThunk<
       organizationId: orgId,
       days: params.days ?? 30,
       interval: params.interval ?? "1d",
+      scope: params.scope,
     });
 
     return {

@@ -1,10 +1,11 @@
 import { useState, useCallback } from "react";
-import { StackSimple, Check } from "@phosphor-icons/react";
+import { Check } from "@phosphor-icons/react";
 import { useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
+import { SettingGroup, EmptyCard } from "@/components/ui/settings";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { updateProject } from "@/features/projects/store/projectsThunks";
-import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
 import { TASK_TYPES, getTaskTypeConfig } from "@/features/projects/utils/taskTypes";
 import { SYSTEM_FIELD_IDS } from "@/features/projects/types";
 import type { Project, TypeFieldSchema } from "@/features/projects/types";
@@ -94,33 +95,23 @@ export function TaskTypesSection({ project }: TaskTypesSectionProps) {
   );
 
   return (
-    <div className="space-y-8">
-      {/* Section Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground mb-2 flex items-center gap-3">
-          <StackSimple size={24} weight="duotone" className="text-primary shrink-0" />
-          Task Types
-          {saved && (
-            <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
-              <Check size={14} weight="bold" />
-              Saved
-            </span>
-          )}
-        </h1>
-        <p className="text-muted-foreground">
-          Configure which custom fields are shown and required for each task type.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Task types">
+        {saved && (
+          <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+            <Check size={16} weight="bold" />
+            Saved
+          </span>
+        )}
+      </PageHeader>
 
       {customFields.length === 0 ? (
-        <div className="rounded-xl bg-surface p-6 text-center shadow-edge">
-          <p className="text-sm text-muted-foreground">
-            No custom fields defined yet. Create custom fields first to configure type-specific
-            field visibility.
-          </p>
-        </div>
+        <EmptyCard
+          title="No custom fields yet"
+          description="Add custom fields first. Then pick which task types show them."
+        />
       ) : (
-        <div className="space-y-6">
+        <>
           {TASK_TYPES.map((taskType) => {
             const config = getTaskTypeConfig(taskType.value);
             const schema = schemas[taskType.value] || {
@@ -131,62 +122,61 @@ export function TaskTypesSection({ project }: TaskTypesSectionProps) {
             const requiredSet = new Set(schema.requiredFieldIds);
 
             return (
-              <section key={taskType.value} className="space-y-4">
-                <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-                  <TaskTypeIcon type={taskType.value} size={18} className="text-muted-foreground" />
-                  {config.label}
-                  <span className="text-xs font-normal text-muted-foreground ml-auto">
+              <PageSection
+                key={taskType.value}
+                title={config.label}
+                actions={
+                  <span className="text-sm text-muted-foreground">
                     {shownSet.size} of {customFields.length} shown
                   </span>
-                </h2>
-                <div className="rounded-xl bg-surface shadow-edge">
-                  <div className="divide-y divide-border">
-                    {customFields.map((field) => (
-                      <div
-                        key={field.id}
-                        className="flex items-center justify-between gap-4 px-4 py-3"
-                      >
-                        <span className="text-sm text-foreground truncate flex-1">
-                          {field.name}
-                        </span>
-                        <div className="flex items-center gap-6 shrink-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-muted-foreground">Show</span>
-                            <ToggleSwitch
-                              enabled={shownSet.has(field.id)}
-                              onChange={() => toggleShown(taskType.value, field.id)}
-                              disabled={saving}
-                              size="sm"
-                            />
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={cn(
-                                "text-xs",
-                                shownSet.has(field.id)
-                                  ? "text-muted-foreground"
-                                  : "text-subtle-foreground",
-                              )}
-                            >
-                              Required
-                            </span>
-                            <ToggleSwitch
-                              enabled={requiredSet.has(field.id)}
-                              onChange={() => toggleRequired(taskType.value, field.id)}
-                              disabled={saving || !shownSet.has(field.id)}
-                              size="sm"
-                            />
-                          </div>
+                }
+              >
+                <SettingGroup>
+                  {customFields.map((field) => (
+                    <div
+                      key={field.id}
+                      className="flex items-center justify-between gap-4 px-4 py-3 md:px-5"
+                    >
+                      <span className="text-sm text-foreground truncate flex-1">{field.name}</span>
+                      <div className="flex items-center gap-6 shrink-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-muted-foreground">Show</span>
+                          <ToggleSwitch
+                            enabled={shownSet.has(field.id)}
+                            onChange={() => toggleShown(taskType.value, field.id)}
+                            ariaLabel={`Show ${field.name}`}
+                            disabled={saving}
+                            size="sm"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              "text-xs",
+                              shownSet.has(field.id)
+                                ? "text-muted-foreground"
+                                : "text-subtle-foreground",
+                            )}
+                          >
+                            Required
+                          </span>
+                          <ToggleSwitch
+                            enabled={requiredSet.has(field.id)}
+                            onChange={() => toggleRequired(taskType.value, field.id)}
+                            ariaLabel={`Require ${field.name}`}
+                            disabled={saving || !shownSet.has(field.id)}
+                            size="sm"
+                          />
                         </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
+                    </div>
+                  ))}
+                </SettingGroup>
+              </PageSection>
             );
           })}
-        </div>
+        </>
       )}
-    </div>
+    </PageContainer>
   );
 }

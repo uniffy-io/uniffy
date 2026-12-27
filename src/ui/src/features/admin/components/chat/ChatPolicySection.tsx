@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChatCircle, Warning } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
@@ -7,6 +6,14 @@ import { friendlyErrorMessage } from "@/config";
 import { chatApi } from "@/features/chat/api/chatApi";
 import { setOrgChatPolicy } from "@/features/chat/store/chatChannelsSlice";
 import { chatPolicyToPlain } from "@/features/chat/store/chatThunks";
+import {
+  SettingGroupSkeleton,
+  SettingsFooter,
+  SettingGroup,
+  SettingRow,
+} from "@/components/ui/settings";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { ChatBroadcastMinRole, ChatEditHistoryVisibility } from "@uniffy/proto/chat/v1/chat_pb";
@@ -132,155 +139,92 @@ export function ChatPolicySection() {
   const disabled = !isAdmin || saving;
 
   return (
-    <div className="space-y-6 w-full mx-auto max-w-3xl">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <ChatCircle size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Chat</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Organization-wide chat behavior. Broadcast mentions (@channel, @here) notify a whole
-          channel at once, so who may send them and when the composer asks for confirmation are
-          policy decisions. Message editing follows the same idea: the edit window and edit-history
-          visibility apply to every channel.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Chat" />
 
-      {error && (
-        <div className="p-4 rounded-xl bg-surface shadow-edge">
-          <div className="flex items-center gap-2 text-sm" style={{ color: "var(--status-error)" }}>
-            <Warning size={20} weight="fill" />
-            {error}
-          </div>
-        </div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {loading || !form ? (
-        <div className="rounded-xl bg-surface shadow-edge p-6 text-sm text-muted-foreground">
-          Loading...
-        </div>
+        <SettingGroupSkeleton rows={4} />
       ) : (
-        <div className="rounded-xl bg-surface shadow-edge divide-y divide-border">
-          <div className="flex items-start gap-4 p-5">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">
-                Who can send broadcast mentions
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                @channel pings every member and @here everyone online. Restricting them to admins
-                keeps large channels quiet.
-              </p>
-            </div>
-            <div className="shrink-0">
-              <Select
-                value={form.broadcastMinRole}
-                onChange={(v) =>
-                  setForm((prev) => (prev ? { ...prev, broadcastMinRole: v } : prev))
-                }
-                options={MIN_ROLE_OPTIONS}
-                disabled={disabled}
-                triggerClassName="w-full sm:w-64"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4 p-5">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">Confirmation threshold</h3>
-              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                Channels with more members than this ask the sender to confirm before a broadcast
-                mention goes out. 0 always asks.
-              </p>
-            </div>
-            <div className="shrink-0">
-              <NumberInput
-                value={form.broadcastConfirmThreshold}
-                min={0}
-                max={10000}
-                disabled={disabled}
-                onChange={(e) => {
-                  const parsed = Number(e.target.value);
-                  if (Number.isNaN(parsed)) return;
-                  const clamped = Math.min(10000, Math.max(0, Math.round(parsed)));
-                  setForm((prev) =>
-                    prev ? { ...prev, broadcastConfirmThreshold: clamped } : prev,
-                  );
-                }}
-                className="w-28"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4 p-5">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">Message edit window</h3>
-              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                How long senders may edit a message after posting it. Every edit keeps the prior
-                version in the message's edit history.
-              </p>
-            </div>
-            <div className="shrink-0">
-              <Select
-                value={
-                  form.editWindowMinutes === null
-                    ? UNLIMITED_EDIT_WINDOW
-                    : String(form.editWindowMinutes)
-                }
-                onChange={(v) =>
-                  setForm((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          editWindowMinutes: v === UNLIMITED_EDIT_WINDOW ? null : Number(v),
-                        }
-                      : prev,
-                  )
-                }
-                options={editWindowOptions(form.editWindowMinutes)}
-                disabled={disabled}
-                triggerClassName="w-full sm:w-64"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4 p-5">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">Who can view edit history</h3>
-              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                The sender, channel admins, and org admins always can. Opening it to everyone lets
-                any member who can read the message see its prior versions.
-              </p>
-            </div>
-            <div className="shrink-0">
-              <Select
-                value={form.editHistoryVisibleTo}
-                onChange={(v) =>
-                  setForm((prev) => (prev ? { ...prev, editHistoryVisibleTo: v } : prev))
-                }
-                options={EDIT_HISTORY_OPTIONS}
-                disabled={disabled}
-                triggerClassName="w-full sm:w-64"
-              />
-            </div>
-          </div>
-        </div>
+        <SettingGroup>
+          <SettingRow
+            stackOnMobile
+            title="Who can send broadcast mentions"
+            description="@channel pings every member and @here everyone online."
+          >
+            <Select
+              value={form.broadcastMinRole}
+              onChange={(v) => setForm((prev) => (prev ? { ...prev, broadcastMinRole: v } : prev))}
+              options={MIN_ROLE_OPTIONS}
+              disabled={disabled}
+              triggerClassName="w-full sm:w-64"
+            />
+          </SettingRow>
+          <SettingRow
+            title="Confirmation threshold"
+            description="Channels with more members than this ask the sender to confirm before a broadcast mention goes out. 0 always asks."
+          >
+            <NumberInput
+              value={form.broadcastConfirmThreshold}
+              min={0}
+              max={10000}
+              disabled={disabled}
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                if (Number.isNaN(parsed)) return;
+                const clamped = Math.min(10000, Math.max(0, Math.round(parsed)));
+                setForm((prev) => (prev ? { ...prev, broadcastConfirmThreshold: clamped } : prev));
+              }}
+              className="w-28"
+            />
+          </SettingRow>
+          <SettingRow stackOnMobile title="Message edit window">
+            <Select
+              value={
+                form.editWindowMinutes === null
+                  ? UNLIMITED_EDIT_WINDOW
+                  : String(form.editWindowMinutes)
+              }
+              onChange={(v) =>
+                setForm((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        editWindowMinutes: v === UNLIMITED_EDIT_WINDOW ? null : Number(v),
+                      }
+                    : prev,
+                )
+              }
+              options={editWindowOptions(form.editWindowMinutes)}
+              disabled={disabled}
+              triggerClassName="w-full sm:w-64"
+            />
+          </SettingRow>
+          <SettingRow
+            stackOnMobile
+            title="Who can view edit history"
+            description="The sender, channel admins, and org admins always can."
+          >
+            <Select
+              value={form.editHistoryVisibleTo}
+              onChange={(v) =>
+                setForm((prev) => (prev ? { ...prev, editHistoryVisibleTo: v } : prev))
+              }
+              options={EDIT_HISTORY_OPTIONS}
+              disabled={disabled}
+              triggerClassName="w-full sm:w-64"
+            />
+          </SettingRow>
+        </SettingGroup>
       )}
 
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={disabled || !form}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {saving ? "Saving..." : "Save changes"}
-        </button>
-        {!isAdmin && (
-          <span className="text-xs text-muted-foreground">
-            You need owner or admin role to change these settings.
-          </span>
-        )}
-      </div>
-    </div>
+      <SettingsFooter
+        onSave={() => void save()}
+        saving={saving}
+        disabled={!form}
+        canEdit={isAdmin}
+      />
+    </PageContainer>
   );
 }

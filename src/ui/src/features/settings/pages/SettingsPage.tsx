@@ -2,9 +2,10 @@ import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import {
-  SettingsLayout,
+  SETTINGS_SECTIONS,
   type SettingsSection,
-} from "@/features/settings/components/SettingsLayout";
+} from "@/features/settings/config/settingsSections";
+import { SettingsLayout } from "@/features/settings/components/SettingsLayout";
 import { AppearanceSection } from "@/features/settings/components/AppearanceSection";
 import { KeyboardShortcutsSection } from "@/features/settings/components/KeyboardShortcutsSection";
 import { NotificationsSection } from "@/features/settings/components/NotificationsSection";
@@ -14,12 +15,15 @@ import { AgentsSection } from "@/features/settings/components/AgentsSection";
 import { OrganizationMembershipSection } from "@/features/settings/components/OrganizationMembershipSection";
 import { CallsSection } from "@/features/calls/components/CallsSection";
 import { useSettings } from "@/features/settings/hooks/useSettings";
+import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 
 export function SettingsPage() {
   useDocumentTitle("Settings");
   const [searchParams, setSearchParams] = useSearchParams();
-  const sectionParam = searchParams.get("section") as SettingsSection | null;
-  const activeSection: SettingsSection = sectionParam || "appearance";
+  const sectionParam = searchParams.get("section");
+  const activeSection: SettingsSection =
+    SETTINGS_SECTIONS.find((section) => section.id === sectionParam)?.id ?? "appearance";
   const { initializeSettings, initialized, loading, error, dismissError } = useSettings();
 
   const handleSectionChange = (section: SettingsSection) => {
@@ -59,13 +63,6 @@ export function SettingsPage() {
         return <SecuritySection />;
       case "agents":
         return <AgentsSection />;
-      case "general":
-        return (
-          <div className="space-y-4">
-            <h1 className="text-2xl font-bold text-foreground">General</h1>
-            <p className="text-muted-foreground">General application settings. Coming soon.</p>
-          </div>
-        );
       case "organization":
         return <OrganizationMembershipSection />;
       default:
@@ -76,20 +73,17 @@ export function SettingsPage() {
   return (
     <>
       {error && (
-        <div className="mb-6 p-4 rounded-lg border status-error">
-          <div className="flex items-center justify-between">
-            <span className="text-sm" style={{ color: "var(--status-error)" }}>
-              {error}
-            </span>
-            <button
-              type="button"
-              className="hover:underline text-sm"
-              style={{ color: "var(--status-error)" }}
-              onClick={dismissError}
-            >
-              Dismiss
-            </button>
-          </div>
+        <div className="mb-6">
+          <Notice
+            tone="danger"
+            action={
+              <Button variant="outline" size="sm" onClick={dismissError}>
+                Dismiss
+              </Button>
+            }
+          >
+            {error}
+          </Notice>
         </div>
       )}
 

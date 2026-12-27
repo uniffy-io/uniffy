@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { SubjectPicker, SubjectChip, useSubjectResolver, type Subject } from "@/components/subject";
 import { attendeeChipSubject } from "@/features/calendar/components/modals/attendeeChipSubject";
 import type { Attendee } from "@/features/calendar/types";
@@ -11,6 +11,7 @@ interface AttendeesSelectorProps {
 
 export function AttendeesSelector({ attendees, onAdd, onRemove }: AttendeesSelectorProps) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const existingIds = attendees.map((a) => a.id);
 
   const { subjects: resolvedSubjects } = useSubjectResolver(existingIds);
@@ -31,28 +32,29 @@ export function AttendeesSelector({ attendees, onAdd, onRemove }: AttendeesSelec
 
   return (
     <div className="space-y-2">
-      <div className="relative">
-        {isPickerOpen ? (
-          <SubjectPicker
-            mode="single"
-            subjectTypes="all"
-            value={existingIds}
-            onChange={handleSelect}
-            onClose={() => setIsPickerOpen(false)}
-            placeholder="Add people, teams or groups..."
-            autoFocus
-            showSelf
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setIsPickerOpen(true)}
-            className="w-full pl-3 pr-3 py-1.5 text-sm text-left bg-muted/50 border border-border rounded-md text-muted-foreground hover:bg-muted transition-colors"
-          >
-            Add people, teams or groups...
-          </button>
-        )}
-      </div>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setIsPickerOpen((open) => !open)}
+        aria-expanded={isPickerOpen}
+        className="w-full pl-3 pr-3 py-1.5 text-sm text-left bg-muted/50 border border-border rounded-md text-muted-foreground hover:bg-muted transition-colors"
+      >
+        Add people, teams or groups...
+      </button>
+      {isPickerOpen && (
+        <SubjectPicker
+          mode="single"
+          subjectTypes="all"
+          value={existingIds}
+          onChange={handleSelect}
+          anchorRef={triggerRef}
+          onClose={() => setIsPickerOpen(false)}
+          placeholder="Search people, teams or groups..."
+          align="left"
+          matchAnchorWidth
+          showSelf
+        />
+      )}
 
       {attendees.length > 0 && (
         <div className="flex flex-wrap gap-2 mt-2">

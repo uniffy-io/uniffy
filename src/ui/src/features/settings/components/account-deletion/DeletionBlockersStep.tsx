@@ -10,7 +10,7 @@ import { friendlyErrorMessage } from "@/config";
 import { NewOwnerField } from "@/features/admin/components/organization/NewOwnerField";
 import { useSwitchOrganization } from "@/features/auth/hooks/useSwitchOrganization";
 import { selectOrganizations } from "@/features/auth/store/organizationsSlice";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import {
   directoryWayOut,
   isDeletionBlocked,
@@ -137,17 +137,17 @@ export function DeletionBlockersStep({
       )}
 
       {preview.lastSystemAdmin && (
-        <BillingNotice
+        <Notice
           tone="danger"
           title="You are the only platform operator"
           testId="account-deletion-last-operator"
         >
           Make another account a platform operator first, then come back to delete this one.
-        </BillingNotice>
+        </Notice>
       )}
 
       {!preview.passwordSet && (
-        <BillingNotice
+        <Notice
           tone="warning"
           title="Set a password first"
           testId="account-deletion-password-required"
@@ -161,11 +161,11 @@ export function DeletionBlockersStep({
           }
         >
           You confirm the deletion with your password, and this account has none yet.
-        </BillingNotice>
+        </Notice>
       )}
 
       {preview.directoryManaged.length > 0 && (
-        <BillingNotice
+        <Notice
           tone="warning"
           title="Your organization's directory manages this account"
           testId="account-deletion-directory-managed"
@@ -179,18 +179,14 @@ export function DeletionBlockersStep({
           <p className="mt-2">
             What you made there then stays with the organization, without your name.
           </p>
-        </BillingNotice>
+        </Notice>
       )}
 
       {preview.unrecognized.length > 0 && (
-        <BillingNotice
-          tone="warning"
-          title="Reload to continue"
-          testId="account-deletion-unrecognized"
-        >
+        <Notice tone="warning" title="Reload to continue" testId="account-deletion-unrecognized">
           This page cannot tell what deleting your account does to{" "}
           {organizationList(preview.unrecognized)}. Reload the page and try again.
-        </BillingNotice>
+        </Notice>
       )}
 
       {transfers.length > 0 && (

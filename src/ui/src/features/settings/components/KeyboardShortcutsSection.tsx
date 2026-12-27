@@ -4,6 +4,7 @@ import {
   formatShortcut,
 } from "@/features/settings/hooks/useKeyboardShortcuts";
 import { useSettings } from "@/features/settings/hooks/useSettings";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,52 +19,52 @@ const SHORTCUT_CATEGORIES = [
     id: "app",
     label: "Application",
     shortcuts: [
-      { action: "app.settings", label: "Open Settings" },
-      { action: "app.commandPalette", label: "Command Palette" },
+      { action: "app.settings", label: "Open settings" },
+      { action: "app.commandPalette", label: "Command palette" },
       { action: "app.help", label: "Help" },
-      { action: "app.zenMode", label: "Zen Mode" },
-      { action: "app.toggleSidebar", label: "Toggle Sidebar" },
-      { action: "app.showUploads", label: "Show Uploads" },
+      { action: "app.zenMode", label: "Zen mode" },
+      { action: "app.toggleSidebar", label: "Toggle sidebar" },
+      { action: "app.showUploads", label: "Show uploads" },
     ],
   },
   {
     id: "comments",
     label: "Comments",
     shortcuts: [
-      { action: "comments.toggle", label: "Toggle Comments Panel" },
-      { action: "comments.new", label: "New Comment" },
+      { action: "comments.toggle", label: "Toggle comments panel" },
+      { action: "comments.new", label: "New comment" },
     ],
   },
   {
     id: "chat",
     label: "Chat",
-    shortcuts: [{ action: "chat.editLast", label: "Edit Last Message" }],
+    shortcuts: [{ action: "chat.editLast", label: "Edit last message" }],
   },
   {
     id: "calls",
     label: "Calls",
     shortcuts: [
-      { action: "calls.mute", label: "Mute / Unmute Microphone" },
-      { action: "calls.camera", label: "Toggle Camera" },
-      { action: "calls.answer", label: "Answer Call (Open Setup)" },
-      { action: "calls.decline", label: "Decline Call" },
-      { action: "calls.leave", label: "Leave Call" },
-      { action: "calls.pushToTalk", label: "Hold to Talk While Muted" },
+      { action: "calls.mute", label: "Mute / unmute microphone" },
+      { action: "calls.camera", label: "Toggle camera" },
+      { action: "calls.answer", label: "Answer call (open setup)" },
+      { action: "calls.decline", label: "Decline call" },
+      { action: "calls.leave", label: "Leave call" },
+      { action: "calls.pushToTalk", label: "Hold to talk while muted" },
     ],
   },
   {
     id: "recording",
-    label: "Screen Recording",
-    shortcuts: [{ action: "recording.toggleQuickClip", label: "Start / Stop Quick Recording" }],
+    label: "Screen recording",
+    shortcuts: [{ action: "recording.toggleQuickClip", label: "Start / stop quick recording" }],
   },
   {
     id: "time",
-    label: "Time Tracking",
-    shortcuts: [{ action: "time.toggleTimer", label: "Start / Pause / Resume Timer" }],
+    label: "Time tracking",
+    shortcuts: [{ action: "time.toggleTimer", label: "Start / pause / resume timer" }],
   },
   {
     id: "editor",
-    label: "Notes Editor",
+    label: "Notes editor",
     shortcuts: [
       { action: "editor.undo", label: "Undo" },
       { action: "editor.redo", label: "Redo" },
@@ -71,51 +72,51 @@ const SHORTCUT_CATEGORIES = [
   },
   {
     id: "viewer",
-    label: "File Viewer",
+    label: "File viewer",
     shortcuts: [
-      { action: "viewer.close", label: "Close Viewer" },
-      { action: "viewer.next", label: "Next File" },
-      { action: "viewer.previous", label: "Previous File" },
-      { action: "viewer.togglePlay", label: "Play/Pause" },
-      { action: "viewer.fullscreen", label: "Toggle Fullscreen" },
-      { action: "viewer.zoomIn", label: "Zoom In" },
-      { action: "viewer.zoomOut", label: "Zoom Out" },
-      { action: "viewer.zoomReset", label: "Reset Zoom" },
-      { action: "viewer.rotateRight", label: "Rotate Right" },
-      { action: "viewer.download", label: "Download File" },
-      { action: "viewer.edit", label: "Edit Image" },
-      { action: "viewer.toggleSidebar", label: "Toggle Sidebar" },
-      { action: "viewer.search", label: "Search in Document" },
+      { action: "viewer.close", label: "Close viewer" },
+      { action: "viewer.next", label: "Next file" },
+      { action: "viewer.previous", label: "Previous file" },
+      { action: "viewer.togglePlay", label: "Play/pause" },
+      { action: "viewer.fullscreen", label: "Toggle fullscreen" },
+      { action: "viewer.zoomIn", label: "Zoom in" },
+      { action: "viewer.zoomOut", label: "Zoom out" },
+      { action: "viewer.zoomReset", label: "Reset zoom" },
+      { action: "viewer.rotateRight", label: "Rotate right" },
+      { action: "viewer.download", label: "Download file" },
+      { action: "viewer.edit", label: "Edit image" },
+      { action: "viewer.toggleSidebar", label: "Toggle sidebar" },
+      { action: "viewer.search", label: "Search in document" },
       { action: "viewer.print", label: "Print" },
     ],
   },
   {
     id: "imageEditor",
-    label: "Image Editor",
+    label: "Image editor",
     shortcuts: [
       { action: "imageEditor.undo", label: "Undo" },
       { action: "imageEditor.redo", label: "Redo" },
       { action: "imageEditor.save", label: "Save" },
-      { action: "imageEditor.cancel", label: "Cancel / Exit" },
-      { action: "imageEditor.rotateRight", label: "Rotate Right" },
-      { action: "imageEditor.rotateLeft", label: "Rotate Left" },
-      { action: "imageEditor.flipH", label: "Flip Horizontal" },
-      { action: "imageEditor.flipV", label: "Flip Vertical" },
-      { action: "imageEditor.crop", label: "Crop Tool" },
-      { action: "imageEditor.applyCrop", label: "Apply Crop" },
+      { action: "imageEditor.cancel", label: "Cancel / exit" },
+      { action: "imageEditor.rotateRight", label: "Rotate right" },
+      { action: "imageEditor.rotateLeft", label: "Rotate left" },
+      { action: "imageEditor.flipH", label: "Flip horizontal" },
+      { action: "imageEditor.flipV", label: "Flip vertical" },
+      { action: "imageEditor.crop", label: "Crop tool" },
+      { action: "imageEditor.applyCrop", label: "Apply crop" },
     ],
   },
   {
     id: "canvas",
     label: "Canvas",
     shortcuts: [
-      { action: "canvas.addText", label: "Add Text Block" },
-      { action: "canvas.addShape", label: "Add Shape" },
-      { action: "canvas.deleteSelected", label: "Delete Selected" },
-      { action: "canvas.selectAll", label: "Select All" },
-      { action: "canvas.fitView", label: "Fit to View" },
-      { action: "canvas.zoomIn", label: "Zoom In" },
-      { action: "canvas.zoomOut", label: "Zoom Out" },
+      { action: "canvas.addText", label: "Add text block" },
+      { action: "canvas.addShape", label: "Add shape" },
+      { action: "canvas.deleteSelected", label: "Delete selected" },
+      { action: "canvas.selectAll", label: "Select all" },
+      { action: "canvas.fitView", label: "Fit to view" },
+      { action: "canvas.zoomIn", label: "Zoom in" },
+      { action: "canvas.zoomOut", label: "Zoom out" },
       { action: "canvas.undo", label: "Undo" },
       { action: "canvas.redo", label: "Redo" },
     ],
@@ -305,15 +306,11 @@ export function KeyboardShortcutsSection() {
   };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-xl md:text-2xl font-bold text-foreground mb-2">Keyboard Shortcuts</h1>
-        <p className="text-muted-foreground">Customize keyboard shortcuts for common actions.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Keyboard shortcuts" />
 
       {SHORTCUT_CATEGORIES.map(({ id, label, shortcuts }) => (
-        <section key={id} className="space-y-2">
-          <h2 className="text-lg font-semibold text-foreground mb-4">{label}</h2>
+        <PageSection key={id} title={label}>
           <Card tone="surface" className="space-y-1">
             {shortcuts.map(({ action, label: shortcutLabel }) => (
               <ShortcutEditor
@@ -327,12 +324,8 @@ export function KeyboardShortcutsSection() {
               />
             ))}
           </Card>
-        </section>
+        </PageSection>
       ))}
-
-      <div className="text-sm font-medium text-muted-foreground">
-        <p>Click on a shortcut to edit it. Press the new key combination and click Save.</p>
-      </div>
-    </div>
+    </PageContainer>
   );
 }

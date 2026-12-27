@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Envelope,
-  Gear,
   Buildings,
   Prohibit,
   PaperPlaneTilt,
@@ -14,6 +12,11 @@ import {
 } from "@phosphor-icons/react";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { cn } from "@/shared/utils/cn";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Card } from "@/components/ui/card";
+import { SettingsFooter, SettingGroupSkeleton } from "@/components/ui/settings";
+import { TabStrip } from "@/components/ui/tabs";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -40,6 +43,13 @@ import type {
 
 type Tab = "system" | "orgs" | "suppressions" | "deliveries";
 
+const MAIL_TABS: { value: Tab; label: string }[] = [
+  { value: "system", label: "Server config" },
+  { value: "orgs", label: "Organization configs" },
+  { value: "suppressions", label: "Suppressions" },
+  { value: "deliveries", label: "Deliveries" },
+];
+
 const PAGE_SIZE = 50;
 const MASKED_SECRET = "••••••••";
 
@@ -56,84 +66,16 @@ export function PlatformMailPage() {
   const [tab, setTab] = useState<Tab>("system");
 
   return (
-    <div className="flex flex-col gap-6 max-w-5xl w-full mx-auto">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-lg bg-primary/10">
-          <Envelope size={22} weight="duotone" className="text-primary" />
-        </div>
-        <div className="flex-1">
-          <h1 className="text-xl font-semibold text-foreground">Mail</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Cross-tenant mail infrastructure. Per-org secrets stay encrypted; this view only
-            surfaces presence and outcomes.
-          </p>
-        </div>
-      </div>
+    <PageContainer>
+      <PageHeader title="Mail" />
 
-      <div className="flex gap-1 border-b border-border overflow-x-auto">
-        <TabButton
-          active={tab === "system"}
-          onClick={() => setTab("system")}
-          icon={<Gear size={14} weight="duotone" />}
-        >
-          System Config
-        </TabButton>
-        <TabButton
-          active={tab === "orgs"}
-          onClick={() => setTab("orgs")}
-          icon={<Buildings size={14} weight="duotone" />}
-        >
-          Per-org Configs
-        </TabButton>
-        <TabButton
-          active={tab === "suppressions"}
-          onClick={() => setTab("suppressions")}
-          icon={<Prohibit size={14} weight="duotone" />}
-        >
-          Suppressions
-        </TabButton>
-        <TabButton
-          active={tab === "deliveries"}
-          onClick={() => setTab("deliveries")}
-          icon={<PaperPlaneTilt size={14} weight="duotone" />}
-        >
-          Deliveries
-        </TabButton>
-      </div>
+      <TabStrip ariaLabel="Mail" items={MAIL_TABS} value={tab} onChange={setTab} />
 
       {tab === "system" && <SystemConfigTab />}
       {tab === "orgs" && <OrgConfigsTab />}
       {tab === "suppressions" && <SuppressionsTab />}
       {tab === "deliveries" && <DeliveriesTab />}
-    </div>
-  );
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-  icon,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-  icon?: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap",
-        active
-          ? "border-amber-500 text-foreground"
-          : "border-transparent text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {icon}
-      {children}
-    </button>
+    </PageContainer>
   );
 }
 
@@ -256,11 +198,7 @@ function SystemConfigTab() {
   };
 
   if (loading) {
-    return (
-      <div className="rounded-xl bg-surface shadow-edge p-6 text-sm text-muted-foreground">
-        Loading...
-      </div>
-    );
+    return <SettingGroupSkeleton rows={4} />;
   }
 
   const effectiveSource = config?.effectiveSource ?? "none";
@@ -268,26 +206,23 @@ function SystemConfigTab() {
   const fromDeployment = effectiveSource === "deployment";
 
   return (
-    <div className="space-y-4 max-w-2xl">
-      <div className="rounded-xl bg-surface shadow-edge p-4 flex items-start gap-3">
-        <Envelope size={18} weight="duotone" className="text-muted-foreground shrink-0 mt-0.5" />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-sm font-medium text-foreground">Effective source</span>
-            <SourceBadgeFor source={effectiveSource} />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {fromDeployment &&
-              "Editing the form below writes to the deployment configuration. Per-org mail configs still take precedence for orgs that have their own."}
-            {fromEnv &&
-              "Env defaults are currently active. Saving the form below overrides them with deployment-tier rows; clearing reverts to env."}
-            {effectiveSource === "none" &&
-              "No mail config anywhere. Fill in the form below to enable the system SMTP relay."}
-          </p>
+    <div className="space-y-6">
+      <Card tone="surface" className="p-4 md:p-5">
+        <div className="flex items-center gap-2 mb-1">
+          <span className="text-sm font-medium text-foreground">Effective source</span>
+          <SourceBadgeFor source={effectiveSource} />
         </div>
-      </div>
+        <p className="text-sm text-muted-foreground">
+          {fromDeployment &&
+            "Editing the form below writes to the deployment configuration. Per-org mail configs still take precedence for orgs that have their own."}
+          {fromEnv &&
+            "Env defaults are currently active. Saving the form below overrides them with deployment-tier rows; clearing reverts to env."}
+          {effectiveSource === "none" &&
+            "No mail config anywhere. Fill in the form below to enable the system SMTP relay."}
+        </p>
+      </Card>
 
-      <div className="rounded-xl bg-surface shadow-edge p-4 md:p-6 space-y-3">
+      <Card tone="surface" className="grid gap-4 p-4 md:grid-cols-2 md:p-5">
         <FieldRow
           label="From address"
           value={draft.fromAddress}
@@ -307,7 +242,7 @@ function SystemConfigTab() {
           onChange={(v) => setDraft({ ...draft, replyTo: v })}
           placeholder="(optional)"
         />
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_120px] gap-3">
+        <div className="grid grid-cols-[1fr_120px] gap-4">
           <FieldRow
             label="SMTP host"
             value={draft.smtpHost}
@@ -343,27 +278,25 @@ function SystemConfigTab() {
           onChange={(v) => setDraft({ ...draft, rateLimitPerMin: v })}
           placeholder="100"
         />
-        <Checkbox
-          label="Use TLS (STARTTLS)"
-          checked={draft.smtpUseTls}
-          onChange={(e) => setDraft({ ...draft, smtpUseTls: e.target.checked })}
-        />
-
-        <div className="flex items-center justify-between gap-2 pt-3 border-t border-border">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={saving || !fromDeployment}
-            onClick={() => setClearOpen(true)}
-          >
-            <Trash size={14} weight="duotone" className="mr-1" />
-            Clear (revert to env)
-          </Button>
-          <Button size="sm" onClick={() => void handleSave()} loading={saving}>
-            Save
-          </Button>
+        <div className="md:col-span-2">
+          <Checkbox
+            label="Use TLS (STARTTLS)"
+            checked={draft.smtpUseTls}
+            onChange={(e) => setDraft({ ...draft, smtpUseTls: e.target.checked })}
+          />
         </div>
-      </div>
+      </Card>
+
+      <SettingsFooter onSave={() => void handleSave()} saving={saving}>
+        <Button
+          size="md"
+          variant="ghost"
+          disabled={saving || !fromDeployment}
+          onClick={() => setClearOpen(true)}
+        >
+          Clear and use env
+        </Button>
+      </SettingsFooter>
 
       <ConfirmDialog
         isOpen={clearOpen}
@@ -399,25 +332,9 @@ function SystemConfigTab() {
 }
 
 function SourceBadgeFor({ source }: { source: string }) {
-  if (source === "deployment") {
-    return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
-        Deployment
-      </span>
-    );
-  }
-  if (source === "env") {
-    return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
-        Env
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-muted text-muted-foreground">
-      None
-    </span>
-  );
+  if (source === "deployment") return <StatusPill tone="success">Deployment</StatusPill>;
+  if (source === "env") return <StatusPill tone="warning">Env</StatusPill>;
+  return <StatusPill tone="default">None</StatusPill>;
 }
 
 function FieldRow({
@@ -437,7 +354,7 @@ function FieldRow({
 }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-muted-foreground mb-1">
+      <label className="mb-1 block text-sm text-muted-foreground">
         {label}
         {required && <span className="text-red-500 ml-1">*</span>}
       </label>
@@ -446,7 +363,6 @@ function FieldRow({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-8 rounded px-2.5"
       />
     </div>
   );

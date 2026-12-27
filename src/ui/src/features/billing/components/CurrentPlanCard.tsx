@@ -3,7 +3,7 @@ import { ArrowCounterClockwise, ArrowSquareOut, UsersThree, XCircle } from "@pho
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StorageProgressBar } from "@/features/admin/components/storage/StorageProgressBar";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import { BillingStatusPill } from "@/features/billing/components/BillingPill";
 import { SeatMeter } from "@/features/billing/components/SeatMeter";
 import type { BillingAction } from "@/features/billing/store/billingSlice";
@@ -117,7 +117,7 @@ export function CurrentPlanCard({
         </div>
 
         {pending.change && (
-          <BillingNotice
+          <Notice
             tone="warning"
             testId="billing-pending-change"
             action={
@@ -149,7 +149,7 @@ export function CurrentPlanCard({
           >
             {pendingChangeNotice(account, plans, pending.change)}
             {!canManage && " The organization owner can finish the payment."}
-          </BillingNotice>
+          </Notice>
         )}
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">

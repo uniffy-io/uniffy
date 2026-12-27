@@ -260,9 +260,7 @@ function ActorSection({ filter, onChange }: SubProps) {
             setActorOpen(false);
           }}
           onClose={() => setActorOpen(false)}
-          portal
           anchorRef={actorRef}
-          autoFocus
         />
       )}
       {filter.actorUserId && (

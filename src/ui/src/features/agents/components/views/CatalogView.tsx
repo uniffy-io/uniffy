@@ -393,13 +393,13 @@ export function CatalogView({ onUseTemplate }: CatalogViewProps) {
   return (
     <div className="flex h-full flex-col overflow-hidden" data-testid="agents-catalog-view">
       <PaneHeader>
-        <PaneHeaderBar icon={Books} title="Agent catalog">
+        <PaneHeaderBar title="Agent catalog" hideTitle>
           <SearchField
             size="sm"
             value={search}
             onChange={setSearch}
             placeholder="Search templates..."
-            containerClassName="w-64"
+            containerClassName="min-w-0 flex-1 md:max-w-80"
             data-testid="agents-catalog-search"
           />
         </PaneHeaderBar>

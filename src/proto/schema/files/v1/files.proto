@@ -958,6 +958,9 @@ message StorageUsageInfo {
   float usage_percent = 6;
   bool has_override = 7;
   optional google.protobuf.Timestamp last_recalculated_at = 8;
+  // The member behind user_id; set on the admin list only.
+  string display_name = 9;
+  string email = 10;
 }
 
 message GetStorageUsageRequest {

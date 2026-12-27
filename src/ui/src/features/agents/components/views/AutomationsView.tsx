@@ -199,7 +199,6 @@ function TaskDetailPanel({
               All automations
             </PaneBackLink>
           }
-          icon={Timer}
           title={task.name}
           subtitle={
             <>
@@ -418,7 +417,6 @@ function AutomationsBrowse({
   return (
     <div className="flex h-full flex-col overflow-hidden" data-testid="automations-browse">
       <BrowseHeader
-        icon={Timer}
         title="Automations"
         search={search}
         onSearchChange={setSearch}

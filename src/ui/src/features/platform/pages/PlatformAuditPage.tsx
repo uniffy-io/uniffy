@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ClipboardText, Funnel, CaretDoubleLeft, CaretDoubleRight, X } from "@phosphor-icons/react";
+import { Funnel, CaretDoubleLeft, CaretDoubleRight, X } from "@phosphor-icons/react";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { cn } from "@/shared/utils/cn";
+import { TablePagination } from "@/components/ui/table-pagination";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { friendlyErrorMessage } from "@/config";
@@ -196,25 +198,9 @@ export function PlatformAuditPage() {
     setPage(0);
   };
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const pageInfo =
-    totalCount > 0
-      ? `${page * PAGE_SIZE + 1}-${Math.min((page + 1) * PAGE_SIZE, totalCount)} of ${totalCount}`
-      : "0";
-
   return (
-    <div className="space-y-6 pb-12">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-lg bg-primary/10 shrink-0">
-          <ClipboardText size={22} weight="duotone" className="text-primary" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-semibold text-foreground">Audit</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Platform-scope audit feed across every tenant. Tenant content audit is excluded
-            server-side by an action whitelist.
-          </p>
-        </div>
+    <PageContainer wide>
+      <PageHeader title="Audit">
         {!sidebarInline && (
           <Button
             variant={activeFilterCount > 0 ? "default" : "secondary"}
@@ -228,7 +214,7 @@ export function PlatformAuditPage() {
             </span>
           </Button>
         )}
-      </div>
+      </PageHeader>
 
       <AuditActionFilter filter={filter} onChange={handleFilterChange} groups={actionGroups} />
 
@@ -249,30 +235,12 @@ export function PlatformAuditPage() {
             emptyDescription="No platform-scope audit events yet."
             hasActiveFilters={activeFilterCount > 0}
           />
-          <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
-            <span>{pageInfo}</span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={page <= 0}
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-              >
-                Prev
-              </Button>
-              <span>
-                Page {page + 1} / {totalPages}
-              </span>
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={page + 1 >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <TablePagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            totalCount={totalCount}
+            onChange={setPage}
+          />
         </div>
 
         {sidebarInline && sidebarExpanded && (
@@ -380,7 +348,7 @@ export function PlatformAuditPage() {
           />
         </Drawer>
       )}
-    </div>
+    </PageContainer>
   );
 }
 

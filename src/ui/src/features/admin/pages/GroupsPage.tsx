@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { Plus, UsersThree } from "@phosphor-icons/react";
 import { GroupKind } from "@uniffy/proto/common/v1/common_pb";
+import { SettingGroupSkeleton, EmptyCard } from "@/components/ui/settings";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useGroups } from "@/features/admin/hooks/useAdminHooks";
@@ -46,45 +47,28 @@ export function GroupsPage() {
   };
 
   return (
-    <div className="space-y-6 w-full">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-3 mb-2">
-            <UsersThree size={24} weight="duotone" className="text-primary shrink-0" />
-            <h1 className="text-xl md:text-2xl font-bold">Groups</h1>
-          </div>
-          <p className="text-muted-foreground text-sm">
-            An access group is a named grant list for sharing content with many members at once. It
-            has no org-chart meaning. When the set of people is an organizational unit, prefer a{" "}
-            <Link to="/admin/teams" className="text-primary hover:underline">
-              team
-            </Link>
-            .
-          </p>
-        </div>
-        <Button size="md" className="shrink-0" onClick={() => setShowCreateModal(true)}>
-          <Plus size={16} />
-          <span className="hidden sm:inline">Create Group</span>
+    <PageContainer>
+      <PageHeader title="Groups">
+        <Button size="md" onClick={() => setShowCreateModal(true)}>
+          <Plus size={16} weight="bold" />
+          New group
         </Button>
-      </div>
+      </PageHeader>
 
       {loading ? (
-        <div className="py-12 text-center">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-muted-foreground">Loading groups...</p>
-        </div>
+        <SettingGroupSkeleton rows={4} />
       ) : accessGroups.length === 0 ? (
-        <div className="py-12 text-center border border-dashed border-border rounded-lg">
-          <UsersThree size={48} weight="duotone" className="mx-auto text-subtle-foreground mb-4" />
-          <h3 className="text-lg font-medium mb-2">No groups yet</h3>
-          <p className="text-muted-foreground mb-4">
-            Create a group to share content with many members at once.
-          </p>
-          <Button size="md" onClick={() => setShowCreateModal(true)}>
-            <Plus size={16} />
-            Create your first group
-          </Button>
-        </div>
+        <EmptyCard
+          icon={<UsersThree size={40} weight="duotone" />}
+          title="No groups yet"
+          description="Create a group to share content with many members at once."
+          action={
+            <Button size="md" onClick={() => setShowCreateModal(true)}>
+              <Plus size={16} weight="bold" />
+              New group
+            </Button>
+          }
+        />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {accessGroups.map((group) => (
@@ -117,6 +101,6 @@ export function GroupsPage() {
           onClose={() => setViewingMembersGroup(null)}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }

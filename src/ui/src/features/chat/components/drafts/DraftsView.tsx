@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { Hash, Lock, ChatTeardrop, NotePencil, Trash } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
-import { PaneHeader, PaneHeaderBar } from "@/components/ui/pane-header";
 import { formatRelativeTime } from "@/shared/utils/dateFormatting";
 import { stripMarkdownAndTruncate } from "@/features/search/utils/stripMarkdown";
 import { setActiveChannel } from "@/features/chat/store/chatChannelsSlice";
@@ -144,18 +143,7 @@ export function DraftsView() {
 
   return (
     <div className="flex flex-col h-full" data-testid="chat-drafts-view">
-      <PaneHeader>
-        <PaneHeaderBar
-          icon={NotePencil}
-          title="Drafts"
-          subtitle={
-            drafts.length > 0
-              ? `${drafts.length} unsent ${drafts.length === 1 ? "message" : "messages"}`
-              : undefined
-          }
-        />
-      </PaneHeader>
-
+      <h1 className="sr-only">Drafts</h1>
       <div className="flex-1 overflow-y-auto">
         {rows.length === 0 ? (
           <div className="flex items-center justify-center h-full">

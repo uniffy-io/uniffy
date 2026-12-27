@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { Notice } from "@/components/ui/notice";
+import { SettingGroup, SettingRow } from "@/components/ui/settings";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
@@ -12,7 +15,6 @@ import {
   selectedDevice,
   speakerSelectionSupported,
 } from "@/features/calls/utils/deviceOptions";
-import { cn } from "@/shared/utils/cn";
 import {
   BLUR_COST_HINT,
   BLUR_STRENGTH_HINT,
@@ -69,13 +71,11 @@ export function CallsSection() {
   const toggles = [
     {
       label: "Incoming ringtone",
-      description: "Play a sound when someone calls you.",
       checked: preferences.ringtoneEnabled,
       onChange: (value: boolean) => dispatch(ringtoneToggled(value)),
     },
     {
       label: "Join muted",
-      description: "Start with microphone off. You can change this before joining.",
       checked: preferences.joinMuted ?? true,
       onChange: (value: boolean) => dispatch(joinMutedChanged(value)),
     },
@@ -88,7 +88,6 @@ export function CallsSection() {
     },
     {
       label: "Start with camera on",
-      description: "Show camera preview before joining and start with video enabled.",
       checked: preferences.cameraOn ?? false,
       onChange: (value: boolean) => dispatch(cameraOnChanged(value)),
     },
@@ -121,57 +120,32 @@ export function CallsSection() {
     },
   ];
   return (
-    <div className="space-y-8" data-testid="call-settings">
-      <div>
-        <h1 className="text-xl md:text-2xl font-bold text-foreground mb-2">Calls</h1>
-        <p className="text-muted-foreground">Defaults for calls on this device.</p>
-      </div>
+    <PageContainer data-testid="call-settings">
+      <PageHeader title="Calls" />
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Ringing and joining</h2>
-        <Card tone="surface" className="space-y-4 p-4">
-          {toggles.map(({ label, description, checked, onChange, disabled }, index) => (
-            <div
-              key={label}
-              className={cn(
-                "flex items-center justify-between gap-6",
-                index > 0 && "border-t border-border pt-4",
-              )}
-            >
-              <div>
-                <div className="font-medium text-foreground">{label}</div>
-                <div className="text-sm font-medium text-muted-foreground">{description}</div>
-              </div>
+      <PageSection title="Ringing and joining">
+        <SettingGroup>
+          {toggles.map(({ label, description, checked, onChange, disabled }) => (
+            <SettingRow key={label} title={label} description={description}>
               <ToggleSwitch
                 enabled={checked}
                 onChange={onChange}
                 disabled={disabled}
                 ariaLabel={label}
               />
-            </div>
+            </SettingRow>
           ))}
           {blur && (
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border pt-4">
-              <div>
-                <div className="font-medium text-foreground">Blur strength</div>
-                <div className="text-sm font-medium text-muted-foreground">
-                  {BLUR_STRENGTH_HINT}
-                </div>
-              </div>
+            <SettingRow stackOnMobile title="Blur strength" description={BLUR_STRENGTH_HINT}>
               <BlurStrengthControl value={blurStrength} onChange={setBlurStrength} />
-            </div>
+            </SettingRow>
           )}
-        </Card>
-      </section>
+        </SettingGroup>
+      </PageSection>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">Default devices</h2>
-          <p className="text-sm font-medium text-muted-foreground">
-            Used for your next call. Unavailable devices fall back to system defaults.
-          </p>
-        </div>
-        <Card tone="surface" className="space-y-4 p-4">
+      <PageSection title="Default devices">
+        {error && <Notice tone="danger">{error}</Notice>}
+        <Card tone="surface" className="space-y-4 p-4 md:p-5">
           {devices.map(({ label, items, value, change }) => {
             const managedByBrowser = label === "Speaker" && !speakerSelectionSupported;
             return (
@@ -197,13 +171,8 @@ export function CallsSection() {
               Browser permission reveals device names. Preview capture stops immediately.
             </p>
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
         </Card>
-      </section>
+      </PageSection>
 
       <p className="text-sm text-muted-foreground">
         Type{" "}
@@ -215,6 +184,6 @@ export function CallsSection() {
           Customize call shortcuts
         </Link>
       </p>
-    </div>
+    </PageContainer>
   );
 }

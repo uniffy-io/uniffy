@@ -1,16 +1,12 @@
-import { useState } from "react";
-import { X } from "@phosphor-icons/react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input, controlShellClass } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
-import { cn } from "@/shared/utils/cn";
 import { friendlyErrorMessage } from "@/config/errorMessages";
 import { Select, type SelectOption } from "@/components/ui/select";
 import type { SerializedGroupInfo } from "@/features/admin/store/adminSlice";
-import { SubjectAvatarById } from "@/components/subject/SubjectAvatar";
-import { SubjectPicker } from "@/components/subject/SubjectPicker";
-import { useSubjectResolver } from "@/components/subject";
+import { SubjectSelect, useSubjectResolver, type Subject } from "@/components/subject";
 
 export interface TeamFormValues {
   name: string;
@@ -36,8 +32,10 @@ export function TeamFormModal({ team, allTeams, onSave, onClose }: TeamFormModal
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { subjects: leadSubjects } = useSubjectResolver(leadUserId ? [leadUserId] : []);
-  const leadSubject = leadSubjects[0];
+  // The directory in the store is one page, so a picked lead may be missing from it.
+  const [pickedLead, setPickedLead] = useState<Subject[]>([]);
+  const { subjects: leadSubjects } = useSubjectResolver(leadUserId ? [leadUserId] : [], pickedLead);
+  const leadFieldId = useId();
 
   const parentOptions: SelectOption[] = [
     { value: "", label: "No parent team" },
@@ -112,40 +110,20 @@ export function TeamFormModal({ team, allTeams, onSave, onClose }: TeamFormModal
           </div>
 
           <div>
-            <label className="block text-sm text-muted-foreground mb-1">Team lead (optional)</label>
-            {leadUserId ? (
-              <div
-                className={cn(
-                  controlShellClass,
-                  "hover:border-border flex items-center gap-2.5 px-3 py-2",
-                )}
-              >
-                <SubjectAvatarById userId={leadUserId} displayName={leadSubject?.name} size="sm" />
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  {leadSubject?.name ?? leadUserId.slice(-6)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setLeadUserId(null)}
-                  className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                  aria-label="Clear team lead"
-                >
-                  <X size={14} weight="bold" />
-                </button>
-              </div>
-            ) : (
-              <SubjectPicker
-                mode="single"
-                subjectTypes="users"
-                value={[]}
-                onChange={(_ids, subjects) => {
-                  const subject = subjects[0];
-                  if (subject) setLeadUserId(subject.id);
-                }}
-                placeholder="Search for a lead..."
-                showSelf
-              />
-            )}
+            <label htmlFor={leadFieldId} className="block text-sm text-muted-foreground mb-1">
+              Team lead (optional)
+            </label>
+            <SubjectSelect
+              id={leadFieldId}
+              value={leadSubjects[0] ?? null}
+              onChange={(subject) => {
+                setPickedLead(subject ? [subject] : []);
+                setLeadUserId(subject?.id ?? null);
+              }}
+              placeholder="Select a lead..."
+              clearLabel="Clear team lead"
+              showSelf
+            />
           </div>
 
           <div>

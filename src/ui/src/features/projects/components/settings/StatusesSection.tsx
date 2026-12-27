@@ -1,19 +1,16 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import {
-  CirclesThree,
-  Trash,
-  PencilSimple,
-  Plus,
-  Check,
-  DotsSixVertical,
-} from "@phosphor-icons/react";
+import { Plus, Check, DotsSixVertical } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
+import { EmptyCard, SettingGroup } from "@/components/ui/settings";
+import { PageHeader, PageContainer } from "@/components/ui/page";
+import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input, controlShellClass } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { moveTasksOutOfStatus, updateFieldThunk } from "@/features/projects/store/projectsThunks";
 import { updateFieldDefinition } from "@/features/projects/store/projectsSlice";
+import { RowActions } from "@/features/projects/components/settings/RowActions";
 import { SYSTEM_FIELD_IDS } from "@/features/projects/types";
 import { requiredStatusHint } from "@/features/projects/utils/statusSemantics";
 import type { Project, SelectOption } from "@/features/projects/types";
@@ -33,6 +30,7 @@ export function StatusesSection({ project }: StatusesSectionProps) {
 
   const [items, setItems] = useState<SelectOption[]>([...initialOptions]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftLabel, setDraftLabel] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SelectOption | null>(null);
@@ -41,11 +39,9 @@ export function StatusesSection({ project }: StatusesSectionProps) {
   const editInputRef = useRef<HTMLInputElement>(null);
   const newInputRef = useRef<HTMLInputElement>(null);
 
-  // Drag state
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
-  // Sync from project when field definitions update externally
   useEffect(() => {
     const field = project.fieldDefinitions.find((f) => f.id === SYSTEM_FIELD_IDS.STATUS);
     const opts = field?.config.options || [];
@@ -90,6 +86,20 @@ export function StatusesSection({ project }: StatusesSectionProps) {
     const newItems = items.map((item) => (item.id === id ? { ...item, ...updates } : item));
     setItems(newItems);
     persistOptions(newItems);
+  };
+
+  /** Saves the open name draft; an empty one is dropped. */
+  const commitLabel = () => {
+    const label = draftLabel.trim();
+    const item = items.find((candidate) => candidate.id === editingId);
+    setEditingId(null);
+    if (item && label && label !== item.label) handleUpdateItem(item.id, { label });
+  };
+
+  const startEdit = (item: SelectOption) => {
+    commitLabel();
+    setDraftLabel(item.label);
+    setEditingId(item.id);
   };
 
   // An empty colour asks the backend for the status's slot on the brand axis; the saved field
@@ -148,7 +158,6 @@ export function StatusesSection({ project }: StatusesSectionProps) {
     setIsAdding(false);
   };
 
-  // Drag handlers
   const handleDragStart = (index: number) => {
     setDragIndex(index);
   };
@@ -175,34 +184,21 @@ export function StatusesSection({ project }: StatusesSectionProps) {
   };
 
   return (
-    <div className="space-y-8">
-      {/* Section Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground mb-2 flex items-center gap-3">
-          <CirclesThree size={24} weight="duotone" className="text-primary shrink-0" />
-          Statuses
-        </h1>
-        <p className="text-muted-foreground">
-          Configure task statuses and their order. The order controls the board columns and the
-          dropdowns. Colours default to the brand axis, violet for the first status through pink for
-          the last, and can be overridden per status while editing.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Statuses">
+        <Button variant="outline" size="md" onClick={handleResetColors}>
+          Reset colors
+        </Button>
+        <Button size="md" disabled={isAdding} onClick={() => setIsAdding(true)}>
+          <Plus size={16} />
+          Add status
+        </Button>
+      </PageHeader>
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-foreground">Status Options</h2>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={handleResetColors}
-          >
-            Reset colours to brand
-          </Button>
-        </div>
-        <div className="space-y-1 rounded-xl bg-surface p-4 shadow-edge md:p-6">
-          {/* Status List */}
+      {items.length === 0 && !isAdding ? (
+        <EmptyCard title="No statuses yet" />
+      ) : (
+        <SettingGroup>
           {items.map((item, index) => (
             <div
               key={item.id}
@@ -215,144 +211,122 @@ export function StatusesSection({ project }: StatusesSectionProps) {
                 setDragOverIndex(null);
               }}
               className={cn(
-                "flex items-center gap-2 group p-2 rounded-lg border border-transparent transition-colors",
-                "hover:bg-muted/50",
+                "flex items-center gap-3 px-4 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl md:px-5",
                 dragOverIndex === index &&
                   dragIndex !== null &&
                   dragIndex !== index &&
-                  "border-primary/50 bg-primary/5",
+                  "bg-primary/5",
                 dragIndex === index && "opacity-50",
               )}
             >
               {editingId === item.id ? (
-                <div className="flex items-center gap-2 w-full">
+                <>
                   <div
-                    className="w-4 h-4 rounded-full shrink-0"
+                    className="h-4 w-4 shrink-0 rounded-full"
                     style={{ background: statusPaint(items, item.id).gradient }}
                   />
-                  <Input
-                    ref={editInputRef}
-                    className="flex-1 h-8 px-2"
-                    value={item.label}
-                    onChange={(e) => handleUpdateItem(item.id, { label: e.target.value })}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === "Escape") setEditingId(null);
-                    }}
-                  />
-                  <div className="flex items-center gap-1 shrink-0">
-                    {STATUS_SWATCHES.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        title={c}
-                        onClick={() => handleUpdateItem(item.id, { color: c })}
-                        className={cn(
-                          "w-4 h-4 rounded-full transition-transform hover:scale-110",
-                          item.color.toLowerCase() === c &&
-                            "ring-2 ring-offset-1 ring-offset-surface ring-primary",
-                        )}
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+                    <Input
+                      ref={editInputRef}
+                      className="h-8 min-w-40 flex-1 px-2"
+                      aria-label="Status name"
+                      value={draftLabel}
+                      onChange={(e) => setDraftLabel(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && draftLabel.trim()) commitLabel();
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                    />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {STATUS_SWATCHES.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          title={c}
+                          aria-label={`Color ${c}`}
+                          onClick={() => handleUpdateItem(item.id, { color: c })}
+                          className={cn(
+                            "h-5 w-5 rounded-full transition-transform hover:scale-110",
+                            item.color.toLowerCase() === c &&
+                              "ring-2 ring-offset-1 ring-offset-surface ring-primary",
+                          )}
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setEditingId(null)}
-                    className="p-1 text-primary hover:bg-primary/10 rounded"
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={commitLabel}
+                    disabled={!draftLabel.trim()}
+                    aria-label="Done"
+                    title="Done"
+                    className="shrink-0 text-primary"
                   >
                     <Check size={16} />
-                  </button>
-                </div>
+                  </Button>
+                </>
               ) : (
                 <>
                   <DotsSixVertical
                     size={16}
-                    className="text-subtle-foreground cursor-grab shrink-0"
+                    className="shrink-0 cursor-grab text-subtle-foreground"
                   />
                   <div
-                    className="w-4 h-4 rounded-full shrink-0"
+                    className="h-4 w-4 shrink-0 rounded-full"
                     style={{ background: statusPaint(items, item.id).gradient }}
                   />
-                  <span className="flex-1 text-sm font-medium truncate">{item.label}</span>
-
-                  <div className="flex items-center gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-                    <button
-                      type="button"
-                      onClick={() => setEditingId(item.id)}
-                      className="p-1 text-muted-foreground hover:text-foreground hover:bg-muted rounded"
-                      title="Edit"
-                    >
-                      <PencilSimple size={14} />
-                    </button>
-                    {items.length > 1 && (
-                      <button
-                        type="button"
-                        disabled={requiredStatusHint(item) !== null}
-                        onClick={() => {
-                          setDeleteTarget(item);
-                          const firstOther = items.find((i) => i.id !== item.id);
-                          setMigrationTargetId(firstOther?.id || "");
-                        }}
-                        className="p-1 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-muted-foreground disabled:hover:bg-transparent"
-                        title={requiredStatusHint(item) ?? "Delete"}
-                        aria-label={`Delete ${item.label}`}
-                      >
-                        <Trash size={14} />
-                      </button>
-                    )}
-                  </div>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                    {item.label}
+                  </span>
+                  <RowActions
+                    name={item.label}
+                    onEdit={() => startEdit(item)}
+                    onDelete={
+                      items.length > 1
+                        ? () => {
+                            setDeleteTarget(item);
+                            const firstOther = items.find((i) => i.id !== item.id);
+                            setMigrationTargetId(firstOther?.id || "");
+                          }
+                        : undefined
+                    }
+                    deleteBlockedReason={requiredStatusHint(item)}
+                  />
                 </>
               )}
             </div>
           ))}
 
-          {items.length === 0 && (
-            <div className="text-center py-6 text-sm text-muted-foreground">
-              No statuses defined. Add one below.
+          {isAdding && (
+            <div className="flex flex-wrap items-center justify-end gap-2 p-4 md:px-5">
+              <Input
+                ref={newInputRef}
+                type="text"
+                aria-label="Status name"
+                placeholder="Status name"
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleAddNew();
+                  if (e.key === "Escape") setIsAdding(false);
+                }}
+                className="min-w-40 flex-1 basis-60"
+              />
+              <div className="flex gap-2">
+                <Button size="md" variant="ghost" onClick={() => setIsAdding(false)}>
+                  Cancel
+                </Button>
+                <Button size="md" onClick={handleAddNew} disabled={!newLabel.trim()}>
+                  Add
+                </Button>
+              </div>
             </div>
           )}
+        </SettingGroup>
+      )}
 
-          {/* Add New Section */}
-          <div className="pt-4">
-            {isAdding ? (
-              <div className="space-y-3 rounded-xl bg-card p-3 shadow-edge">
-                <Input
-                  ref={newInputRef}
-                  type="text"
-                  placeholder="Status name"
-                  value={newLabel}
-                  onChange={(e) => setNewLabel(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleAddNew();
-                    if (e.key === "Escape") setIsAdding(false);
-                  }}
-                  className="h-9"
-                />
-                <div className="flex justify-end gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => setIsAdding(false)}>
-                    Cancel
-                  </Button>
-                  <Button size="sm" onClick={handleAddNew} disabled={!newLabel.trim()}>
-                    Add
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                className="border-dashed text-muted-foreground"
-                onClick={() => setIsAdding(true)}
-              >
-                <Plus size={14} className="mr-2" />
-                Add Status
-              </Button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Delete Confirmation */}
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => {
@@ -360,7 +334,7 @@ export function StatusesSection({ project }: StatusesSectionProps) {
           setMigrationTargetId("");
         }}
         onConfirm={handleDeleteConfirm}
-        title="Delete Status"
+        title="Delete status"
         message={
           <div className="space-y-3">
             <p>
@@ -372,30 +346,24 @@ export function StatusesSection({ project }: StatusesSectionProps) {
             </p>
             {deleteTargetTaskCount > 0 && (
               <div>
-                <label className="block text-sm font-medium mb-1">Move tasks to:</label>
-                <select
+                <p className="mb-1 text-sm text-muted-foreground">Move tasks to</p>
+                <Select
                   value={migrationTargetId}
-                  onChange={(e) => setMigrationTargetId(e.target.value)}
-                  className={cn(
-                    controlShellClass,
-                    "focus-ring w-full h-9 px-2 text-sm text-foreground",
-                  )}
-                >
-                  {items
+                  onChange={setMigrationTargetId}
+                  options={items
                     .filter((i) => i.id !== deleteTarget?.id)
-                    .map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.label}
-                      </option>
-                    ))}
-                </select>
+                    .map((i) => ({ value: i.id, label: i.label }))}
+                  ariaLabel="Move tasks to"
+                  className="w-full"
+                  triggerClassName="w-full"
+                />
               </div>
             )}
           </div>
         }
-        confirmLabel="Delete Status"
+        confirmLabel="Delete status"
         variant="danger"
       />
-    </div>
+    </PageContainer>
   );
 }

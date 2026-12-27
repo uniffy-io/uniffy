@@ -6,6 +6,7 @@ import {
   TaskFilterOperator as Op,
 } from "@uniffy/proto/projects/v1/projects_pb";
 import { useAppSelector } from "@/app/hooks";
+import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
 import { cn } from "@/shared/utils/cn";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 import { Button } from "@/components/ui/button";
@@ -231,6 +232,8 @@ export function FilterBuilder({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isMobile, onClose]);
+
+  useOverlayEscape(onClose, !isMobile);
 
   const handleApply = () => {
     if (!catalog || limitProblem) return;

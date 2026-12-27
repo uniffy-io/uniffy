@@ -712,6 +712,15 @@ export const projectsApi = {
     };
   },
 
+  reorderFields: async (
+    projectId: string,
+    fieldIds: string[],
+    organizationId: string,
+  ): Promise<{ fields: FieldDefinition[] }> => {
+    const response = await projectsClient.reorderFields({ organizationId, projectId, fieldIds });
+    return { fields: response.fields.map(protoFieldDefinitionToFrontend) };
+  },
+
   deleteField: async (
     projectId: string,
     fieldId: string,

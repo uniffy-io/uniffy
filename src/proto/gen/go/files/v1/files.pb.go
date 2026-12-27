@@ -6372,8 +6372,11 @@ type StorageUsageInfo struct {
 	UsagePercent        float32                `protobuf:"fixed32,6,opt,name=usage_percent,json=usagePercent,proto3" json:"usage_percent,omitempty"`
 	HasOverride         bool                   `protobuf:"varint,7,opt,name=has_override,json=hasOverride,proto3" json:"has_override,omitempty"`
 	LastRecalculatedAt  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_recalculated_at,json=lastRecalculatedAt,proto3,oneof" json:"last_recalculated_at,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The member behind user_id; set on the admin list only.
+	DisplayName   string `protobuf:"bytes,9,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Email         string `protobuf:"bytes,10,opt,name=email,proto3" json:"email,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StorageUsageInfo) Reset() {
@@ -6460,6 +6463,20 @@ func (x *StorageUsageInfo) GetLastRecalculatedAt() *timestamppb.Timestamp {
 		return x.LastRecalculatedAt
 	}
 	return nil
+}
+
+func (x *StorageUsageInfo) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *StorageUsageInfo) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
 }
 
 type GetStorageUsageRequest struct {
@@ -8564,7 +8581,7 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"$ListUserStorageQuotaOverridesRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"m\n" +
 	"%ListUserStorageQuotaOverridesResponse\x12D\n" +
-	"\toverrides\x18\x01 \x03(\v2&.files.v1.UserStorageQuotaOverrideInfoR\toverrides\"\x99\x03\n" +
+	"\toverrides\x18\x01 \x03(\v2&.files.v1.UserStorageQuotaOverrideInfoR\toverrides\"\xd2\x03\n" +
 	"\x10StorageUsageInfo\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12'\n" +
 	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x1d\n" +
@@ -8575,7 +8592,10 @@ const file_files_v1_files_proto_rawDesc = "" +
 	"\x15effective_quota_bytes\x18\x05 \x01(\x03H\x00R\x13effectiveQuotaBytes\x88\x01\x01\x12#\n" +
 	"\rusage_percent\x18\x06 \x01(\x02R\fusagePercent\x12!\n" +
 	"\fhas_override\x18\a \x01(\bR\vhasOverride\x12Q\n" +
-	"\x14last_recalculated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampH\x01R\x12lastRecalculatedAt\x88\x01\x01B\x18\n" +
+	"\x14last_recalculated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampH\x01R\x12lastRecalculatedAt\x88\x01\x01\x12!\n" +
+	"\fdisplay_name\x18\t \x01(\tR\vdisplayName\x12\x14\n" +
+	"\x05email\x18\n" +
+	" \x01(\tR\x05emailB\x18\n" +
 	"\x16_effective_quota_bytesB\x17\n" +
 	"\x15_last_recalculated_at\"k\n" +
 	"\x16GetStorageUsageRequest\x12'\n" +

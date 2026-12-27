@@ -94,6 +94,8 @@ def user_usage_row_to_proto(row: UserUsageRow) -> ProtoStorageUsageInfo:
 
     proto = ProtoStorageUsageInfo(
         user_id=str(row.user_id),
+        display_name=row.display_name,
+        email=row.email,
         organization_id=str(row.organization_id),
         used_bytes=row.used_bytes,
         file_count=row.file_count,

@@ -38,6 +38,7 @@ service ProjectsService {
   rpc CreateField(CreateFieldRequest) returns (CreateFieldResponse);
   rpc UpdateField(UpdateFieldRequest) returns (UpdateFieldResponse);
   rpc DeleteField(DeleteFieldRequest) returns (DeleteFieldResponse);
+  rpc ReorderFields(ReorderFieldsRequest) returns (ReorderFieldsResponse);
 
   // ----- View Configs -----
   rpc CreateView(CreateViewRequest) returns (CreateViewResponse);
@@ -844,6 +845,17 @@ message UpdateFieldResponse {
 
 message DeleteFieldResponse {
   bool success = 1;
+}
+
+message ReorderFieldsRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  // Every custom field of the project exactly once. System fields keep their place in front.
+  repeated string field_ids = 3;
+}
+
+message ReorderFieldsResponse {
+  repeated FieldDefinition fields = 1;
 }
 
 // ============================================================================

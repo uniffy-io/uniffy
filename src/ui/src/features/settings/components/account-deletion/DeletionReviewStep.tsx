@@ -1,4 +1,4 @@
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -113,15 +113,15 @@ export function DeletionReviewStep({
   return (
     <>
       {preview.graceDays > 0 ? (
-        <BillingNotice tone="warning" testId="account-deletion-schedule">
+        <Notice tone="warning" testId="account-deletion-schedule">
           {preview.scheduledFor
             ? `If you confirm now, your account is erased on ${formatDateTimeWithZone(preview.scheduledFor)}. Until then, you can sign in and choose to restore it.`
             : "Your account will be erased after a grace period. Until then, you can sign in and choose to restore it."}
-        </BillingNotice>
+        </Notice>
       ) : (
-        <BillingNotice tone="danger" testId="account-deletion-schedule">
+        <Notice tone="danger" testId="account-deletion-schedule">
           Your account is erased within the hour. This cannot be undone.
-        </BillingNotice>
+        </Notice>
       )}
 
       {hasOrganizations && (

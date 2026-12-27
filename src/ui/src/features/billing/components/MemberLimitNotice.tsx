@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { MEMBER_LIMIT_MESSAGE } from "@/config/errorMessages";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import { useBillingRole } from "@/features/billing/hooks/useBilling";
 import { useBillingEnabled } from "@/features/billing/hooks/useBillingEnabled";
 import {
@@ -17,7 +17,7 @@ export function MemberLimitNotice({ onAddSeats }: { onAddSeats: () => void }) {
   const detail = MEMBER_LIMIT_DETAIL[guidance];
 
   return (
-    <BillingNotice
+    <Notice
       tone="warning"
       title={detail ? MEMBER_LIMIT_TITLE : undefined}
       action={
@@ -30,6 +30,6 @@ export function MemberLimitNotice({ onAddSeats }: { onAddSeats: () => void }) {
       testId="member-limit-notice"
     >
       {detail ?? <span className="font-medium text-foreground">{MEMBER_LIMIT_MESSAGE}</span>}
-    </BillingNotice>
+    </Notice>
   );
 }
