@@ -21,7 +21,7 @@ import { NoteGlyph } from "@features/notes/components/NoteGlyph";
 import { eventDisplayState } from "@features/calendar/eventDisplay";
 import type { SerializedEvent } from "@features/calendar/calendarSerializer";
 import { useRecentNotes } from "@features/notes/useNotes";
-import { useProjectsList } from "@features/projects/useProjects";
+import { useProjectShades, useProjectsList } from "@features/projects/useProjects";
 import { useChannels } from "@features/chat/useChat";
 import { useUnreadNotificationCount } from "@features/notifications/useNotifications";
 import { Avatar } from "@shared/components/Avatar";
@@ -71,6 +71,7 @@ export function HomeScreen() {
   const eventsQuery = useEventsInRange(startIso, endIso);
   const notesQuery = useRecentNotes(HOME_RECENT_NOTES);
   const projectsQuery = useProjectsList();
+  const shades = useProjectShades();
   const { channels } = useChannels();
   const unreadNotifications = useUnreadNotificationCount().data ?? 0;
 
@@ -375,7 +376,7 @@ export function HomeScreen() {
                     activeOpacity={0.7}
                   >
                     <View style={styles.glyphColumn}>
-                      <Kanban size={16} color={project.color || T.accent} weight="duotone" />
+                      <Kanban size={16} color={shades[project.id] ?? T.accent} weight="duotone" />
                     </View>
                     <Text style={[titleStyle, styles.rowBody]} numberOfLines={1}>
                       {project.name}

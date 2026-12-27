@@ -29,7 +29,7 @@ import { roleCanManage } from "@shared/permissions/contentRoles";
 import { useTheme } from "@shared/hooks/useTheme";
 import { BOTTOM_NAV_HEIGHT, STATUS_PALETTE } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import { useProject, useProjectTasks } from "@features/projects/useProjects";
+import { useProject, useProjectShade, useProjectTasks } from "@features/projects/useProjects";
 import {
   useUpdateField,
   useBulkUpdateTasks,
@@ -53,6 +53,7 @@ export function ProjectSettingsScreen() {
   const insets = useSafeAreaInsets();
 
   const projectQuery = useProject(id);
+  const projectColor = useProjectShade(id);
   const tasksQuery = useProjectTasks(id);
   const updateField = useUpdateField();
   const bulkUpdateTasks = useBulkUpdateTasks();
@@ -165,7 +166,6 @@ export function ProjectSettingsScreen() {
     );
   }
 
-  const projectColor = project.color || T.accent;
   const busy = updateField.isPending || bulkUpdateTasks.isPending;
 
   return (

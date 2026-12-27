@@ -30,7 +30,6 @@ export function useCreateProject() {
       name: string;
       description?: string;
       icon?: string;
-      color?: string;
       visibility?: string;
     }) =>
       projectsApi.createProject({
@@ -38,7 +37,6 @@ export function useCreateProject() {
         name: args.name,
         description: args.description,
         icon: args.icon,
-        color: args.color,
         accessMode: args.visibility ? visibilityStringToProto(args.visibility) : undefined,
       }),
     onSuccess: () => {
@@ -60,7 +58,6 @@ export function useUpdateProject() {
       name?: string;
       description?: string;
       icon?: string;
-      color?: string;
       visibility?: string;
     }) =>
       projectsApi.updateProject({
@@ -69,7 +66,6 @@ export function useUpdateProject() {
         name: args.name,
         description: args.description,
         icon: args.icon,
-        color: args.color,
         accessMode: args.visibility ? visibilityStringToProto(args.visibility) : undefined,
       }),
     onSuccess: (_data, variables) => {

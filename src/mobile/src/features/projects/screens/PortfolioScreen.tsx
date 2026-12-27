@@ -16,7 +16,7 @@ import { DomainHeader } from "@shared/components/DomainHeader";
 import { useTheme } from "@shared/hooks/useTheme";
 import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import { useProjectsList } from "@features/projects/useProjects";
+import { useProjectShades, useProjectsList } from "@features/projects/useProjects";
 import {
   projectStats,
   projectHealth,
@@ -36,6 +36,7 @@ export function PortfolioScreen() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
   const projectsQuery = useProjectsList();
+  const shades = useProjectShades();
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
 
   const bottomPad =
@@ -141,7 +142,11 @@ export function PortfolioScreen() {
           </View>
 
           {ordered.map((project) => (
-            <PortfolioRow key={project.id} project={project} />
+            <PortfolioRow
+              key={project.id}
+              project={project}
+              projectColor={shades[project.id] ?? T.accent}
+            />
           ))}
 
           {projects.length === 0 && (
@@ -153,12 +158,17 @@ export function PortfolioScreen() {
   );
 }
 
-function PortfolioRow({ project }: { project: SerializedProject }) {
+function PortfolioRow({
+  project,
+  projectColor,
+}: {
+  project: SerializedProject;
+  projectColor: string;
+}) {
   const T = useTheme();
   const stats = projectStats(project);
   const health = projectHealth(project);
   const color = healthColor(health, T);
-  const projectColor = project.color || T.accent;
   const overBudget =
     project.estimatedMinutes > 0 && project.timeSpentMinutes > project.estimatedMinutes;
 

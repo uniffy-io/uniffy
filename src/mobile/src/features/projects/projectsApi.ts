@@ -53,8 +53,10 @@ import { transport } from "@core/api/transport";
 const client = createClient(ProjectsService, transport);
 
 export const projectsApi = {
-  listProjects: (request: MessageInitShape<typeof ListProjectsRequestSchema>) =>
-    client.listProjects(request),
+  listProjects: (
+    request: MessageInitShape<typeof ListProjectsRequestSchema>,
+    options?: { signal?: AbortSignal },
+  ) => client.listProjects(request, { signal: options?.signal }),
 
   getProject: (request: MessageInitShape<typeof GetProjectRequestSchema>) =>
     client.getProject(request),

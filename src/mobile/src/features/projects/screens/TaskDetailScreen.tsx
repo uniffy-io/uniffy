@@ -58,6 +58,7 @@ import { FONT } from "@theme/typography";
 import {
   useTask,
   useProject,
+  useProjectShade,
   useProjectTasks,
   useProjectSprints,
   useTaskActivities,
@@ -119,6 +120,7 @@ export function TaskDetailScreen() {
   const taskQuery = useTask(id);
   const task = taskQuery.data;
   const projectQuery = useProject(task?.projectId);
+  const projectColor = useProjectShade(task?.projectId);
   const project = projectQuery.data;
   const tasksQuery = useProjectTasks(task?.projectId);
   const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
@@ -196,7 +198,6 @@ export function TaskDetailScreen() {
   const priorityOptions = project ? getPriorityOptions(project) : [];
   const statusOpt = getOptionById(statusOptions, task.status);
   const priorityOpt = getOptionById(priorityOptions, task.priority);
-  const projectColor = project?.color || T.accent;
 
   const subtasks = allTasks.filter((t) => t.parentId === task.id);
   const subtasksDone = subtasks.filter((t) => t.completedAt).length;
