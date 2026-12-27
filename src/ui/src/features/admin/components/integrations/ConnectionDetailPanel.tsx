@@ -15,7 +15,7 @@ function protoTimestampToDateStr(ts?: { seconds: number; nanos: number }): strin
 export function ConnectionDetailPanel({ connection }: { connection: ConnectionPlain }) {
   return (
     <div className="rounded-lg bg-card shadow-edge p-4">
-      <h3 className="font-medium text-foreground mb-4">Connection Details</h3>
+      <h3 className="mb-4 text-sm font-semibold text-foreground">Connection details</h3>
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground">Provider</span>

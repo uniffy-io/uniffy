@@ -19,7 +19,7 @@ from uniffy.core.models.projects.task import Task
 from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import ContentType
 from uniffy.domains.directory.subjects import subject_names
-from uniffy.domains.projects.queries import get_fields_for_projects
+from uniffy.domains.projects.queries import field_order, get_fields_for_projects
 from uniffy.domains.projects.tasks.expressions import MAX_ANCESTRY_DEPTH
 from uniffy.domains.tags.reader import TagReader
 
@@ -92,7 +92,7 @@ class ExportLabels:
         return sorted(rows, key=lambda sprint: (sprint.sort_order, sprint.name))
 
     def fields(self, project_id: UUID) -> list[FieldDefinition]:
-        return sorted(self._fields.get(project_id, {}).values(), key=lambda f: f.sort_order)
+        return sorted(self._fields.get(project_id, {}).values(), key=field_order)
 
     async def load_tasks(self, project_id: UUID, tasks: Sequence[Task]) -> None:
         """Resolve every id the given rows reference, in one query per kind."""

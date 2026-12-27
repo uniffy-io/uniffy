@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { ArrowRight, CheckCircle, Database, Users } from "@phosphor-icons/react";
+import { StatusPill } from "@/components/ui/status-pill";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { BillingPill } from "@/features/billing/components/BillingPill";
 import { SeatPicker } from "@/features/billing/components/SeatPicker";
 import type { BillingAction } from "@/features/billing/store/billingSlice";
 import {
@@ -109,10 +109,10 @@ function PlanTile({
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-base font-semibold text-foreground">{offer.name}</h3>
         {current && (
-          <BillingPill tone="info">
+          <StatusPill tone="info">
             <CheckCircle size={11} weight="fill" />
             Current plan
-          </BillingPill>
+          </StatusPill>
         )}
       </div>
 
@@ -177,9 +177,9 @@ function PlanPrice({ offer, currency }: { offer: BillingPlanOfferInfo; currency:
       </span>
       <span className="text-xs text-muted-foreground">per seat per month</span>
       {offer.customPrice && (
-        <BillingPill tone="info" className="self-center">
+        <StatusPill tone="info" className="self-center">
           Your price
-        </BillingPill>
+        </StatusPill>
       )}
     </div>
   );

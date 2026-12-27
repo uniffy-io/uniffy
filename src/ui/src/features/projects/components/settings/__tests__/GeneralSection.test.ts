@@ -1,5 +1,6 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SettingsFooter } from "@/components/ui/settings";
 import { GeneralSection } from "@/features/projects/components/settings/GeneralSection";
 import type { Project } from "@/features/projects/types";
 
@@ -45,7 +46,11 @@ type Element = ReactElement<Record<string, unknown>>;
 function elements(node: ReactNode): Element[] {
   return Children.toArray(node).flatMap((child) => {
     if (!isValidElement<Record<string, unknown>>(child)) return [];
-    return [child, ...elements(child.props.children as ReactNode)];
+    return [
+      child,
+      ...elements(child.props.children as ReactNode),
+      ...elements(child.props.below as ReactNode),
+    ];
   });
 }
 
@@ -126,8 +131,8 @@ it("waits for a pending tag and saves the IDs returned by the picker", async () 
       }),
   );
   (picker(fields).props.ref as { current: unknown }).current = { commit };
-  const button = fields.find((field) => field.props.type === "submit")!;
-  expect(button.props.disabled).toBe(false);
+  const saveBar = fields.find((field) => field.type === SettingsFooter)!;
+  expect(saveBar.props.disabled).toBe(false);
   const submit = fields.find((field) => field.type === "form")!.props.onSubmit as (event: {
     preventDefault: () => void;
   }) => Promise<void>;

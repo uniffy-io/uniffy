@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { SettingGroup, SettingRow } from "@/components/ui/settings";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { friendlyErrorMessage } from "@/config";
 import { expectOrganizationLoss } from "@/config/api";
@@ -51,19 +51,12 @@ export function LeaveOrganizationCard({
   };
 
   return (
-    <Card tone="surface" className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center md:p-6">
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-semibold text-foreground">Leave organization</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{consequence}</p>
-      </div>
-      <Button
-        variant="destructive"
-        size="md"
-        className="shrink-0"
-        onClick={() => setConfirming(true)}
-      >
-        Leave organization
-      </Button>
+    <SettingGroup>
+      <SettingRow stackOnMobile title="Leave organization" description={consequence}>
+        <Button variant="destructive" size="md" onClick={() => setConfirming(true)}>
+          Leave organization
+        </Button>
+      </SettingRow>
 
       <ConfirmDialog
         isOpen={confirming}
@@ -75,6 +68,6 @@ export function LeaveOrganizationCard({
         variant="danger"
         loading={leaving}
       />
-    </Card>
+    </SettingGroup>
   );
 }

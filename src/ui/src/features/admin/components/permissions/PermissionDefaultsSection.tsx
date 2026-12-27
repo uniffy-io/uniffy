@@ -1,31 +1,14 @@
 import { useEffect, useState } from "react";
-import type { Icon } from "@phosphor-icons/react";
-import {
-  ShieldCheck,
-  NotePencil,
-  FolderSimple,
-  WarningCircle,
-  Kanban,
-  Robot,
-  Buildings,
-  LockSimple,
-  UsersThree,
-  Check,
-  X,
-} from "@phosphor-icons/react";
 import { usePermissionDefaults, getContentTypeLabel } from "@/features/admin/hooks/useAdminHooks";
 import { ContentType, AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { AccessModeSelector } from "@/features/permissions";
 import { formatRelativeTime } from "@/shared/utils/dateFormatting";
-import { cn } from "@/shared/utils/cn";
 import type { SerializedContentTypeDefaults } from "@/features/admin/store/adminSlice";
-
-const CONTENT_TYPE_ICONS: Record<number, typeof NotePencil> = {
-  [ContentType.NOTE]: NotePencil,
-  [ContentType.FILE]: FolderSimple,
-  [ContentType.PROJECT]: Kanban,
-  [ContentType.AGENT]: Robot,
-};
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { SettingGroupSkeleton } from "@/components/ui/settings";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 
 const ALL_CONTENT_TYPES = [
   ContentType.NOTE,
@@ -36,12 +19,8 @@ const ALL_CONTENT_TYPES = [
 
 const CONTENT_TYPE_DESCRIPTIONS: Partial<Record<number, string>> = {
   [ContentType.AGENT]:
-    "Controls who can USE agents in chat, not who can build them. Organization agents " +
-    "using default permissions follow this policy live; the baseline role is what " +
-    "every member gets, and Viewer is enough to chat with an agent. Stricter than " +
-    '"Open to organization" hides agents from members until a builder shares them. ' +
-    "Creating and editing agents always requires an org admin or Agents domain " +
-    "admin, and provider keys stay admin-managed regardless of this setting.",
+    "Controls who can use agents, not who can build them. Viewer is enough to chat. " +
+    "Changes apply at once to organization agents on default permissions.",
 };
 
 interface ContentTypeCardProps {
@@ -52,7 +31,6 @@ interface ContentTypeCardProps {
 
 function ContentTypeCard({ contentType, defaults, onUpdate }: ContentTypeCardProps) {
   const [saving, setSaving] = useState(false);
-  const Icon = CONTENT_TYPE_ICONS[contentType] || NotePencil;
   const description = CONTENT_TYPE_DESCRIPTIONS[contentType];
 
   const handleChange = async (next: { accessMode: AccessMode; baselineRole: number | null }) => {
@@ -72,14 +50,11 @@ function ContentTypeCard({ contentType, defaults, onUpdate }: ContentTypeCardPro
     : undefined;
 
   return (
-    <div className="p-4 rounded-xl bg-surface shadow-edge">
-      <div className="flex items-center gap-3 mb-4">
-        <div className="p-2 rounded-lg bg-primary/10">
-          <Icon size={20} weight="duotone" className="text-primary" />
-        </div>
-        <div className="flex-1">
-          <h3 className="font-medium">{getContentTypeLabel(contentType)}</h3>
-        </div>
+    <Card tone="surface" className="p-4 md:p-5">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold text-foreground">
+          {getContentTypeLabel(contentType)}
+        </h3>
         {saving && (
           <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
         )}
@@ -102,92 +77,7 @@ function ContentTypeCard({ contentType, defaults, onUpdate }: ContentTypeCardPro
           Updated {formatRelativeTime(updatedIso)}
         </p>
       )}
-    </div>
-  );
-}
-
-interface ScopeCardProps {
-  icon: Icon;
-  name: string;
-  description: string;
-  applies: boolean;
-}
-
-function ScopeCard({ icon: Icon, name, description, applies }: ScopeCardProps) {
-  return (
-    <div
-      className={cn(
-        "relative flex flex-col gap-2 p-3 rounded-lg",
-        applies ? "bg-primary/5 shadow-edge-primary" : "bg-muted/30 shadow-edge",
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <Icon
-          size={18}
-          weight="duotone"
-          className={applies ? "text-primary shrink-0" : "text-muted-foreground shrink-0"}
-        />
-        <span
-          className={cn(
-            "text-sm font-medium truncate",
-            applies ? "text-foreground" : "text-muted-foreground",
-          )}
-        >
-          {name}
-        </span>
-      </div>
-      <p className="text-xs text-muted-foreground leading-snug">{description}</p>
-      <div
-        className={cn(
-          "flex items-center gap-1 text-xs font-medium mt-1",
-          applies ? "text-primary" : "text-muted-foreground/70",
-        )}
-      >
-        {applies ? (
-          <>
-            <Check size={12} weight="bold" />
-            Defaults apply
-          </>
-        ) : (
-          <>
-            <X size={12} weight="bold" />
-            Owner-only
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ScopeOverview() {
-  return (
-    <div className="rounded-xl bg-surface shadow-edge p-4">
-      <p className="text-sm text-muted-foreground mb-3">
-        Defaults below apply only to content created in the{" "}
-        <span className="font-medium text-foreground">Organization</span> space. Content in Personal
-        Space starts owner-only. Explicitly shared content keeps its chosen members and roles.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-3">
-        <ScopeCard
-          icon={LockSimple}
-          name="Personal Space"
-          description="Private content visible only to you."
-          applies={false}
-        />
-        <ScopeCard
-          icon={UsersThree}
-          name="Shared With Me"
-          description="Items others have shared directly with you."
-          applies={false}
-        />
-        <ScopeCard
-          icon={Buildings}
-          name="Organization"
-          description="Content created in the org's shared space."
-          applies
-        />
-      </div>
-    </div>
+    </Card>
   );
 }
 
@@ -201,55 +91,38 @@ export function PermissionDefaultsSection() {
   const defaultsByType = new Map(defaults.map((d) => [d.contentType, d]));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <ShieldCheck size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Permission Defaults</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Default permissions for content in the Organization space.
-          <span className="hidden sm:inline"> Personal content starts owner-only.</span>
-        </p>
-      </div>
-
-      <ScopeOverview />
+    <PageContainer>
+      <PageHeader title="Default permissions" />
 
       {error && (
-        <div className="p-4 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm text-red-800 dark:text-red-400">
-              <WarningCircle size={20} weight="fill" />
-              {error}
-            </div>
-            <button
-              type="button"
-              onClick={dismissError}
-              className="text-sm text-red-800 dark:text-red-400 hover:underline"
-            >
+        <Notice
+          tone="danger"
+          action={
+            <Button variant="outline" size="sm" onClick={dismissError}>
               Dismiss
-            </button>
-          </div>
-        </div>
+            </Button>
+          }
+        >
+          {error}
+        </Notice>
       )}
 
       {loading ? (
-        <div className="py-12 text-center">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-muted-foreground">Loading permission defaults...</p>
-        </div>
+        <SettingGroupSkeleton rows={4} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {ALL_CONTENT_TYPES.map((ct) => (
-            <ContentTypeCard
-              key={ct}
-              contentType={ct}
-              defaults={defaultsByType.get(ct)}
-              onUpdate={update}
-            />
-          ))}
-        </div>
+        <PageSection title="New content in the Organization space">
+          <div className="grid gap-4 md:grid-cols-2">
+            {ALL_CONTENT_TYPES.map((ct) => (
+              <ContentTypeCard
+                key={ct}
+                contentType={ct}
+                defaults={defaultsByType.get(ct)}
+                onUpdate={update}
+              />
+            ))}
+          </div>
+        </PageSection>
       )}
-    </div>
+    </PageContainer>
   );
 }

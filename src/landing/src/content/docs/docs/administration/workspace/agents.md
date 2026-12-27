@@ -68,7 +68,7 @@ Providers bill in dollars. Pick the currency you want to read spend in, and ente
 
 ## Usage
 
-The Usage tab is the org wide view: tokens over time, tool calls, which agents are being used, how traffic splits across models, and what each provider key is costing you. Members see the same view scoped to themselves under their own settings.
+The Usage tab is the org wide view: tokens over time, tool calls, which agents are being used, how traffic splits across models, and what each provider key is costing you. Everyone, admins included, sees the same view scoped to themselves under their own settings.
 
 The Skills tab reports which skills are earning their place. For each one you get how often it was injected into a prompt, how often an agent opened it, and how often a member invoked it by hand. A skill that is always injected and never used is costing you tokens on every message.
 

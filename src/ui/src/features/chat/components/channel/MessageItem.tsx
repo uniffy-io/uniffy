@@ -147,6 +147,7 @@ function MessageItemInner({
   const [showForwardDialog, setShowForwardDialog] = useState(false);
   const [showEditHistory, setShowEditHistory] = useState(false);
   const [skillAction, setSkillAction] = useState<SkillResponseAction | null>(null);
+  const editedMarkerRef = useRef<HTMLButtonElement>(null);
   const addReactionRef = useRef<HTMLDivElement>(null);
 
   const orgPolicy = useAppSelector(selectOrgChatPolicy);
@@ -641,9 +642,10 @@ function MessageItemInner({
               />
             )}
             {message.editedAt && (
-              <span className="relative inline-block">
+              <span className="inline-block">
                 {canViewEditHistory ? (
                   <button
+                    ref={editedMarkerRef}
                     type="button"
                     className="text-xs text-muted-foreground italic ml-1 hover:text-foreground hover:underline cursor-pointer"
                     title="View edit history"
@@ -667,6 +669,7 @@ function MessageItemInner({
                     messageId={message.id}
                     currentContent={message.content}
                     editedAt={message.editedAt}
+                    triggerRef={editedMarkerRef}
                     onClose={() => setShowEditHistory(false)}
                   />
                 )}

@@ -2,6 +2,6 @@ import { DomainAdminsSection } from "@/features/admin/components/domain-admins/D
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 
 export function DomainAdminsPage() {
-  useDocumentTitle("Domain Admins");
+  useDocumentTitle("Domain admins");
   return <DomainAdminsSection />;
 }

@@ -479,6 +479,18 @@ class OrganizationOperations:
 
         return (members, total)
 
+    async def count_members_by_role(self, org_id: UUID) -> dict[OrganizationRole, int]:
+        """Active memberships of the whole organization; a role nobody holds is left out."""
+        result = await self._session.execute(
+            select(OrganizationMember.role, func.count())
+            .where(
+                OrganizationMember.organization_id == org_id,
+                OrganizationMember.is_active.is_(True),
+            )
+            .group_by(OrganizationMember.role)
+        )
+        return {OrganizationRole(role): count for role, count in result.all()}
+
     async def _require_member_capacity(
         self, org: Organization, user_id: UUID, source: OrganizationMemberSource
     ) -> None:

@@ -27,6 +27,7 @@ import {
   type SerializedOrgStorageQuota,
   type SerializedUserQuotaOverride,
   type SerializedStorageUsageInfo,
+  type MemberRoleCounts,
 } from "@/features/admin/store/adminSlice";
 
 export const fetchPermissionDefaults = createAsyncThunk<
@@ -93,22 +94,26 @@ export const fetchOrganizationOverview = createAsyncThunk<
   return serializeOrgOverview(response.overview);
 });
 
-/** `fetchMembers` replaces the member list with its page, so every directory loader asks for this size. */
-export const DIRECTORY_MEMBERS_PAGE_SIZE = 200;
+/** Names and avatars past this many members fall back to a short id. */
+const DIRECTORY_MEMBERS_PAGE_SIZE = 200;
 
-export interface MemberPageQuery {
-  page?: number;
-  pageSize?: number;
+export const MEMBER_ROSTER_PAGE_SIZE = 50;
+
+export interface MemberRosterQuery {
+  /** Zero-based. */
+  page: number;
   roleFilter?: number;
   search?: string;
 }
 
-export interface MemberPage {
+export interface MemberRoster {
   members: SerializedMemberInfo[];
+  /** Matches of the query over all pages. */
   totalCount: number;
+  roleCounts: MemberRoleCounts;
 }
 
-async function loadMemberPage(state: RootState, args: MemberPageQuery): Promise<MemberPage> {
+async function loadMemberRoster(state: RootState, args: MemberRosterQuery): Promise<MemberRoster> {
   const organizationId = state.auth.currentOrganizationId;
 
   if (!organizationId) {
@@ -117,36 +122,57 @@ async function loadMemberPage(state: RootState, args: MemberPageQuery): Promise<
 
   const response = await adminApi.listMembers({
     organizationId,
-    pagination: {
-      page: args.page || 1,
-      pageSize: args.pageSize || 50,
-    },
+    pagination: { page: args.page + 1, pageSize: MEMBER_ROSTER_PAGE_SIZE },
     roleFilter: args.roleFilter !== undefined ? (args.roleFilter as OrganizationRole) : undefined,
     search: args.search,
+    includeRoleCounts: true,
   });
 
   return {
     members: response.members.map(serializeMemberInfo),
     totalCount: response.pagination?.totalCount || 0,
+    roleCounts: {
+      owners: response.roleCounts?.owners ?? 0,
+      admins: response.roleCounts?.admins ?? 0,
+      members: response.roleCounts?.members ?? 0,
+    },
   };
 }
 
-export const fetchMembers = createAsyncThunk<MemberPage, MemberPageQuery, { state: RootState }>(
+/** The directory that names and avatars resolve against across the app. */
+export const fetchMembers = createAsyncThunk<SerializedMemberInfo[], void, { state: RootState }>(
   "admin/fetchMembers",
-  async (args, { getState }) => loadMemberPage(getState(), args),
+  async (_, { getState }) => {
+    const organizationId = getState().auth.currentOrganizationId;
+    if (!organizationId) {
+      throw new Error("No organization selected");
+    }
+    const response = await adminApi.listMembers({
+      organizationId,
+      pagination: { page: 1, pageSize: DIRECTORY_MEMBERS_PAGE_SIZE },
+    });
+    return response.members.map(serializeMemberInfo);
+  },
 );
 
+/** One page of the Members admin table. Filtered, so it never feeds the directory. */
+export const fetchMemberRoster = createAsyncThunk<
+  MemberRoster,
+  MemberRosterQuery,
+  { state: RootState }
+>("admin/fetchMemberRoster", async (args, { getState }) => loadMemberRoster(getState(), args));
+
 /**
- * Reloads the member page in place for a background refresh: no loading flag, and a failure keeps
+ * Reloads the roster page in place for a background refresh: no loading flag, and a failure keeps
  * the rows on screen instead of toasting through errorToastMiddleware.
  */
-export const refreshMembersQuietly = createAsyncThunk<
-  MemberPage | null,
-  MemberPageQuery,
+export const refreshMemberRosterQuietly = createAsyncThunk<
+  MemberRoster | null,
+  MemberRosterQuery,
   { state: RootState }
->("admin/refreshMembersQuietly", async (args, { getState }) => {
+>("admin/refreshMemberRosterQuietly", async (args, { getState }) => {
   try {
-    return await loadMemberPage(getState(), args);
+    return await loadMemberRoster(getState(), args);
   } catch {
     return null;
   }
@@ -618,6 +644,8 @@ export const fetchOrgStorageUsage = createAsyncThunk<
   return {
     users: response.users.map((u) => ({
       userId: u.userId,
+      displayName: u.displayName,
+      email: u.email,
       organizationId: u.organizationId,
       usedBytes: Number(u.usedBytes),
       fileCount: u.fileCount,
@@ -631,7 +659,7 @@ export const fetchOrgStorageUsage = createAsyncThunk<
 });
 
 export const recalculateStorageUsage = createAsyncThunk<
-  SerializedStorageUsageInfo[],
+  Omit<SerializedStorageUsageInfo, "displayName" | "email">[],
   { userId?: string },
   { state: RootState }
 >("admin/recalculateStorageUsage", async (args, { getState }) => {

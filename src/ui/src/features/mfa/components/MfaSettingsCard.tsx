@@ -1,6 +1,10 @@
-import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { formatDateShort, formatRelativeTime } from "@/shared/utils/dateFormatting";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Notice } from "@/components/ui/notice";
+import { SettingGroup, SettingRow, SettingGroupSkeleton } from "@/components/ui/settings";
+import { PageSection } from "@/components/ui/page";
 import { Modal, ModalBody, ModalHeader } from "@/components/ui/modal";
-import { Lock, ShieldCheck, Warning } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { friendlyErrorMessage } from "@/config";
@@ -54,104 +58,49 @@ export function MfaSettingsCard() {
   }, [refresh]);
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">Two factor authentication</h2>
-        {status?.enabled && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
-            <ShieldCheck size={14} weight="fill" /> Enabled
-          </span>
-        )}
-      </div>
+    <PageSection title="Two factor authentication">
+      {error && <Notice tone="danger">{error}</Notice>}
+      {!status && !error && <SettingGroupSkeleton rows={1} />}
 
-      <Card tone="surface" className="p-4 md:p-6 space-y-4">
-        <div className="flex items-start gap-3">
-          <Lock size={20} weight="duotone" className="mt-0.5 shrink-0 text-muted-foreground" />
-          <div className="space-y-1">
-            <p className="text-sm text-foreground">
-              Protect your account with an authenticator app. We ask for a 6 digit code on every
-              sign in once enrollment is complete.
-            </p>
-            <p className="text-sm font-medium text-muted-foreground">
-              Works with Proton Pass, Proton Authenticator, Ente Auth, Aegis, and any RFC 6238 app.
-            </p>
-          </div>
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="rounded-md border border-red-500/40 bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300"
-          >
-            {error}
-          </div>
-        )}
-
-        {status && !status.enabled && (
-          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-medium text-foreground">Not yet enrolled</p>
-              <p className="text-sm font-medium text-muted-foreground">
-                Strongly recommended for any account that holds production data.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowWizard(true)}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-            >
+      {status && !status.enabled && (
+        <SettingGroup>
+          <SettingRow title="Authenticator app">
+            <Button size="md" onClick={() => setShowWizard(true)}>
               Enable
-            </button>
-          </div>
-        )}
+            </Button>
+          </SettingRow>
+        </SettingGroup>
+      )}
 
-        {status?.enabled && (
-          <div className="space-y-3 border-t border-border pt-4">
-            <DetailRow
-              label="Enrolled"
-              value={status.enrolledAt ? status.enrolledAt.toLocaleDateString() : "-"}
-            />
-            <DetailRow
-              label="Last used"
-              value={
-                status.lastUsedAt
-                  ? `${status.lastUsedAt.toLocaleDateString()} ${status.lastUsedAt.toLocaleTimeString()}`
-                  : "Never"
-              }
-            />
-            <DetailRow
-              label="Recovery codes remaining"
-              value={`${status.remainingRecoveryCodes} of 10`}
-              warning={status.remainingRecoveryCodes <= LOW_RECOVERY_THRESHOLD}
-            />
+      {status?.enabled && status.remainingRecoveryCodes <= LOW_RECOVERY_THRESHOLD && (
+        <Notice tone="warning" title="Few recovery codes left">
+          Regenerate them before you lose your authenticator.
+        </Notice>
+      )}
 
-            {status.remainingRecoveryCodes <= LOW_RECOVERY_THRESHOLD && (
-              <div className="flex items-start gap-2 rounded-md border border-yellow-500/40 bg-yellow-50 px-3 py-2 text-sm text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300">
-                <Warning size={14} className="mt-0.5 shrink-0" />
-                You are running low on recovery codes. Regenerate before you lose your
-                authenticator.
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowRegenerate(true)}
-                className="rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted/60"
-              >
-                Regenerate recovery codes
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowDisable(true)}
-                className="rounded-md bg-red-100 px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50"
-              >
-                Disable
-              </button>
-            </div>
-          </div>
-        )}
-      </Card>
+      {status?.enabled && (
+        <SettingGroup>
+          <SettingRow
+            stackOnMobile
+            title="Authenticator app"
+            badge={<StatusPill tone="success">Enabled</StatusPill>}
+            description={`Enrolled ${status.enrolledAt ? formatDateShort(status.enrolledAt.toISOString()) : "-"}. Last used ${status.lastUsedAt ? formatRelativeTime(status.lastUsedAt.toISOString()) : "never"}.`}
+          >
+            <Button variant="destructive" size="md" onClick={() => setShowDisable(true)}>
+              Disable
+            </Button>
+          </SettingRow>
+          <SettingRow
+            stackOnMobile
+            title="Recovery codes"
+            description={`${status.remainingRecoveryCodes} of 10 left.`}
+          >
+            <Button variant="outline" size="md" onClick={() => setShowRegenerate(true)}>
+              Regenerate
+            </Button>
+          </SettingRow>
+        </SettingGroup>
+      )}
 
       {showWizard && (
         <Modal onClose={() => setShowWizard(false)} maxWidth="max-w-2xl">
@@ -185,19 +134,6 @@ export function MfaSettingsCard() {
       {showRegenerate && (
         <RegenerateCodesDialog onClose={() => setShowRegenerate(false)} onRegenerated={refresh} />
       )}
-    </section>
-  );
-}
-
-function DetailRow({ label, value, warning }: { label: string; value: string; warning?: boolean }) {
-  return (
-    <div className="flex items-center justify-between text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span
-        className={warning ? "font-medium text-yellow-700 dark:text-yellow-300" : "text-foreground"}
-      >
-        {value}
-      </span>
-    </div>
+    </PageSection>
   );
 }

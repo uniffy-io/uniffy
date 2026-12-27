@@ -1,11 +1,9 @@
-import { useState, useRef, useEffect, useCallback, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useState, useEffect, useCallback, type ReactNode, type RefObject } from "react";
 import { MagnifyingGlass, Check, LockSimple, User } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
 import { controlShellClass } from "@/components/ui/input";
-import { popoverShellClass } from "@/components/ui/popover";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import {
   SUBJECT_TYPE,
   type Subject,
@@ -36,22 +34,24 @@ interface SubjectPickerProps {
   knownSubjects?: Subject[];
   onChange: (ids: string[], subjects: Subject[]) => void;
   excludeIds?: string[];
-  /** Render as a portal anchored to anchorRef. */
-  portal?: boolean;
-  anchorRef?: RefObject<HTMLElement | null>;
-  onClose?: () => void;
-  /** Id of the search box, for a label outside the picker. */
-  inputId?: string;
+  /** The control that opens the picker; the list floats next to it, above dialogs and scrollers. */
+  anchorRef: RefObject<HTMLElement | null>;
+  onClose: () => void;
   placeholder?: string;
-  disabled?: boolean;
-  autoFocus?: boolean;
-  dropdownWidth?: number;
+  /** Width class of the list. */
+  className?: string;
+  /** For an anchor that looks like a form field: the list is at least as wide. */
+  matchAnchorWidth?: boolean;
   align?: "left" | "right";
   pinnedOptions?: SubjectPickerPinnedOption[];
   /** Offer the caller as a "Me" row; for pickers where choosing yourself is a normal choice. */
   showSelf?: boolean;
 }
 
+/**
+ * Floating people, team and group list. Mount it while open; `SubjectSelect` is the ready-made
+ * form field for one person.
+ */
 export function SubjectPicker({
   mode,
   subjectTypes = "all",
@@ -59,24 +59,16 @@ export function SubjectPicker({
   knownSubjects = [],
   onChange,
   excludeIds = [],
-  portal = false,
   anchorRef,
   onClose,
-  inputId,
   placeholder,
-  disabled = false,
-  autoFocus = false,
-  dropdownWidth = 240,
+  className = "w-60",
+  matchAnchorWidth = false,
   align = "right",
   pinnedOptions = [],
   showSelf = false,
 }: SubjectPickerProps) {
   const [query, setQuery] = useState("");
-  const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(
-    null,
-  );
-  const inputRef = useRef<HTMLInputElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const { results, suggested, loading, search, recordPicks } = useSubjectSearch({
     subjectTypes,
@@ -95,50 +87,6 @@ export function SubjectPicker({
   }, [query, search]);
 
   useEffect(() => {
-    if (!portal || !anchorRef?.current) return;
-
-    const updatePosition = () => {
-      const rect = anchorRef.current?.getBoundingClientRect();
-      if (rect) {
-        const width = Math.min(dropdownWidth, window.innerWidth - 16);
-        const left = align === "left" ? rect.left : rect.right - width;
-        setPosition({
-          top: rect.bottom + 4,
-          left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
-          width,
-        });
-      }
-    };
-
-    updatePosition();
-    window.addEventListener("scroll", updatePosition, true);
-    window.addEventListener("resize", updatePosition);
-    return () => {
-      window.removeEventListener("scroll", updatePosition, true);
-      window.removeEventListener("resize", updatePosition);
-    };
-  }, [portal, anchorRef, dropdownWidth, align]);
-
-  useEffect(() => {
-    if (autoFocus || portal) {
-      const timer = setTimeout(() => inputRef.current?.focus(), 50);
-      return () => clearTimeout(timer);
-    }
-  }, [autoFocus, portal, position]);
-
-  useEffect(() => {
-    if (!onClose) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!onClose) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Enter") {
         e.stopPropagation();
@@ -149,8 +97,6 @@ export function SubjectPicker({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
-
-  useOverlayEscape(() => onClose?.(), !!onClose);
 
   const handleSelect = useCallback(
     (subject: Subject) => {
@@ -274,110 +220,104 @@ export function SubjectPicker({
     );
   };
 
-  const dropdownContent = (
-    <div
-      ref={dropdownRef}
-      data-select-portal={portal ? "" : undefined}
-      style={
-        portal && position
-          ? {
-              position: "fixed",
-              top: position.top,
-              left: position.left,
-              width: position.width,
-            }
-          : undefined
-      }
-      className={cn(popoverShellClass, portal ? "z-200" : "absolute z-50 mt-1 w-full")}
-      onClick={(e) => e.stopPropagation()}
+  return (
+    <PortalMenu
+      open
+      autoFocus
+      onClose={onClose}
+      triggerRef={anchorRef}
+      align={align}
+      matchTriggerWidth={matchAnchorWidth}
+      className={cn("py-0", className)}
     >
-      <div className="p-2 border-b border-border">
-        <div
-          className={cn(controlShellClass, "focus-ring-within flex items-center gap-2 px-2 py-1.5")}
-        >
-          <MagnifyingGlass size={14} className="text-muted-foreground shrink-0" />
-          <input
-            ref={inputRef}
-            id={inputId}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.stopPropagation()}
-            placeholder={placeholder || defaultPlaceholder}
-            disabled={disabled}
-            className="min-w-0 flex-1 text-sm bg-transparent outline-none text-foreground placeholder:text-subtle-foreground"
-          />
+      <div onClick={(e) => e.stopPropagation()}>
+        <div className="p-2 border-b border-border">
+          <div
+            className={cn(
+              controlShellClass,
+              "focus-ring-within flex items-center gap-2 px-2 py-1.5",
+            )}
+          >
+            <MagnifyingGlass size={14} className="text-muted-foreground shrink-0" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                // Escape goes on to the overlay stack, which closes this list and nothing beneath it.
+                if (e.key !== "Escape") e.stopPropagation();
+              }}
+              placeholder={placeholder || defaultPlaceholder}
+              className="min-w-0 flex-1 text-sm bg-transparent outline-none text-foreground placeholder:text-subtle-foreground"
+            />
+          </div>
+        </div>
+
+        <div className="max-h-48 overflow-y-auto py-1">
+          {suggested && pinnedRows.length > 0 && (
+            <div className="border-b border-border/60 pb-1 mb-1">
+              {pinnedRows.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => {
+                    const pinned = pinnedOptions.find((candidate) => candidate.id === option.id);
+                    if (pinned) pinned.onToggle();
+                    else if (selfSubject) handleSelect(selfSubject);
+                  }}
+                  className={cn(
+                    "flex w-full min-h-11 md:min-h-0 touch:min-h-11 items-center gap-2 px-3 py-1.5 text-sm text-left transition-colors",
+                    option.selected ? "bg-primary/10" : "hover:bg-muted",
+                  )}
+                  data-testid={`subject-picker-pinned-${option.id}`}
+                >
+                  {option.icon}
+                  <span className="flex-1 truncate text-foreground">{option.label}</span>
+                  {option.selected && <Check size={14} className="text-primary shrink-0" />}
+                </button>
+              ))}
+            </div>
+          )}
+          {suggested ? (
+            <>
+              {selectedRows.length > 0 && (
+                <div
+                  className={cn(suggestions.length > 0 && "border-b border-border/60 pb-1 mb-1")}
+                >
+                  {selectedRows.map(renderResultRow)}
+                </div>
+              )}
+              {suggestions.length > 0 ? (
+                <div data-testid="subject-picker-suggestions">
+                  <div className="text-xs uppercase text-muted-foreground px-3 pt-2 pb-1">
+                    {subjectTypes === "groups" ? "Groups" : "Suggested"}
+                  </div>
+                  {suggestions.map(renderResultRow)}
+                </div>
+              ) : loading ? (
+                <div className="px-3 py-2 text-sm text-muted-foreground">Loading...</div>
+              ) : selectedRows.length === 0 && pinnedRows.length === 0 ? (
+                <div className="px-3 py-2 text-sm text-muted-foreground">Type to search...</div>
+              ) : null}
+            </>
+          ) : loading && results.length === 0 ? (
+            <div className="px-3 py-2 text-sm text-muted-foreground">Searching...</div>
+          ) : results.length === 0 ? (
+            <div className="px-3 py-2 text-sm text-muted-foreground">No results found</div>
+          ) : subjectTypes === "all" ? (
+            partitionSubjects(results).map((section) => (
+              <div key={section.label}>
+                <div className="text-xs uppercase text-muted-foreground px-3 pt-2 pb-1">
+                  {section.label}
+                </div>
+                {section.subjects.map(renderResultRow)}
+              </div>
+            ))
+          ) : (
+            results.map(renderResultRow)
+          )}
         </div>
       </div>
-
-      <div className="max-h-48 overflow-y-auto py-1">
-        {suggested && pinnedRows.length > 0 && (
-          <div className="border-b border-border/60 pb-1 mb-1">
-            {pinnedRows.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => {
-                  const pinned = pinnedOptions.find((candidate) => candidate.id === option.id);
-                  if (pinned) pinned.onToggle();
-                  else if (selfSubject) handleSelect(selfSubject);
-                }}
-                className={cn(
-                  "flex w-full min-h-11 md:min-h-0 touch:min-h-11 items-center gap-2 px-3 py-1.5 text-sm text-left transition-colors",
-                  option.selected ? "bg-primary/10" : "hover:bg-muted",
-                )}
-                data-testid={`subject-picker-pinned-${option.id}`}
-              >
-                {option.icon}
-                <span className="flex-1 truncate text-foreground">{option.label}</span>
-                {option.selected && <Check size={14} className="text-primary shrink-0" />}
-              </button>
-            ))}
-          </div>
-        )}
-        {suggested ? (
-          <>
-            {selectedRows.length > 0 && (
-              <div className={cn(suggestions.length > 0 && "border-b border-border/60 pb-1 mb-1")}>
-                {selectedRows.map(renderResultRow)}
-              </div>
-            )}
-            {suggestions.length > 0 ? (
-              <div data-testid="subject-picker-suggestions">
-                <div className="text-xs uppercase text-muted-foreground px-3 pt-2 pb-1">
-                  {subjectTypes === "groups" ? "Groups" : "Suggested"}
-                </div>
-                {suggestions.map(renderResultRow)}
-              </div>
-            ) : loading ? (
-              <div className="px-3 py-2 text-sm text-muted-foreground">Loading...</div>
-            ) : selectedRows.length === 0 && pinnedRows.length === 0 ? (
-              <div className="px-3 py-2 text-sm text-muted-foreground">Type to search...</div>
-            ) : null}
-          </>
-        ) : loading && results.length === 0 ? (
-          <div className="px-3 py-2 text-sm text-muted-foreground">Searching...</div>
-        ) : results.length === 0 ? (
-          <div className="px-3 py-2 text-sm text-muted-foreground">No results found</div>
-        ) : subjectTypes === "all" ? (
-          partitionSubjects(results).map((section) => (
-            <div key={section.label}>
-              <div className="text-xs uppercase text-muted-foreground px-3 pt-2 pb-1">
-                {section.label}
-              </div>
-              {section.subjects.map(renderResultRow)}
-            </div>
-          ))
-        ) : (
-          results.map(renderResultRow)
-        )}
-      </div>
-    </div>
+    </PortalMenu>
   );
-
-  if (portal) {
-    return <>{position && createPortal(dropdownContent, document.body)}</>;
-  }
-
-  return <div className="relative">{dropdownContent}</div>;
 }

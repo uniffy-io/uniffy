@@ -471,10 +471,8 @@ export function NotificationsPageHeader() {
                   value={[]}
                   onChange={handleActorSelect}
                   placeholder="Search users..."
-                  portal
                   anchorRef={userButtonRef}
                   onClose={() => setShowUserPicker(false)}
-                  autoFocus
                 />
               )}
             </div>

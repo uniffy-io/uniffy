@@ -15,7 +15,7 @@ from uniffy.core.audit.actions import Action
 from uniffy.core.content.base_operations import BaseContentOperations
 from uniffy.core.errors import NotFoundError, ValidationError
 from uniffy.core.models.audit.event import AuditResourceType
-from uniffy.core.models.projects.project import Project
+from uniffy.core.models.projects.project import DEFAULT_PROJECT_ICON, Project
 from uniffy.core.models.projects.task import Task
 from uniffy.core.models.projects.view_config import ProjectViewVisibility
 from uniffy.core.models.realtime.yjs_snapshot import RealtimeYjsSnapshot
@@ -146,7 +146,7 @@ class ProjectOperations(BaseContentOperations[Project]):
         organization_id: UUID,
         name: str,
         description: str = "",
-        icon: str = "folder",
+        icon: str = DEFAULT_PROJECT_ICON,
         color: str = "#3b82f6",
         access_mode: AccessMode | None = None,
         baseline_role: ContentRole | None = None,

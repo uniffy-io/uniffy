@@ -20,7 +20,6 @@ interface SetUserQuotaDialogProps {
 
 export function SetUserQuotaDialog({ open, userId, onClose }: SetUserQuotaDialogProps) {
   const dispatch = useAppDispatch();
-  const members = useAppSelector((state) => state.admin.members);
   const userUsageList = useAppSelector((state) => state.admin.userUsageList);
   const userOverrides = useAppSelector((state) => state.admin.userOverrides);
   const orgQuota = useAppSelector((state) => state.admin.orgQuota);
@@ -31,11 +30,10 @@ export function SetUserQuotaDialog({ open, userId, onClose }: SetUserQuotaDialog
 
   const userInfo = useMemo(() => {
     if (!userId) return null;
-    const member = members.find((m) => m.userId === userId);
     const usage = userUsageList.find((u) => u.userId === userId);
     const override = userOverrides.find((o) => o.userId === userId);
-    return { member, usage, override };
-  }, [userId, members, userUsageList, userOverrides]);
+    return { usage, override };
+  }, [userId, userUsageList, userOverrides]);
 
   useEffect(() => {
     if (open && userInfo) {
@@ -88,7 +86,7 @@ export function SetUserQuotaDialog({ open, userId, onClose }: SetUserQuotaDialog
     }
   }
 
-  const displayName = userInfo?.member?.displayName || "Unknown user";
+  const displayName = userInfo?.usage?.displayName ?? "this member";
   const usedBytes = userInfo?.usage?.usedBytes ?? 0;
   const hasOverride = !!userInfo?.override;
 

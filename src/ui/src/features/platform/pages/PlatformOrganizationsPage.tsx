@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowCounterClockwise,
@@ -8,7 +8,6 @@ import {
   Crown,
   DotsThreeVertical,
   Lifebuoy,
-  MagnifyingGlass,
   Plus,
   Prohibit,
   ShieldWarning,
@@ -16,9 +15,12 @@ import {
 } from "@phosphor-icons/react";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { cn } from "@/shared/utils/cn";
+import { SearchField } from "@/components/ui/search-field";
+import { StatGrid, StatTile } from "@/components/ui/stat-tile";
+import { TablePagination } from "@/components/ui/table-pagination";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { ReasonDialog } from "@/components/ui/reason-dialog";
 import {
@@ -340,58 +342,31 @@ export function PlatformOrganizationsPage() {
     }
   };
 
-  const pageInfo = useMemo(() => {
-    const start = page * PAGE_SIZE;
-    const end = Math.min(start + rows.length, totalCount);
-    return totalCount > 0 ? `${start + 1}-${end} of ${totalCount}` : "0";
-  }, [page, rows.length, totalCount]);
-
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <Buildings size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Organizations</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Cross-tenant directory. Metadata only - tenant content is unreachable from here.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Organizations">
+        <Button size="md" onClick={() => setCreateOpen(true)}>
+          <Plus size={16} weight="bold" />
+          New organization
+        </Button>
+      </PageHeader>
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{stats?.active ?? "-"}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Organizations</p>
-        </div>
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{stats?.suspended ?? "-"}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Suspended</p>
-        </div>
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{stats?.deleted ?? "-"}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Pending purge</p>
-        </div>
-      </div>
+      <StatGrid>
+        <StatTile label="Organizations" value={stats?.active ?? "-"} />
+        <StatTile label="Suspended" value={stats?.suspended ?? "-"} />
+        <StatTile label="Pending purge" value={stats?.deleted ?? "-"} />
+      </StatGrid>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 md:gap-4">
-        <div className="relative flex-1 max-w-sm">
-          <MagnifyingGlass
-            size={16}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            placeholder="Search by name or slug..."
-            className="pl-9 pr-4"
-          />
-        </div>
+        <SearchField
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(0);
+          }}
+          placeholder="Search by name or slug..."
+          containerClassName="flex-1 max-w-sm"
+        />
         <Checkbox
           label="Suspended only"
           checked={onlySuspended}
@@ -408,10 +383,6 @@ export function PlatformOrganizationsPage() {
             setPage(0);
           }}
         />
-        <Button variant="default" onClick={() => setCreateOpen(true)} className="sm:ml-auto">
-          <Plus size={16} weight="bold" />
-          New organization
-        </Button>
       </div>
 
       <Table>
@@ -510,30 +481,12 @@ export function PlatformOrganizationsPage() {
         </TableBody>
       </Table>
 
-      <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>{pageInfo}</span>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={page <= 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-          >
-            Prev
-          </Button>
-          <span>
-            Page {page + 1} / {totalPages}
-          </span>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={page + 1 >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
-        </div>
-      </div>
+      <TablePagination
+        page={page}
+        pageSize={PAGE_SIZE}
+        totalCount={totalCount}
+        onChange={setPage}
+      />
 
       {selectedId && (
         <PlatformOrgDetailDialog
@@ -614,6 +567,6 @@ export function PlatformOrganizationsPage() {
         }
         loading={pendingBusy}
       />
-    </div>
+    </PageContainer>
   );
 }

@@ -42,7 +42,7 @@ const platformGroups: NavGroup[] = [
       { name: "Organizations", path: "/platform/organizations", icon: Buildings },
       { name: "Billing", path: "/platform/billing", icon: CreditCard, requiresBilling: true },
       { name: "Users", path: "/platform/users", icon: Users },
-      { name: "Support Sessions", path: "/platform/sessions", icon: Lifebuoy },
+      { name: "Support sessions", path: "/platform/sessions", icon: Lifebuoy },
     ],
   },
   {
@@ -51,7 +51,7 @@ const platformGroups: NavGroup[] = [
     items: [
       { name: "Mail", path: "/platform/mail", icon: Envelope },
       { name: "Encryption", path: "/platform/encryption", icon: Key },
-      { name: "Server Settings", path: "/platform/server-settings", icon: HardDrives },
+      { name: "Server settings", path: "/platform/server-settings", icon: HardDrives },
     ],
   },
   {

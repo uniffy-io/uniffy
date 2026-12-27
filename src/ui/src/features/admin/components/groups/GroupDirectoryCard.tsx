@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { LockSimple, Pencil, Trash, TreeStructure, Users, UsersThree } from "@phosphor-icons/react";
+import { LockSimple, Pencil, Trash, Users } from "@phosphor-icons/react";
 import { GroupKind } from "@uniffy/proto/common/v1/common_pb";
 import { cn } from "@/shared/utils/cn";
+import { StatusPill } from "@/components/ui/status-pill";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { SerializedGroupInfo } from "@/features/admin/store/adminSlice";
 import { SubjectAvatarById } from "@/components/subject/SubjectAvatar";
@@ -46,46 +47,19 @@ export function GroupDirectoryCard({
   return (
     <div
       className={cn(
-        "p-4 rounded-xl bg-surface shadow-edge transition-shadow duration-150 hover:shadow-edge-strong",
+        "p-4 md:px-5 rounded-xl bg-surface shadow-edge transition-shadow duration-150 hover:shadow-edge-strong",
         className,
       )}
     >
       <div className="flex items-start gap-3">
-        <div
-          className={cn(
-            "p-2 rounded-lg flex-shrink-0",
-            isTeam ? "bg-primary/10" : "bg-violet-500/10",
-          )}
-        >
-          {isTeam ? (
-            <TreeStructure size={20} weight="duotone" className="text-primary" />
-          ) : (
-            <UsersThree
-              size={20}
-              weight="duotone"
-              className="text-violet-600 dark:text-violet-400"
-            />
-          )}
-        </div>
-
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <h3 className="font-medium truncate">{group.name}</h3>
-            <span
-              className={cn(
-                "text-xs px-2 py-0.5 rounded-full shrink-0",
-                isTeam
-                  ? "bg-primary/10 text-primary"
-                  : "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-              )}
-            >
-              {isTeam ? "Team" : "Group"}
-            </span>
+            <h3 className="truncate text-sm font-medium text-foreground">{group.name}</h3>
             {group.isPrivate && (
-              <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full shrink-0 bg-muted text-muted-foreground">
+              <StatusPill tone="default">
                 <LockSimple size={10} weight="bold" />
                 Private
-              </span>
+              </StatusPill>
             )}
           </div>
           {group.description && (
@@ -143,7 +117,7 @@ export function GroupDirectoryCard({
         isOpen={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={handleDeleteConfirm}
-        title={isTeam ? "Delete Team" : "Delete Group"}
+        title={isTeam ? "Delete team?" : "Delete group?"}
         message={
           isTeam
             ? `Are you sure you want to delete "${group.name}"? Members keep their accounts; child teams detach.`

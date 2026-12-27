@@ -57,18 +57,18 @@ const orgGroups: NavGroup[] = [
       { name: "Teams", path: "/admin/teams", icon: TreeStructure },
       { name: "Groups", path: "/admin/groups", icon: UsersThree },
       { name: "Directory", path: "/admin/people", icon: PlugsConnected },
-      { name: "Domain Admins", path: "/admin/domain-admins", icon: Crown },
+      { name: "Domain admins", path: "/admin/domain-admins", icon: Crown },
     ],
   },
   {
     id: "security",
     title: "Security",
     items: [
-      { name: "Default Permissions", path: "/admin/permissions", icon: ShieldCheck },
+      { name: "Default permissions", path: "/admin/permissions", icon: ShieldCheck },
       { name: "Authentication", path: "/admin/security", icon: LockKey },
       { name: "Encryption", path: "/admin/encryption", icon: Key },
-      { name: "Support Access", path: "/admin/support-access", icon: Lifebuoy },
-      { name: "Audit Log", path: "/admin/audit-logs", icon: ClipboardText },
+      { name: "Support access", path: "/admin/support-access", icon: Lifebuoy },
+      { name: "Audit log", path: "/admin/audit-logs", icon: ClipboardText },
     ],
   },
   {

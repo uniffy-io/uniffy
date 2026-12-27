@@ -17,6 +17,19 @@ from uniffy.core.models.projects.task import Task
 from uniffy.core.models.projects.view_config import ProjectViewVisibility, ViewConfig
 from uniffy.core.models.shared import ContentRole, ContentType
 
+# System fields first: both kinds number their sort_order from 0.
+_FIELD_ORDER = (
+    FieldDefinition.is_system.desc(),
+    FieldDefinition.sort_order.asc(),
+    FieldDefinition.created_at.asc(),
+    FieldDefinition.id.asc(),
+)
+
+
+def field_order(field: FieldDefinition) -> tuple[bool, int, datetime, str]:
+    """The order of the field queries, for fields already loaded."""
+    return (not field.is_system, field.sort_order, field.created_at, field.id)
+
 
 async def get_fields_for_project(
     session: AsyncSession,
@@ -25,7 +38,7 @@ async def get_fields_for_project(
     result = await session.execute(
         select(FieldDefinition)
         .where(FieldDefinition.project_id == project_id)
-        .order_by(FieldDefinition.sort_order.asc())
+        .order_by(*_FIELD_ORDER)
     )
     return list(result.scalars().all())
 
@@ -108,7 +121,7 @@ async def get_fields_for_projects(
     result = await session.execute(
         select(FieldDefinition)
         .where(FieldDefinition.project_id.in_(project_ids))
-        .order_by(FieldDefinition.sort_order.asc())
+        .order_by(*_FIELD_ORDER)
     )
     fields = result.scalars().all()
 

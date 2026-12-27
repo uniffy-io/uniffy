@@ -7,4 +7,3 @@ export { SprintsSection } from "./SprintsSection";
 export { MembersSection } from "./MembersSection";
 export { AuditLogSection } from "./AuditLogSection";
 export { DangerZoneSection } from "./DangerZoneSection";
-export { TypeFieldSchemasSection } from "./TypeFieldSchemasSection";

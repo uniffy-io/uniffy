@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import {
-  Users,
-  MagnifyingGlass,
+  DotsThreeVertical,
   ShieldCheck,
   ShieldSlash,
   User,
   Trash,
-  Warning,
   HardDrives,
   IdentificationCard,
   Wallet,
@@ -16,14 +14,19 @@ import { createClient } from "@connectrpc/connect";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useOrgMembers } from "@/features/admin/hooks/useAdminHooks";
+import { MEMBER_ROSTER_PAGE_SIZE } from "@/features/admin/store/adminThunks";
 import { OrganizationRole } from "@uniffy/proto/common/v1/common_pb";
 import { AuthService } from "@uniffy/proto/auth/v1/auth_pb";
 import { unaryTransport } from "@/config/api";
 import type { SerializedMemberInfo } from "@/features/admin/store/adminSlice";
 import { useAppSelector } from "@/app/hooks";
+import { SearchField } from "@/components/ui/search-field";
+import { StatGrid, StatTile } from "@/components/ui/stat-tile";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ReasonDialog } from "@/components/ui/reason-dialog";
 import { friendlyErrorMessage } from "@/config";
@@ -33,7 +36,7 @@ import { MemberProfileDialog } from "@/features/admin/components/members/MemberP
 import { SubjectAvatarById } from "@/components/subject";
 import { InviteMemberDialog } from "@/features/admin/components/members/InviteMemberDialog";
 import { InvitationsTable } from "@/features/admin/components/members/InvitationsTable";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import { SeatUsageSummary } from "@/features/billing/components/SeatUsageSummary";
 import { useBillingSummary } from "@/features/billing/hooks/useBilling";
 import { BILLING_PATH } from "@/features/billing/utils/paths";
@@ -80,6 +83,8 @@ function MemberRow({
   onRemove,
   onInvalidateCaches,
 }: MemberRowProps) {
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [invalidatingCaches, setInvalidatingCaches] = useState(false);
@@ -126,8 +131,9 @@ function MemberRow({
     }
   };
 
-  const handleRemoveClick = () => {
-    setShowRemoveConfirm(true);
+  const openFromMenu = (show: (value: boolean) => void) => {
+    setMenuOpen(false);
+    show(true);
   };
 
   const handleInvalidateCaches = async () => {
@@ -214,63 +220,44 @@ function MemberRow({
         </TableCell>
 
         <TableCell align="right">
-          <div className="flex items-center justify-end gap-1">
-            <button
-              type="button"
-              onClick={() => setShowProfileDialog(true)}
-              className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60
-                                opacity-0 group-hover:opacity-100 transition-all"
-              title="Edit profile"
-            >
-              <IdentificationCard size={16} />
-            </button>
+          <Button
+            ref={menuButtonRef}
+            variant="ghost"
+            size="icon"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label={`Actions for ${member.displayName}`}
+            aria-expanded={menuOpen}
+          >
+            <DotsThreeVertical size={16} weight="bold" />
+          </Button>
+          <ActionMenu
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            triggerRef={menuButtonRef}
+            label={member.displayName}
+            className="w-72"
+          >
+            <ActionMenuItem onClick={() => openFromMenu(setShowProfileDialog)}>
+              <IdentificationCard size={16} /> Edit profile
+            </ActionMenuItem>
             {!isOwner && !isCurrentUser && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setShowQuotaDialog(true)}
-                  className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60
-                                    opacity-0 group-hover:opacity-100 transition-all"
-                  title="Set agent spend quota"
-                >
-                  <Wallet size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowInvalidateCachesConfirm(true)}
-                  disabled={invalidatingCaches}
-                  className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60
-                                    opacity-0 group-hover:opacity-100 transition-all
-                                    disabled:opacity-50"
-                  title="Invalidate local caches"
-                >
-                  <HardDrives size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowMfaResetDialog(true)}
-                  disabled={mfaResetting}
-                  className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60
-                                    opacity-0 group-hover:opacity-100 transition-all
-                                    disabled:opacity-50"
-                  title="Reset two factor authentication"
-                >
-                  <ShieldSlash size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRemoveClick}
-                  disabled={removing}
-                  className="p-2 rounded-md text-muted-foreground hover-destructive
-                                    opacity-0 group-hover:opacity-100 transition-all
-                                    disabled:opacity-50"
-                  title="Remove from organization"
-                >
-                  <Trash size={16} />
-                </button>
+                <ActionMenuItem onClick={() => openFromMenu(setShowQuotaDialog)}>
+                  <Wallet size={16} /> Set agent spend quota
+                </ActionMenuItem>
+                <ActionMenuItem onClick={() => openFromMenu(setShowInvalidateCachesConfirm)}>
+                  <HardDrives size={16} /> Invalidate local caches
+                </ActionMenuItem>
+                <ActionMenuItem onClick={() => openFromMenu(setShowMfaResetDialog)}>
+                  <ShieldSlash size={16} /> Reset two factor authentication
+                </ActionMenuItem>
+                <ActionMenuSeparator />
+                <ActionMenuItem destructive onClick={() => openFromMenu(setShowRemoveConfirm)}>
+                  <Trash size={16} /> Remove from organization
+                </ActionMenuItem>
               </>
             )}
-          </div>
+          </ActionMenu>
         </TableCell>
       </TableRow>
 
@@ -278,7 +265,7 @@ function MemberRow({
         isOpen={showRemoveConfirm}
         onClose={() => setShowRemoveConfirm(false)}
         onConfirm={handleRemoveConfirm}
-        title="Remove Member"
+        title="Remove member"
         message={`Are you sure you want to remove ${member.displayName} from the organization? They will lose access to all content.`}
         confirmLabel="Remove"
         variant="danger"
@@ -289,7 +276,7 @@ function MemberRow({
         isOpen={showInvalidateCachesConfirm}
         onClose={() => setShowInvalidateCachesConfirm(false)}
         onConfirm={handleInvalidateCaches}
-        title="Invalidate Local Caches"
+        title="Invalidate local caches"
         message={`This will invalidate all locally cached data for ${member.displayName} across all their devices. Their data will reload from the server on next login.`}
         confirmLabel="Invalidate"
         variant="danger"
@@ -337,58 +324,63 @@ export function MembersSection() {
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
   const currentRole = useAppSelector((state) => state.auth.currentOrganizationRole);
   const isOrgAdmin = currentRole === "OWNER" || currentRole === "ADMIN";
-  const { members, loading, totalCount, error, refresh, refreshQuietly, updateRole, remove } =
-    useOrgMembers();
+  const {
+    members,
+    loading,
+    totalCount,
+    roleCounts,
+    error,
+    refresh,
+    refreshQuietly,
+    updateRole,
+    remove,
+  } = useOrgMembers();
   const navigate = useNavigate();
   // Seats are shown to org OWNER and ADMIN only, the roles the billing read allows.
   const billing = useBillingSummary("admins");
   const refreshSeats = billing.refreshQuietly;
+  const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<number | undefined>(undefined);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitationsRefreshKey, setInvitationsRefreshKey] = useState(0);
 
-  const prevSearchRef = useRef<string | undefined>(undefined);
-  const prevRoleFilterRef = useRef<number | undefined>(undefined);
-  const hasFetchedRef = useRef(false);
-
   useEffect(() => {
-    if (!hasFetchedRef.current) {
-      hasFetchedRef.current = true;
-      prevSearchRef.current = search;
-      prevRoleFilterRef.current = roleFilter;
-      refresh({ search: search || undefined, roleFilter });
-      return;
-    }
-
-    if (prevSearchRef.current === search && prevRoleFilterRef.current === roleFilter) {
-      return;
-    }
-
-    prevSearchRef.current = search;
-    prevRoleFilterRef.current = roleFilter;
-
+    if (search === appliedSearch) return;
     const timer = setTimeout(() => {
-      refresh({ search: search || undefined, roleFilter });
+      setAppliedSearch(search);
+      setPage(0);
     }, 300);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is stable (useCallback with [dispatch])
-  }, [search, roleFilter]);
+  }, [search, appliedSearch]);
+
+  const query = useMemo(
+    () => ({ page, search: appliedSearch || undefined, roleFilter }),
+    [page, appliedSearch, roleFilter],
+  );
+
+  useEffect(() => {
+    refresh(query);
+  }, [refresh, query]);
 
   // Invitees accept and decline from their own sessions, so both tables reload in place together.
   const reloadInPlace = useCallback(() => {
-    refreshQuietly({ search: search || undefined, roleFilter });
+    refreshQuietly(query);
     setInvitationsRefreshKey((n) => n + 1);
     refreshSeats();
-  }, [refreshQuietly, refreshSeats, search, roleFilter]);
+  }, [refreshQuietly, refreshSeats, query]);
   useRefreshOnReturn(reloadInPlace);
 
   const removeMember = useCallback(
     async (userId: string) => {
       await remove(userId);
       refreshSeats();
+      // The next page moves up by one row, and a page can lose its last one.
+      if (members.length === 1 && page > 0) setPage(page - 1);
+      else refreshQuietly(query);
     },
-    [remove, refreshSeats],
+    [remove, refreshSeats, refreshQuietly, query, members.length, page],
   );
 
   const openBilling = useCallback(() => navigate(BILLING_PATH), [navigate]);
@@ -402,92 +394,64 @@ export function MembersSection() {
     toast.success(`Local caches invalidated for ${displayName}.`);
   };
 
-  const ownerCount = members.filter((m) => m.role === OrganizationRole.OWNER).length;
-  const adminCount = members.filter((m) => m.role === OrganizationRole.ADMIN).length;
-  const memberCount = members.filter((m) => m.role === OrganizationRole.MEMBER).length;
-
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <Users size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Members</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Manage organization members and their roles.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Members">
+        {isOrgAdmin && (
+          <Button size="md" onClick={() => setInviteOpen(true)}>
+            <UserPlus size={16} weight="bold" />
+            Invite member
+          </Button>
+        )}
+      </PageHeader>
 
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{totalCount}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Total Members</p>
-        </div>
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{ownerCount + adminCount}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Administrators</p>
-        </div>
-        <div className="p-3 md:p-4 rounded-xl bg-surface shadow-edge">
-          <p className="text-xl md:text-2xl font-bold">{memberCount}</p>
-          <p className="text-xs md:text-sm text-muted-foreground">Regular Members</p>
-        </div>
-      </div>
+      <StatGrid>
+        <StatTile
+          label="Members"
+          value={roleCounts ? roleCounts.owners + roleCounts.admins + roleCounts.members : "-"}
+        />
+        <StatTile label="Admins" value={roleCounts ? roleCounts.owners + roleCounts.admins : "-"} />
+        <StatTile label="Regular members" value={roleCounts?.members ?? "-"} />
+      </StatGrid>
 
       {overMemberLimit && (
-        <BillingNotice tone="warning" title="Over the member limit" testId="members-over-limit">
+        <Notice tone="warning" title="Over the member limit" testId="members-over-limit">
           Nobody loses access. New invitations are paused until{" "}
           {billing.isOwner ? "you add seats." : "the owner adds seats."}
-        </BillingNotice>
+        </Notice>
       )}
 
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 md:gap-4">
-        <div className="relative flex-1 max-w-sm sm:min-w-[12rem]">
-          <MagnifyingGlass
-            size={16}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name or email..."
-            className="pl-9 pr-4"
-          />
-        </div>
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Search by name or email..."
+          containerClassName="flex-1 max-w-sm"
+        />
 
         <Select
           value={roleFilter !== undefined ? String(roleFilter) : ""}
-          onChange={(val) => setRoleFilter(val ? Number(val) : undefined)}
+          onChange={(val) => {
+            setRoleFilter(val ? Number(val) : undefined);
+            setPage(0);
+          }}
           options={ROLE_FILTER_OPTIONS}
           placeholder="All roles"
         />
 
-        {isOrgAdmin && (
-          <div className="flex flex-col gap-2 sm:ml-auto sm:flex-row sm:items-center sm:gap-4">
-            {seatUsage && billing.account && (
-              <SeatUsageSummary
-                usage={seatUsage}
-                paidSeats={billing.account.effectivePlan !== FREE_PLAN_ID}
-                isOwner={billing.isOwner}
-                onAddSeats={openBilling}
-              />
-            )}
-            <Button variant="default" onClick={() => setInviteOpen(true)}>
-              <UserPlus size={16} weight="bold" />
-              Invite member
-            </Button>
+        {isOrgAdmin && seatUsage && billing.account && (
+          <div className="sm:ml-auto">
+            <SeatUsageSummary
+              usage={seatUsage}
+              paidSeats={billing.account.effectivePlan !== FREE_PLAN_ID}
+              isOwner={billing.isOwner}
+              onAddSeats={openBilling}
+            />
           </div>
         )}
       </div>
 
-      {error && (
-        <div className="p-4 rounded-lg border status-error">
-          <div className="flex items-center gap-2 text-sm" style={{ color: "var(--status-error)" }}>
-            <Warning size={20} weight="fill" />
-            {error}
-          </div>
-        </div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       <Table>
         <TableHeader>
@@ -529,6 +493,15 @@ export function MembersSection() {
         </TableBody>
       </Table>
 
+      {totalCount > MEMBER_ROSTER_PAGE_SIZE && (
+        <TablePagination
+          page={page}
+          pageSize={MEMBER_ROSTER_PAGE_SIZE}
+          totalCount={totalCount}
+          onChange={setPage}
+        />
+      )}
+
       {isOrgAdmin && organizationId && (
         <InvitationsTable
           organizationId={organizationId}
@@ -546,6 +519,6 @@ export function MembersSection() {
           onAddSeats={openBilling}
         />
       )}
-    </div>
+    </PageContainer>
   );
 }

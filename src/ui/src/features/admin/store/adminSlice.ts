@@ -9,12 +9,14 @@ import type {
   GroupMemberInfo,
   DomainAdminInfo,
 } from "@uniffy/proto/common/v1/common_pb";
+import { OrganizationRole } from "@uniffy/proto/common/v1/common_pb";
 import {
   fetchPermissionDefaults,
   updatePermissionDefaults,
   fetchOrganizationOverview,
   fetchMembers,
-  refreshMembersQuietly,
+  fetchMemberRoster,
+  refreshMemberRosterQuietly,
   updateMemberRole,
   removeMember,
   fetchGroups,
@@ -34,6 +36,7 @@ import {
   setUserStorageQuotaOverride,
   removeUserStorageQuotaOverride,
   recalculateStorageUsage,
+  type MemberRoster,
 } from "@/features/admin/store/adminThunks";
 
 export interface SerializedContentTypeDefaults {
@@ -215,12 +218,20 @@ export interface SerializedUserQuotaOverride {
 
 export interface SerializedStorageUsageInfo {
   userId: string;
+  displayName: string;
+  email: string;
   organizationId: string;
   usedBytes: number;
   fileCount: number;
   effectiveQuotaBytes: number | null;
   usagePercent: number;
   hasOverride: boolean;
+}
+
+export interface MemberRoleCounts {
+  owners: number;
+  admins: number;
+  members: number;
 }
 
 export interface AdminState {
@@ -234,9 +245,14 @@ export interface AdminState {
   members: SerializedMemberInfo[];
   membersLoading: boolean;
   membersFetched: boolean;
-  membersTotalCount: number;
-  /** The member page request started last; a quiet refresh that an explicit load overtook is dropped. */
-  membersRequestId: string | null;
+
+  roster: SerializedMemberInfo[];
+  rosterLoading: boolean;
+  rosterTotalCount: number;
+  /** Whole organization; null until the first page arrives. */
+  rosterRoleCounts: MemberRoleCounts | null;
+  /** The roster request started last; an answer to an older one is dropped. */
+  rosterRequestId: string | null;
 
   groups: SerializedGroupInfo[];
   groupsLoading: boolean;
@@ -265,6 +281,18 @@ export interface AdminState {
   error: string | null;
 }
 
+function applyRoster(state: AdminState, roster: MemberRoster) {
+  state.roster = roster.members;
+  state.rosterTotalCount = roster.totalCount;
+  state.rosterRoleCounts = roster.roleCounts;
+}
+
+function shiftRoleCount(counts: MemberRoleCounts, role: number, by: number) {
+  if (role === OrganizationRole.OWNER) counts.owners += by;
+  else if (role === OrganizationRole.ADMIN) counts.admins += by;
+  else counts.members += by;
+}
+
 const initialState: AdminState = {
   permissionDefaults: [],
   permissionDefaultsLoading: false,
@@ -274,8 +302,11 @@ const initialState: AdminState = {
   members: [],
   membersLoading: false,
   membersFetched: false,
-  membersTotalCount: 0,
-  membersRequestId: null,
+  roster: [],
+  rosterLoading: false,
+  rosterTotalCount: 0,
+  rosterRoleCounts: null,
+  rosterRequestId: null,
   groups: [],
   groupsLoading: false,
   groupsFetched: false,
@@ -344,41 +375,64 @@ const adminSlice = createSlice({
       state.overviewLoading = false;
     });
 
-    builder.addCase(fetchMembers.pending, (state, action) => {
+    builder.addCase(fetchMembers.pending, (state) => {
       state.membersLoading = true;
-      state.membersRequestId = action.meta.requestId;
     });
     builder.addCase(fetchMembers.fulfilled, (state, action) => {
       state.membersLoading = false;
       state.membersFetched = true;
-      state.members = action.payload.members;
-      state.membersTotalCount = action.payload.totalCount;
+      state.members = action.payload;
     });
     builder.addCase(fetchMembers.rejected, (state, action) => {
       state.membersLoading = false;
       state.membersFetched = true;
       state.error = action.error.message || "Failed to fetch members";
     });
-    builder.addCase(refreshMembersQuietly.pending, (state, action) => {
-      state.membersRequestId = action.meta.requestId;
+
+    builder.addCase(fetchMemberRoster.pending, (state, action) => {
+      state.rosterLoading = true;
+      state.rosterRequestId = action.meta.requestId;
     });
-    builder.addCase(refreshMembersQuietly.fulfilled, (state, action) => {
-      if (!action.payload || state.membersRequestId !== action.meta.requestId) return;
-      state.membersFetched = true;
-      state.members = action.payload.members;
-      state.membersTotalCount = action.payload.totalCount;
+    builder.addCase(fetchMemberRoster.fulfilled, (state, action) => {
+      if (state.rosterRequestId !== action.meta.requestId) return;
+      state.rosterLoading = false;
+      applyRoster(state, action.payload);
+    });
+    builder.addCase(fetchMemberRoster.rejected, (state, action) => {
+      if (state.rosterRequestId !== action.meta.requestId) return;
+      state.rosterLoading = false;
+      state.error = action.error.message || "Failed to fetch members";
+    });
+    builder.addCase(refreshMemberRosterQuietly.pending, (state, action) => {
+      // A visible load keeps its claim, or its spinner would never clear.
+      if (!state.rosterLoading) state.rosterRequestId = action.meta.requestId;
+    });
+    builder.addCase(refreshMemberRosterQuietly.fulfilled, (state, action) => {
+      if (!action.payload || state.rosterRequestId !== action.meta.requestId) return;
+      applyRoster(state, action.payload);
     });
 
     builder.addCase(updateMemberRole.fulfilled, (state, action) => {
-      const index = state.members.findIndex((m) => m.userId === action.payload.userId);
-      if (index !== -1) {
-        state.members[index] = action.payload;
+      const member = action.payload;
+      const before = state.roster.find((m) => m.userId === member.userId);
+      if (before && state.rosterRoleCounts) {
+        shiftRoleCount(state.rosterRoleCounts, before.role, -1);
+        shiftRoleCount(state.rosterRoleCounts, member.role, 1);
+      }
+      for (const list of [state.members, state.roster]) {
+        const index = list.findIndex((m) => m.userId === member.userId);
+        if (index !== -1) list[index] = member;
       }
     });
 
     builder.addCase(removeMember.fulfilled, (state, action) => {
-      state.members = state.members.filter((m) => m.userId !== action.meta.arg.userId);
-      state.membersTotalCount -= 1;
+      const { userId } = action.meta.arg;
+      const removed = state.roster.find((m) => m.userId === userId);
+      state.members = state.members.filter((m) => m.userId !== userId);
+      if (!removed) return;
+      state.roster = state.roster.filter((m) => m.userId !== userId);
+      state.rosterTotalCount -= 1;
+      if (state.rosterRoleCounts) shiftRoleCount(state.rosterRoleCounts, removed.role, -1);
     });
 
     builder.addCase(fetchGroups.pending, (state) => {
@@ -535,7 +589,7 @@ const adminSlice = createSlice({
       for (const recalc of action.payload) {
         const idx = state.userUsageList.findIndex((u) => u.userId === recalc.userId);
         if (idx !== -1) {
-          state.userUsageList[idx] = recalc;
+          state.userUsageList[idx] = { ...state.userUsageList[idx], ...recalc };
         }
       }
     });

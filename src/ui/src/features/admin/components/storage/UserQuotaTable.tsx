@@ -1,11 +1,13 @@
 import { useState, useMemo } from "react";
-import { MagnifyingGlass, ArrowsClockwise, PencilSimple } from "@phosphor-icons/react";
+import { PencilSimple } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { recalculateStorageUsage } from "@/features/admin/store/adminThunks";
 import { StorageProgressBar } from "@/features/admin/components/storage/StorageProgressBar";
 import { SetUserQuotaDialog } from "@/features/admin/components/storage/SetUserQuotaDialog";
+import { Card } from "@/components/ui/card";
+import { SearchField } from "@/components/ui/search-field";
+import { PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -17,7 +19,6 @@ import {
 } from "@/components/ui/table";
 import { formatFileSize } from "@/shared/utils/dateFormatting";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
-import { cn } from "@/shared/utils/cn";
 import type { SerializedStorageUsageInfo } from "@/features/admin/store/adminSlice";
 
 type SortField = "userId" | "usedBytes" | "effectiveQuotaBytes" | "usagePercent";
@@ -27,7 +28,6 @@ export function UserQuotaTable() {
   const { isMobile } = useBreakpoint();
   const userUsageList = useAppSelector((state) => state.admin.userUsageList);
   const loading = useAppSelector((state) => state.admin.userUsageListLoading);
-  const members = useAppSelector((state) => state.admin.members);
 
   const [search, setSearch] = useState("");
   const [sortField, setSortField] = useState<SortField>("usedBytes");
@@ -35,24 +35,14 @@ export function UserQuotaTable() {
   const [editUser, setEditUser] = useState<string | null>(null);
   const [recalculating, setRecalculating] = useState(false);
 
-  const memberMap = useMemo(() => {
-    const map: Record<string, { name: string; email: string }> = {};
-    for (const m of members) {
-      map[m.userId] = { name: m.displayName, email: m.email };
-    }
-    return map;
-  }, [members]);
-
   const filteredAndSorted = useMemo(() => {
     let list = [...userUsageList];
 
     if (search) {
       const q = search.toLowerCase();
-      list = list.filter((u) => {
-        const info = memberMap[u.userId];
-        if (!info) return u.userId.toLowerCase().includes(q);
-        return info.name.toLowerCase().includes(q) || info.email.toLowerCase().includes(q);
-      });
+      list = list.filter(
+        (u) => u.displayName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
+      );
     }
 
     list.sort((a, b) => {
@@ -65,7 +55,7 @@ export function UserQuotaTable() {
     });
 
     return list;
-  }, [userUsageList, search, sortField, sortDir, memberMap]);
+  }, [userUsageList, search, sortField, sortDir]);
 
   function handleSort(field: SortField) {
     if (sortField === field) {
@@ -104,51 +94,40 @@ export function UserQuotaTable() {
 
   return (
     <>
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold text-foreground">User Storage Usage</h3>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:flex-none sm:w-64">
-              <MagnifyingGlass
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="text"
-                placeholder="Search users..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9 pr-3"
-              />
-            </div>
+      <PageSection
+        title="Usage by member"
+        actions={
+          <>
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder="Search by name or email..."
+              containerClassName="w-56 sm:w-64"
+            />
             <Button
               variant="outline"
-              size="sm"
+              size="md"
               onClick={handleRecalculate}
-              disabled={recalculating}
+              loading={recalculating}
               title="Recalculate all usage from files"
             >
-              <ArrowsClockwise
-                size={16}
-                weight="duotone"
-                className={cn(recalculating && "animate-spin")}
-              />
+              Recalculate
             </Button>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         {isMobile ? (
-          <div className="rounded-xl bg-surface shadow-edge">
+          <Card tone="surface">
             {filteredAndSorted.length === 0 ? (
               <p className="p-8 text-center text-muted-foreground text-sm">{emptyMessage}</p>
             ) : (
-              <MobileCards items={filteredAndSorted} memberMap={memberMap} onEdit={setEditUser} />
+              <MobileCards items={filteredAndSorted} onEdit={setEditUser} />
             )}
-          </div>
+          </Card>
         ) : (
           <DesktopTable
             items={filteredAndSorted}
-            memberMap={memberMap}
+
             sortField={sortField}
             sortDir={sortDir}
             onSort={handleSort}
@@ -156,7 +135,7 @@ export function UserQuotaTable() {
             emptyMessage={emptyMessage}
           />
         )}
-      </div>
+      </PageSection>
 
       <SetUserQuotaDialog
         open={editUser !== null}
@@ -169,7 +148,6 @@ export function UserQuotaTable() {
 
 function DesktopTable({
   items,
-  memberMap,
   sortField,
   sortDir,
   onSort,
@@ -177,7 +155,6 @@ function DesktopTable({
   emptyMessage,
 }: {
   items: SerializedStorageUsageInfo[];
-  memberMap: Record<string, { name: string; email: string }>;
   sortField: SortField;
   sortDir: string;
   onSort: (field: SortField) => void;
@@ -224,13 +201,12 @@ function DesktopTable({
           <TableEmpty colSpan={6} title={emptyMessage} />
         ) : (
           items.map((usage) => {
-            const info = memberMap[usage.userId];
             return (
               <TableRow key={usage.userId}>
                 <TableCell>
                   <div>
-                    <p className="font-medium text-foreground">{info?.name || "Unknown"}</p>
-                    <p className="text-xs text-muted-foreground">{info?.email || ""}</p>
+                    <p className="font-medium text-foreground">{usage.displayName}</p>
+                    <p className="text-xs text-muted-foreground">{usage.email}</p>
                   </div>
                 </TableCell>
                 <TableCell align="right" className="text-foreground">
@@ -292,23 +268,20 @@ function DesktopTable({
 
 function MobileCards({
   items,
-  memberMap,
   onEdit,
 }: {
   items: SerializedStorageUsageInfo[];
-  memberMap: Record<string, { name: string; email: string }>;
   onEdit: (userId: string) => void;
 }) {
   return (
     <div className="divide-y divide-border">
       {items.map((usage) => {
-        const info = memberMap[usage.userId];
         return (
           <div key={usage.userId} className="p-4">
             <div className="flex items-center justify-between mb-2">
               <div>
-                <p className="font-medium text-foreground text-sm">{info?.name || "Unknown"}</p>
-                <p className="text-xs text-muted-foreground">{info?.email || ""}</p>
+                <p className="font-medium text-foreground text-sm">{usage.displayName}</p>
+                <p className="text-xs text-muted-foreground">{usage.email}</p>
               </div>
               <Button variant="ghost" size="sm" onClick={() => onEdit(usage.userId)}>
                 <PencilSimple size={16} weight="duotone" />

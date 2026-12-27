@@ -52,7 +52,7 @@ export function CreateTaskModal() {
   const [taskType, setTaskType] = useState("task");
   const [isAssigneeDropdownOpen, setIsAssigneeDropdownOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const assigneeDropdownRef = useRef<HTMLDivElement>(null);
+  const assigneeFieldRef = useRef<HTMLDivElement>(null);
   const pendingFileIdsRef = useRef<string[]>([]);
 
   const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
@@ -282,10 +282,11 @@ export function CreateTaskModal() {
             </div>
           </div>
 
-          <div className="relative" ref={assigneeDropdownRef}>
+          <div>
             <label className="block text-sm text-muted-foreground mb-1">Assignees</label>
 
             <div
+              ref={assigneeFieldRef}
               className={cn(
                 controlShellClass,
                 "flex flex-wrap items-center gap-1.5 w-full min-h-10 px-2 py-1.5 text-sm",
@@ -327,8 +328,10 @@ export function CreateTaskModal() {
                   setPickedAssignees(subjects);
                 }}
                 pinnedOptions={assigneePinnedOptions}
+                anchorRef={assigneeFieldRef}
                 onClose={() => setIsAssigneeDropdownOpen(false)}
-                autoFocus
+                align="left"
+                matchAnchorWidth
               />
             )}
           </div>

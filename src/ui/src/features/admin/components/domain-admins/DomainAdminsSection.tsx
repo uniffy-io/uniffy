@@ -15,6 +15,8 @@ import { useDomainAdmins, getDomainTypeLabel } from "@/features/admin/hooks/useA
 import { DomainType } from "@uniffy/proto/common/v1/common_pb";
 import type { SerializedDomainAdminInfo } from "@/features/admin/store/adminSlice";
 import { SubjectAvatar, SUBJECT_TYPE } from "@/components/subject";
+import { TabStrip } from "@/components/ui/tabs";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +41,8 @@ const DOMAIN_TABS = [
   { value: DomainType.PROJECTS, label: "Projects" },
   { value: DomainType.AGENTS, label: "Agents" },
 ] as const;
+
+const tabKey = (domain: number | undefined) => String(domain ?? "all");
 
 const DOMAIN_BADGE_STYLES: Record<number, string> = {
   [DomainType.CHAT]: "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-400",
@@ -108,7 +112,7 @@ function DomainAdminRow({ admin, onRevoke }: DomainAdminRowProps) {
       <TableCell>
         <button
           onClick={() => onRevoke(admin.userId, admin.domain, admin.displayName)}
-          className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-red-500/10 hover:text-red-500 group-hover:opacity-100 md:opacity-0"
+          className="rounded p-1 text-muted-foreground transition-opacity hover:bg-red-500/10 hover:text-red-500 md:opacity-0 md:focus-visible:opacity-100 md:group-hover:opacity-100"
           title="Revoke domain admin"
         >
           <Trash className="h-4 w-4" />
@@ -119,7 +123,7 @@ function DomainAdminRow({ admin, onRevoke }: DomainAdminRowProps) {
 }
 
 export function DomainAdminsSection() {
-  const { domainAdmins, loading, totalCount, refresh, grant, revoke } = useDomainAdmins();
+  const { domainAdmins, loading, refresh, grant, revoke } = useDomainAdmins();
   const [activeTab, setActiveTab] = useState<number | undefined>(undefined);
   const [showGrantDialog, setShowGrantDialog] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<{
@@ -148,66 +152,22 @@ export function DomainAdminsSection() {
     activeTab !== undefined ? domainAdmins.filter((da) => da.domain === activeTab) : domainAdmins;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            <Crown size={24} weight="duotone" className="text-primary shrink-0" />
-            <h1 className="text-2xl font-bold">Domain Admins</h1>
-          </div>
-          <p className="text-muted-foreground">
-            Manage elevated roles for specific application domains.
-          </p>
-        </div>
-        <Button onClick={() => setShowGrantDialog(true)}>
-          <Plus className="mr-1.5 h-4 w-4" />
-          Assign
+    <PageContainer>
+      <PageHeader title="Domain admins">
+        <Button size="md" onClick={() => setShowGrantDialog(true)}>
+          <Plus size={16} weight="bold" />
+          Assign admin
         </Button>
-      </div>
+      </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-        <div className="rounded-xl bg-surface shadow-edge p-4">
-          <p className="text-2xl font-bold text-foreground">{totalCount}</p>
-          <p className="text-xs text-muted-foreground">Total assignments</p>
-        </div>
-        {[
-          DomainType.CHAT,
-          DomainType.FILES,
-          DomainType.NOTES,
-          DomainType.CALENDAR,
-          DomainType.PROJECTS,
-          DomainType.AGENTS,
-        ].map((d) => {
-          const count = domainAdmins.filter((da) => da.domain === d).length;
-          if (count === 0 && activeTab !== undefined) return null;
-          const Icon = DOMAIN_ICONS[d];
-          return (
-            <div key={d} className="rounded-xl bg-surface shadow-edge p-4">
-              <div className="flex items-center gap-2">
-                {Icon && <Icon className="h-4 w-4 text-muted-foreground" weight="duotone" />}
-                <p className="text-2xl font-bold text-foreground">{count}</p>
-              </div>
-              <p className="text-xs text-muted-foreground">{getDomainTypeLabel(d)}</p>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="flex gap-1 overflow-x-auto border-b border-border">
-        {DOMAIN_TABS.map((tab) => (
-          <button
-            key={tab.label}
-            onClick={() => setActiveTab(tab.value)}
-            className={`whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors ${
-              activeTab === tab.value
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <TabStrip
+        ariaLabel="Domain"
+        items={DOMAIN_TABS.map((tab) => ({ value: tabKey(tab.value), label: tab.label }))}
+        value={tabKey(activeTab)}
+        onChange={(key) =>
+          setActiveTab(DOMAIN_TABS.find((tab) => tabKey(tab.value) === key)?.value)
+        }
+      />
 
       <Table>
         <TableHeader>
@@ -229,8 +189,8 @@ export function DomainAdminsSection() {
               description="Assign domain admin roles to give users elevated access within specific domains."
               action={
                 <Button size="sm" onClick={() => setShowGrantDialog(true)}>
-                  <Plus className="mr-1.5 h-4 w-4" />
-                  Assign Domain Admin
+                  <Plus size={16} weight="bold" />
+                  Assign admin
                 </Button>
               }
             />
@@ -264,6 +224,6 @@ export function DomainAdminsSection() {
         confirmLabel="Revoke"
         variant="danger"
       />
-    </div>
+    </PageContainer>
   );
 }

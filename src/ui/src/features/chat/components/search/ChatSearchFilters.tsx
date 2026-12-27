@@ -109,10 +109,8 @@ export function ChatSearchFilters({
               showSelf
               value={[]}
               onChange={handleSenderSelect}
-              portal
               anchorRef={senderBtnRef}
               onClose={() => setShowSenderPicker(false)}
-              autoFocus
             />
           )}
         </>

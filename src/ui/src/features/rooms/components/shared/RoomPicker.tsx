@@ -1,9 +1,7 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { createPortal } from "react-dom";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Door, X, MagnifyingGlass, Users, Check, Circle, Funnel } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { popoverShellClass } from "@/components/ui/popover";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import { cn } from "@/shared/utils/cn";
 import { controlShellClass } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -50,10 +48,6 @@ export function RoomPicker({
   const [requiredAmenities, setRequiredAmenities] = useState<Set<string>>(new Set());
   const [showAmenityFilter, setShowAmenityFilter] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(
-    null,
-  );
 
   // Gate on org id ref, not rooms.length: zero-room orgs would loop forever.
   const fetchedForOrg = useRef<string | null>(null);
@@ -92,47 +86,6 @@ export function RoomPicker({
     return result;
   }, [rooms, search, requiredAmenities]);
 
-  const updatePosition = useCallback(() => {
-    if (!buttonRef.current) return;
-    const rect = buttonRef.current.getBoundingClientRect();
-    setPosition({
-      top: rect.bottom + 4,
-      left: rect.left,
-      width: Math.max(rect.width, 320),
-    });
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      updatePosition();
-      const handleScroll = () => updatePosition();
-      window.addEventListener("scroll", handleScroll, true);
-      window.addEventListener("resize", handleScroll);
-      return () => {
-        window.removeEventListener("scroll", handleScroll, true);
-        window.removeEventListener("resize", handleScroll);
-      };
-    }
-  }, [isOpen, updatePosition]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (
-        buttonRef.current &&
-        !buttonRef.current.contains(e.target as Node) &&
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [isOpen]);
-
-  useOverlayEscape(() => setIsOpen(false), isOpen);
-
   const handleSelectRoom = (room: Room) => {
     onSelect(room.id);
     setIsOpen(false);
@@ -158,163 +111,146 @@ export function RoomPicker({
 
   const { availableRoomIds } = usePickerAvailability(startTime, endTime, organizationId);
 
-  const dropdown =
-    isOpen && position
-      ? createPortal(
-          <div
-            ref={dropdownRef}
-            data-room-picker-portal=""
-            style={{
-              position: "fixed",
-              top: position.top,
-              left: position.left,
-              width: position.width,
-            }}
-            className={cn(
-              popoverShellClass,
-              "z-200",
-              "animate-in fade-in-0 slide-in-from-top-2 duration-100",
-            )}
-          >
-            <div className="p-2 border-b border-border space-y-2">
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1">
-                  <MagnifyingGlass
-                    size={14}
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                  />
-                  <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search rooms..."
-                    className="h-8 pl-8 text-sm"
-                    autoFocus
-                  />
-                </div>
-                {allAmenities.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAmenityFilter(!showAmenityFilter)}
-                    className={cn(
-                      "shrink-0 p-1.5 rounded-md transition-colors",
-                      showAmenityFilter || requiredAmenities.size > 0
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted",
-                    )}
-                    title="Filter by amenities"
-                  >
-                    <Funnel size={16} weight={requiredAmenities.size > 0 ? "fill" : "regular"} />
-                  </button>
-                )}
-              </div>
-
-              {showAmenityFilter && (
-                <div className="flex flex-wrap gap-1">
-                  {allAmenities.map((amenity) => {
-                    const isActive = requiredAmenities.has(amenity);
-                    const IconComponent = AMENITY_ICONS[amenity];
-                    return (
-                      <button
-                        key={amenity}
-                        type="button"
-                        onClick={() => toggleAmenity(amenity)}
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
-                          isActive
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        {IconComponent && <IconComponent size={10} />}
-                        {amenity}
-                      </button>
-                    );
-                  })}
-                </div>
+  const dropdown = (
+    <PortalMenu
+      open={isOpen}
+      autoFocus
+      onClose={() => setIsOpen(false)}
+      triggerRef={buttonRef}
+      align="left"
+      matchTriggerWidth
+      className="w-80 py-0"
+    >
+      <div className="p-2 border-b border-border space-y-2">
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <MagnifyingGlass
+              size={14}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search rooms..."
+              className="h-8 pl-8 text-sm"
+            />
+          </div>
+          {allAmenities.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAmenityFilter(!showAmenityFilter)}
+              className={cn(
+                "shrink-0 p-1.5 rounded-md transition-colors",
+                showAmenityFilter || requiredAmenities.size > 0
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted",
               )}
+              title="Filter by amenities"
+            >
+              <Funnel size={16} weight={requiredAmenities.size > 0 ? "fill" : "regular"} />
+            </button>
+          )}
+        </div>
 
-              {(search.trim() || requiredAmenities.size > 0) && (
+        {showAmenityFilter && (
+          <div className="flex flex-wrap gap-1">
+            {allAmenities.map((amenity) => {
+              const isActive = requiredAmenities.has(amenity);
+              const IconComponent = AMENITY_ICONS[amenity];
+              return (
                 <button
+                  key={amenity}
                   type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setRequiredAmenities(new Set());
-                  }}
-                  className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={() => toggleAmenity(amenity)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                    isActive
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:text-foreground",
+                  )}
                 >
-                  Clear filters
+                  {IconComponent && <IconComponent size={10} />}
+                  {amenity}
                 </button>
-              )}
-            </div>
+              );
+            })}
+          </div>
+        )}
 
-            <div className="max-h-60 overflow-y-auto py-1">
-              {loading.rooms ? (
-                <div className="px-3 py-4 text-center text-sm text-muted-foreground">
-                  Loading rooms...
+        {(search.trim() || requiredAmenities.size > 0) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setRequiredAmenities(new Set());
+            }}
+            className="text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      <div className="max-h-60 overflow-y-auto py-1">
+        {loading.rooms ? (
+          <div className="px-3 py-4 text-center text-sm text-muted-foreground">
+            Loading rooms...
+          </div>
+        ) : filteredRooms.length === 0 ? (
+          <div className="px-3 py-4 text-center text-sm text-muted-foreground">No rooms found</div>
+        ) : (
+          filteredRooms.map((room) => {
+            const isSelected = room.id === selectedRoomId;
+            const availability = availableRoomIds ? availableRoomIds.has(room.id) : null;
+            return (
+              <button
+                key={room.id}
+                type="button"
+                onClick={() => handleSelectRoom(room)}
+                className={cn(
+                  "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
+                  isSelected ? "bg-primary/10" : "hover:bg-muted",
+                )}
+              >
+                <Door size={16} weight="duotone" className="text-muted-foreground shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-foreground truncate">
+                      {room.name}
+                    </span>
+                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                      {ROOM_TYPE_LABELS[room.roomType]}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-0.5">
+                      <Users size={10} />
+                      {room.capacity}
+                    </span>
+                    {room.location && <span className="truncate max-w-30">{room.location}</span>}
+                  </div>
                 </div>
-              ) : filteredRooms.length === 0 ? (
-                <div className="px-3 py-4 text-center text-sm text-muted-foreground">
-                  No rooms found
-                </div>
-              ) : (
-                filteredRooms.map((room) => {
-                  const isSelected = room.id === selectedRoomId;
-                  const availability = availableRoomIds ? availableRoomIds.has(room.id) : null;
-                  return (
-                    <button
-                      key={room.id}
-                      type="button"
-                      onClick={() => handleSelectRoom(room)}
-                      className={cn(
-                        "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors",
-                        isSelected ? "bg-primary/10" : "hover:bg-muted",
-                      )}
-                    >
-                      <Door size={16} weight="duotone" className="text-muted-foreground shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-foreground truncate">
-                            {room.name}
-                          </span>
-                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                            {ROOM_TYPE_LABELS[room.roomType]}
-                          </Badge>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span className="flex items-center gap-0.5">
-                            <Users size={10} />
-                            {room.capacity}
-                          </span>
-                          {room.location && (
-                            <span className="truncate max-w-30">{room.location}</span>
-                          )}
-                        </div>
-                      </div>
-                      {availability !== null && (
-                        <span
-                          className={cn(
-                            "shrink-0 flex items-center gap-1 text-[10px] font-medium",
-                            availability
-                              ? "text-green-600 dark:text-green-400"
-                              : "text-red-600 dark:text-red-400",
-                          )}
-                        >
-                          <Circle size={6} weight="fill" />
-                          {availability ? "Available" : "Booked"}
-                        </span>
-                      )}
-                      {isSelected && (
-                        <Check size={16} weight="bold" className="text-primary shrink-0" />
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
+                {availability !== null && (
+                  <span
+                    className={cn(
+                      "shrink-0 flex items-center gap-1 text-[10px] font-medium",
+                      availability
+                        ? "text-green-600 dark:text-green-400"
+                        : "text-red-600 dark:text-red-400",
+                    )}
+                  >
+                    <Circle size={6} weight="fill" />
+                    {availability ? "Available" : "Booked"}
+                  </span>
+                )}
+                {isSelected && <Check size={16} weight="bold" className="text-primary shrink-0" />}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </PortalMenu>
+  );
 
   return (
     <div className={cn("relative", className)}>

@@ -119,7 +119,7 @@ export function AddConnectionForm({
       <div className="flex justify-end">
         <Button type="submit" disabled={!canSubmit}>
           {submitting ? <CircleNotch size={16} className="animate-spin" /> : <Plus size={16} />}
-          Add Connection
+          Add connection
         </Button>
       </div>
     </form>

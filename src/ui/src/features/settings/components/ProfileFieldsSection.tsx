@@ -3,6 +3,8 @@ import { Check, LockSimple, Plus, X } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { friendlyErrorMessage } from "@/config";
+import { SettingsFooter } from "@/components/ui/settings";
+import { PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -70,8 +72,8 @@ function Field({
 }) {
   return (
     <div className={className}>
-      <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <label htmlFor={htmlFor} className="text-sm font-medium text-foreground">
+      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <label htmlFor={htmlFor} className="text-sm text-muted-foreground">
           {label}
         </label>
         {managed && <ManagedHint />}
@@ -295,7 +297,7 @@ function ProfileForm({ person, initialPronouns }: ProfileFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <Card tone="surface" className="space-y-5 p-4 md:p-6">
+      <Card tone="surface" className="space-y-5 p-4 md:p-5">
         <ReadOnlyFacts person={person} />
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -398,17 +400,14 @@ function ProfileForm({ person, initialPronouns }: ProfileFormProps) {
         </Field>
       </Card>
 
-      <div className="flex items-center gap-3">
-        <Button type="submit" size="md" disabled={!isDirty} loading={saving}>
-          {saving ? "Saving..." : "Save Changes"}
-        </Button>
+      <SettingsFooter saving={saving} disabled={!isDirty}>
         {saved && (
           <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
             <Check size={16} weight="bold" />
             Saved
           </span>
         )}
-      </div>
+      </SettingsFooter>
     </form>
   );
 }
@@ -439,15 +438,8 @@ export function ProfileFieldsSection() {
   ]);
 
   return (
-    <section className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">Profile</h2>
-        <p className="mt-1 text-sm font-medium text-muted-foreground">
-          Shown to everyone in your organization on your People profile. Job title, department,
-          office and start date are set by your administrator.
-        </p>
-      </div>
+    <PageSection title="Profile" description="Visible to everyone in your organization.">
       <ProfileForm key={revision} person={person} initialPronouns={pronouns} />
-    </section>
+    </PageSection>
   );
 }

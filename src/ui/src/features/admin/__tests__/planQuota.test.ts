@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { initialOrgQuota, planQuotaRefusal } from "@/features/admin/components/storage/planQuota";
+import {
+  initialOrgQuota,
+  planCapApplied,
+  planQuotaRefusal,
+} from "@/features/admin/components/storage/planQuota";
 
 const GIB = 1024 ** 3;
 
@@ -33,5 +37,18 @@ describe("planQuotaRefusal", () => {
   it("refuses unlimited and anything above the cap", () => {
     expect(planQuotaRefusal(null, 10 * GIB)).toBe("Your plan allows up to 10 GB.");
     expect(planQuotaRefusal(10 * GIB + 1, 10 * GIB)).toBe("Your plan allows up to 10 GB.");
+  });
+});
+
+describe("planCapApplied", () => {
+  it("holds while an enforced quota stays within the plan", () => {
+    expect(planCapApplied({ orgQuotaBytes: 10 * GIB, enforce: true }, 10 * GIB)).toBe(true);
+    expect(planCapApplied({ orgQuotaBytes: 5 * GIB, enforce: true }, 10 * GIB)).toBe(true);
+  });
+
+  it("does not hold while uploads can pass the plan", () => {
+    expect(planCapApplied({ orgQuotaBytes: null, enforce: true }, 10 * GIB)).toBe(false);
+    expect(planCapApplied({ orgQuotaBytes: 50 * GIB, enforce: true }, 10 * GIB)).toBe(false);
+    expect(planCapApplied({ orgQuotaBytes: 10 * GIB, enforce: false }, 10 * GIB)).toBe(false);
   });
 });

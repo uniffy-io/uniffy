@@ -34,6 +34,7 @@ from uniffy_proto.organizations.v1.organizations_pb import (
     ListMembersResponse,
     ListMyOrganizationsRequest,
     ListMyOrganizationsResponse,
+    MemberRoleCounts,
     RemoveMemberRequest,
     RemoveMemberResponse,
     ResendInvitationRequest,
@@ -318,9 +319,19 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
                     include_inactive=include_inactive,
                 )
 
+                role_counts = None
+                if request.include_role_counts:
+                    counts = await ops.count_members_by_role(org_id)
+                    role_counts = MemberRoleCounts(
+                        owners=counts.get(OrganizationRole.OWNER, 0),
+                        admins=counts.get(OrganizationRole.ADMIN, 0),
+                        members=counts.get(OrganizationRole.MEMBER, 0),
+                    )
+
                 total_pages = (total + page_size - 1) // page_size
 
                 return ListMembersResponse(
+                    role_counts=role_counts,
                     members=[member_info_to_proto(user, membership) for membership, user in members],
                     pagination=PaginationResponse(
                         page=page,

@@ -10,6 +10,8 @@ from uniffy_proto.projects.v1.projects_pb import (
     CreateFieldResponse,
     DeleteFieldRequest,
     DeleteFieldResponse,
+    ReorderFieldsRequest,
+    ReorderFieldsResponse,
     UpdateFieldRequest,
     UpdateFieldResponse,
 )
@@ -114,3 +116,23 @@ class FieldHandlers:
             raise
         except Exception as exc:
             raise map_domain_error("delete_field", exc) from exc
+
+    async def reorder_fields(
+        self,
+        request: ReorderFieldsRequest,
+        ctx: RequestContext,
+    ) -> ReorderFieldsResponse:
+        user_id = current_user_id()
+        organization_id = parse_uuid(request.organization_id, "organization_id")
+        project_id = parse_uuid(request.project_id, "project_id")
+
+        try:
+            async with open_session() as session:
+                fields = await ProjectFieldOperations(session).reorder(
+                    user_id, organization_id, project_id, list(request.field_ids)
+                )
+                return ReorderFieldsResponse(fields=[field_to_proto(field) for field in fields])
+        except ConnectError:
+            raise
+        except Exception as exc:
+            raise map_domain_error("reorder_fields", exc) from exc

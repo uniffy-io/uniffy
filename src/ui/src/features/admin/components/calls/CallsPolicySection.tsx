@@ -1,13 +1,19 @@
+import {
+  SettingGroupSkeleton,
+  SettingGroup,
+  SettingsFooter,
+  SettingRow,
+} from "@/components/ui/settings";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { selectChannels } from "@/features/chat/store/chatChannelsSlice";
 import { fetchChannels, fetchPublicChannels } from "@/features/chat/store/chatThunks";
 import type { ChatChannel } from "@/features/chat/types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { Phone, Warning } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
-import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { friendlyErrorMessage } from "@/config";
 import { callsApi } from "@/features/calls/api/callsApi";
@@ -154,105 +160,78 @@ export function CallsPolicySection() {
   const disabled = !isAdmin || saving;
 
   return (
-    <div className="space-y-6 w-full mx-auto max-w-3xl">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <Phone size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Calls</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Control voice and video calls for this organization.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Calls" />
 
-      {error && (
-        <div className="p-4 rounded-xl bg-surface shadow-edge">
-          <div className="flex items-center gap-2 text-sm" style={{ color: "var(--status-error)" }}>
-            <Warning size={20} weight="fill" />
-            {error}
-          </div>
-        </div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {loading || !form ? (
-        <div className="rounded-xl bg-surface shadow-edge p-6 text-sm text-muted-foreground">
-          Loading...
-        </div>
+        <SettingGroupSkeleton rows={5} />
       ) : (
-        <div className="rounded-xl bg-surface shadow-edge divide-y divide-border/60">
-          <Row
-            title="Calls enabled"
-            description="Turn calling on or off for the whole organization."
-          >
+        <SettingGroup>
+          <SettingRow title="Calls enabled">
             <ToggleSwitch
               ariaLabel="Calls enabled"
               enabled={form.callsEnabled}
               onChange={(v) => update("callsEnabled", v)}
               disabled={disabled}
             />
-          </Row>
+          </SettingRow>
 
-          <div>
-            <Row
-              title="Town halls"
-              description="Let hosts run calls with speakers and a listening audience. Applies when starting or switching call mode."
-            >
-              <ToggleSwitch
-                ariaLabel="Town halls enabled"
-                enabled={form.townHallEnabled}
-                onChange={(value) => update("townHallEnabled", value)}
-                disabled={disabled}
-              />
-            </Row>
-            {form.townHallEnabled && (
-              <div className="space-y-2 px-5 pb-5 pl-9">
-                <h3 className="text-sm font-semibold text-foreground">Town-hall channels</h3>
-                <p className="text-xs text-muted-foreground">
-                  Leave empty to allow all public and private channels.
-                </p>
-                <MultiSelect
-                  value={form.townHallChannelIds}
-                  onChange={(value) => update("townHallChannelIds", value)}
-                  options={townHallOptions}
-                  disabled={disabled}
-                  searchable
-                  ariaLabel="Town-hall channels"
-                  placeholder="All channels"
-                />
-              </div>
-            )}
-          </div>
-          <div className="p-5">
-            <h3 className="text-sm font-semibold text-foreground">Screen-share quality policy</h3>
-            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-              Highest quality tier available in Uniffy apps, set per call type. Custom clients may
-              exceed this setting. It does not guarantee bandwidth protection. Mobile apps use lower
-              bitrates. Viewers on weaker networks step down automatically. &ldquo;Use
-              default&rdquo; selects maximum for direct calls and deployment default for group and
-              channel calls. Quality changes apply when joining calls.
-            </p>
-            <div className="mt-4 flex flex-col gap-3">
-              {QUALITY_CALL_TYPES.map(({ key, label }) => (
-                <div
-                  key={key}
-                  className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <span className="text-sm text-foreground">{label}</span>
-                  <Select
-                    value={form[key]}
-                    onChange={(v) => update(key, v)}
-                    options={QUALITY_OPTIONS}
+          <SettingRow
+            title="Town halls"
+            description="Let hosts run calls with speakers and a listening audience. Applies when starting or switching call mode."
+            below={
+              form.townHallEnabled && (
+                <div className="max-w-md space-y-1.5">
+                  <p className="text-sm text-muted-foreground">Town hall channels</p>
+                  <MultiSelect
+                    value={form.townHallChannelIds}
+                    onChange={(value) => update("townHallChannelIds", value)}
+                    options={townHallOptions}
                     disabled={disabled}
-                    triggerClassName="w-full sm:w-64"
+                    searchable
+                    ariaLabel="Town hall channels"
+                    placeholder="All channels"
                   />
                 </div>
-              ))}
-            </div>
-          </div>
+              )
+            }
+          >
+            <ToggleSwitch
+              ariaLabel="Town halls enabled"
+              enabled={form.townHallEnabled}
+              onChange={(value) => update("townHallEnabled", value)}
+              disabled={disabled}
+            />
+          </SettingRow>
+          <SettingRow
+            title="Screen share quality"
+            description="Applies when joining a call. Default means maximum for direct calls and the server default for group and channel calls. Custom clients may exceed this setting."
+            below={
+              <div className="flex flex-col gap-3">
+                {QUALITY_CALL_TYPES.map(({ key, label }) => (
+                  <div
+                    key={key}
+                    className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <span className="text-sm text-foreground">{label}</span>
+                    <Select
+                      value={form[key]}
+                      onChange={(v) => update(key, v)}
+                      options={QUALITY_OPTIONS}
+                      disabled={disabled}
+                      triggerClassName="w-full sm:w-64"
+                    />
+                  </div>
+                ))}
+              </div>
+            }
+          />
 
-          <Row
+          <SettingRow
             title="Maximum participants"
-            description="Maximum connected devices per call (1 to 1000). Each device uses one slot. Changes apply to new calls."
+            description="Counts connected devices, not people. Applies to new calls."
           >
             <ClampedNumberInput
               value={form.maxParticipants}
@@ -261,12 +240,9 @@ export function CallsPolicySection() {
               onChange={(v) => update("maxParticipants", v)}
               disabled={disabled}
             />
-          </Row>
+          </SettingRow>
 
-          <Row
-            title="Maximum duration (minutes)"
-            description="Calls auto-end after this many minutes (1 to 1440)."
-          >
+          <SettingRow title="Maximum duration (minutes)">
             <ClampedNumberInput
               value={form.maxDurationMinutes}
               min={1}
@@ -274,41 +250,17 @@ export function CallsPolicySection() {
               onChange={(v) => update("maxDurationMinutes", v)}
               disabled={disabled}
             />
-          </Row>
-        </div>
+          </SettingRow>
+        </SettingGroup>
       )}
 
-      <div className="flex items-center gap-3">
-        <Button size="lg" onClick={() => void save()} disabled={disabled || !form} loading={saving}>
-          Save changes
-        </Button>
-        {!isAdmin && (
-          <span className="text-xs text-muted-foreground">
-            You need owner or admin role to change these settings.
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Row({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-start gap-4 p-5">
-      <div className="flex-1 min-w-0">
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{description}</p>
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
+      <SettingsFooter
+        onSave={() => void save()}
+        saving={saving}
+        disabled={!form}
+        canEdit={isAdmin}
+      />
+    </PageContainer>
   );
 }
 

@@ -1,5 +1,4 @@
-import { useCallback, useMemo, useState, useRef, useEffect } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useMemo, useState, useRef, useEffect, type RefObject } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -32,17 +31,18 @@ import {
 } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
 import { formatDateShort, isOverdue } from "@/shared/utils/dateFormatting";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { popoverShellClass } from "@/components/ui/popover";
+import { PortalMenu } from "@/components/ui/portal-menu";
 import {
   selectCurrentProject,
   optimisticUpdateTask,
 } from "@/features/projects/store/projectsSlice";
 import { updateTask } from "@/features/projects/store/projectsThunks";
+import { OptionMenu } from "@/features/projects/components/detail/fields/OptionPickers";
 import { TimeColumnCell } from "@/features/projects/components/views/table/TimeColumnCell";
 import {
   selectSelectedTaskIds,
@@ -173,6 +173,7 @@ export function TableView() {
   );
   // Track create field dialog
   const [isColumnsMenuOpen, setIsColumnsMenuOpen] = useState(false);
+  const columnsButtonRef = useRef<HTMLButtonElement>(null);
   // Track known task IDs so we can detect newly created subtasks
   const knownTaskIdsRef = useRef<Set<string>>(new Set());
   const hasSeededKnownTasksRef = useRef(false);
@@ -946,6 +947,7 @@ export function TableView() {
             {/* Columns Visibility Button */}
             <div className="shrink-0 flex items-center px-2 relative">
               <Button
+                ref={columnsButtonRef}
                 variant="ghost"
                 size="icon"
                 className="h-6 w-6"
@@ -962,6 +964,7 @@ export function TableView() {
                   }
                   onToggle={setColumnVisible}
                   onClose={() => setIsColumnsMenuOpen(false)}
+                  triggerRef={columnsButtonRef}
                 />
               )}
             </div>
@@ -1421,6 +1424,7 @@ function EditableFieldCell({
         <CaretDown size={12} className="text-muted-foreground shrink-0 ml-1" />
         {isEditing && (
           <InlineSelectEditor
+            label={field.name}
             options={field.config.options ?? []}
             swatch={
               field.id === SYSTEM_FIELD_IDS.STATUS
@@ -1585,12 +1589,14 @@ function InlineTextInput({
 }
 
 function InlineSelectEditor({
+  label,
   options,
   currentValue,
   onSave,
   onClose,
   swatch,
 }: {
+  label: string;
   options: SelectOption[];
   currentValue: string;
   onSave: (value: unknown) => void;
@@ -1598,50 +1604,21 @@ function InlineSelectEditor({
   /** Overrides the stored option colour for the swatch (statuses derive theirs from order). */
   swatch?: (option: SelectOption) => string;
 }) {
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div
-      ref={dropdownRef}
-      className={cn(
-        popoverShellClass,
-        "absolute top-full left-0 z-50 mt-1 min-w-35 py-1 max-h-48 overflow-y-auto",
-      )}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          onClick={() => {
-            onSave(option.id);
-            onClose();
-          }}
-          className={cn(
-            "flex w-full items-center gap-2 px-3 py-1.5 text-sm text-left transition-colors",
-            option.id === currentValue
-              ? "bg-primary/10 text-primary"
-              : "text-foreground hover:bg-muted",
-          )}
-        >
-          <span
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{ background: swatch ? swatch(option) : option.color }}
-          />
-          {option.label}
-        </button>
-      ))}
-    </div>
+    <>
+      <div ref={anchorRef} className="absolute inset-0" />
+      <OptionMenu
+        label={label}
+        options={options}
+        currentId={currentValue}
+        onSelect={onSave}
+        onClose={onClose}
+        triggerRef={anchorRef}
+        swatch={swatch}
+      />
+    </>
   );
 }
 
@@ -1656,6 +1633,7 @@ function InlineMultiSelectEditor({
   onSave: (ids: string[]) => void;
   onClose: () => void;
 }) {
+  const anchorRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set(currentValue));
 
@@ -1681,45 +1659,47 @@ function InlineMultiSelectEditor({
   };
 
   return (
-    <div
-      ref={dropdownRef}
-      className={cn(
-        popoverShellClass,
-        "absolute top-full left-0 z-50 mt-1 min-w-35 py-1 max-h-48 overflow-y-auto",
-      )}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {options.map((option) => {
-        const isSelected = selected.has(option.id);
-        return (
-          <button
-            key={option.id}
-            type="button"
-            onClick={() => toggle(option.id)}
-            className={cn(
-              "flex w-full items-center gap-2 px-3 py-1.5 text-sm text-left transition-colors",
-              isSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted",
-            )}
-          >
-            <span
-              className={cn(
-                "w-3.5 h-3.5 rounded-sm border shrink-0 flex items-center justify-center",
-                isSelected ? "bg-primary border-primary" : "border-border",
-              )}
-            >
-              {isSelected && (
-                <span className="text-primary-foreground text-[10px] font-bold">&#10003;</span>
-              )}
-            </span>
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: option.color }}
-            />
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+    <>
+      <div ref={anchorRef} className="absolute inset-0" />
+      <PortalMenu open triggerRef={anchorRef} align="left" className="py-0">
+        <div
+          ref={dropdownRef}
+          className="max-h-72 overflow-y-auto py-1"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {options.map((option) => {
+            const isSelected = selected.has(option.id);
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => toggle(option.id)}
+                className={cn(
+                  "flex w-full items-center gap-2 px-3 py-1.5 text-sm text-left transition-colors",
+                  isSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted",
+                )}
+              >
+                <span
+                  className={cn(
+                    "w-3.5 h-3.5 rounded-sm border shrink-0 flex items-center justify-center",
+                    isSelected ? "bg-primary border-primary" : "border-border",
+                  )}
+                >
+                  {isSelected && (
+                    <span className="text-primary-foreground text-[10px] font-bold">&#10003;</span>
+                  )}
+                </span>
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: option.color }}
+                />
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </PortalMenu>
+    </>
   );
 }
 
@@ -1733,8 +1713,6 @@ function InlineDateEditor({
   onClose: () => void;
 }) {
   const triggerRef = useRef<HTMLDivElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
   const selectedDate = useMemo(() => {
     if (!currentValue) return null;
@@ -1743,42 +1721,6 @@ function InlineDateEditor({
   }, [currentValue]);
 
   const [displayMonth, setDisplayMonth] = useState<Date>(() => selectedDate || new Date());
-
-  // Position the dropdown to the left, aligned to the right edge of the cell
-  useEffect(() => {
-    if (!triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    setPosition({ top: rect.bottom + 4, left: rect.right - 280 });
-
-    const handleScroll = () => {
-      const r = triggerRef.current?.getBoundingClientRect();
-      if (r) setPosition({ top: r.bottom + 4, left: r.right - 280 });
-    };
-    window.addEventListener("scroll", handleScroll, true);
-    window.addEventListener("resize", handleScroll);
-    return () => {
-      window.removeEventListener("scroll", handleScroll, true);
-      window.removeEventListener("resize", handleScroll);
-    };
-  }, []);
-
-  // Close on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node) &&
-        triggerRef.current &&
-        !triggerRef.current.contains(e.target as Node)
-      ) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
-  useOverlayEscape(onClose);
 
   const weekdays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
@@ -1816,14 +1758,11 @@ function InlineDateEditor({
 
   const today = new Date();
 
-  const dropdown = position
-    ? createPortal(
-        <div
-          ref={dropdownRef}
-          style={{ position: "fixed", top: position.top, left: position.left, width: 280 }}
-          className={cn(popoverShellClass, "z-200")}
-          onClick={(e) => e.stopPropagation()}
-        >
+  return (
+    <>
+      <div ref={triggerRef} className="absolute inset-0" />
+      <PortalMenu open onClose={onClose} triggerRef={triggerRef} className="w-70 py-0">
+        <div onClick={(e) => e.stopPropagation()}>
           {/* Month navigation */}
           <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">
             <button
@@ -1912,15 +1851,8 @@ function InlineDateEditor({
               </button>
             )}
           </div>
-        </div>,
-        document.body,
-      )
-    : null;
-
-  return (
-    <>
-      <div ref={triggerRef} className="absolute top-0 left-0 w-full h-full" />
-      {dropdown}
+        </div>
+      </PortalMenu>
     </>
   );
 }
@@ -1957,10 +1889,8 @@ function InlineAssigneeEditor({
         value={currentAssigneeIds}
         onChange={handleChange}
         pinnedOptions={pinnedOptions}
-        portal
         anchorRef={triggerRef}
         onClose={onClose}
-        autoFocus
       />
     </>
   );
@@ -2211,6 +2141,7 @@ interface ColumnsVisibilityMenuProps {
   isVisible: (fieldId: string) => boolean;
   onToggle: (fieldId: string, show: boolean) => void;
   onClose: () => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
 function ColumnsVisibilityMenu({
@@ -2218,28 +2149,10 @@ function ColumnsVisibilityMenu({
   isVisible,
   onToggle,
   onClose,
+  triggerRef,
 }: ColumnsVisibilityMenuProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
   return (
-    <div
-      ref={containerRef}
-      className={cn(
-        popoverShellClass,
-        "absolute top-full right-0 z-50 mt-1 w-60 py-1 animate-in fade-in-0 zoom-in-95",
-      )}
-      onClick={(e) => e.stopPropagation()}
-    >
+    <PortalMenu open onClose={onClose} triggerRef={triggerRef} className="w-60">
       <div className="px-3 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-border">
         Columns
       </div>
@@ -2266,7 +2179,7 @@ function ColumnsVisibilityMenu({
           );
         })}
       </div>
-    </div>
+    </PortalMenu>
   );
 }
 

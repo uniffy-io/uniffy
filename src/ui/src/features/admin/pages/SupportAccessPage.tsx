@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Lifebuoy, ShieldCheck, Info, Lock } from "@phosphor-icons/react";
+import { Link } from "react-router-dom";
+import { Lifebuoy, ShieldCheck } from "@phosphor-icons/react";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useAppSelector } from "@/app/hooks";
+import { StatusPill } from "@/components/ui/status-pill";
+import { OptionTile } from "@/components/ui/option-tile";
+import { Notice } from "@/components/ui/notice";
+import { SettingGroupSkeleton, SettingGroup, SettingRow } from "@/components/ui/settings";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/shared/utils/cn";
 import { friendlyErrorMessage } from "@/config";
 import { supportConsentApi } from "@/features/admin/api/supportConsentApi";
 import {
@@ -12,27 +17,20 @@ import {
   type SupportConsentModeView,
 } from "@uniffy/proto/support/v1/support_consent_pb";
 
-function modeLabel(mode: SupportConsentMode): string {
-  switch (mode) {
-    case SupportConsentMode.OWNER_APPROVED:
-      return "Owner approval required";
-    case SupportConsentMode.OPERATOR_JUSTIFIED:
-      return "Operator-justified";
-    default:
-      return "Not set";
-  }
-}
-
-function modeDescription(mode: SupportConsentMode): string {
-  switch (mode) {
-    case SupportConsentMode.OWNER_APPROVED:
-      return "Platform operators cannot enter your workspace without an org admin clicking Approve first. Recommended for most workspaces.";
-    case SupportConsentMode.OPERATOR_JUSTIFIED:
-      return "Sessions go ACTIVE immediately when an operator opens one, with an in-app banner + email letting you revoke at any time. Faster for single-operator self-hosted setups.";
-    default:
-      return "Falls back to the deployment-wide policy.";
-  }
-}
+const POLICIES = [
+  {
+    mode: SupportConsentMode.OWNER_APPROVED,
+    icon: <ShieldCheck size={18} weight="duotone" />,
+    label: "Owner approval required",
+    description: "Operators cannot enter until an organization admin approves the request.",
+  },
+  {
+    mode: SupportConsentMode.OPERATOR_JUSTIFIED,
+    icon: <Lifebuoy size={18} weight="duotone" />,
+    label: "Operator states a reason",
+    description: "Sessions start at once. You get a banner and an email, and can end the session.",
+  },
+];
 
 export function SupportAccessPage() {
   useDocumentTitle("Support access");
@@ -80,140 +78,83 @@ export function SupportAccessPage() {
     }
   };
 
-  if (loading || !view) {
-    return <div className="text-sm text-muted-foreground p-4">Loading...</div>;
+  if (!view) {
+    return (
+      <PageContainer>
+        <PageHeader title="Support access" />
+        {loading ? (
+          <SettingGroupSkeleton rows={2} />
+        ) : (
+          <Notice
+            tone="danger"
+            action={
+              <Button variant="outline" size="sm" onClick={() => void refresh()}>
+                Retry
+              </Button>
+            }
+          >
+            The support access policy could not be loaded.
+          </Notice>
+        )}
+      </PageContainer>
+    );
   }
 
-  const locked = view.lockedByDeployment;
-  const ownerApprovedValue = SupportConsentMode.OWNER_APPROVED;
-  const operatorJustifiedValue = SupportConsentMode.OPERATOR_JUSTIFIED;
-  const unspecified = SupportConsentMode.UNSPECIFIED;
-
   return (
-    <div className="flex flex-col gap-6 max-w-3xl">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-lg bg-primary/10">
-          <Lifebuoy size={22} weight="duotone" className="text-primary" />
-        </div>
-        <div className="flex-1">
-          <h1 className="text-xl font-semibold text-foreground">Support access</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Control how platform operators can request time-bound access to this workspace.
-          </p>
-        </div>
-      </div>
+    <PageContainer>
+      <PageHeader title="Support access" />
 
-      <div className="rounded-xl bg-surface shadow-edge p-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <ShieldCheck size={16} weight="duotone" />
-          Current policy
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-md bg-muted/50 p-3">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              Deployment default
-            </div>
-            <div className="text-sm font-medium mt-1">{modeLabel(view.deploymentMode)}</div>
-          </div>
-          <div className="rounded-md bg-muted/50 p-3">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              Org override
-            </div>
-            <div className="text-sm font-medium mt-1">
-              {view.orgOverride === unspecified ? "Not set" : modeLabel(view.orgOverride)}
-            </div>
-          </div>
-          <div className="rounded-md bg-primary/10 border border-primary/30 p-3">
-            <div className="text-[10px] uppercase tracking-wider text-primary">Effective</div>
-            <div className="text-sm font-medium mt-1">{modeLabel(view.effective)}</div>
-          </div>
-        </div>
-      </div>
-
-      {locked && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
-          <Lock size={14} weight="duotone" className="shrink-0 mt-0.5" />
-          <div>
-            This deployment requires owner approval for every support session. You cannot loosen the
-            policy from this page; the deployment operator controls it via env.
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-3">
-        <PolicyChoice
-          title="Owner approval required"
-          description={modeDescription(ownerApprovedValue)}
-          active={view.effective === ownerApprovedValue}
-          disabled={submitting || (locked && view.effective === ownerApprovedValue)}
-          onClick={() => handleSet(ownerApprovedValue)}
-        />
-        <PolicyChoice
-          title="Operator-justified"
-          description={modeDescription(operatorJustifiedValue)}
-          active={view.effective === operatorJustifiedValue}
-          disabled={submitting || locked}
-          onClick={() => handleSet(operatorJustifiedValue)}
-        />
-        {view.orgOverride !== unspecified && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={submitting}
-            onClick={() => handleSet(unspecified)}
-          >
-            Clear org override (fall back to deployment default)
-          </Button>
-        )}
-      </div>
-
-      <div className="rounded-md border border-border bg-muted/30 p-3 flex items-start gap-2 text-xs text-muted-foreground">
-        <Info size={14} weight="duotone" className="shrink-0 mt-0.5" />
-        <div>
-          Regardless of policy, every action a platform operator takes during a session is recorded
-          in your audit log under{" "}
-          <code className="px-1 rounded bg-background/60">actor_kind=support</code>. The org owner
-          is always notified when a session starts and can revoke at any time.
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface PolicyChoiceProps {
-  title: string;
-  description: string;
-  active: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}
-
-function PolicyChoice({ title, description, active, disabled, onClick }: PolicyChoiceProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={cn(
-        "w-full text-left rounded-xl p-4 transition-shadow duration-150",
-        active
-          ? "bg-primary/5 shadow-edge-primary"
-          : "bg-surface shadow-edge hover:shadow-edge-strong",
-        disabled && "opacity-60 cursor-not-allowed",
-      )}
-    >
-      <div className="flex items-start gap-2">
+      {view.lockedByDeployment ? (
+        <SettingGroup>
+          <SettingRow
+            title={POLICIES[0].label}
+            description={POLICIES[0].description}
+            badge={<StatusPill tone="default">Set by the server</StatusPill>}
+          />
+        </SettingGroup>
+      ) : (
         <div
-          className={cn(
-            "h-4 w-4 rounded-full border-2 mt-0.5 shrink-0",
-            active ? "border-primary bg-primary" : "border-muted-foreground",
-          )}
-        />
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-foreground">{title}</div>
-          <div className="text-xs text-muted-foreground mt-1">{description}</div>
+          className="grid gap-3 md:grid-cols-2"
+          role="radiogroup"
+          aria-label="Support access policy"
+        >
+          {POLICIES.map(({ mode, icon, label, description }) => (
+            <OptionTile
+              key={mode}
+              icon={icon}
+              label={label}
+              description={description}
+              badge={
+                view.deploymentMode === mode && (
+                  <StatusPill tone="default">Server default</StatusPill>
+                )
+              }
+              selected={view.effective === mode}
+              disabled={submitting}
+              onSelect={() => void handleSet(mode)}
+            />
+          ))}
         </div>
-      </div>
-    </button>
+      )}
+
+      {view.orgOverride !== SupportConsentMode.UNSPECIFIED && (
+        <Button
+          variant="outline"
+          size="md"
+          disabled={submitting}
+          onClick={() => void handleSet(SupportConsentMode.UNSPECIFIED)}
+        >
+          Use server default
+        </Button>
+      )}
+
+      <Notice tone="neutral">
+        Every operator action lands in your{" "}
+        <Link to="/admin/audit-logs" className="text-primary hover:underline">
+          audit log
+        </Link>
+        . The owner is told when a session starts and can end it at any time.
+      </Notice>
+    </PageContainer>
   );
 }

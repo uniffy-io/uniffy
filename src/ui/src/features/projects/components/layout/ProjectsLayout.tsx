@@ -22,7 +22,7 @@ import { useProjectPermission } from "@/features/projects/hooks/useProjectPermis
 import { CreateTaskModal } from "@/features/projects/components/modals/CreateTaskModal";
 import { CreateProjectModal } from "@/features/projects/components/modals/CreateProjectModal";
 import { fetchSprints } from "@/features/projects/store/sprintsThunks";
-import { DIRECTORY_MEMBERS_PAGE_SIZE, fetchMembers } from "@/features/admin";
+import { fetchMembers } from "@/features/admin";
 import {
   selectIsDetailPanelOpen,
   selectIsSidebarOpen,
@@ -84,7 +84,7 @@ export function ProjectsLayout({
   const membersLoading = useAppSelector((state) => state.admin.membersLoading);
   useEffect(() => {
     if (!membersFetched && !membersLoading) {
-      dispatch(fetchMembers({ pageSize: DIRECTORY_MEMBERS_PAGE_SIZE }));
+      dispatch(fetchMembers());
     }
   }, [dispatch, membersFetched, membersLoading]);
 

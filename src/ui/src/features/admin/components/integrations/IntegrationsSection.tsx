@@ -1,5 +1,7 @@
 import { createElement, useCallback, useEffect, useMemo, useState } from "react";
 import { Group, Panel } from "react-resizable-panels";
+import { Card } from "@/components/ui/card";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { PaneSeparator } from "@/components/ui/pane-separator";
 import {
   ArrowClockwise,
@@ -112,21 +114,10 @@ export function IntegrationsSection() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-6 w-full">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-lg bg-primary/10">
-          <Plugs size={22} weight="duotone" className="text-primary" />
-        </div>
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Integrations</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Org-wide connections to external services. Agents use them through the tools their
-            builder enables.
-          </p>
-        </div>
-      </div>
+    <PageContainer>
+      <PageHeader title="Integrations" />
 
-      <div className="h-[70vh] min-h-[480px] rounded-xl bg-surface shadow-edge overflow-hidden">
+      <Card tone="surface" className="h-[70vh] min-h-[480px] overflow-hidden">
         {status === "loading" && connections.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <CircleNotch size={32} className="animate-spin text-muted-foreground" />
@@ -225,10 +216,7 @@ export function IntegrationsSection() {
                 {showAddForm ? (
                   <>
                     <div className="px-6 py-4 border-b border-border">
-                      <h2 className="text-xl font-semibold text-foreground">Add Connection</h2>
-                      <p className="text-sm text-muted-foreground">
-                        Connect an external service for agents to use
-                      </p>
+                      <h2 className="text-lg font-semibold text-foreground">Add connection</h2>
                     </div>
                     <div className="flex-1 overflow-y-auto p-6">
                       <div className="max-w-xl">
@@ -248,7 +236,7 @@ export function IntegrationsSection() {
                           />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h2 className="text-xl font-semibold text-foreground">
+                          <h2 className="text-lg font-semibold text-foreground">
                             {selectedConnection.name}
                           </h2>
                           <p className="text-sm text-muted-foreground capitalize truncate">
@@ -313,7 +301,7 @@ export function IntegrationsSection() {
                           onClick={() => setShowAddForm(true)}
                         >
                           <Plus size={14} />
-                          Add Connection
+                          Add connection
                         </Button>
                       )}
                     </div>
@@ -323,7 +311,7 @@ export function IntegrationsSection() {
             </Panel>
           </Group>
         )}
-      </div>
+      </Card>
 
       <ConfirmDialog
         isOpen={confirmingRemoveId !== null}
@@ -334,6 +322,6 @@ export function IntegrationsSection() {
         message="Agents lose access to the tools that use this connection. The stored credential is deleted and cannot be recovered."
         confirmLabel="Remove"
       />
-    </div>
+    </PageContainer>
   );
 }

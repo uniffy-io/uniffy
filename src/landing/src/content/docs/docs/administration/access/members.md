@@ -124,7 +124,7 @@ Accepted invitations stay for the record. You cannot revoke one to undo a member
 
 ## What lands in the audit log
 
-Every change here writes an audit row. Search the Audit Log by action name.
+Every change here writes an audit row. Search the Audit log by action name.
 
 | Action | When it fires |
 |--------|---------------|

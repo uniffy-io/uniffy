@@ -1,5 +1,6 @@
 import { Copy, DownloadSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 
 interface RecoveryCodesViewProps {
   codes: string[];
@@ -41,20 +42,12 @@ export function RecoveryCodesView({ codes }: RecoveryCodesViewProps) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm hover:bg-muted/60"
-        >
+        <Button variant="outline" size="md" onClick={handleCopy}>
           <Copy size={16} /> Copy
-        </button>
-        <button
-          type="button"
-          onClick={handleDownload}
-          className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm hover:bg-muted/60"
-        >
+        </Button>
+        <Button variant="outline" size="md" onClick={handleDownload}>
           <DownloadSimple size={16} /> Download
-        </button>
+        </Button>
       </div>
     </div>
   );

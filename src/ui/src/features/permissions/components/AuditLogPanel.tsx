@@ -11,6 +11,8 @@ import type { SerializedMemberEvent } from "@/features/permissions/store/permiss
 interface AuditLogPanelProps {
   contentType: number;
   contentId: string;
+  /** Off on a page whose own title already names the list. */
+  heading?: boolean;
 }
 
 function describeAction(
@@ -76,14 +78,16 @@ function AuditLogRow({ event }: { event: SerializedMemberEvent }) {
   );
 }
 
-export function AuditLogPanel({ contentType, contentId }: AuditLogPanelProps) {
+export function AuditLogPanel({ contentType, contentId, heading = true }: AuditLogPanelProps) {
   const { events, loading, error, hasMore, loadMore } = useContentAuditLog(contentType, contentId);
 
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Access history
-      </h3>
+      {heading && (
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Access history
+        </h3>
+      )}
       {error && <div className="text-xs text-red-600 dark:text-red-400">{error}</div>}
       {loading && events.length === 0 ? (
         <div className="text-sm text-muted-foreground py-4 text-center">Loading...</div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ContentRole, AccessMode, ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { ShieldCheck, ArrowRight } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
@@ -343,49 +343,35 @@ function TransferOwnershipButton({
   disabled,
 }: TransferOwnershipButtonProps) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className="relative">
-      <Button size="xs" variant="ghost" onClick={() => setOpen((v) => !v)} disabled={disabled}>
+    <>
+      <Button
+        ref={triggerRef}
+        size="xs"
+        variant="ghost"
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+      >
         Transfer
       </Button>
       {open && (
-        <TransferPicker
-          existingSubjectIds={existingSubjectIds}
-          onClose={() => setOpen(false)}
-          onSelect={async (subject) => {
-            await onTransfer(subject);
+        <SubjectPicker
+          mode="single"
+          subjectTypes="users"
+          value={[]}
+          onChange={async (_ids, subjects) => {
+            if (!subjects[0]) return;
+            await onTransfer(subjects[0]);
             setOpen(false);
           }}
+          excludeIds={existingSubjectIds}
+          anchorRef={triggerRef}
+          onClose={() => setOpen(false)}
+          className="w-72"
         />
       )}
-    </div>
-  );
-}
-
-function TransferPicker({
-  existingSubjectIds,
-  onClose,
-  onSelect,
-}: {
-  existingSubjectIds: string[];
-  onClose: () => void;
-  onSelect: (subject: Subject) => void;
-}) {
-  return (
-    <div className="absolute right-0 top-full mt-1 z-50 w-72">
-      <SubjectPicker
-        mode="single"
-        subjectTypes="users"
-        value={[]}
-        onChange={(_ids, subjects) => {
-          if (subjects[0]) onSelect(subjects[0]);
-        }}
-        excludeIds={existingSubjectIds}
-        onClose={onClose}
-        autoFocus
-        dropdownWidth={280}
-      />
-    </div>
+    </>
   );
 }

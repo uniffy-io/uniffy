@@ -6,6 +6,8 @@ interface OptionTileProps {
   icon: ReactNode;
   label: string;
   description: string;
+  /** Pill beside the label. */
+  badge?: ReactNode;
   onSelect: () => void;
   disabled?: boolean;
 }
@@ -16,6 +18,7 @@ export function OptionTile({
   icon,
   label,
   description,
+  badge,
   onSelect,
   disabled = false,
 }: OptionTileProps) {
@@ -36,7 +39,10 @@ export function OptionTile({
         {icon}
       </span>
       <span>
-        <span className="block text-sm font-medium text-foreground">{label}</span>
+        <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+          {label}
+          {badge}
+        </span>
         <span className="block text-xs text-muted-foreground">{description}</span>
       </span>
     </button>

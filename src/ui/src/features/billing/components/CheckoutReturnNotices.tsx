@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import type { ActivationPhase } from "@/features/billing/utils/checkoutReturn";
 
 interface CheckoutReturnNoticesProps {
@@ -13,19 +13,19 @@ export function CheckoutReturnNotices({ phase, canceled, onRefresh }: CheckoutRe
   return (
     <>
       {canceled && (
-        <BillingNotice tone="neutral" testId="billing-checkout-canceled">
+        <Notice tone="neutral" testId="billing-checkout-canceled">
           Checkout was canceled. Nothing was charged.
-        </BillingNotice>
+        </Notice>
       )}
 
       {phase === "other_organization" && (
-        <BillingNotice tone="neutral" testId="billing-checkout-other-organization">
+        <Notice tone="neutral" testId="billing-checkout-other-organization">
           This payment belongs to another organization. Switch to it to see its plan.
-        </BillingNotice>
+        </Notice>
       )}
 
       {phase === "timed_out" && (
-        <BillingNotice
+        <Notice
           tone="neutral"
           title="Payment still processing"
           action={
@@ -35,7 +35,7 @@ export function CheckoutReturnNotices({ phase, canceled, onRefresh }: CheckoutRe
           }
         >
           Stripe has not confirmed the payment yet. Your plan updates here once it does.
-        </BillingNotice>
+        </Notice>
       )}
     </>
   );

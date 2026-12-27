@@ -1,6 +1,9 @@
 import { useAppSelector } from "@/app/hooks";
 import { useAvatarActions } from "@/features/settings/hooks/useAvatarActions";
 import { getInitials } from "@/components/subject/utils";
+import { StatusPill } from "@/components/ui/status-pill";
+import { SettingGroup, SettingRow, SettingGroupSkeleton } from "@/components/ui/settings";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { AvatarUpload } from "@/components/ui/avatar-upload";
 import { Card } from "@/components/ui/card";
 import { avatarUrlAtVariant } from "@/shared/utils/fileUrls";
@@ -13,9 +16,10 @@ export function AccountSection() {
 
   if (!user) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className="text-muted-foreground">Loading...</div>
-      </div>
+      <PageContainer>
+        <PageHeader title="Account" />
+        <SettingGroupSkeleton />
+      </PageContainer>
     );
   }
 
@@ -24,18 +28,11 @@ export function AccountSection() {
     : (user.username || "??").slice(0, 2).toUpperCase();
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-xl md:text-2xl font-bold text-foreground mb-2">Account</h1>
-        <p className="text-muted-foreground">
-          View your account information and edit your profile. Name and email are managed by your
-          administrator.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Account" />
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Avatar</h2>
-        <Card tone="surface" className="p-4 md:p-6">
+      <PageSection title="Avatar">
+        <Card tone="surface" className="p-4 md:p-5">
           <AvatarUpload
             imageUrl={user.avatarUrl ? avatarUrlAtVariant(user.avatarUrl, "lg") : undefined}
             fallback={displayInitials}
@@ -43,80 +40,57 @@ export function AccountSection() {
             onDelete={deleteAvatar}
           />
         </Card>
-      </section>
+      </PageSection>
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Account Information</h2>
-        <Card tone="surface" className="overflow-hidden">
-          <div className="divide-y divide-border">
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm font-medium text-muted-foreground">Full Name</span>
-              <span className="text-sm text-foreground font-medium">
-                {user.fullName || "Not set"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm font-medium text-muted-foreground">Username</span>
-              <span className="text-sm text-foreground font-medium">{user.username}</span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm font-medium text-muted-foreground">Email</span>
-              <span className="text-sm text-foreground font-medium">{user.email}</span>
-            </div>
-          </div>
-        </Card>
-      </section>
+      <PageSection title="Account information">
+        <SettingGroup>
+          <SettingRow title="Full name">
+            <span className="text-sm text-foreground font-medium">
+              {user.fullName || "Not set"}
+            </span>
+          </SettingRow>
+          <SettingRow title="Username">
+            <span className="text-sm text-foreground font-medium">{user.username}</span>
+          </SettingRow>
+          <SettingRow title="Email">
+            <span className="text-sm text-foreground font-medium">{user.email}</span>
+          </SettingRow>
+        </SettingGroup>
+      </PageSection>
 
       <ProfileFieldsSection />
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Status</h2>
-        <Card tone="surface" className="overflow-hidden">
-          <div className="divide-y divide-border">
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm font-medium text-muted-foreground">Email Status</span>
-              <span>
-                {user.emailVerified ? (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium status-success">
-                    Verified
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium status-warning">
-                    Unverified
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3">
-              <span className="text-sm font-medium text-muted-foreground">Account Status</span>
-              <span>
-                {user.isActive ? (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium status-success">
-                    Active
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium status-error">
-                    Inactive
-                  </span>
-                )}
-              </span>
-            </div>
-            {user.isSystemAdmin && (
-              <div className="flex items-center justify-between px-4 py-3">
-                <span className="text-sm font-medium text-muted-foreground">Role</span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400">
-                  System Admin
-                </span>
-              </div>
-            )}
-          </div>
-        </Card>
-      </section>
+      <PageSection title="Status">
+        <SettingGroup>
+          <SettingRow title="Email status">
+            <span>
+              {user.emailVerified ? (
+                <StatusPill tone="success">Verified</StatusPill>
+              ) : (
+                <StatusPill tone="warning">Unverified</StatusPill>
+              )}
+            </span>
+          </SettingRow>
+          <SettingRow title="Account status">
+            <span>
+              {user.isActive ? (
+                <StatusPill tone="success">Active</StatusPill>
+              ) : (
+                <StatusPill tone="danger">Inactive</StatusPill>
+              )}
+            </span>
+          </SettingRow>
+          {user.isSystemAdmin && (
+            <SettingRow title="Role">
+              <StatusPill tone="default">System Admin</StatusPill>
+            </SettingRow>
+          )}
+        </SettingGroup>
+      </PageSection>
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Danger zone</h2>
+      <PageSection title="Danger zone">
         <DeleteAccountCard email={user.email} />
-      </section>
-    </div>
+      </PageSection>
+    </PageContainer>
   );
 }

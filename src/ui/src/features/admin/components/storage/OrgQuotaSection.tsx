@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Info, PencilSimple } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
+import { Card } from "@/components/ui/card";
+import { SettingGroupSkeleton } from "@/components/ui/settings";
+import { PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { StorageProgressBar } from "@/features/admin/components/storage/StorageProgressBar";
 import { OrgQuotaEditDialog } from "@/features/admin/components/storage/OrgQuotaEditDialog";
+import { planCapApplied } from "@/features/admin/components/storage/planQuota";
 import { BILLING_PATH } from "@/features/billing/utils/paths";
 import { formatFileSize } from "@/shared/utils/dateFormatting";
 import { cn } from "@/shared/utils/cn";
@@ -19,11 +22,9 @@ export function OrgQuotaSection() {
 
   if (loading && !orgQuota) {
     return (
-      <div className="rounded-xl bg-surface shadow-edge p-4 md:p-6 animate-pulse">
-        <div className="h-4 w-48 bg-muted rounded mb-4" />
-        <div className="h-2.5 w-full bg-muted rounded mb-2" />
-        <div className="h-3 w-32 bg-muted rounded" />
-      </div>
+      <PageSection title="Organization storage">
+        <SettingGroupSkeleton rows={1} />
+      </PageSection>
     );
   }
 
@@ -31,24 +32,20 @@ export function OrgQuotaSection() {
 
   return (
     <>
-      <div className="rounded-xl bg-surface shadow-edge p-4 md:p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold text-foreground">Organization Storage</h3>
-          <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-            <PencilSimple size={16} weight="duotone" className="mr-1.5" />
-            Edit
+      <PageSection
+        title="Organization storage"
+        actions={
+          <Button variant="outline" size="md" onClick={() => setEditOpen(true)}>
+            Edit limits
           </Button>
-        </div>
-
-        {planQuota !== null && (
-          <p
-            className="-mt-2 mb-4 flex items-start gap-2 text-sm text-muted-foreground"
-            data-testid="storage-plan-limit"
-          >
-            <Info size={16} weight="duotone" className="mt-0.5 shrink-0" />
-            <span>
-              Your plan sets the storage limit at {formatFileSize(planQuota)}. You can lower it here
-              but not raise it.
+        }
+      >
+        <Card tone="surface" className="space-y-4 p-4 md:p-5">
+          {planQuota !== null && (
+            <p className="text-sm text-muted-foreground" data-testid="storage-plan-limit">
+              {planCapApplied(orgQuota, planQuota)
+                ? `Your plan sets the storage limit at ${formatFileSize(planQuota)}. You can lower it here but not raise it.`
+                : `Your plan includes ${formatFileSize(planQuota)}, but uploads are not limited to it yet. A limit you set here cannot go above it.`}
               {isOwner && (
                 <>
                   {" "}
@@ -57,45 +54,46 @@ export function OrgQuotaSection() {
                   </Link>
                 </>
               )}
-            </span>
-          </p>
-        )}
+            </p>
+          )}
 
-        <StorageProgressBar
-          usedBytes={totalUsedBytes}
-          quotaBytes={orgQuota.orgQuotaBytes}
-          warnAtPercent={orgQuota.warnAtPercent}
-          size="lg"
-          className="mb-4"
-        />
+          <StorageProgressBar
+            usedBytes={totalUsedBytes}
+            quotaBytes={orgQuota.orgQuotaBytes}
+            warnAtPercent={orgQuota.warnAtPercent}
+            size="lg"
+          />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <InfoCard
-            label="Organization Limit"
-            value={
-              orgQuota.orgQuotaBytes !== null ? formatFileSize(orgQuota.orgQuotaBytes) : "Unlimited"
-            }
-          />
-          <InfoCard
-            label="Default User Limit"
-            value={
-              orgQuota.defaultUserQuotaBytes !== null
-                ? formatFileSize(orgQuota.defaultUserQuotaBytes)
-                : "Unlimited"
-            }
-          />
-          <InfoCard label="Warning Threshold" value={`${orgQuota.warnAtPercent}%`} />
-          <InfoCard
-            label="Enforcement"
-            value={orgQuota.enforce ? "Active" : "Warn only"}
-            valueClass={
-              orgQuota.enforce
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-yellow-600 dark:text-yellow-400"
-            }
-          />
-        </div>
-      </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <InfoCard
+              label="Organization limit"
+              value={
+                orgQuota.orgQuotaBytes !== null
+                  ? formatFileSize(orgQuota.orgQuotaBytes)
+                  : "Unlimited"
+              }
+            />
+            <InfoCard
+              label="Default user limit"
+              value={
+                orgQuota.defaultUserQuotaBytes !== null
+                  ? formatFileSize(orgQuota.defaultUserQuotaBytes)
+                  : "Unlimited"
+              }
+            />
+            <InfoCard label="Warning threshold" value={`${orgQuota.warnAtPercent}%`} />
+            <InfoCard
+              label="Enforcement"
+              value={orgQuota.enforce ? "Active" : "Warn only"}
+              valueClass={
+                orgQuota.enforce
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-yellow-600 dark:text-yellow-400"
+              }
+            />
+          </div>
+        </Card>
+      </PageSection>
 
       <OrgQuotaEditDialog open={editOpen} onClose={() => setEditOpen(false)} />
     </>

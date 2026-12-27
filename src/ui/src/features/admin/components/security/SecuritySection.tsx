@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { SettingGroupSkeleton, SettingGroup, SettingRow } from "@/components/ui/settings";
+import { Notice } from "@/components/ui/notice";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { LockKey, Warning, CheckCircle } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppSelector } from "@/app/hooks";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
@@ -105,44 +107,24 @@ export function SecuritySection() {
   };
 
   return (
-    <div className="space-y-6 w-full mx-auto max-w-3xl">
-      <div>
-        <div className="flex items-center gap-3 mb-2">
-          <LockKey size={24} weight="duotone" className="text-primary shrink-0" />
-          <h1 className="text-xl md:text-2xl font-bold">Authentication</h1>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          Control how members of this organization sign in, and what stays when one deletes their
-          account.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Authentication" />
 
-      {error && (
-        <div className="p-4 rounded-lg border status-error">
-          <div className="flex items-center gap-2 text-sm" style={{ color: "var(--status-error)" }}>
-            <Warning size={20} weight="fill" />
-            {error}
-          </div>
-        </div>
-      )}
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {loading || !settings ? (
-        <div className="rounded-xl bg-surface shadow-edge p-6 text-sm text-muted-foreground">
-          Loading...
-        </div>
+        <SettingGroupSkeleton rows={4} />
       ) : (
-        <div className="rounded-xl bg-surface shadow-edge divide-y divide-border">
+        <SettingGroup>
           <ToggleRow
             title="Password reset"
-            description="Allow members to request a password reset link by email. Disable when this organization is SSO-only or requires admin-managed credential rotation."
             enabled={settings.passwordResetEnabled}
             onChange={togglePasswordReset}
             disabled={!isAdmin || savingKey !== null}
             saving={savingKey === "password_reset_enabled"}
           />
           <ToggleRow
-            title="Require MFA for admins"
-            description="OWNER and ADMIN role members must have two factor authentication enabled. Recommended for any organization that holds production data."
+            title="Require MFA for owners and admins"
             enabled={settings.mfaRequiredForAdmins}
             onChange={toggleMfaAdmins}
             disabled={!isAdmin || savingKey !== null}
@@ -150,7 +132,7 @@ export function SecuritySection() {
           />
           <ToggleRow
             title="Require MFA for all members"
-            description="Every member must enrol two factor authentication. New members and members invited during the grace window will be prompted on first sign in."
+            description="New members and members invited during the grace window are prompted on first sign in."
             enabled={settings.mfaRequiredForMembers}
             onChange={toggleMfaMembers}
             disabled={!isAdmin || savingKey !== null}
@@ -158,27 +140,27 @@ export function SecuritySection() {
           />
           <ToggleRow
             title="Delete messages with an account"
-            description='A member who deletes their account may choose to delete their own messages and comments here too. Switch this off to keep them. They then show "Deleted user" as their author. On by default. Uniffy reads this setting when the account is erased, not when the member asks for it.'
+            description='Members who delete their account may also delete their own messages and comments. When off, those stay and show "Deleted user" as the author. Applies when the account is erased, not when the member asks.'
             enabled={settings.authoredContentErasureAllowed}
             onChange={toggleAuthoredContentErasure}
             disabled={!isAdmin || savingKey !== null}
             saving={savingKey === "authored_content_erasure_allowed"}
           />
-        </div>
+        </SettingGroup>
       )}
 
       {!isAdmin && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           You need owner or admin role to change these settings.
         </p>
       )}
-    </div>
+    </PageContainer>
   );
 }
 
 interface ToggleRowProps {
   title: string;
-  description: string;
+  description?: string;
   enabled: boolean;
   onChange: (next: boolean) => void;
   disabled: boolean;
@@ -187,34 +169,13 @@ interface ToggleRowProps {
 
 function ToggleRow({ title, description, enabled, onChange, disabled, saving }: ToggleRowProps) {
   return (
-    <div className="flex items-start gap-4 p-5">
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-          {enabled ? (
-            <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium
-                            bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-            >
-              <CheckCircle size={11} weight="fill" /> Enabled
-            </span>
-          ) : (
-            <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium
-                            bg-muted text-muted-foreground"
-            >
-              Disabled
-            </span>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{description}</p>
-      </div>
+    <SettingRow title={title} description={description}>
       <ToggleSwitch
         ariaLabel={title}
         enabled={enabled}
         onChange={onChange}
         disabled={disabled || saving}
       />
-    </div>
+    </SettingRow>
   );
 }

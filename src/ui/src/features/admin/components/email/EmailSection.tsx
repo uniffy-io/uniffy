@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Envelope, PaperPlaneTilt, Gear, CheckCircle, Warning } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useAppSelector } from "@/app/hooks";
 import { mailApi } from "@/features/admin/api/mailApi";
+import { StatusPill } from "@/components/ui/status-pill";
+import { SettingsFooter } from "@/components/ui/settings";
+import { Card } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
+import { TabStrip } from "@/components/ui/tabs";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -14,6 +19,11 @@ import { formatRelativeTime } from "@/shared/utils/dateFormatting";
 import type { OrgMailConfigView } from "@uniffy/proto/mail/v1/mail_pb";
 
 type Tab = "configuration" | "test";
+
+const EMAIL_TABS: { value: Tab; label: string }[] = [
+  { value: "configuration", label: "Configuration" },
+  { value: "test", label: "Send test" },
+];
 
 interface ConfigDraft {
   fromAddress: string;
@@ -181,40 +191,20 @@ export function EmailSection() {
 
   if (!isAdmin) {
     return (
-      <div className="max-w-3xl w-full mx-auto">
-        <div className="p-5 rounded-xl bg-surface shadow-edge">
-          <p className="text-sm text-muted-foreground">
-            Only organization owners and admins can manage mail configuration.
-          </p>
-        </div>
-      </div>
+      <PageContainer>
+        <PageHeader title="Email" />
+        <Notice tone="neutral">Only owners and admins can manage email.</Notice>
+      </PageContainer>
     );
   }
 
   return (
-    <div className="flex flex-col gap-6 max-w-3xl w-full mx-auto">
-      <div className="flex items-start gap-3">
-        <div className="p-2 rounded-lg bg-primary/10">
-          <Envelope size={22} weight="duotone" className="text-primary" />
-        </div>
-        <div className="flex-1">
-          <h1 className="text-xl font-semibold text-foreground">Email</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Configure how this organization sends transactional email. Per-org SMTP credentials are
-            encrypted at rest with your org&apos;s data encryption key.
-          </p>
-        </div>
+    <PageContainer>
+      <PageHeader title="Email">
         <SourceBadge source={effectiveSource} hasOrgConfig={hasOrgConfig} />
-      </div>
+      </PageHeader>
 
-      <div className="flex gap-1 border-b border-border">
-        <TabButton active={tab === "configuration"} onClick={() => setTab("configuration")}>
-          <Gear size={16} weight="duotone" /> Configuration
-        </TabButton>
-        <TabButton active={tab === "test"} onClick={() => setTab("test")}>
-          <PaperPlaneTilt size={16} weight="duotone" /> Send test
-        </TabButton>
-      </div>
+      <TabStrip ariaLabel="Email" items={EMAIL_TABS} value={tab} onChange={setTab} />
 
       {tab === "configuration" ? (
         <ConfigurationTab
@@ -249,53 +239,16 @@ export function EmailSection() {
         variant="danger"
         loading={clearing}
       />
-    </div>
+    </PageContainer>
   );
 }
 
 function SourceBadge({ source, hasOrgConfig }: { source: string; hasOrgConfig: boolean }) {
   const isOrg = source === "org" && hasOrgConfig;
   return (
-    <span
-      className={cn(
-        "px-2.5 py-1 rounded-md text-xs font-medium border",
-        isOrg
-          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50"
-          : "bg-muted text-muted-foreground border-border",
-      )}
-      title={
-        isOrg
-          ? "This organization has its own mail configuration."
-          : "No per-org configuration set. The system default (env vars) is active."
-      }
-    >
-      {isOrg ? "Per-org config" : "System default"}
-    </span>
-  );
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors",
-        active
-          ? "border-primary text-foreground"
-          : "border-transparent text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
+    <StatusPill tone={isOrg ? "success" : "default"}>
+      {isOrg ? "Own config" : "Server default"}
+    </StatusPill>
   );
 }
 
@@ -324,8 +277,8 @@ function ConfigurationTab({
     setDraft((d) => ({ ...d, [key]: value }));
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div className="space-y-6">
+      <Card tone="surface" className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:p-5">
         <Field label="From address" required>
           <Input
             type="email"
@@ -390,12 +343,6 @@ function ConfigurationTab({
             autoComplete="new-password"
             disabled={loading}
           />
-          {passwordSet && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              A password is currently set. Leave the field blank to keep it; type a new value to
-              overwrite.
-            </p>
-          )}
         </Field>
         <Field label="Rate limit (per minute)">
           <NumberInput
@@ -413,22 +360,15 @@ function ConfigurationTab({
             disabled={loading}
           />
         </div>
-      </div>
+      </Card>
 
-      <div className="flex items-center justify-between pt-4 border-t border-border">
-        {hasOrgConfig ? (
-          <Button variant="ghost" onClick={onClear} disabled={loading || saving}>
+      <SettingsFooter onSave={onSave} saving={saving} disabled={loading}>
+        {hasOrgConfig && (
+          <Button variant="ghost" size="md" onClick={onClear} disabled={loading || saving}>
             Clear configuration
           </Button>
-        ) : (
-          <span className="text-xs text-muted-foreground">
-            No org configuration yet. Saving creates one.
-          </span>
         )}
-        <Button onClick={onSave} loading={saving} disabled={loading}>
-          Save configuration
-        </Button>
-      </div>
+      </SettingsFooter>
     </div>
   );
 }
@@ -451,84 +391,46 @@ function SendTestTab({
   lastTestSummary,
 }: SendTestTabProps) {
   return (
-    <div className="flex flex-col gap-6">
-      <p className="text-sm text-muted-foreground">
-        Sends a one-shot message through the currently active configuration (per-org if set, system
-        default otherwise). The result is recorded on the org configuration as{" "}
-        <code className="text-xs">last_test_at</code> /{" "}
-        <code className="text-xs">last_test_status</code>.
-      </p>
-
-      <Field label="Recipient">
-        <Input
-          type="email"
-          value={recipient}
-          onChange={(e) => setRecipient(e.target.value)}
-          placeholder="you@example.com"
-        />
-      </Field>
-
-      <div>
-        <Button onClick={onSend} loading={sending} disabled={!recipient.trim() || sending}>
+    <div className="space-y-6">
+      <Card tone="surface" className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end md:p-5">
+        <Field label="Recipient" className="flex-1">
+          <Input
+            type="email"
+            value={recipient}
+            onChange={(e) => setRecipient(e.target.value)}
+            placeholder="you@example.com"
+          />
+        </Field>
+        <Button
+          size="lg"
+          onClick={onSend}
+          loading={sending}
+          disabled={!recipient.trim() || sending}
+        >
           Send test email
         </Button>
-      </div>
+      </Card>
 
-      {lastOutcome && (
-        <div
-          className={cn(
-            "p-4 rounded-lg border flex items-start gap-3",
-            lastOutcome.ok
-              ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/40 dark:bg-emerald-900/20"
-              : "border-red-200 bg-red-50 dark:border-red-900/40 dark:bg-red-900/20",
-          )}
-        >
-          {lastOutcome.ok ? (
-            <CheckCircle size={18} weight="fill" className="text-emerald-600 mt-0.5" />
-          ) : (
-            <Warning size={18} weight="fill" className="text-red-600 mt-0.5" />
-          )}
-          <div className="flex-1 text-sm">
-            {lastOutcome.ok ? (
+      {lastOutcome &&
+        (lastOutcome.ok ? (
+          <Notice tone="success" title="Test email sent">
+            {lastOutcome.messageId && (
               <>
-                <p className="font-medium text-emerald-900 dark:text-emerald-200">
-                  Test send succeeded.
-                </p>
-                {lastOutcome.messageId && (
-                  <p className="text-emerald-800/80 dark:text-emerald-200/80 mt-0.5">
-                    Provider message id: <code>{lastOutcome.messageId}</code>
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="font-medium text-red-900 dark:text-red-200">Test send failed.</p>
-                <p className="text-red-800/80 dark:text-red-200/80 mt-0.5">{lastOutcome.error}</p>
+                Provider message id: <code>{lastOutcome.messageId}</code>
               </>
             )}
-          </div>
-        </div>
-      )}
+          </Notice>
+        ) : (
+          <Notice tone="danger" title="Test email failed">
+            {lastOutcome.error}
+          </Notice>
+        ))}
 
       {lastTestSummary && (
-        <div className="p-4 rounded-xl bg-surface shadow-edge text-sm">
-          <p className="text-muted-foreground">
-            Last attempt {lastTestSummary.relative} -{" "}
-            <span
-              className={cn(
-                "font-medium",
-                lastTestSummary.status === "ok"
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-red-600 dark:text-red-400",
-              )}
-            >
-              {lastTestSummary.status}
-            </span>
-          </p>
-          {lastTestSummary.error && (
-            <p className="text-muted-foreground mt-1">{lastTestSummary.error}</p>
-          )}
-        </div>
+        <p className="text-sm text-muted-foreground">
+          Last test {lastTestSummary.relative}: {lastTestSummary.status}
+          {lastTestSummary.error && `. ${lastTestSummary.error}`}
+        </p>
       )}
     </div>
   );
@@ -547,7 +449,7 @@ function Field({
 }) {
   return (
     <label className={cn("flex flex-col gap-1.5", className)}>
-      <span className="text-xs font-medium text-muted-foreground">
+      <span className="text-sm text-muted-foreground">
         {label}
         {required && <span className="text-red-500 ml-0.5">*</span>}
       </span>

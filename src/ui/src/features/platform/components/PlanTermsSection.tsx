@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowsClockwise, ClockCounterClockwise, PencilSimple } from "@phosphor-icons/react";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Notice } from "@/components/ui/notice";
+import { PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ReasonDialog } from "@/components/ui/reason-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BillingPill } from "@/features/billing/components/BillingPill";
 import { PLAN_TO_PROTO } from "@/features/billing/store/billingConverters";
 import { countLabel } from "@/features/billing/utils/seats";
 import { platformBillingApi } from "@/features/platform/api/platformBillingApi";
@@ -100,19 +102,7 @@ export function PlanTermsSection({ revision, onPublished, onMovedAll }: PlanTerm
   };
 
   return (
-    <section className="space-y-3" data-testid="platform-plan-terms">
-      <div>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-          Plans
-        </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Each organization gets the largest limits of every version from its own to the current
-          one. A raise reaches everyone on the plan and stays through later cuts. A cut reaches new
-          purchases only: a new subscription or a switch to the plan. Subscribers keep their price
-          until you move them, and their limits unless you also apply the current ones.
-        </p>
-      </div>
-
+    <PageSection title="Plans" data-testid="platform-plan-terms">
       {loading && plans.length === 0 ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" aria-busy="true">
           {[0, 1, 2].map((index) => (
@@ -125,15 +115,16 @@ export function PlanTermsSection({ revision, onPublished, onMovedAll }: PlanTerm
           ))}
         </div>
       ) : loadFailed && plans.length === 0 ? (
-        <Card
-          tone="surface"
-          className="flex items-center justify-between gap-3 p-4 text-sm text-muted-foreground md:p-6"
+        <Notice
+          tone="danger"
+          action={
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              Retry
+            </Button>
+          }
         >
-          The plan terms could not load.
-          <Button variant="outline" size="sm" onClick={() => void load()}>
-            Try again
-          </Button>
-        </Card>
+          The plan terms could not be loaded.
+        </Notice>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {plans.map((plan) => (
@@ -190,7 +181,7 @@ export function PlanTermsSection({ revision, onPublished, onMovedAll }: PlanTerm
           olderVersionGivesMore={moveTarget ? olderVersionGivesMore(moveTarget) : false}
         />
       </ReasonDialog>
-    </section>
+    </PageSection>
   );
 }
 
@@ -230,7 +221,7 @@ function PlanTermsCard({ plan, currency, onPublish, onHistory, onMoveAll }: Plan
       <div className="flex-1 space-y-4 p-4 md:p-5">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-base font-semibold text-foreground">{plan.name}</h3>
-          <BillingPill tone="default">Version {plan.current.version}</BillingPill>
+          <StatusPill tone="default">Version {plan.current.version}</StatusPill>
         </div>
         <dl className="space-y-1.5 text-sm">
           {describeTerms(plan.current.terms, currency).map((line) => (

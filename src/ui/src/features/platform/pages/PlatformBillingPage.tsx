@@ -15,6 +15,8 @@ import {
 } from "@phosphor-icons/react";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { cn } from "@/shared/utils/cn";
+import { StatusPill } from "@/components/ui/status-pill";
+import { PageHeader, PageContainer, PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SearchField } from "@/components/ui/search-field";
@@ -36,7 +38,6 @@ import { formatMinorUnits } from "@/shared/utils/currencyFormatting";
 import { getAvatarGradientStyle, getInitials } from "@/components/subject/utils";
 import { StorageProgressBar } from "@/features/admin/components/storage/StorageProgressBar";
 import {
-  BillingPill,
   ComplimentaryPill,
   SubscriptionStatusPill,
 } from "@/features/billing/components/BillingPill";
@@ -98,37 +99,10 @@ type EditDialog =
 
 function OverLimitPill() {
   return (
-    <BillingPill tone="danger">
+    <StatusPill tone="danger">
       <Warning size={11} weight="fill" />
       Over limit
-    </BillingPill>
-  );
-}
-
-function PageHeading() {
-  return (
-    <div>
-      <div className="flex items-center gap-3 mb-2">
-        <CreditCard size={24} weight="duotone" className="text-primary shrink-0" />
-        <h1 className="text-xl md:text-2xl font-bold">Billing</h1>
-      </div>
-      <p className="text-muted-foreground text-sm">
-        Plan terms, subscriptions and usage for every organization. A complimentary plan gives an
-        organization a plan without payment. Billing metadata only. Tenant content is unreachable
-        from here.
-      </p>
-    </div>
-  );
-}
-
-function SectionHeading({ title, description }: { title: string; description?: string }) {
-  return (
-    <div>
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-        {title}
-      </h2>
-      {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
-    </div>
+    </StatusPill>
   );
 }
 
@@ -740,8 +714,8 @@ export function PlatformBillingPage() {
   if (billingEnabled === false) return <Navigate to="/platform" replace />;
 
   return (
-    <div className="space-y-6">
-      <PageHeading />
+    <PageContainer>
+      <PageHeader title="Billing" />
       {billingEnabled ? (
         <>
           <PlanTermsSection
@@ -749,16 +723,12 @@ export function PlatformBillingPage() {
             onPublished={(raised) => refresh(raised ? "published_raise" : "published")}
             onMovedAll={() => refresh("moved_all")}
           />
-          <section className="space-y-3">
-            <SectionHeading
-              title="Organizations"
-              description="Complimentary plans, special terms and custom prices apply to one organization each."
-            />
+          <PageSection title="Organizations">
             <BillingAccounts
               revision={accountsRevision}
               onAccountChanged={() => refresh("organization")}
             />
-          </section>
+          </PageSection>
         </>
       ) : (
         <Table>
@@ -767,6 +737,6 @@ export function PlatformBillingPage() {
           </TableBody>
         </Table>
       )}
-    </div>
+    </PageContainer>
   );
 }

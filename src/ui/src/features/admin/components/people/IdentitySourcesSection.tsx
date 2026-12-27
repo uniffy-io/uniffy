@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ArrowsClockwise, Pencil, Plus, Plugs, Trash, Warning } from "@phosphor-icons/react";
+import { ArrowsClockwise, Pencil, Plus, Trash } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
 import { friendlyErrorMessage } from "@/config";
 import { peopleApi } from "@/features/people/api/peopleApi";
+import { Notice } from "@/components/ui/notice";
+import { SettingGroup, SettingGroupSkeleton } from "@/components/ui/settings";
+import { PageSection } from "@/components/ui/page";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -153,18 +156,15 @@ function SourceRow({
   const status = source.lastSyncStatus;
 
   return (
-    <div className="flex items-center gap-4 p-4">
-      <div className="p-2 rounded-lg bg-primary/10 flex-shrink-0">
-        <Plugs size={20} weight="duotone" className="text-primary" />
-      </div>
+    <div className="flex items-center gap-4 p-4 md:px-5">
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <h3 className="font-medium truncate">{source.name}</h3>
+          <h3 className="truncate text-sm font-medium text-foreground">{source.name}</h3>
           <span className="shrink-0 rounded-full bg-muted px-2 py-px text-[10px] font-semibold text-muted-foreground">
             {KIND_LABELS[source.kind] ?? "Unknown"}
           </span>
         </div>
-        <p className="text-xs text-muted-foreground mt-0.5 truncate">
+        <p className="mt-0.5 truncate text-sm text-muted-foreground">
           {isLocal ? (
             "Accounts created in this workspace."
           ) : status ? (
@@ -327,36 +327,22 @@ export function IdentitySourcesSection() {
   };
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold">Identity sources</h2>
-          <p className="text-muted-foreground text-sm hidden sm:block">
-            Where member accounts and org structure come from. One sync source can be active at a
-            time.
-          </p>
-        </div>
-        <Button size="md" className="shrink-0" onClick={() => setShowCreate(true)}>
-          <Plus size={16} />
-          <span className="hidden sm:inline">Connect Source</span>
+    <PageSection
+      title="Identity sources"
+      description="One sync source can be active at a time."
+      actions={
+        <Button size="md" onClick={() => setShowCreate(true)}>
+          <Plus size={16} weight="bold" />
+          Connect source
         </Button>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-surface shadow-edge">
-          <div className="flex items-center gap-2 text-sm" style={{ color: "var(--status-error)" }}>
-            <Warning size={20} weight="fill" />
-            {error}
-          </div>
-        </div>
-      )}
+      }
+    >
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {loading ? (
-        <div className="rounded-xl bg-surface shadow-edge p-5 text-sm text-muted-foreground">
-          Loading...
-        </div>
+        <SettingGroupSkeleton rows={2} />
       ) : (
-        <div className="rounded-xl bg-surface shadow-edge divide-y divide-border">
+        <SettingGroup>
           {sources.map((source) => (
             <SourceRow
               key={source.id}
@@ -367,7 +353,7 @@ export function IdentitySourcesSection() {
               onSync={handleSync}
             />
           ))}
-        </div>
+        </SettingGroup>
       )}
 
       {showCreate && <SourceFormModal onSave={handleCreate} onClose={() => setShowCreate(false)} />}
@@ -379,13 +365,13 @@ export function IdentitySourcesSection() {
           isOpen
           onClose={() => setDeleting(null)}
           onConfirm={handleDelete}
-          title="Delete Identity Source"
+          title="Delete identity source?"
           message={`Delete "${deleting.name}"? Its stored secret is removed and synced accounts stay but are no longer linked.`}
           confirmLabel="Delete"
           variant="danger"
           loading={deleteBusy}
         />
       )}
-    </section>
+    </PageSection>
   );
 }

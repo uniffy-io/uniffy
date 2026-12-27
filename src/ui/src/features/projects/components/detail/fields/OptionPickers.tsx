@@ -1,62 +1,51 @@
-import { useEffect, useRef, useState } from "react";
-import { popoverShellClass } from "@/components/ui/popover";
+import { useRef, useState, type RefObject } from "react";
+import { Check } from "@phosphor-icons/react";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import type { SelectOption } from "@/features/projects/types";
 import { statusPaint } from "@/features/projects/utils/statusPaint";
 import { cn } from "@/shared/utils/cn";
 
-interface OptionDropdownProps {
+interface OptionMenuProps {
+  label: string;
   options: SelectOption[];
   currentId: string;
   onSelect: (optionId: string) => void;
   onClose: () => void;
+  triggerRef: RefObject<HTMLElement | null>;
   /** Overrides the stored option colour for the swatch (statuses derive theirs from order). */
   swatch?: (option: SelectOption) => string;
 }
 
-function OptionDropdown({ options, currentId, onSelect, onClose, swatch }: OptionDropdownProps) {
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
+export function OptionMenu({
+  label,
+  options,
+  currentId,
+  onSelect,
+  onClose,
+  triggerRef,
+  swatch,
+}: OptionMenuProps) {
   return (
-    <div
-      ref={dropdownRef}
-      className={cn(
-        popoverShellClass,
-        "absolute top-full left-0 z-50 mt-1 min-w-40 py-1 max-h-60 overflow-y-auto",
-      )}
-    >
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          onClick={() => {
-            onSelect(option.id);
-            onClose();
-          }}
-          className={cn(
-            "flex w-full items-center gap-2 px-3 py-1.5 text-sm text-left transition-colors",
-            option.id === currentId
-              ? "bg-primary/10 text-primary"
-              : "text-foreground hover:bg-muted",
-          )}
-        >
-          <span
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{ background: swatch ? swatch(option) : option.color }}
-          />
-          {option.label}
-        </button>
-      ))}
-    </div>
+    <ActionMenu open onClose={onClose} triggerRef={triggerRef} label={label} align="left">
+      <div className="max-h-72 overflow-y-auto">
+        {options.map((option) => (
+          <ActionMenuItem
+            key={option.id}
+            onClick={() => {
+              onSelect(option.id);
+              onClose();
+            }}
+          >
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: swatch ? swatch(option) : option.color }}
+            />
+            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            {option.id === currentId && <Check size={14} weight="bold" />}
+          </ActionMenuItem>
+        ))}
+      </div>
+    </ActionMenu>
   );
 }
 
@@ -78,11 +67,13 @@ export function StatusPicker({
   appearance = "badge",
 }: StatusPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const paint = statusPaint(options, currentOption.id);
 
   return (
-    <div className="relative inline-block">
+    <div className="inline-block">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => !disabled && setIsOpen((v) => !v)}
         disabled={disabled}
@@ -106,7 +97,9 @@ export function StatusPicker({
         </span>
       </button>
       {isOpen && (
-        <OptionDropdown
+        <OptionMenu
+          label="Status"
+          triggerRef={triggerRef}
           options={options}
           swatch={(o) => statusPaint(options, o.id).gradient}
           currentId={currentOption.id}
@@ -136,10 +129,12 @@ export function PriorityPicker({
   appearance = "badge",
 }: PriorityPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className="relative inline-block">
+    <div className="inline-block">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => !disabled && setIsOpen((v) => !v)}
         disabled={disabled}
@@ -167,7 +162,9 @@ export function PriorityPicker({
         {currentOption.label}
       </button>
       {isOpen && (
-        <OptionDropdown
+        <OptionMenu
+          label="Priority"
+          triggerRef={triggerRef}
           options={options}
           currentId={currentOption.id}
           onSelect={onSelect}

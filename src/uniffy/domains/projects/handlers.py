@@ -29,7 +29,7 @@ from uniffy.core.converters.common_proto import (
     access_mode_from_proto,
     content_role_from_proto,
 )
-from uniffy.core.models.projects.project import Project
+from uniffy.core.models.projects.project import DEFAULT_PROJECT_ICON, Project
 from uniffy.core.models.tags.tag import Tag
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.search.indexer import build_content_urn
@@ -146,7 +146,7 @@ class ProjectsHandlers:
                     organization_id=organization_id,
                     name=request.name,
                     description=request.description if request.has_field("description") else "",
-                    icon=request.icon if request.has_field("icon") else "folder",
+                    icon=request.icon if request.has_field("icon") else DEFAULT_PROJECT_ICON,
                     color=request.color if request.has_field("color") else "#3b82f6",
                     access_mode=access_mode,
                     baseline_role=baseline_role,

@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { Gear, Check } from "@phosphor-icons/react";
+import { Check } from "@phosphor-icons/react";
 import { useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
+import { SettingGroup, SettingRow, SettingsFooter } from "@/components/ui/settings";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
 import { TagPicker, type TagPickerHandle } from "@/features/tags";
 import { updateProject } from "@/features/projects/store/projectsThunks";
 import { ProjectIcon, type ProjectIconName } from "@/features/projects/utils/projectIcons";
@@ -35,7 +36,6 @@ interface GeneralSectionProps {
 
 export function GeneralSection({ project }: GeneralSectionProps) {
   const dispatch = useAppDispatch();
-  const inputRef = useRef<HTMLInputElement>(null);
   const tagPickerRef = useRef<TagPickerHandle>(null);
   const sourceRef = useRef(project);
 
@@ -105,92 +105,53 @@ export function GeneralSection({ project }: GeneralSectionProps) {
   };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground mb-2 flex items-center gap-3">
-          <Gear size={24} weight="duotone" className="text-primary shrink-0" />
-          General
-        </h1>
-        <p className="text-muted-foreground">Basic project information.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="General" />
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <section className="space-y-4">
-          <h2 className="text-lg font-semibold text-foreground">Basic Information</h2>
-          <div className="space-y-4 rounded-xl bg-surface p-4 shadow-edge md:p-6">
-            <div>
-              <label className="block text-sm text-muted-foreground mb-1">Project Name</label>
-              <Input
-                ref={inputRef}
-                type="text"
-                placeholder="e.g. Product Launch Q2"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={isSubmitting}
-              />
-            </div>
+        <SettingGroup>
+          <SettingRow title="Project name" htmlFor="project-name" stackOnMobile>
+            <Input
+              type="text"
+              id="project-name"
+              placeholder="e.g. Product Launch Q2"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              disabled={isSubmitting}
+              className="sm:w-64 lg:w-96"
+            />
+          </SettingRow>
 
-            <div>
-              <label className="block text-sm text-muted-foreground mb-1">
-                Description
-                <span className="text-muted-foreground font-normal ml-1">(optional)</span>
-              </label>
-              <Textarea
-                placeholder="What is this project about?"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                disabled={isSubmitting}
-                rows={3}
-              />
-            </div>
+          <SettingRow
+            title="Slug"
+            htmlFor="project-slug"
+            description={`Task IDs start with it, like ${slug || "PROD"}-123. A new slug changes every task ID.`}
+            stackOnMobile
+          >
+            <Input
+              type="text"
+              id="project-slug"
+              placeholder="e.g. PROD"
+              value={slug}
+              maxLength={5}
+              onChange={(e) => setSlug(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+              disabled={isSubmitting}
+              className="font-mono sm:w-32"
+            />
+          </SettingRow>
 
-            <div>
-              <label className="block text-sm text-muted-foreground mb-1">
-                Tags
-                <span className="text-muted-foreground font-normal ml-1">(optional)</span>
-              </label>
-              <TagPicker
-                key={project.id}
-                ref={tagPickerRef}
-                selectedTagIds={tagIds}
-                onChange={setTagIds}
-                onPendingChange={setHasPendingTag}
-                disabled={isSubmitting}
-                placeholder="Add a tag"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm text-muted-foreground mb-1">
-                Slug
-                <span className="text-muted-foreground font-normal ml-1">
-                  (used in task IDs like SLUG-123)
-                </span>
-              </label>
-              <Input
-                type="text"
-                placeholder="e.g. PROD"
-                value={slug}
-                maxLength={5}
-                onChange={(e) => setSlug(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-                disabled={isSubmitting}
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="text-lg font-semibold text-foreground">Icon</h2>
-          <div className="rounded-xl bg-surface p-4 shadow-edge md:p-6">
-            <div className="flex flex-wrap gap-2">
+          <SettingRow title="Icon" stackOnMobile>
+            <div className="grid w-fit grid-cols-6 gap-2">
               {ICON_OPTIONS.map((iconName) => (
                 <button
                   key={iconName}
                   type="button"
+                  aria-label={iconName}
+                  aria-pressed={icon === iconName}
                   disabled={isSubmitting}
                   onClick={() => setIcon(iconName)}
                   className={cn(
-                    "p-2 rounded-md transition-shadow duration-150",
+                    "focus-ring rounded-md p-2 transition-shadow duration-150",
                     icon === iconName
                       ? "bg-primary/5 text-primary shadow-edge-primary"
                       : "text-muted-foreground shadow-edge hover:text-foreground hover:shadow-edge-strong",
@@ -200,24 +161,51 @@ export function GeneralSection({ project }: GeneralSectionProps) {
                 </button>
               ))}
             </div>
-          </div>
-        </section>
+          </SettingRow>
 
-        <div className="flex items-center gap-3">
-          <Button
-            type="submit"
-            disabled={!name.trim() || (!isDirty && !hasPendingTag) || isSubmitting}
-          >
-            {isSubmitting ? "Saving..." : "Save Changes"}
-          </Button>
+          <SettingRow
+            title="Description"
+            htmlFor="project-description"
+            below={
+              <Textarea
+                id="project-description"
+                placeholder="What is this project about?"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                disabled={isSubmitting}
+                rows={3}
+              />
+            }
+          />
+
+          <SettingRow
+            title="Tags"
+            below={
+              <TagPicker
+                key={project.id}
+                ref={tagPickerRef}
+                selectedTagIds={tagIds}
+                onChange={setTagIds}
+                onPendingChange={setHasPendingTag}
+                disabled={isSubmitting}
+                placeholder="Add a tag"
+              />
+            }
+          />
+        </SettingGroup>
+
+        <SettingsFooter
+          saving={isSubmitting}
+          disabled={!name.trim() || (!isDirty && !hasPendingTag)}
+        >
           {saved && (
             <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
               <Check size={16} weight="bold" />
               Saved
             </span>
           )}
-        </div>
+        </SettingsFooter>
       </form>
-    </div>
+    </PageContainer>
   );
 }

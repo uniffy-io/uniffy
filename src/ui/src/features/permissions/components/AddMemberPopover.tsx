@@ -18,7 +18,7 @@ export function AddMemberPopover({ existingSubjectIds, onAdd, disabled }: AddMem
   const [role, setRole] = useState<ContentRole>(ContentRole.VIEWER);
   const [showExpiry, setShowExpiry] = useState(false);
   const [expiryValue, setExpiryValue] = useState("");
-  const anchorRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLButtonElement>(null);
 
   const handleSelect = async (_ids: string[], subjects: Subject[]) => {
     const subject = subjects[0];
@@ -33,9 +33,9 @@ export function AddMemberPopover({ existingSubjectIds, onAdd, disabled }: AddMem
   const [minDate] = useState(() => new Date(Date.now() + 60_000).toISOString().slice(0, 16));
 
   return (
-    <div ref={anchorRef} className="space-y-2">
+    <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <Button size="sm" onClick={() => setIsOpen((v) => !v)} disabled={disabled}>
+        <Button ref={anchorRef} size="sm" onClick={() => setIsOpen((v) => !v)} disabled={disabled}>
           <Plus size={16} weight="bold" />
           Add people or groups
         </Button>
@@ -77,11 +77,10 @@ export function AddMemberPopover({ existingSubjectIds, onAdd, disabled }: AddMem
           value={[]}
           onChange={handleSelect}
           excludeIds={existingSubjectIds}
-          portal
           anchorRef={anchorRef}
           onClose={() => setIsOpen(false)}
-          autoFocus
-          dropdownWidth={320}
+          align="left"
+          className="w-80"
         />
       )}
     </div>

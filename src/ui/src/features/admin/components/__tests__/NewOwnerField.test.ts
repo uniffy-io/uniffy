@@ -39,11 +39,11 @@ function field(selected: Subject | null, renderSearch?: (inputId: string) => Rea
 }
 
 describe("NewOwnerField", () => {
-  it("labels the search box of the picker", () => {
+  it("labels the field that opens the picker", () => {
     const html = field(null);
     const id = html.match(/<label for="([^"]+)"[^>]*>New owner/)?.[1];
     expect(id).toBeTruthy();
-    expect(html).toContain(`<input id="${id}"`);
+    expect(html).toContain(`<button id="${id}"`);
   });
 
   it("hands the labelled id to a search of the caller's own", () => {

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useAppSelector } from "@/app/hooks";
+import { PageHeader, PageContainer } from "@/components/ui/page";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LeaveOrganizationCard } from "@/features/auth/components/LeaveOrganizationCard";
@@ -24,13 +25,10 @@ export function OrganizationMembershipSection() {
   const name = organization?.name || (listPending ? null : slug);
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="mb-2 text-xl font-bold text-foreground md:text-2xl">Organization</h1>
-        <p className="text-muted-foreground">The organization this tab is signed in to.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title="Organization" />
 
-      <Card tone="surface" className="flex items-center gap-3 p-4 md:p-6">
+      <Card tone="surface" className="flex items-center gap-3 p-4 md:p-5">
         {name ? (
           <OrganizationAvatar name={name} className="h-10 w-10 rounded-lg text-sm" />
         ) : (
@@ -70,6 +68,6 @@ export function OrganizationMembershipSection() {
         ) : (
           <LeaveOrganizationCard organizationId={organizationId} organizationName={name} />
         ))}
-    </div>
+    </PageContainer>
   );
 }

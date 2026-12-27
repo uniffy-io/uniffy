@@ -1,4 +1,3 @@
-import { Pulse } from "@phosphor-icons/react";
 import {
   RealtimeBufferVerdict,
   type RealtimeBufferStatus,
@@ -178,20 +177,9 @@ interface RealtimeBufferCardProps {
 export function RealtimeBufferCard({ status, stale, pollSeconds }: RealtimeBufferCardProps) {
   const copy = (status && VERDICT_COPY[status.verdict]) ?? NOT_CHECKED;
   return (
-    <Card tone="surface" className="p-4 space-y-4">
-      <div className="flex items-start gap-2">
-        <Pulse
-          size={20}
-          weight="duotone"
-          className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-        />
-        <div className="flex-1 min-w-0">
-          <p className="font-medium text-foreground">Realtime edit buffer</p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Accepted edits wait in Valkey until their PostgreSQL checkpoint. Deployment totals only,
-            no tenant detail.
-          </p>
-        </div>
+    <Card tone="surface" className="space-y-4 p-4 md:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-foreground">Realtime edit buffer</h2>
         {status && (
           <Badge className={cn("border-transparent shrink-0", TONE_CLASS[copy.tone])}>
             {copy.label}

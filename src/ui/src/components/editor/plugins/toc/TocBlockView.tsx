@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Gear, ListBullets } from "@phosphor-icons/react";
 import type { EditorView } from "@milkdown/prose/view";
 import { cn } from "@/shared/utils/cn";
@@ -96,7 +96,8 @@ export function TocBlockView({ view, getPos, attrs, selected, editable }: TocBlo
   const getSnapshot = useCallback(() => getOutline(view), [view]);
   const entries = useSyncExternalStore(subscribe, getSnapshot);
 
-  const [popoverRect, setPopoverRect] = useState<DOMRect | null>(null);
+  const [configOpen, setConfigOpen] = useState(false);
+  const gearRef = useRef<HTMLButtonElement>(null);
   const { isMobile } = useBreakpoint();
 
   const noteTitle = useAppSelector((state) => {
@@ -104,8 +105,6 @@ export function TocBlockView({ view, getPos, attrs, selected, editable }: TocBlo
     if (!id) return "";
     return state.notes?.notes?.[id]?.title ?? "";
   });
-
-  const showPopover = selected && popoverRect !== null;
 
   const filtered = useMemo(
     () => entries.filter((e) => e.level >= attrs.min && e.level <= attrs.max),
@@ -142,12 +141,12 @@ export function TocBlockView({ view, getPos, attrs, selected, editable }: TocBlo
           <span className="toc-block__pill-label">Table of Contents</span>
           {filtered.length > 0 && <span className="toc-block__pill-count">{filtered.length}</span>}
           <button
+            ref={gearRef}
             type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              setPopoverRect((prev) => (prev ? null : rect));
+              setConfigOpen((open) => !open);
             }}
             className="toc-block__pill-gear"
             title="Configure"
@@ -171,12 +170,12 @@ export function TocBlockView({ view, getPos, attrs, selected, editable }: TocBlo
         body
       )}
 
-      {showPopover && popoverRect && (
+      {editable && selected && configOpen && (
         <TocConfigPopover
-          anchorRect={popoverRect}
+          triggerRef={gearRef}
           attrs={attrs}
           onChange={handleAttrChange}
-          onClose={() => setPopoverRect(null)}
+          onClose={() => setConfigOpen(false)}
         />
       )}
     </div>

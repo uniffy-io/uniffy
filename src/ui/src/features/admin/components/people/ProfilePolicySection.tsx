@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Warning } from "@phosphor-icons/react";
 import { useAppSelector } from "@/app/hooks";
 import { friendlyErrorMessage } from "@/config";
 import { peopleApi } from "@/features/people/api/peopleApi";
+import { Notice } from "@/components/ui/notice";
+import { SettingGroup, SettingRow, SettingGroupSkeleton } from "@/components/ui/settings";
+import { PageSection } from "@/components/ui/page";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
 
 interface PolicyForm {
@@ -68,58 +70,34 @@ export function ProfilePolicySection() {
   };
 
   return (
-    <section className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">People surfaces</h2>
-        <p className="text-muted-foreground text-sm hidden sm:block">
-          Turn the member-facing people surfaces on or off for this organization.
-        </p>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-surface shadow-edge">
-          <div className="flex items-center gap-2 text-sm" style={{ color: "var(--status-error)" }}>
-            <Warning size={20} weight="fill" />
-            {error}
-          </div>
-        </div>
-      )}
+    <PageSection title="People pages">
+      {error && <Notice tone="danger">{error}</Notice>}
 
       {loading || !form ? (
-        <div className="rounded-xl bg-surface shadow-edge p-5 text-sm text-muted-foreground">
-          Loading...
-        </div>
+        <SettingGroupSkeleton rows={2} />
       ) : (
-        <div className="rounded-xl bg-surface shadow-edge divide-y divide-border">
-          <div className="flex items-start gap-4 p-5">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">Directory</h3>
-              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                Member browsing and people search results. Profiles opened from mention chips keep
-                working either way.
-              </p>
-            </div>
+        <SettingGroup>
+          <SettingRow
+            title="Directory"
+            description="When off, profiles still open from mention chips."
+          >
             <ToggleSwitch
+              ariaLabel="Directory"
               enabled={form.directoryEnabled}
               onChange={(v) => void save({ ...form, directoryEnabled: v })}
               disabled={saving}
             />
-          </div>
-          <div className="flex items-start gap-4 p-5">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">Org chart</h3>
-              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                The /people chart of reporting lines and teams.
-              </p>
-            </div>
+          </SettingRow>
+          <SettingRow title="Org chart">
             <ToggleSwitch
+              ariaLabel="Org chart"
               enabled={form.orgChartEnabled}
               onChange={(v) => void save({ ...form, orgChartEnabled: v })}
               disabled={saving}
             />
-          </div>
-        </div>
+          </SettingRow>
+        </SettingGroup>
       )}
-    </section>
+    </PageSection>
   );
 }

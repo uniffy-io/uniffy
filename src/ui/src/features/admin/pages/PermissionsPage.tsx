@@ -2,6 +2,6 @@ import { PermissionDefaultsSection } from "@/features/admin/components/permissio
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 
 export function PermissionsPage() {
-  useDocumentTitle("Org Default Permissions");
+  useDocumentTitle("Default permissions");
   return <PermissionDefaultsSection />;
 }

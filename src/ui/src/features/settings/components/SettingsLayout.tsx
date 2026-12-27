@@ -1,45 +1,15 @@
 import React from "react";
-import {
-  PaintBrush,
-  Key,
-  Bell,
-  UserCircle,
-  Gear,
-  ShieldCheck,
-  Robot,
-  Buildings,
-  Phone,
-} from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
-
-export type SettingsSection =
-  | "appearance"
-  | "shortcuts"
-  | "notifications"
-  | "profile"
-  | "security"
-  | "agents"
-  | "calls"
-  | "general"
-  | "organization";
+import {
+  SETTINGS_SECTIONS,
+  type SettingsSection,
+} from "@/features/settings/config/settingsSections";
 
 interface SettingsLayoutProps {
   activeSection: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
   children: React.ReactNode;
 }
-
-const SECTIONS: { id: SettingsSection; label: string; icon: React.ElementType }[] = [
-  { id: "appearance", label: "Appearance", icon: PaintBrush },
-  { id: "shortcuts", label: "Keyboard Shortcuts", icon: Key },
-  { id: "calls", label: "Calls", icon: Phone },
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "profile", label: "Account", icon: UserCircle },
-  { id: "security", label: "Security", icon: ShieldCheck },
-  { id: "agents", label: "Agents", icon: Robot },
-  { id: "general", label: "General", icon: Gear },
-  { id: "organization", label: "Organization", icon: Buildings },
-];
 
 export function SettingsLayout({ activeSection, onSectionChange, children }: SettingsLayoutProps) {
   return (
@@ -50,7 +20,7 @@ export function SettingsLayout({ activeSection, onSectionChange, children }: Set
             <div className="hidden md:block px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Preferences
             </div>
-            {SECTIONS.map(({ id, label, icon: Icon }) => (
+            {SETTINGS_SECTIONS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 type="button"

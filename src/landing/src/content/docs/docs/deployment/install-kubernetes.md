@@ -233,7 +233,7 @@ Three blocks cover most deployments.
 
 Bootstrap policy for a company install. Invitation only registration, new organizations managed by platform operators, a named organization, and the operator role split from the daily admin account:
 
-Public signup and self service organization creation were developed for our hosted SaaS and are not intended for self hosted use. Use the values below. Existing Server Settings overrides take precedence, so check them against the [configuration guidance](/docs/deployment/configure/#initial-seed-and-registration) too.
+Public signup and self service organization creation were developed for our hosted SaaS and are not intended for self hosted use. Use the values below. Existing Server settings overrides take precedence, so check them against the [configuration guidance](/docs/deployment/configure/#initial-seed-and-registration) too.
 
 ```yaml
 config:

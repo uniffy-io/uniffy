@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Select, type SelectOption } from "@/components/ui/select";
-import { SubjectPicker } from "@/components/subject";
+import { SubjectSelect } from "@/components/subject";
 import { DomainType } from "@uniffy/proto/common/v1/common_pb";
 import type { Subject } from "@/components/subject/types";
 
@@ -29,12 +29,11 @@ export function GrantDomainAdminDialog({
   preselectedDomain,
 }: GrantDomainAdminDialogProps) {
   const [selectedUser, setSelectedUser] = useState<Subject | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedDomain, setSelectedDomain] = useState<number>(
     preselectedDomain ?? DomainType.CHAT,
   );
   const [submitting, setSubmitting] = useState(false);
-  const [showPicker, setShowPicker] = useState(false);
+  const userFieldId = useId();
 
   const handleGrant = async () => {
     if (!selectedUser) return;
@@ -49,9 +48,7 @@ export function GrantDomainAdminDialog({
 
   const handleClose = () => {
     setSelectedUser(null);
-    setSelectedIds([]);
     setSelectedDomain(preselectedDomain ?? DomainType.CHAT);
-    setShowPicker(false);
     onClose();
   };
 
@@ -66,53 +63,17 @@ export function GrantDomainAdminDialog({
 
       <ModalBody>
         <div>
-          <label className="block text-sm text-muted-foreground mb-1">User</label>
-          {selectedUser ? (
-            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/50 px-3 py-2">
-              <div>
-                <p className="text-sm font-medium text-foreground">{selectedUser.name}</p>
-                <p className="text-xs text-muted-foreground">{selectedUser.email}</p>
-              </div>
-              <button
-                onClick={() => {
-                  setSelectedUser(null);
-                  setSelectedIds([]);
-                  setShowPicker(false);
-                }}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                Change
-              </button>
-            </div>
-          ) : (
-            <div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowPicker(!showPicker)}
-                className="w-full justify-start text-muted-foreground"
-              >
-                Select a user...
-              </Button>
-              {showPicker && (
-                <div className="mt-2">
-                  <SubjectPicker
-                    mode="single"
-                    subjectTypes="users"
-                    value={selectedIds}
-                    onChange={(ids, subjects) => {
-                      setSelectedIds(ids);
-                      if (subjects.length > 0) {
-                        setSelectedUser(subjects[0]);
-                        setShowPicker(false);
-                      }
-                    }}
-                    autoFocus
-                  />
-                </div>
-              )}
-            </div>
-          )}
+          <label htmlFor={userFieldId} className="block text-sm text-muted-foreground mb-1">
+            User
+          </label>
+          <SubjectSelect
+            id={userFieldId}
+            value={selectedUser}
+            onChange={setSelectedUser}
+            placeholder="Select a user..."
+            clearLabel="Pick another user"
+            disabled={submitting}
+          />
         </div>
 
         <div>

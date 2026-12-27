@@ -20,6 +20,7 @@ from uniffy_proto.organizations.v1.organizations_pb import (
     InviteMemberRequest,
     LeaveOrganizationRequest,
     ListMembersRequest,
+    ListMembersResponse,
     ListMyInvitationsRequest,
     ListMyOrganizationsRequest,
     ResendInvitationRequest,
@@ -808,6 +809,44 @@ class TestUpdateOrganization:
             org_id=org.id, name="Acme Labs", slug=None, actor_user_id=user_id
         )
         assert response.organization.id == str(org.id)
+
+
+class TestListMembersRoleCounts:
+    async def _list(self, *, include_role_counts: bool) -> tuple[ListMembersResponse, MagicMock]:
+        user_id, org_id = generate_id(), generate_id()
+        ops = MagicMock()
+        ops.require_org_member = AsyncMock()
+        ops.list_members = AsyncMock(return_value=([], 3))
+        ops.count_members_by_role = AsyncMock(
+            return_value={OrganizationRole.OWNER: 1, OrganizationRole.MEMBER: 65}
+        )
+        with (
+            _signed_in(user_id, org_id),
+            patch(f"{_HANDLERS}.open_session", _open_session(MagicMock())),
+            patch(f"{_HANDLERS}.OrganizationOperations", return_value=ops),
+        ):
+            response = await _service().list_members(
+                ListMembersRequest(
+                    organization_id=str(org_id),
+                    search="ann",
+                    include_role_counts=include_role_counts,
+                ),
+                MagicMock(),
+            )
+        return response, ops
+
+    async def test_counts_cover_the_organization_not_the_search(self) -> None:
+        response, _ = await self._list(include_role_counts=True)
+
+        assert response.pagination.total_count == 3
+        counts = response.role_counts
+        assert (counts.owners, counts.admins, counts.members) == (1, 0, 65)
+
+    async def test_a_caller_that_does_not_ask_costs_no_extra_query(self) -> None:
+        response, ops = await self._list(include_role_counts=False)
+
+        assert not response.has_field("role_counts")
+        ops.count_members_by_role.assert_not_awaited()
 
 
 class TestListMembersInactive:

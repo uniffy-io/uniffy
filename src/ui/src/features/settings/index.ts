@@ -1,7 +1,7 @@
 export { settingsApi } from "@/features/settings/api/settingsApi";
 
 export { SettingsLayout } from "@/features/settings/components/SettingsLayout";
-export type { SettingsSection } from "@/features/settings/components/SettingsLayout";
+export type { SettingsSection } from "@/features/settings/config/settingsSections";
 export { AppearanceSection } from "@/features/settings/components/AppearanceSection";
 export { KeyboardShortcutsSection } from "@/features/settings/components/KeyboardShortcutsSection";
 export { NotificationsSection } from "@/features/settings/components/NotificationsSection";

@@ -28,7 +28,7 @@ from sqlalchemy import select
 
 from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.core.models.login.user import User
-from uniffy.core.models.projects.project import Project
+from uniffy.core.models.projects.project import DEFAULT_PROJECT_ICON, Project
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.realtime.preflight import ensure_buffer_ready
 from uniffy.core.search import SearchIndexer, WorkspaceSearch
@@ -246,7 +246,7 @@ async def _seed(
             organization_id=organization_id,
             name=PROJECT_NAME,
             description="Test fixture for parent-aware filters (#95).",
-            icon="folder",
+            icon=DEFAULT_PROJECT_ICON,
             color="#10b981",
         )
         logger.info(f"Created project id={project.id} slug={project.slug}")

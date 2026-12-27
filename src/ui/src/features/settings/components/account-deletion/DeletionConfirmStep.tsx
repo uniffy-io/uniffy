@@ -1,5 +1,5 @@
 import { Input } from "@/components/ui/input";
-import { BillingNotice } from "@/features/billing/components/BillingNotice";
+import { Notice } from "@/components/ui/notice";
 import { ReauthFields } from "@/features/auth/components/ReauthFields";
 import type { SecondFactorMethod } from "@/features/auth/utils/secondFactor";
 import type {
@@ -80,9 +80,9 @@ export function DeletionConfirmStep({
       </div>
 
       {refusal?.kind === "unconfirmed" && (
-        <BillingNotice tone="warning" testId="delete-account-unconfirmed">
+        <Notice tone="warning" testId="delete-account-unconfirmed">
           {refusal.message}
-        </BillingNotice>
+        </Notice>
       )}
       {refusal?.message && refusal.kind !== "unconfirmed" && (
         <div

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { ArrowsLeftRight, TextAlignLeft, TextAlignCenter, Check } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import type { SerializedNote } from "@/features/notes/store/notesThunks";
@@ -10,8 +9,7 @@ import { renderNoteIcon } from "@/features/notes/utils/noteIcons";
 import { IconPicker } from "@/features/notes/components/editor/IconPicker";
 import { TagPicker } from "@/features/tags";
 import { formatProtoDate } from "@/shared/utils/dateFormatting";
-import { popoverShellClass } from "@/components/ui/popover";
-import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { cn } from "@/shared/utils/cn";
 import { SubjectAvatarById, useSubjectResolver } from "@/components/subject";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
@@ -24,35 +22,14 @@ function AlignmentChip({
   onChange: (value: "left" | "center") => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [rect, setRect] = useState<DOMRect | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (popoverRef.current?.contains(t)) return;
-      if (buttonRef.current?.contains(t)) return;
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, [open]);
-
-  useOverlayEscape(() => setOpen(false), open);
-
-  const toggle = () => {
-    if (!open && buttonRef.current) setRect(buttonRef.current.getBoundingClientRect());
-    setOpen((v) => !v);
-  };
 
   return (
     <>
       <button
         ref={buttonRef}
         type="button"
-        onClick={toggle}
+        onClick={() => setOpen((value) => !value)}
         className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         title="Title alignment"
         aria-haspopup="menu"
@@ -61,42 +38,27 @@ function AlignmentChip({
         <ArrowsLeftRight size={14} weight="bold" />
         <span>Layout</span>
       </button>
-      {open &&
-        rect &&
-        createPortal(
-          <div
-            ref={popoverRef}
-            role="menu"
-            style={{
-              position: "fixed",
-              top: rect.bottom + 4,
-              left: rect.left,
-              zIndex: 1000,
+      <ActionMenu
+        open={open}
+        onClose={() => setOpen(false)}
+        triggerRef={buttonRef}
+        label="Title alignment"
+        align="left"
+      >
+        {(["left", "center"] as const).map((value) => (
+          <ActionMenuItem
+            key={value}
+            onClick={() => {
+              onChange(value);
+              setOpen(false);
             }}
-            className={cn(popoverShellClass, "min-w-[160px] p-1")}
           >
-            {(["left", "center"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => {
-                  onChange(value);
-                  setOpen(false);
-                }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 rounded text-sm text-left hover:bg-muted"
-              >
-                {value === "left" ? (
-                  <TextAlignLeft size={14} weight="bold" />
-                ) : (
-                  <TextAlignCenter size={14} weight="bold" />
-                )}
-                <span className="flex-1 capitalize">{value}</span>
-                {alignment === value && <Check size={14} weight="bold" className="text-primary" />}
-              </button>
-            ))}
-          </div>,
-          document.body,
-        )}
+            {value === "left" ? <TextAlignLeft size={14} /> : <TextAlignCenter size={14} />}
+            <span className="flex-1 capitalize">{value}</span>
+            {alignment === value && <Check size={14} weight="bold" className="text-primary" />}
+          </ActionMenuItem>
+        ))}
+      </ActionMenu>
     </>
   );
 }

@@ -9,6 +9,8 @@ import {
 } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { Notice } from "@/components/ui/notice";
+import { PageSection } from "@/components/ui/page";
 import {
   Table,
   TableBody,
@@ -272,28 +274,19 @@ export function InvitationsTable({ organizationId, refreshKey, onChanged }: Invi
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <EnvelopeOpen size={18} weight="duotone" className="text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Invitations</h2>
-          <span className="text-xs text-muted-foreground">({invitations.length})</span>
-        </div>
+    <PageSection
+      title="Invitations"
+      count={invitations.length}
+      actions={
         <Select
           value={statusFilter}
           onChange={setStatusFilter}
           options={STATUS_FILTER_OPTIONS}
           size="sm"
         />
-      </div>
-
-      {error && (
-        <div className="p-3 rounded-md border status-error">
-          <p className="text-sm" style={{ color: "var(--status-error)" }}>
-            {error}
-          </p>
-        </div>
-      )}
+      }
+    >
+      {error && <Notice tone="danger">{error}</Notice>}
 
       <Table>
         <TableHeader>
@@ -333,6 +326,6 @@ export function InvitationsTable({ organizationId, refreshKey, onChanged }: Invi
           )}
         </TableBody>
       </Table>
-    </div>
+    </PageSection>
   );
 }
