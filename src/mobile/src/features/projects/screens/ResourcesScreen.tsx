@@ -9,7 +9,7 @@ import { useDirectory } from "@shared/directory/useDirectory";
 import { useTheme } from "@shared/hooks/useTheme";
 import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import { useProject, useProjectTasks } from "@features/projects/useProjects";
+import { useProject, useProjectShade, useProjectTasks } from "@features/projects/useProjects";
 import { formatMinutes } from "@features/projects/timeFormatting";
 import { buildResourceBuckets, UNASSIGNED } from "@features/projects/resourceBuckets";
 
@@ -19,6 +19,7 @@ export function ResourcesScreen() {
   const insets = useSafeAreaInsets();
 
   const projectQuery = useProject(projectId);
+  const projectColor = useProjectShade(projectId);
   const tasksQuery = useProjectTasks(projectId);
   const { byId } = useDirectory();
 
@@ -27,7 +28,6 @@ export function ResourcesScreen() {
   const busiest = buckets.reduce((max, b) => Math.max(max, b.open + b.done), 0);
 
   const project = projectQuery.data;
-  const projectColor = project?.color || T.accent;
   const bottomPad =
     Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
 

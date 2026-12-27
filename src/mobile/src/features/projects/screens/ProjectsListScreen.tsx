@@ -34,7 +34,7 @@ import { useAuth } from "@core/providers/AuthContext";
 import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookmarks";
-import { useProjectsList } from "@features/projects/useProjects";
+import { useProjectShades, useProjectsList } from "@features/projects/useProjects";
 import { useDeleteProject } from "@features/projects/useProjectMutations";
 import type { SerializedProject } from "@features/projects/projectsSerializer";
 import { projectStats } from "@features/projects/projectsSerializer";
@@ -61,16 +61,17 @@ function projectSheetSubtitle(project: SerializedProject): string {
 
 const ProjectCard = React.memo(function ProjectCard({
   project,
+  projectColor,
   onPress,
   onMore,
 }: {
   project: SerializedProject;
+  projectColor: string;
   onPress: (project: SerializedProject) => void;
   onMore: (project: SerializedProject) => void;
 }) {
   const T = useTheme();
   const stats = projectStats(project);
-  const projectColor = project.color || T.accent;
 
   return (
     <TouchableOpacity
@@ -154,6 +155,7 @@ export function ProjectsListScreen() {
 
   const { user } = useAuth();
   const projectsQuery = useProjectsList();
+  const shades = useProjectShades();
   const deleteProject = useDeleteProject();
   const toggleBookmark = useToggleBookmark();
   const sheetIsBookmarked = useIsBookmarked(sheetProject?.urn ?? "").data ?? false;
@@ -199,9 +201,14 @@ export function ProjectsListScreen() {
 
   const renderProject = useCallback(
     ({ item }: { item: SerializedProject }) => (
-      <ProjectCard project={item} onPress={openProject} onMore={setSheetProject} />
+      <ProjectCard
+        project={item}
+        projectColor={shades[item.id] ?? T.accent}
+        onPress={openProject}
+        onMore={setSheetProject}
+      />
     ),
-    [openProject],
+    [openProject, shades, T.accent],
   );
 
   const bottomPad =
@@ -324,7 +331,7 @@ export function ProjectsListScreen() {
         title={sheetProject?.name ?? ""}
         subtitle={sheetProject ? projectSheetSubtitle(sheetProject) : ""}
         icon="projects"
-        iconColor={sheetProject?.color || T.accent}
+        iconColor={(sheetProject && shades[sheetProject.id]) || T.accent}
         actions={[
           {
             icon: "plus-circle",

@@ -56,8 +56,8 @@ interface ViewTabsProps {
   views: readonly ViewConfig[];
   activeViewId: string | null;
   dirtyViewIds: readonly string[];
-  /** Inactive tabs are icon-only; a narrow bar hides the active tab's name too. */
-  showActiveLabel: boolean;
+  /** Which tabs spell out their name beside the icon; it follows the width of the bar. */
+  labels: "all" | "active" | "none";
   /** A phone-width bar: the tabs collapse into a select. */
   compact: boolean;
   canEdit: boolean;
@@ -69,7 +69,7 @@ export function ViewTabs({
   views,
   activeViewId,
   dirtyViewIds,
-  showActiveLabel,
+  labels,
   compact,
   canEdit,
   canManage,
@@ -106,7 +106,7 @@ export function ViewTabs({
     observer.observe(strip);
     for (const child of Array.from(strip.children)) observer.observe(child);
     return () => observer.disconnect();
-  }, [views.length, showActiveLabel, activeViewId]);
+  }, [views.length, labels, activeViewId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -230,7 +230,9 @@ export function ViewTabs({
                     isActive={view.id === activeViewId}
                     isDirty={dirtyViewIds.includes(view.id)}
                     isDefault={project.defaultViewId === view.id}
-                    showLabel={showActiveLabel && view.id === activeViewId}
+                    showLabel={
+                      labels === "all" || (labels === "active" && view.id === activeViewId)
+                    }
                     isRenaming={renamingViewId === view.id}
                     onOpen={() => open(view.id)}
                     onOpenMenu={(trigger) => openMenu(view, trigger)}
@@ -454,16 +456,16 @@ function ViewTab({
           aria-label={showLabel ? undefined : view.name}
           onClick={onOpen}
           title={`${view.name} · ${visibilityLabel}${isDefault ? " · Project default" : ""}`}
-          className="focus-ring flex min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 items-center gap-1.5 rounded-md py-1 pl-2.5 pr-2"
+          className="focus-ring flex min-h-11 min-w-11 lg:min-h-0 lg:min-w-0 items-center gap-1.5 rounded-md py-0.5 pl-2 pr-2"
         >
           <span className="flex shrink-0 items-center">{VIEW_TYPE_ICONS[view.type]}</span>
           {showLabel && <span className="max-w-40 truncate">{view.name}</span>}
-          {showLabel && (
+          {showLabel && !shared && (
             <span
               className="flex shrink-0 items-center text-subtle-foreground"
               aria-label={visibilityLabel}
             >
-              {shared ? <UsersThree size={12} /> : <LockSimple size={12} />}
+              <LockSimple size={12} />
             </span>
           )}
           {isDirty && (

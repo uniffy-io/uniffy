@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store";
-import type { HistoryEntry, ProjectScope } from "@/features/projects/types/ui";
+import type { HistoryEntry } from "@/features/projects/types/ui";
 import type { ViewDefinition } from "@/features/projects/types/views";
 import type { TimeReportState } from "@/features/projects/types/time";
 import { initialProjectsUiState } from "@/features/projects/types/ui";
@@ -159,6 +159,10 @@ export const projectsUiSlice = createSlice({
       state.isSidebarOpen = !state.isSidebarOpen;
     },
 
+    setSidebarDrawerOpen: (state, action: PayloadAction<boolean>) => {
+      state.isSidebarDrawerOpen = action.payload;
+    },
+
     setSidebarWidth: (state, action: PayloadAction<number>) => {
       state.sidebarWidth = action.payload;
     },
@@ -185,10 +189,6 @@ export const projectsUiSlice = createSlice({
 
     setFocusedCell: (state, action: PayloadAction<{ taskId: string; fieldId: string } | null>) => {
       state.focusedCell = action.payload;
-    },
-
-    setProjectScope: (state, action: PayloadAction<ProjectScope>) => {
-      state.projectScope = action.payload;
     },
 
     setSearchQuery: (state, action: PayloadAction<string>) => {
@@ -267,6 +267,7 @@ export const {
   openDetailPanel,
   closeDetailPanel,
   toggleSidebar,
+  setSidebarDrawerOpen,
   setSidebarWidth,
   openCreateProjectModal,
   closeCreateProjectModal,
@@ -274,7 +275,6 @@ export const {
   closeCreateTaskModal,
   setEditingCell,
   setFocusedCell,
-  setProjectScope,
   setSearchQuery,
   pushUndo,
   popUndo,
@@ -285,7 +285,7 @@ export const selectSelectedTaskId = (state: RootState) => state.projectsUi.selec
 export const selectSelectedTaskIds = (state: RootState) => state.projectsUi.selectedTaskIds;
 export const selectIsDetailPanelOpen = (state: RootState) => state.projectsUi.isDetailPanelOpen;
 export const selectIsSidebarOpen = (state: RootState) => state.projectsUi.isSidebarOpen;
-export const selectProjectScope = (state: RootState) => state.projectsUi.projectScope;
+export const selectIsSidebarDrawerOpen = (state: RootState) => state.projectsUi.isSidebarDrawerOpen;
 export const selectSearchQuery = (state: RootState) => state.projectsUi.searchQuery;
 export const selectEditingCell = (state: RootState) => state.projectsUi.editingCell;
 export const selectFocusedCell = (state: RootState) => state.projectsUi.focusedCell;

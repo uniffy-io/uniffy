@@ -44,6 +44,7 @@ import { zonedDayKey } from "@shared/lib/zonedTime";
 import { useDirectory } from "@shared/directory/useDirectory";
 import {
   useProject,
+  useProjectShade,
   useProjectSprints,
   useProjectTasks,
   useViewTasks,
@@ -165,6 +166,9 @@ export function ProjectBoardScreen() {
   }, []);
 
   const projectQuery = useProject(id);
+  // The shade identifies the project - the header tile, the icon on its card - while every
+  // interactive surface stays on the app accent, the way the other domains do it.
+  const projectColor = useProjectShade(id);
   const tasksQuery = useProjectTasks(id);
   const sprintsQuery = useProjectSprints(id);
   const deleteProject = useDeleteProject();
@@ -464,11 +468,6 @@ export function ProjectBoardScreen() {
       />
     );
   }
-
-  // The project's own color identifies the project - the header tile, the icon
-  // on its card - while every interactive surface stays on the app accent, the
-  // way the other domains do it.
-  const projectColor = project.color || T.accent;
 
   const dragOverlay = draggedTask ? (
     <TaskDragPreview

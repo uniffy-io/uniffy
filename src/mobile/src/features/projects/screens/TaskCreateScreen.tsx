@@ -30,6 +30,7 @@ import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import {
   useProject,
+  useProjectShade,
   useTask,
   useProjectSprints,
   useProjectTasks,
@@ -59,6 +60,7 @@ export function CreateTaskScreen() {
   const projectId = isEditing ? task?.projectId : projectIdParam;
 
   const projectQuery = useProject(projectId);
+  const projectColor = useProjectShade(projectId);
   const project = projectQuery.data;
   const createTask = useCreateTask();
   const updateTask = useUpdateTask();
@@ -71,7 +73,6 @@ export function CreateTaskScreen() {
 
   const statusOptions = project ? getStatusOptions(project) : [];
   const priorityOptions = project ? getPriorityOptions(project) : [];
-  const projectColor = project?.color || T.accent;
 
   const [title, setTitle] = useState("");
   const descriptionRef = useRef("");

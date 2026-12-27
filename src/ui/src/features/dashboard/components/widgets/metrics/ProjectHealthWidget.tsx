@@ -39,7 +39,10 @@ export function ProjectHealthWidget({ widget }: { widget: DashboardWidget }) {
       failed={failed}
       count={atRisk}
       footer={
-        <Link to="/portfolio" className="text-xs font-medium text-primary hover:text-primary/80">
+        <Link
+          to="/projects/portfolio"
+          className="text-xs font-medium text-primary hover:text-primary/80"
+        >
           Open portfolio
         </Link>
       }

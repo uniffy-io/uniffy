@@ -53,6 +53,7 @@ import {
   loadFilesPage,
   loadNotesPage,
   loadProjectsPage,
+  loadProjectsShell,
 } from "@/app/mainRouteLoaders";
 import { LaunchCurtain } from "@/components/orbit/launch/LaunchCurtain";
 
@@ -204,6 +205,7 @@ const FilesTrashPage = lazyImport(
 );
 const RoomsAdminPage = lazyImport(() => import("@/features/rooms/pages/RoomsPage"), "RoomsPage");
 const RoomPage = lazyImport(() => import("@/features/rooms/pages/RoomPage"), "RoomPage");
+const ProjectsShell = lazyImport(loadProjectsShell, "ProjectsShell");
 const ProjectsPage = lazyImport(loadProjectsPage, "ProjectsPage");
 const PortfolioPage = lazyImport(
   () => import("@/features/projects/pages/PortfolioPage"),
@@ -1012,53 +1014,93 @@ export function App() {
                     }
                   />
 
-                  {/* Portfolio */}
-                  <Route
-                    path="/portfolio"
-                    element={
-                      <ProtectedRoute>
-                        <MainLayout>
-                          <LazyRoute>
-                            <PortfolioPage />
-                          </LazyRoute>
-                        </MainLayout>
-                      </ProtectedRoute>
-                    }
-                  />
-
                   {/* Projects routes */}
                   <Route
-                    path="/projects/task/:taskId"
                     element={
                       <ProtectedRoute>
+                        <LazyRoute>
+                          <ProjectsShell />
+                        </LazyRoute>
+                      </ProtectedRoute>
+                    }
+                  >
+                    <Route
+                      path="/projects"
+                      element={
                         <LazyRoute>
                           <ProjectsPage />
                         </LazyRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/projects/task/:taskId/page"
-                    element={
-                      <ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/projects/portfolio"
+                      element={
+                        <LazyRoute>
+                          <PortfolioPage />
+                        </LazyRoute>
+                      }
+                    />
+                    <Route
+                      path="/projects/time"
+                      element={
+                        <LazyRoute>
+                          <MyTimePage />
+                        </LazyRoute>
+                      }
+                    />
+                    <Route
+                      path="/projects/time/review/:userId"
+                      element={
+                        <LazyRoute>
+                          <ReviewTimePage />
+                        </LazyRoute>
+                      }
+                    />
+                    <Route
+                      path="/projects/task/:taskId"
+                      element={
+                        <LazyRoute>
+                          <ProjectsPage />
+                        </LazyRoute>
+                      }
+                    />
+                    <Route
+                      path="/projects/task/:taskId/page"
+                      element={
                         <LazyRoute>
                           <ProjectsPage fullPage />
                         </LazyRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route
-                    path="/projects/:projectId/time"
-                    element={
-                      <ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/projects/:projectId"
+                      element={
+                        <LazyRoute>
+                          <ProjectsPage />
+                        </LazyRoute>
+                      }
+                    />
+                    <Route
+                      path="/projects/:projectId/time"
+                      element={
                         <LazyRoute>
                           <ProjectTimePage />
                         </LazyRoute>
-                      </ProtectedRoute>
-                    }
+                      }
+                    />
+                    <Route
+                      path="/projects/:projectId/tasks/:taskId"
+                      element={
+                        <LazyRoute>
+                          <ProjectsPage />
+                        </LazyRoute>
+                      }
+                    />
+                  </Route>
+                  <Route
+                    path="/portfolio"
+                    element={<Navigate to="/projects/portfolio" replace />}
                   />
-
                   <Route
                     path="/projects/:projectId/settings"
                     element={
@@ -1068,61 +1110,6 @@ export function App() {
                             <ProjectSettingsPage />
                           </LazyRoute>
                         </MainLayout>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route
-                    path="/projects"
-                    element={
-                      <ProtectedRoute>
-                        <LazyRoute>
-                          <ProjectsPage />
-                        </LazyRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route
-                    path="/projects/time"
-                    element={
-                      <ProtectedRoute>
-                        <LazyRoute>
-                          <MyTimePage />
-                        </LazyRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route
-                    path="/projects/time/review/:userId"
-                    element={
-                      <ProtectedRoute>
-                        <LazyRoute>
-                          <ReviewTimePage />
-                        </LazyRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route
-                    path="/projects/:projectId"
-                    element={
-                      <ProtectedRoute>
-                        <LazyRoute>
-                          <ProjectsPage />
-                        </LazyRoute>
-                      </ProtectedRoute>
-                    }
-                  />
-
-                  <Route
-                    path="/projects/:projectId/tasks/:taskId"
-                    element={
-                      <ProtectedRoute>
-                        <LazyRoute>
-                          <ProjectsPage />
-                        </LazyRoute>
                       </ProtectedRoute>
                     }
                   />

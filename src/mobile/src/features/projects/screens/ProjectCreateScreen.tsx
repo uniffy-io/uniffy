@@ -15,7 +15,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DomainHeader } from "@shared/components/DomainHeader";
 import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT, CATEGORY_COLORS } from "@theme/theme";
+import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import { useProject } from "@features/projects/useProjects";
 import { useCreateProject, useUpdateProject } from "@features/projects/useProjectMutations";
@@ -36,7 +36,6 @@ export function CreateProjectScreen() {
   const descriptionRef = useRef("");
   const [initialDescription, setInitialDescription] = useState<string | undefined>(undefined);
   const [selectedIcon, setSelectedIcon] = useState("kanban");
-  const [selectedColor, setSelectedColor] = useState(CATEGORY_COLORS[0].hex);
   const [visibility, setVisibility] = useState<"PRIVATE" | "ORGANIZATION">("PRIVATE");
 
   // Prefill editable fields once the project to edit loads. Adjusting state
@@ -49,7 +48,6 @@ export function CreateProjectScreen() {
     setName(project.name);
     setInitialDescription(project.description || undefined);
     if (project.icon) setSelectedIcon(project.icon);
-    if (project.color) setSelectedColor(project.color);
     setVisibility(project.visibility);
   }
 
@@ -75,7 +73,6 @@ export function CreateProjectScreen() {
           name: name.trim(),
           description: descriptionRef.current.trim(),
           icon: selectedIcon,
-          color: selectedColor,
           visibility,
         },
         { onSuccess: () => router.back() },
@@ -86,7 +83,6 @@ export function CreateProjectScreen() {
           name: name.trim(),
           description: descriptionRef.current.trim() || undefined,
           icon: selectedIcon,
-          color: selectedColor,
           visibility,
         },
         { onSuccess: () => router.back() },
@@ -164,40 +160,15 @@ export function CreateProjectScreen() {
                     styles.iconBtn,
                     {
                       backgroundColor: T.surface,
-                      borderColor: isActive ? selectedColor : T.border,
+                      borderColor: isActive ? T.accent : T.border,
                     },
                     isActive && { borderWidth: 2 },
                   ]}
                   onPress={() => setSelectedIcon(iconName)}
                   activeOpacity={0.7}
                 >
-                  <Component
-                    size={18}
-                    color={isActive ? selectedColor : T.textDim}
-                    weight={isActive ? "duotone" : "duotone"}
-                  />
+                  <Component size={18} color={isActive ? T.accent : T.textDim} weight="duotone" />
                 </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.label, { color: T.textDim }]}>Color</Text>
-          <View style={styles.colorRow}>
-            {CATEGORY_COLORS.map((c) => {
-              const isActive = selectedColor === c.hex;
-              return (
-                <TouchableOpacity
-                  key={c.hex}
-                  style={[
-                    styles.colorBtn,
-                    { backgroundColor: c.hex },
-                    isActive && styles.colorBtnActive,
-                  ]}
-                  onPress={() => setSelectedColor(c.hex)}
-                  activeOpacity={0.7}
-                />
               );
             })}
           </View>
@@ -281,17 +252,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-  },
-  colorRow: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
-  colorBtn: { width: 32, height: 32, borderRadius: 16 },
-  colorBtnActive: {
-    borderWidth: 3,
-    borderColor: "#fff",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 3,
   },
   visibilityRow: { flexDirection: "row", gap: 10 },
   visibilityBtn: {

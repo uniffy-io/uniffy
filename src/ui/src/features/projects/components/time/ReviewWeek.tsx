@@ -22,6 +22,7 @@ import { cn } from "@/shared/utils/cn";
 import { effectiveDayKey, formatDateShort } from "@/shared/utils/dateFormatting";
 import { formatMinutes } from "@/shared/utils/durationFormatting";
 import { useAppearanceSettings } from "@/features/settings/hooks/useSettings";
+import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import {
   selectPersonSheet,
   selectPersonWeek,
@@ -32,7 +33,6 @@ import {
   approveTimesheet,
   fetchPersonTimesheet,
   fetchPersonWorklogs,
-  fetchTimePolicy,
   grantGrace,
   personRangeKey,
   rejectTimesheet,
@@ -108,10 +108,6 @@ export function ReviewWeek({ userId, initialDay }: ReviewWeekProps) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!policy) void dispatch(fetchTimePolicy());
-  }, [dispatch, policy]);
-
-  useEffect(() => {
     void dispatch(fetchPersonWorklogs({ userId, from: days[0], to: days[6] }));
     if (!policy?.approvalsEnabled) return;
     let current = true;
@@ -157,6 +153,8 @@ export function ReviewWeek({ userId, initialDay }: ReviewWeekProps) {
     <div className="flex h-full min-h-0 flex-col" data-testid="review-week">
       <PaneHeader>
         <PaneHeaderBar
+          wrap
+          leading={<SidebarDrawerButton />}
           icon={person ? <SubjectAvatar subject={person} size="sm" /> : undefined}
           title={person?.name ?? "Member"}
           subtitle={rangeLabel}

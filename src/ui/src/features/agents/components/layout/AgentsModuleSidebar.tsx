@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
   Books,
   CaretDoubleLeft,
@@ -8,61 +8,15 @@ import {
   Lightning,
   ListChecks,
   Robot,
-  type Icon,
 } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { cn } from "@/shared/utils/cn";
-import { Badge } from "@/components/ui/badge";
+import { SidebarNavRow } from "@/components/layout/SidebarNavRow";
 import { SidebarOverlayContext } from "@/components/layout/SidebarOverlayContext";
 import { toggleSidebar } from "@/features/agents/store/agentsUiSlice";
 import { selectInboxCount } from "@/features/agents/store/agentSkillDraftsSlice";
 
-interface NavRowProps {
-  icon: Icon;
-  label: string;
-  badgeCount?: number;
-  active: boolean;
-  onClick: () => void;
-  testId: string;
-}
-
-/**
- * One destination, one row. Each section browses in the main panel, so the
- * sidebar's whole job is picking which one.
- */
-function NavRow({ icon: RowIcon, label, badgeCount, active, onClick, testId }: NavRowProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-testid={testId}
-      data-active={active ? "true" : "false"}
-      className={cn(
-        "flex w-full min-w-0 items-center gap-2.5 rounded-md px-3 py-2 mx-1.5 max-w-[calc(100%-12px)]",
-        "cursor-pointer text-left text-sm transition-colors",
-        active
-          ? "bg-muted text-foreground font-medium"
-          : "text-foreground/90 hover:bg-muted/60 hover:text-foreground",
-      )}
-    >
-      <RowIcon
-        size={16}
-        weight={active ? "fill" : "duotone"}
-        className={cn("shrink-0", active ? "text-primary" : "text-muted-foreground")}
-      />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {badgeCount !== undefined && badgeCount > 0 ? (
-        <Badge className="shrink-0 border-transparent bg-primary/10 px-1.5 py-0 text-[10px] text-primary">
-          {badgeCount}
-        </Badge>
-      ) : null}
-    </button>
-  );
-}
-
 export function AgentsModuleSidebar() {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
   const isOverlay = useContext(SidebarOverlayContext);
   const { tab } = useParams<{ tab?: string }>();
 
@@ -94,40 +48,40 @@ export function AgentsModuleSidebar() {
       </div>
 
       <div className="flex-1 space-y-px overflow-y-auto pb-2">
-        <NavRow
-          icon={Robot}
+        <SidebarNavRow
+          icon={<Robot />}
           label="Agents"
           active={section === "agents"}
-          onClick={() => navigate("/agents/agents")}
+          to="/agents/agents"
           testId="agents-sidebar-nav-agents"
         />
-        <NavRow
-          icon={Books}
+        <SidebarNavRow
+          icon={<Books />}
           label="Catalog"
           active={section === "catalog"}
-          onClick={() => navigate("/agents/catalog")}
+          to="/agents/catalog"
           testId="agents-sidebar-nav-catalog"
         />
-        <NavRow
-          icon={Lightning}
+        <SidebarNavRow
+          icon={<Lightning />}
           label="Skills"
           badgeCount={draftCount}
           active={section === "skills"}
-          onClick={() => navigate("/agents/skills")}
+          to="/agents/skills"
           testId="agents-sidebar-nav-skills"
         />
-        <NavRow
-          icon={ListChecks}
+        <SidebarNavRow
+          icon={<ListChecks />}
           label="Rules"
           active={section === "rules"}
-          onClick={() => navigate("/agents/rules")}
+          to="/agents/rules"
           testId="agents-sidebar-nav-rules"
         />
-        <NavRow
-          icon={ClockCounterClockwise}
+        <SidebarNavRow
+          icon={<ClockCounterClockwise />}
           label="Automations"
           active={section === "automations"}
-          onClick={() => navigate("/agents/automations")}
+          to="/agents/automations"
           testId="agents-sidebar-nav-automations"
         />
       </div>

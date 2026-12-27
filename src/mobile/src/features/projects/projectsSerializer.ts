@@ -60,7 +60,6 @@ export interface SerializedProject {
   name: string;
   description: string;
   icon: string;
-  color: string;
   accessMode: number;
   baselineRole?: number;
   userRole: number;
@@ -291,7 +290,6 @@ export function projectToPlain(project: Project): SerializedProject {
     name: project.name,
     description: project.description,
     icon: project.icon,
-    color: project.color,
     accessMode: project.accessMode,
     baselineRole: project.baselineRole,
     userRole: project.userRole,

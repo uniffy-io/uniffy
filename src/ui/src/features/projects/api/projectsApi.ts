@@ -61,6 +61,8 @@ const projectsStreamClient = createClient(ProjectsService, transport);
 
 // The ListTasks handler clamps larger requests to this size.
 const TASK_PAGE_SIZE = 1000;
+// The ListProjects handler clamps larger requests to this size.
+const PROJECT_PAGE_SIZE = 100;
 
 function frontendFieldTypeToProto(type: string): ProtoFieldType {
   switch (type.toLowerCase()) {
@@ -330,13 +332,17 @@ export const projectsApi = {
   listProjects: async (
     organizationId: string,
   ): Promise<{ projects: Project[]; protoProjects: ProtoProject[] }> => {
-    const response = await projectsClient.listProjects({
-      organizationId,
-    });
-    return {
-      projects: response.projects.map(protoProjectToFrontend),
-      protoProjects: response.projects,
-    };
+    const protoProjects = await fetchAllPages(
+      async (page) => {
+        const response = await projectsClient.listProjects({
+          organizationId,
+          pagination: { page, pageSize: PROJECT_PAGE_SIZE },
+        });
+        return { items: response.projects, totalPages: response.pagination?.totalPages ?? 1 };
+      },
+      { key: (project) => project.id },
+    );
+    return { projects: protoProjects.map(protoProjectToFrontend), protoProjects };
   },
 
   getProject: async (

@@ -20,10 +20,7 @@ import {
   optimisticUpdateTask,
   updateFieldDefinition,
 } from "@/features/projects/store/projectsSlice";
-import {
-  selectActiveSprint,
-  selectSprintsForProject,
-} from "@/features/projects/store/sprintsSlice";
+import { selectSprintsForProject } from "@/features/projects/store/sprintsSlice";
 import { moveTask, updateFieldThunk, updateTask } from "@/features/projects/store/projectsThunks";
 import { checkReparent } from "@/features/projects/utils/reparent";
 import { getHierarchyRuleViolation } from "@/features/projects/utils/taskTypes";
@@ -106,7 +103,6 @@ export function BoardView() {
   const tasks = useFilteredTasks(projectId, { includeSubtasks: true });
   const searchQuery = useAppSelector(selectSearchQuery);
   const definition = useAppSelector(selectActiveDefinition(projectId));
-  const activeSprint = useAppSelector(selectActiveSprint(projectId));
   const allSprints = useAppSelector(selectSprintsForProject(projectId));
   const hasSprints = allSprints.length > 0;
   const fields = project?.fieldDefinitions ?? NO_FIELDS;
@@ -504,23 +500,6 @@ export function BoardView() {
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
-      {activeSprint && (
-        <div className="shrink-0 flex items-center gap-3 px-4 py-2 bg-primary/5 border-b border-border text-sm">
-          <span className="font-medium text-primary">{activeSprint.name}</span>
-          {activeSprint.startDate && activeSprint.endDate && (
-            <>
-              <span className="text-muted-foreground">|</span>
-              <span className="text-muted-foreground">
-                {activeSprint.startDate} – {activeSprint.endDate}
-              </span>
-            </>
-          )}
-          <span className="text-muted-foreground">|</span>
-          <span className="text-muted-foreground">
-            {tasks.filter((t) => t.completedAt).length}/{tasks.length} done
-          </span>
-        </div>
-      )}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}

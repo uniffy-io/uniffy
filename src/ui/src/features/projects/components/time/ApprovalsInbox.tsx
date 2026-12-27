@@ -37,6 +37,7 @@ import { cn } from "@/shared/utils/cn";
 import { effectiveDayKey, formatDateShort } from "@/shared/utils/dateFormatting";
 import { formatMinutes } from "@/shared/utils/durationFormatting";
 import type { SerializedGroupInfo } from "@/features/admin/store/adminSlice";
+import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import type { ReviewRow, TimesheetStatus } from "@/features/projects/types/time";
 import { selectReview } from "@/features/projects/store/timeSlice";
 import {
@@ -123,11 +124,10 @@ function DayMeters({ row }: { row: ReviewRow }) {
 
 interface ApprovalsInboxProps {
   initialDay: string;
-  headerExtra?: ReactNode;
 }
 
 /** Every person the viewer reviews, one period at a time, with approve, reject and grace. */
-export function ApprovalsInbox({ initialDay, headerExtra }: ApprovalsInboxProps) {
+export function ApprovalsInbox({ initialDay }: ApprovalsInboxProps) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const review = useAppSelector(selectReview);
@@ -248,10 +248,8 @@ export function ApprovalsInbox({ initialDay, headerExtra }: ApprovalsInboxProps)
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="approvals-inbox">
       <PaneHeader>
-        <PaneHeaderBar title={rangeLabel}>
-          {/* Left to right: which page, which period, who to show, what to do with the period. */}
-          {headerExtra}
-          {headerExtra && <HeaderDivider />}
+        <PaneHeaderBar wrap leading={<SidebarDrawerButton />} title={rangeLabel}>
+          {/* Left to right: which period, who to show, what to do with the period. */}
           <div className="flex items-center gap-1">
             <Button
               type="button"

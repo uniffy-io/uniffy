@@ -7,7 +7,9 @@ import { useDateTimePrefs } from "@core/datetimePrefs";
 import { sessionGeneration } from "@core/auth/sessionScope";
 import { zonedDayKey } from "@shared/lib/zonedTime";
 import { fetchAllPages } from "@shared/lib/fetchAllPages";
+import { useTheme } from "@shared/hooks/useTheme";
 import { projectsApi } from "@features/projects/projectsApi";
+import { projectShades } from "@features/projects/projectShades";
 import {
   projectToPlain,
   taskToPlain,
@@ -17,19 +19,46 @@ import {
 } from "@features/projects/projectsSerializer";
 import { resultKey, shapesResults, viewQueryDefinition } from "@features/projects/viewDefinition";
 
+// The ListProjects handler clamps larger requests to this size.
+const PROJECT_PAGE_SIZE = 100;
+
 export function useProjectsList() {
   const { organizationId, user } = useAuth();
 
   return useQuery({
     queryKey: ["projects", organizationId, user?.id],
-    queryFn: async () => {
-      const response = await projectsApi.listProjects({
-        organizationId: organizationId!,
-      });
-      return response.projects.map(projectToPlain);
+    queryFn: async ({ signal }) => {
+      const projects = await fetchAllPages(
+        async (page) => {
+          const response = await projectsApi.listProjects(
+            {
+              organizationId: organizationId!,
+              pagination: { page, pageSize: PROJECT_PAGE_SIZE },
+            },
+            { signal },
+          );
+          return { items: response.projects, totalPages: response.pagination?.totalPages ?? 1 };
+        },
+        { key: (project) => project.id },
+      );
+      return projects.map(projectToPlain);
     },
     enabled: !!organizationId,
   });
+}
+
+/** Icon shade by project id; empty until the list is in. */
+export function useProjectShades(): Record<string, string> {
+  const { user } = useAuth();
+  const { data: projects } = useProjectsList();
+  return useMemo(() => projectShades(projects ?? [], user?.id ?? ""), [projects, user?.id]);
+}
+
+/** One project's shade, the app accent while it is unknown. */
+export function useProjectShade(projectId: string | undefined): string {
+  const T = useTheme();
+  const shades = useProjectShades();
+  return (projectId && shades[projectId]) || T.accent;
 }
 
 export function useProject(projectId: string | undefined) {

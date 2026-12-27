@@ -30,7 +30,7 @@ import {
   preloadDashboard,
   preloadFilesPage,
   preloadNotesPage,
-  preloadProjectsPage,
+  preloadProjects,
 } from "@/app/mainRouteLoaders";
 
 const noteConfig = getContentTypeConfig(UrnType.NOTE);
@@ -66,7 +66,7 @@ const navItems: NavItem[] = [
     icon: calendarConfig.icon,
     preload: preloadCalendarPage,
   },
-  { name: "Projects", path: "/projects", icon: Kanban, preload: preloadProjectsPage },
+  { name: "Projects", path: "/projects", icon: Kanban, preload: preloadProjects },
   { name: "Agents", path: "/agents", icon: Cpu, preload: preloadAgentsPage },
 ];
 

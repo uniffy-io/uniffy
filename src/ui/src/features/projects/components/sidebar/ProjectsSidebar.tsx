@@ -1,215 +1,118 @@
-import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
-import { Plus, Gear, CaretDoubleLeft, ChartPieSlice, Clock } from "@phosphor-icons/react";
-import { useAppSelector, useAppDispatch } from "@/app/hooks";
-import { cn } from "@/shared/utils/cn";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  selectProjects,
-  selectCurrentProjectId,
-  setCurrentProject,
-  selectProjectCompletion,
-} from "@/features/projects/store/projectsSlice";
+import { useContext } from "react";
+import { CaretDoubleLeft, CaretDoubleRight, Plus } from "@phosphor-icons/react";
+import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { SidebarNavRow } from "@/components/layout/SidebarNavRow";
+import { SidebarOverlayContext } from "@/components/layout/SidebarOverlayContext";
+import { PaneIconButton } from "@/components/ui/pane-header";
+import { ProjectsListSkeleton } from "@/features/projects/components/layout/ProjectsListSkeleton";
+import { useProjectGroups } from "@/features/projects/hooks/useProjectGroups";
+import { useProjectsNav } from "@/features/projects/hooks/useProjectsNav";
+import { selectCurrentProjectId } from "@/features/projects/store/projectsSlice";
 import {
   openCreateProjectModal,
-  selectProjectScope,
+  setSidebarDrawerOpen,
   toggleSidebar,
 } from "@/features/projects/store/projectsUiSlice";
 import { ProjectIcon } from "@/features/projects/utils/projectIcons";
-import { ProjectScopeFilter } from "@/features/projects/components/sidebar/ProjectScopeFilter";
-import { Progress } from "@/components/ui/progress";
-import { ProjectsListSkeleton } from "@/features/projects/components/layout/ProjectsListSkeleton";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
-import { bucketForContent } from "@/shared/utils/contentRoles";
-import { roleCanManage } from "@/shared/utils/contentRoles";
-import type { Project } from "@/features/projects/types";
 
 export function ProjectsSidebar() {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
+  const isOverlay = useContext(SidebarOverlayContext);
   const { isMobile } = useBreakpoint();
-  const projects = useAppSelector(selectProjects);
+  const { section, destinations } = useProjectsNav();
+  const { groups, shades } = useProjectGroups();
   const projectsLoading = useAppSelector((state) => state.projects.loading.projects);
   const currentProjectId = useAppSelector(selectCurrentProjectId);
-  const projectCompletion = useAppSelector(selectProjectCompletion);
-  const projectScope = useAppSelector(selectProjectScope);
-  const currentUserId = useAppSelector((s) => s.auth.user?.id ?? "");
 
-  const filteredProjects = useMemo(() => {
-    if (projectScope === "all") return projects;
-    return projects.filter(
-      (p) =>
-        bucketForContent({
-          ownerId: p.ownerId,
-          accessMode: p.accessMode,
-          currentUserId,
-        }) === projectScope,
-    );
-  }, [projects, projectScope, currentUserId]);
-
-  const handleProjectClick = (project: Project) => {
-    dispatch(setCurrentProject(project.id));
-    navigate(`/projects/${project.id}`);
-    // Close drawer on mobile after selection
-    if (isMobile) {
-      dispatch(toggleSidebar());
-    }
-  };
-
-  const handleCreateProject = () => {
+  const closeDrawer = () => dispatch(setSidebarDrawerOpen(false));
+  const createProject = () => {
+    closeDrawer();
     dispatch(openCreateProjectModal());
   };
 
-  const handleEditProject = (project: Project) => {
-    navigate(`/projects/${project.id}/settings`);
-  };
-
   return (
-    <>
-      <div className="flex flex-col h-full">
-        <div className="flex items-center px-3 pt-3 pb-2 gap-0.5">
-          <ProjectScopeFilter />
-
-          <button
-            type="button"
-            onClick={handleCreateProject}
-            className="group relative flex items-center py-1.5 px-1.5 text-sm font-medium rounded-lg transition-all duration-700 ease-out overflow-hidden hover:px-2.5"
+    <div className="flex h-full flex-col" data-testid="projects-nav">
+      <div className="flex items-center gap-1 pt-3 pr-3 pb-2 pl-[18px]">
+        <span className="min-w-0 flex-1 truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Projects
+        </span>
+        <PaneIconButton
+          onClick={createProject}
+          title="New project"
+          aria-label="New project"
+          className={isMobile ? "mr-8" : undefined}
+        >
+          <Plus size={16} weight="bold" />
+        </PaneIconButton>
+        {!isMobile && (
+          <PaneIconButton
+            active
+            onClick={() => dispatch(toggleSidebar())}
+            title={isOverlay ? "Pin sidebar" : "Collapse sidebar"}
+            aria-label={isOverlay ? "Pin sidebar" : "Collapse sidebar"}
           >
-            <span className="absolute inset-0 rounded-lg bg-transparent" />
-            <span className="relative z-10 flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground group-hover:text-primary transition-all duration-500 ease-out">
-              <Plus size={18} weight="bold" />
-            </span>
-            <span className="relative z-10 ml-0 max-w-0 overflow-hidden whitespace-nowrap transition-all duration-700 ease-out group-hover:ml-1.5 group-hover:max-w-24 text-muted-foreground group-hover:text-foreground">
-              New
-            </span>
-          </button>
-          <div className="flex-1" />
-          {!isMobile && (
-            <button
-              onClick={() => dispatch(toggleSidebar())}
-              className="p-1.5 rounded-md bg-transparent hover:bg-muted transition-colors shrink-0"
-              title="Toggle sidebar"
-            >
-              <CaretDoubleLeft size={16} weight="bold" className="text-primary" />
-            </button>
-          )}
-        </div>
-
-        <ScrollArea className="flex-1">
-          <div className="px-2 pt-1 pb-2 space-y-0.5">
-            {projectsLoading && projects.length === 0 ? (
-              <ProjectsListSkeleton />
-            ) : filteredProjects.length === 0 ? (
-              <div className="px-2 py-8 text-center text-xs text-muted-foreground">
-                {projects.length === 0 ? (
-                  <>
-                    <p>No projects yet</p>
-                    <button
-                      type="button"
-                      className="mt-2 text-primary hover:underline text-xs"
-                      onClick={handleCreateProject}
-                    >
-                      Create your first project
-                    </button>
-                  </>
-                ) : (
-                  <p>No projects match this filter</p>
-                )}
-              </div>
+            {isOverlay ? (
+              <CaretDoubleRight size={16} weight="bold" />
             ) : (
-              filteredProjects.map((project) => {
-                const canAccessSettings = roleCanManage(project.userRole);
-                return (
-                  <ProjectListItem
-                    key={project.id}
-                    project={project}
-                    isActive={project.id === currentProjectId}
-                    onClick={() => handleProjectClick(project)}
-                    onEdit={canAccessSettings ? () => handleEditProject(project) : undefined}
-                    progress={projectCompletion[project.id] ?? 0}
-                  />
-                );
-              })
+              <CaretDoubleLeft size={16} weight="bold" />
             )}
-          </div>
-        </ScrollArea>
-
-        <div className="px-3 py-2 border-t border-border">
-          <button
-            type="button"
-            onClick={() => navigate("/projects/time")}
-            className="flex items-center gap-2 w-full px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-md transition-colors"
-            data-testid="sidebar-my-time"
-          >
-            <Clock size={14} />
-            My time
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/portfolio")}
-            className="flex items-center gap-2 w-full px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-md transition-colors"
-          >
-            <ChartPieSlice size={14} />
-            Portfolio Overview
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-interface ProjectListItemProps {
-  project: Project;
-  isActive: boolean;
-  onClick: () => void;
-  onEdit?: () => void;
-  progress: number;
-}
-
-function ProjectListItem({ project, isActive, onClick, onEdit, progress }: ProjectListItemProps) {
-  return (
-    <div
-      className={cn(
-        "group w-full flex flex-col gap-1 px-2 py-1.5 rounded-md text-left text-sm cursor-pointer",
-        "hover:bg-muted/60 transition-colors",
-        isActive && "bg-muted text-foreground font-medium",
-      )}
-      onClick={onClick}
-    >
-      <div className="flex items-center gap-3">
-        <ProjectIcon
-          icon={project.icon}
-          size={16}
-          weight={isActive ? "fill" : "duotone"}
-          className={cn("shrink-0", isActive ? "text-primary" : "text-muted-foreground")}
-        />
-        <span className="flex-1 truncate">{project.name}</span>
-        {onEdit && (
-          <span
-            role="button"
-            tabIndex={0}
-            onClick={(e) => {
-              e.stopPropagation();
-              onEdit();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.stopPropagation();
-                onEdit();
-              }
-            }}
-            className="p-0.5 rounded hover:bg-muted opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-            title="Settings"
-          >
-            <Gear size={14} weight="duotone" className="text-muted-foreground" />
-          </span>
+          </PaneIconButton>
         )}
       </div>
 
-      <div className="pl-7 pr-2 opacity-50 text-[10px] flex items-center gap-2">
-        <Progress value={progress} className="h-1" />
-        <span className="w-6 text-right">{progress}%</span>
-      </div>
+      <nav className="min-h-0 flex-1 overflow-y-auto pb-3" aria-label="Projects">
+        <div className="space-y-px">
+          {destinations.map(({ id, label, icon: DestinationIcon, to }) => (
+            <SidebarNavRow
+              key={id}
+              to={to}
+              icon={<DestinationIcon />}
+              label={label}
+              active={section === id}
+              onClick={closeDrawer}
+              testId={`projects-nav-${id}`}
+            />
+          ))}
+        </div>
+
+        {groups.length === 0 ? (
+          projectsLoading ? (
+            <div className="px-2 pt-4">
+              <ProjectsListSkeleton />
+            </div>
+          ) : (
+            <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+              <p>No projects yet</p>
+              <button
+                type="button"
+                className="mt-2 text-primary hover:underline"
+                onClick={createProject}
+              >
+                Create your first project
+              </button>
+            </div>
+          )
+        ) : (
+          groups.map((group) => (
+            <section key={group.id} className="pt-4" aria-label={group.label}>
+              <h2 className="px-[18px] pb-1 text-xs text-subtle-foreground">{group.label}</h2>
+              <div className="space-y-px">
+                {group.projects.map((project) => (
+                  <SidebarNavRow
+                    key={project.id}
+                    to={`/projects/${project.id}`}
+                    icon={<ProjectIcon icon={project.icon} color={shades[project.id]} />}
+                    label={project.name}
+                    active={section === "project" && project.id === currentProjectId}
+                    onClick={closeDrawer}
+                  />
+                ))}
+              </div>
+            </section>
+          ))
+        )}
+      </nav>
     </div>
   );
 }

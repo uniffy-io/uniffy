@@ -674,29 +674,6 @@ export const selectTasksByStatus = (projectId: string) =>
     );
   });
 
-export const selectProjectCompletion = createSelector([selectAllTasks], (tasks) => {
-  const projectStats: Record<string, { total: number; completed: number }> = {};
-
-  tasks.forEach((task) => {
-    if (task.parentId) return;
-    if (!projectStats[task.projectId]) {
-      projectStats[task.projectId] = { total: 0, completed: 0 };
-    }
-    projectStats[task.projectId].total++;
-    if (task.completedAt) {
-      projectStats[task.projectId].completed++;
-    }
-  });
-
-  const completionRates: Record<string, number> = {};
-  Object.keys(projectStats).forEach((pid) => {
-    const stats = projectStats[pid];
-    completionRates[pid] = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
-  });
-
-  return completionRates;
-});
-
 export const selectActivitiesForTask = (taskId: string) =>
   createSelector([selectProjectsState], (state) => state.activities[taskId] ?? []);
 

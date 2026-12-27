@@ -109,18 +109,6 @@ export const FILE_COLORS: Record<string, string> = {
   default: "#808aa8",
 };
 
-export const CATEGORY_COLORS = [
-  { hex: "#694aff", label: "Violet" },
-  { hex: "#ff5500", label: "Orange" },
-  { hex: "#01b77f", label: "Green" },
-  { hex: "#fd7eea", label: "Pink" },
-  { hex: "#4a7dff", label: "Blue" },
-  { hex: "#EF4444", label: "Red" },
-  { hex: "#F59E0B", label: "Amber" },
-  { hex: "#14B8A6", label: "Teal" },
-  { hex: "#64748B", label: "Gray" },
-];
-
 /**
  * Swatches offered when naming a board column. Deliberately matches the web
  * status palette so the same status reads the same colour on both clients.
