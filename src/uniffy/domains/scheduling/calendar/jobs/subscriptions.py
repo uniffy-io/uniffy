@@ -93,7 +93,6 @@ async def dispatch_calendar_subscription_refreshes(ctx: dict[str, Any]) -> dict[
 
     queued = 0
     for subscription_id in leased:
-        # The core fleet holds only its own queue pool; this one opens the egress pool on demand.
         try:
             result = await enqueue_job_reconnecting(
                 REFRESH_CALENDAR_SUBSCRIPTION,
@@ -127,7 +126,9 @@ async def refresh_calendar_subscription(ctx: dict[str, Any], subscription_id: st
         try:
             token = await acquire_owned_job_lock(client, _lock_key(sid), _LOCK_TTL_SECONDS)
         except Exception:
-            logger.warning("Calendar subscription lock unavailable", subscription_id=str(sid))
+            logger.opt(exception=True).warning(
+                "Calendar subscription lock unavailable", subscription_id=str(sid)
+            )
         else:
             if token is None:
                 return {"status": RefreshStatus.SKIPPED.value, "reason": "lock_held"}
@@ -150,7 +151,9 @@ async def refresh_calendar_subscription(ctx: dict[str, Any], subscription_id: st
             try:
                 await release_owned_job_lock(client, _lock_key(sid), token)
             except Exception:
-                logger.warning("Calendar subscription lock not released", subscription_id=str(sid))
+                logger.opt(exception=True).warning(
+                    "Calendar subscription lock not released", subscription_id=str(sid)
+                )
 
 
 async def check_calendar_feed(ctx: dict[str, Any], organization_id: str, sealed_url: str) -> dict:

@@ -94,7 +94,7 @@ async def wake_notification_outbox(event_ids: Iterable[UUID]) -> None:
                 _job_id=notification_outbox_job_id(event_id),
             )
         except Exception:
-            logger.warning(
+            logger.opt(exception=True).warning(
                 "Notification wakeup deferred to the outbox sweep", event_id=str(event_id)
             )
 

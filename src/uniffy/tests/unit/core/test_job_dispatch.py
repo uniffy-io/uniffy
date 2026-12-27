@@ -1,6 +1,9 @@
+import asyncio
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from loguru import logger
 
 from uniffy.core.jobs import (
     JobEnqueueOutcome,
@@ -20,6 +23,14 @@ def _outcome_value(ref: JobRef, outcome: JobEnqueueOutcome) -> float:
         job_name=ref.name,
         outcome=outcome,
     )._value.get()
+
+
+@pytest.fixture
+def warnings() -> Iterator[list[str]]:
+    lines: list[str] = []
+    handler_id = logger.add(lines.append, level="WARNING", format="{message}")
+    yield lines
+    logger.remove(handler_id)
 
 
 async def test_enqueue_job_dispatches_through_the_referenced_queue() -> None:
@@ -164,3 +175,52 @@ async def test_enqueue_job_records_queue_errors_without_swallowing_them() -> Non
         await enqueue_job(ref)
 
     assert _outcome_value(ref, JobEnqueueOutcome.ERROR) == before + 1
+
+
+async def test_a_failed_enqueue_logs_its_cause_without_the_payload(warnings) -> None:
+    ref = JobRef(
+        name="example_job",
+        queue=QueueName.EGRESS,
+        workload=JobWorkload.INTEGRATION,
+        reliability=JobReliability.BEST_EFFORT,
+    )
+
+    with (
+        patch(
+            "uniffy.core.jobs.dispatch.get_queue",
+            side_effect=RuntimeError("Queue pool not initialized: name=egress"),
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        await enqueue_job(ref, "reset-token")
+
+    assert len(warnings) == 1
+    assert "example_job" in warnings[0]
+    assert "RuntimeError: Queue pool not initialized: name=egress" in warnings[0]
+    assert "reset-token" not in warnings[0]
+
+
+async def test_an_enqueue_cut_off_by_the_callers_deadline_is_recorded(warnings) -> None:
+    ref = JobRef(
+        name="example_job",
+        queue=QueueName.EGRESS,
+        workload=JobWorkload.INTEGRATION,
+        reliability=JobReliability.BEST_EFFORT,
+    )
+    queue = AsyncMock()
+
+    async def never_answers(*args: object, **kwargs: object) -> None:
+        await asyncio.Event().wait()
+
+    queue.enqueue_job.side_effect = never_answers
+    before = _outcome_value(ref, JobEnqueueOutcome.CANCELLED)
+
+    with (
+        patch("uniffy.core.jobs.dispatch.get_queue", return_value=queue),
+        pytest.raises(TimeoutError),
+    ):
+        async with asyncio.timeout(0.01):
+            await enqueue_job(ref)
+
+    assert _outcome_value(ref, JobEnqueueOutcome.CANCELLED) == before + 1
+    assert "example_job" in warnings[0]

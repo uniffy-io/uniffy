@@ -132,7 +132,7 @@ async def _deliver_effect(ctx: dict[str, Any], message_id: UUID, effect: ChatDel
         if resource_types and channel_id is not None:
             await invalidate_cached_channel_resources(channel_id, resource_types)
     except Exception:
-        logger.warning("Chat presentation hints unavailable for {}", message_id)
+        logger.opt(exception=True).warning("Chat presentation hints unavailable for {}", message_id)
     await wake_chat_triggers(triggers)
     for event_id in notification_ids:
         try:
@@ -143,11 +143,12 @@ async def _deliver_effect(ctx: dict[str, Any], message_id: UUID, effect: ChatDel
                     _job_id=notification_outbox_job_id(event_id),
                 )
         except Exception:
-            logger.warning("Notification wakeup deferred for {}", event_id)
+            logger.opt(exception=True).warning("Notification wakeup deferred for {}", event_id)
 
 
-async def deliver_chat_message(ctx: dict[str, Any], message_id: str) -> None:
+async def deliver_chat_message(ctx: dict[str, Any], message_id: str) -> dict[str, Any]:
     mid = UUID(message_id)
+    failed: list[str] = []
     factory = cast(SessionFactory, ctx[SESSION_FACTORY_CTX_KEY])
     # Search outages must not postpone notification staging or agent admission.
     for effect in (
@@ -159,6 +160,7 @@ async def deliver_chat_message(ctx: dict[str, Any], message_id: str) -> None:
         try:
             await _deliver_effect(ctx, mid, effect)
         except Exception as exc:
+            failed.append(effect.value)
             async with factory() as session:
                 row = await session.scalar(
                     select(ChatDelivery)
@@ -180,6 +182,9 @@ async def deliver_chat_message(ctx: dict[str, Any], message_id: str) -> None:
                 await session.commit()
             DELIVERY_ATTEMPTS.labels(effect=effect, outcome="failed").inc()
             logger.exception("Chat delivery failed: message={} effect={}", mid, effect)
+    if failed:
+        return {"status": "failed", "reason": ",".join(failed)}
+    return {"status": "success"}
 
 
 async def recover_chat_deliveries(ctx: dict[str, Any]) -> None:
@@ -223,6 +228,6 @@ async def recover_chat_deliveries(ctx: dict[str, Any]) -> None:
                         _job_id=f"chat-delivery:{mid}:{now.isoformat()}",
                     )
             except Exception:
-                logger.warning("Chat recovery enqueue deferred for {}", mid)
+                logger.opt(exception=True).warning("Chat recovery enqueue deferred for {}", mid)
 
     await asyncio.gather(*(dispatch(mid) for mid in mids))

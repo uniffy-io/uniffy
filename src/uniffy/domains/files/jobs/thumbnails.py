@@ -104,7 +104,7 @@ async def generate_image_thumbnail(
                     organization_id=file.organization_id,
                 )
             except Exception:
-                log.warning("Failed to publish file update event")
+                log.opt(exception=True).warning("Failed to publish file update event")
 
             log.info("Done")
             return {"status": "success", "thumbnail_key": thumb_key}
@@ -201,7 +201,7 @@ async def generate_pdf_thumbnail(
                     organization_id=file.organization_id,
                 )
             except Exception:
-                log.warning("Failed to publish file update event")
+                log.opt(exception=True).warning("Failed to publish file update event")
 
             log.info("Done")
             return {"status": "success", "thumbnail_key": thumb_key}
@@ -299,7 +299,7 @@ async def generate_video_thumbnail(
                     organization_id=file.organization_id,
                 )
             except Exception:
-                log.warning("Failed to publish file update event")
+                log.opt(exception=True).warning("Failed to publish file update event")
 
             log.info("Done")
             return {"status": "success", "thumbnail_key": thumb_key}

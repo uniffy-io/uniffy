@@ -54,7 +54,9 @@ async def _acquire_lock(file_id: UUID) -> str | None:
             _LOCK_TTL_SECONDS,
         )
     except Exception:
-        logger.warning(f"transcode_video_to_mp4: SET NX failed for file {file_id}")
+        logger.opt(exception=True).warning(
+            f"transcode_video_to_mp4: SET NX failed for file {file_id}"
+        )
         return None
 
 
@@ -69,7 +71,7 @@ async def _release_lock(file_id: UUID, token: str) -> None:
             token,
         )
     except Exception:
-        logger.warning(f"transcode_video_to_mp4: DEL failed for file {file_id}")
+        logger.opt(exception=True).warning(f"transcode_video_to_mp4: DEL failed for file {file_id}")
 
 
 async def _run_ffmpeg(input_path: Path | MediaSource, output_path: Path) -> None:
@@ -236,12 +238,12 @@ async def _transcode_video_to_mp4(
                 await ops._index_for_search(file)
                 await session.commit()
             except Exception:
-                log.warning("Search re-index failed after transcode swap")
+                log.opt(exception=True).warning("Search re-index failed after transcode swap")
 
             try:
                 await ops.prune_file_versions(file)
             except Exception:
-                log.warning("Version pruning failed after transcode swap")
+                log.opt(exception=True).warning("Version pruning failed after transcode swap")
 
             # Lets the owner's open tabs lift the download gate and swap in the
             # MP4 without a reload.
@@ -255,7 +257,7 @@ async def _transcode_video_to_mp4(
                     organization_id=file.organization_id,
                 )
             except Exception:
-                log.warning("Failed to publish file update event")
+                log.opt(exception=True).warning("Failed to publish file update event")
 
         valkey = ctx.get("valkey") if ctx else None
         if valkey is not None and old_storage_key:
@@ -267,7 +269,7 @@ async def _transcode_video_to_mp4(
                     _defer_by=_DELAYED_DELETE_SECONDS,
                 )
             except Exception:
-                log.warning("Failed to schedule delayed delete of WebM key")
+                log.opt(exception=True).warning("Failed to schedule delayed delete of WebM key")
 
         log.info("Transcode complete")
         return {

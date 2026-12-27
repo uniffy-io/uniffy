@@ -41,7 +41,7 @@ async def _acquire_lock() -> str | None:
     try:
         return await acquire_owned_job_lock(client, _LOCK_KEY, _LOCK_TTL_SECONDS)
     except Exception:
-        logger.warning("platform_org_purge_warning: SET NX failed")
+        logger.opt(exception=True).warning("platform_org_purge_warning: SET NX failed")
         return None
 
 
@@ -52,7 +52,7 @@ async def _release_lock(token: str) -> None:
     try:
         await release_owned_job_lock(client, _LOCK_KEY, token)
     except Exception:
-        logger.warning("platform_org_purge_warning: DEL failed")
+        logger.opt(exception=True).warning("platform_org_purge_warning: DEL failed")
 
 
 async def _enqueue_warning(

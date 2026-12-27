@@ -45,7 +45,9 @@ async def _acquire_lock(calendar_id: UUID) -> str | None:
     try:
         return await acquire_owned_job_lock(client, _lock_key(calendar_id), _LOCK_TTL_SECONDS)
     except Exception:
-        logger.warning(f"Calendar search ACL lock failed for calendar {calendar_id}")
+        logger.opt(exception=True).warning(
+            f"Calendar search ACL lock failed for calendar {calendar_id}"
+        )
         return None
 
 
@@ -56,7 +58,9 @@ async def _release_lock(calendar_id: UUID, token: str) -> None:
     try:
         await release_owned_job_lock(client, _lock_key(calendar_id), token)
     except Exception:
-        logger.warning(f"Calendar search ACL lock release failed for calendar {calendar_id}")
+        logger.opt(exception=True).warning(
+            f"Calendar search ACL lock release failed for calendar {calendar_id}"
+        )
 
 
 async def _record_failure(calendar_id: UUID, version: int) -> None:
@@ -236,8 +240,9 @@ async def flush_calendar_search_acl_refreshes(ctx: dict[str, Any]) -> dict[str, 
         try:
             await queue.enqueue_job(REFRESH_CALENDAR_SEARCH_ACL.name, str(queued_calendar_id))
             enqueued += 1
-        except Exception:
+        except Exception as exc:
             failed += 1
+            logger.warning(f"Calendar search ACL {queued_calendar_id} not enqueued: {exc!r}")
 
     if stuck:
         logger.error(f"Calendar search ACL refresh has {stuck} persistently failing rows")

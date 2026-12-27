@@ -27,7 +27,7 @@ async def _acquire_lock() -> str | None:
     try:
         return await acquire_owned_job_lock(client, _LOCK_KEY, _LOCK_TTL_SECONDS)
     except Exception:
-        logger.warning("support_session_expiry: SET NX failed")
+        logger.opt(exception=True).warning("support_session_expiry: SET NX failed")
         return None
 
 
@@ -38,7 +38,7 @@ async def _release_lock(token: str) -> None:
     try:
         await release_owned_job_lock(client, _LOCK_KEY, token)
     except Exception:
-        logger.warning("support_session_expiry: DEL failed")
+        logger.opt(exception=True).warning("support_session_expiry: DEL failed")
 
 
 async def expire_support_sessions(ctx: dict[str, Any]) -> dict[str, Any]:

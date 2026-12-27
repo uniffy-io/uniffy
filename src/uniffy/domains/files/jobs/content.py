@@ -121,7 +121,7 @@ async def extract_document_content(
                     organization_id=file.organization_id,
                 )
             except Exception:
-                log.warning("Failed to publish file update event")
+                log.opt(exception=True).warning("Failed to publish file update event")
 
             log.info("Done")
             return {
@@ -233,4 +233,6 @@ async def _reindex_file(
             tags=tag_slugs,
         )
     except Exception:
-        logger.warning("Failed to re-index file after extraction", file_id=str(file.id))
+        logger.opt(exception=True).warning(
+            "Failed to re-index file after extraction", file_id=str(file.id)
+        )

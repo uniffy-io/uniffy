@@ -242,7 +242,9 @@ async def generate_skill_draft(ctx: dict[str, Any], draft_id: str, attempt: int)
             try:
                 await release_owned_job_lock(client, key, token)
             except Exception:
-                logger.warning("Skill draft lock release failed", draft_id=draft_id, attempt=attempt)
+                logger.opt(exception=True).warning(
+                    "Skill draft lock release failed", draft_id=draft_id, attempt=attempt
+                )
 
 
 async def expire_skill_draft_generations(ctx: dict[str, Any]) -> None:

@@ -60,7 +60,7 @@ async def _acquire_lock(key: str) -> str | None:
     try:
         return await acquire_owned_job_lock(client, key, _LOCK_TTL_SECONDS)
     except Exception:
-        logger.warning(f"calls job lock SET NX failed for {key}")
+        logger.opt(exception=True).warning(f"calls job lock SET NX failed for {key}")
         return None
 
 
@@ -71,7 +71,7 @@ async def _release_lock(key: str, token: str) -> None:
     try:
         await release_owned_job_lock(client, key, token)
     except Exception:
-        logger.warning(f"calls job lock release failed for {key}")
+        logger.opt(exception=True).warning(f"calls job lock release failed for {key}")
 
 
 def _livekit_ready() -> bool:

@@ -1,7 +1,12 @@
 """Dispatch typed job references without importing worker handlers."""
 
+import asyncio
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
+
+from loguru import logger
 
 from uniffy.core.errors import UnavailableError
 from uniffy.core.jobs.metrics import WORKER_JOB_ENQUEUE_TOTAL
@@ -9,6 +14,8 @@ from uniffy.infrastructure.valkey.queue import get_queue, get_queue_safe
 from uniffy.vendor.arq.jobs import Job
 
 from .types import JobEnqueueOutcome, JobRef
+
+logger = logger.bind(component="core.jobs.dispatch")
 
 _RESULT_POLL_SECONDS = 0.25
 
@@ -22,15 +29,12 @@ class JobEnqueueResult:
 async def enqueue_job(ref: JobRef, *args: Any, **kwargs: Any) -> Job | None:
     try:
         queue = get_queue(ref.queue)
-    except RuntimeError:
-        _record_outcome(ref, JobEnqueueOutcome.UNAVAILABLE)
+    except RuntimeError as exc:
+        _record_failure(ref, JobEnqueueOutcome.UNAVAILABLE, exc)
         raise
 
-    try:
+    with _failures_recorded(ref):
         job = await queue.enqueue_job(ref.name, *args, **kwargs)
-    except Exception:
-        _record_outcome(ref, JobEnqueueOutcome.ERROR)
-        raise
 
     outcome = JobEnqueueOutcome.DEDUPLICATED if job is None else JobEnqueueOutcome.ENQUEUED
     _record_outcome(ref, outcome)
@@ -42,21 +46,15 @@ async def enqueue_job_reconnecting(
     *args: Any,
     **kwargs: Any,
 ) -> JobEnqueueResult:
-    try:
+    with _failures_recorded(ref):
         queue = await get_queue_safe(ref.queue)
-    except Exception:
-        _record_outcome(ref, JobEnqueueOutcome.ERROR)
-        raise
     if queue is None:
         outcome = JobEnqueueOutcome.UNAVAILABLE
-        _record_outcome(ref, outcome)
+        _record_failure(ref, outcome, "the queue pool could not be opened")
         return JobEnqueueResult(job=None, outcome=outcome)
 
-    try:
+    with _failures_recorded(ref):
         job = await queue.enqueue_job(ref.name, *args, **kwargs)
-    except Exception:
-        _record_outcome(ref, JobEnqueueOutcome.ERROR)
-        raise
 
     outcome = JobEnqueueOutcome.DEDUPLICATED if job is None else JobEnqueueOutcome.ENQUEUED
     _record_outcome(ref, outcome)
@@ -81,3 +79,25 @@ def _record_outcome(ref: JobRef, outcome: JobEnqueueOutcome) -> None:
         job_name=ref.name,
         outcome=outcome,
     ).inc()
+
+
+def _record_failure(ref: JobRef, outcome: JobEnqueueOutcome, cause: BaseException | str) -> None:
+    """Log the cause here, because most callers treat a lost wakeup as recoverable and drop it."""
+    _record_outcome(ref, outcome)
+    # No traceback: the arguments on the stack can be a token or an address.
+    detail = f"{type(cause).__name__}: {cause}" if isinstance(cause, BaseException) else cause
+    logger.warning(
+        "Job {} was not enqueued: {}", ref.name, detail, queue=ref.queue, outcome=outcome.value
+    )
+
+
+@contextmanager
+def _failures_recorded(ref: JobRef) -> Generator[None]:
+    try:
+        yield
+    except asyncio.CancelledError:
+        _record_failure(ref, JobEnqueueOutcome.CANCELLED, "cancelled before the queue answered")
+        raise
+    except Exception as exc:
+        _record_failure(ref, JobEnqueueOutcome.ERROR, exc)
+        raise

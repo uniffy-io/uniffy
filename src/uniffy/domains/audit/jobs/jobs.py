@@ -25,7 +25,7 @@ async def _acquire_lock() -> str | None:
     try:
         return await acquire_owned_job_lock(client, _LOCK_KEY, _LOCK_TTL_SECONDS)
     except Exception:
-        logger.warning("audit_partitions: SET NX failed")
+        logger.opt(exception=True).warning("audit_partitions: SET NX failed")
         return None
 
 
@@ -36,7 +36,7 @@ async def _release_lock(token: str) -> None:
     try:
         await release_owned_job_lock(client, _LOCK_KEY, token)
     except Exception:
-        logger.warning("audit_partitions: DEL failed")
+        logger.opt(exception=True).warning("audit_partitions: DEL failed")
 
 
 async def provision_audit_partitions(ctx: dict[str, Any]) -> dict[str, Any]:

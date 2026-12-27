@@ -65,7 +65,7 @@ async def _acquire_lock(run_id: UUID) -> str | None:
             _LOCK_TTL_SECONDS,
         )
     except Exception:
-        logger.warning(f"run_agent_session: lock SET NX failed for {run_id}")
+        logger.opt(exception=True).warning(f"run_agent_session: lock SET NX failed for {run_id}")
         return None
 
 
@@ -80,7 +80,7 @@ async def _release_lock(run_id: UUID, token: str) -> None:
             token,
         )
     except Exception:
-        logger.warning(f"run_agent_session: lock DEL failed for {run_id}")
+        logger.opt(exception=True).warning(f"run_agent_session: lock DEL failed for {run_id}")
 
 
 def _files_from_payload(
@@ -248,7 +248,7 @@ async def run_agent_session(
                     _defer_by=_DELETE_DEFER_SECONDS,
                 )
             except Exception:
-                logger.warning(
+                logger.opt(exception=True).warning(
                     f"run_agent_session: failed to schedule delete_run_stream for run={run_id}"
                 )
 

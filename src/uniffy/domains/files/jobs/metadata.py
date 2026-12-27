@@ -92,7 +92,7 @@ async def extract_image_metadata(
                     organization_id=file.organization_id,
                 )
             except Exception:
-                log.warning("Failed to publish file update event")
+                log.opt(exception=True).warning("Failed to publish file update event")
 
             log.info("Done")
             return {"status": "success", "metadata": metadata}
@@ -142,16 +142,16 @@ def _extract_image_metadata(image_bytes: bytes) -> dict[str, Any]:
                     for tag_id, value in exif_ifd.items():
                         tag_name = TAGS.get(tag_id, str(tag_id))
                         _add_exif_value(exif_data, tag_name, value)
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug(f"Could not read the EXIF block: {e}")
 
                 try:
                     gps_ifd = exif.get_ifd(IFD.GPSInfo)
                     for tag_id, value in gps_ifd.items():
                         tag_name = GPSTAGS.get(tag_id, str(tag_id))
                         _add_exif_value(exif_data, f"GPS{tag_name}", value)
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug(f"Could not read the GPS block: {e}")
 
                 if exif_data:
                     metadata["exif"] = exif_data
@@ -176,8 +176,8 @@ def _add_exif_value(
             exif_data[tag_name] = ", ".join(str(v) for v in value)
         else:
             exif_data[tag_name] = str(value)
-    except Exception:
-        return
+    except Exception as e:
+        logger.debug(f"Could not read EXIF tag {tag_name}: {e}")
 
 
 async def extract_audio_metadata(
@@ -293,7 +293,7 @@ async def extract_audio_metadata(
                     organization_id=file.organization_id,
                 )
             except Exception:
-                log.warning("Failed to publish file update event")
+                log.opt(exception=True).warning("Failed to publish file update event")
 
             log.info("Done")
             return {"status": "success", "metadata": metadata}
@@ -356,7 +356,7 @@ def _extract_album_art(audio: mutagen.FileType) -> bytes | None:
                 pic = Picture(pic_data)
                 if pic.data:
                     return pic.data
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug(f"Could not read the embedded picture: {e}")
 
     return None

@@ -32,7 +32,8 @@ CHAT_TRIGGER_TIMEOUT_SECONDS = 900
 _RECOVERY_BATCH = 100
 
 
-async def _allowed(session: AsyncSession, trigger: AgentChatTrigger) -> bool:
+async def _refusal(session: AsyncSession, trigger: AgentChatTrigger) -> str | None:
+    """Why this invocation may no longer run, or None when it may."""
     message = await session.get(ChatMessage, trigger.message_id)
     if (
         message is None
@@ -40,15 +41,15 @@ async def _allowed(session: AsyncSession, trigger: AgentChatTrigger) -> bool:
         or message.edited_at
         or message.sender_type != SenderType.USER
     ):
-        return False
+        return "message_changed"
     channel = await session.get(ChatChannel, message.channel_id)
     agent = await session.get(Agent, trigger.agent_id)
     if channel is None or channel.is_deleted or channel.organization_id != trigger.organization_id:
-        return False
+        return "channel_unavailable"
     if agent is None or agent.is_deleted or agent.organization_id != trigger.organization_id:
-        return False
+        return "agent_unavailable"
     if not await is_chat_agents_enabled(session, trigger.organization_id):
-        return False
+        return "chat_agents_disabled"
     member = await session.scalar(
         select(ChatChannelMember.subject_id).where(
             ChatChannelMember.channel_id == channel.id,
@@ -57,15 +58,15 @@ async def _allowed(session: AsyncSession, trigger: AgentChatTrigger) -> bool:
         )
     )
     if member is None:
-        return False
+        return "agent_not_in_channel"
     try:
         await ChatAccessChecker(session).require_send(message.sender_id, channel)
     except NotFoundError, PermissionDeniedError, ValidationError:
-        return False
-    return True
+        return "sender_may_not_send"
+    return None
 
 
-async def deliver_chat_trigger(ctx: dict[str, Any], trigger_id: str) -> None:
+async def deliver_chat_trigger(ctx: dict[str, Any], trigger_id: str) -> dict[str, Any]:
     factory = cast(SessionFactory, ctx[SESSION_FACTORY_CTX_KEY])
     tid = UUID(trigger_id)
     async with factory() as session:
@@ -78,11 +79,12 @@ async def deliver_chat_trigger(ctx: dict[str, Any], trigger_id: str) -> None:
             .with_for_update(skip_locked=True)
         )
         if trigger is None:
-            return
-        if not await _allowed(session, trigger):
+            return {"status": "skipped", "reason": "not_pending"}
+        if (refusal := await _refusal(session, trigger)) is not None:
             trigger.status = ChatTriggerStatus.SKIPPED
             await session.commit()
-            return
+            logger.warning("Chat agent invocation skipped: {} reason={}", tid, refusal)
+            return {"status": "skipped", "reason": refusal}
         message = await session.get(ChatMessage, trigger.message_id)
         channel_id = message.channel_id
         message_id, agent_id, rule, run_id = (
@@ -121,7 +123,7 @@ async def deliver_chat_trigger(ctx: dict[str, Any], trigger_id: str) -> None:
             )
             await session.commit()
         logger.exception("Chat agent invocation requires inspection: {}", tid)
-        return
+        return {"status": "error", "error": type(exc).__name__}
     async with factory() as session:
         await session.execute(
             update(AgentChatTrigger)
@@ -132,6 +134,7 @@ async def deliver_chat_trigger(ctx: dict[str, Any], trigger_id: str) -> None:
             .values(status=ChatTriggerStatus.COMPLETED)
         )
         await session.commit()
+    return {"status": "success"}
 
 
 async def recover_chat_triggers(ctx: dict[str, Any]) -> None:
@@ -172,5 +175,7 @@ async def recover_chat_triggers(ctx: dict[str, Any]) -> None:
                 await enqueue_job(
                     DELIVER_CHAT_TRIGGER, str(tid), _job_id=f"chat-trigger:{tid}:{generation}"
                 )
-        except Exception:
-            logger.warning("Chat agent recovery enqueue failed: {}", tid)
+        except Exception as exc:
+            logger.warning(
+                "Chat agent recovery enqueue failed: {} cause={}", tid, type(exc).__name__
+            )

@@ -345,9 +345,7 @@ async def _execute_generate_image(ctx: ToolContext, args: dict) -> ToolResult:
         )
 
     # Enqueue thumbnail/extraction jobs only after the file row is committed, so
-    # the core worker can load it - mirrors FileOperations._enqueue_processing_jobs.
-    # This runs inside the EGRESS worker, which only initialises its own pool, so
-    # core dispatch must reconnect before enqueueing the file jobs.
+    # the media worker can load it - mirrors FileOperations._enqueue_processing_jobs.
     from uniffy.core.jobs import JobEnqueueOutcome, enqueue_job_reconnecting
     from uniffy.domains.files.jobs.processing import (
         file_processing_job_id,

@@ -221,6 +221,9 @@ Configured in `infrastructure/observability/`; console by default, structured JS
   logger.opt(exception=True).warning("degraded")     # other level + traceback
   ```
   A runtime patcher rescues stray `exc_info=True`, but it is a safety net - write the correct idiom.
+  Both formats print the traceback at every level and never print local variables. A console
+  formatter is a function, and loguru adds no exception to those, so a new one calls
+  `_exception_text` itself.
 - **A call with arguments or keyword fields takes a string literal as its message.** Loguru then runs `str.format` on the message, so an f-string or variable holding a request path, an exception or a user value raises on a `{` (a braced URL once turned a 404 into a 500). Runtime text goes in as an argument: `logger.warning("access denied {}", path, user_id=...)`. `lint/capabilities.py` enforces this on `logger`, `log` and `_logger` receivers outside `vendor/`. `AccessLog.info` is exempt: it never formats its message.
 - **Every engine comes from `create_database_engine`** (`infrastructure/database/session.py`). It hides
   bound parameters and registers `withhold_values` (`infrastructure/database/errors.py`), because a
@@ -391,7 +394,8 @@ manages their resources, and renders the executable inventory.
    `core.jobs.enqueue_job(ref, *payload)`; use `enqueue_job_reconnecting` only when an unavailable
    queue is deliberately non-fatal and the caller handles its `JobEnqueueResult.outcome`.
    Worker-internal batch fan-out may reuse its existing queue connection, but still takes the name
-   from a `JobRef`, never a string literal. The owning operation decides whether enqueue failure is
+   from a `JobRef`, never a string literal. Every fleet opens a pool for each queue at startup, so a
+   handler may enqueue for another fleet. The owning operation decides whether enqueue failure is
    returned, recovered from PostgreSQL, or safely dropped.
 6. **Bind once in `workers/registry.py`.** Import the ref and handler, then add `_bind(...)` to the
    matching `*_JOB_REGISTRATIONS` tuple or `_bind_schedule(...)` to the matching
@@ -401,7 +405,15 @@ manages their resources, and renders the executable inventory.
    instead of initializing an undeclared global inside the handler. A schedule that fires every
    second passes `quiet=True`, which logs its successful runs at DEBUG; retries, aborts and failures
    keep their level.
-7. **Test behavior at the owner.** Cover the real effect, idempotent replay, retry/recovery path,
+7. **Never lose the cause of a failure.** A job has no caller to tell. Let an unexpected exception
+   leave the handler: ARQ logs it with its traceback and counts the job as `failed`. A handler that
+   must settle its own state returns `{"status": "error" | "failed", "error" | "reason": ...}`, which
+   `workers/reports.py` turns into a WARNING and the `reported_failure` metric status; `skipped` with
+   a `reason` shows in the finish line. In job code a broad `except` logs, uses or re-raises the
+   exception (`lint/capabilities.py` enforces it); log only `type(exc).__name__` where the text can
+   hold a credential, a prompt or a personal value. `core/jobs/dispatch.py` logs every refused
+   enqueue with its cause.
+8. **Test behavior at the owner.** Cover the real effect, idempotent replay, retry/recovery path,
    tenant scope, and the typed ref passed through the dispatch boundary. Keep only registry,
    lifecycle, resource-topology, and queue mechanics under `tests/unit/workers/`; never snapshot job
    names, cron strings, tuple lengths, or settings attributes. Render `uniffy.workers.inventory` from
