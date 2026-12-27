@@ -102,7 +102,7 @@ Stack and container invariants:
 
 Shared path-scoped rules live in `.agents/rules/` and are the source of truth for their area - do not duplicate their content elsewhere. Claude Code reaches them through `.claude/rules/` and loads matching rules automatically. Codex reaches the same source through `.codex/hooks.json`: the hook injects every `**/*` rule at session and subagent startup, parses each rule's `paths` frontmatter, and blocks the first edit to a newly matched path while injecting the complete matching rules for reassessment. Project-local Codex hooks require one-time trust through `/hooks`; if hooks are disabled or unavailable, manually read the three always-on rules and every rule whose `paths` match before editing.
 
-- `architecture.md`, `permissions.md`, `comment-discipline.md` - always on (stack, permission model, comment/naming discipline)
+- `architecture.md`, `permissions.md`, `comment-discipline.md` - always on (architecture, permission model, comment/naming discipline)
 - `backend.md`, `frontend.md`, `mobile.md` - conventions per side (backend, web app, Expo mobile app)
 - `files-domain.md`, `chat-domain.md`, `calls-domain.md`, `agents.md`, `notes-realtime.md`, `mentions.md`, `landing-voice.md` - domain invariants
 
