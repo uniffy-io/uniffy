@@ -19,12 +19,22 @@ class _LoopState[K: Hashable, R]:
         default_factory=lambda: asyncio.Semaphore(MAX_CONCURRENT_BATCHES)
     )
     tasks: set[asyncio.Task] = field(default_factory=set)
+    latest: dict[K, asyncio.Task] = field(default_factory=dict)
     count: int = 0
 
 
 class FreshAudience[K: Hashable, R]:
-    def __init__(self, resolve: Callable[[K, list[UUID]], Awaitable[dict[UUID, R]]]) -> None:
+    def __init__(
+        self,
+        resolve: Callable[[K, list[UUID]], Awaitable[dict[UUID, R]]],
+        *,
+        one_read_per_key: bool = False,
+    ) -> None:
         self._resolve = resolve
+        # Recipients that arrive during a read gather for the next one, so one event costs a
+        # couple of connections however widely its streams wake up. A late recipient waits out
+        # the running read, which paths that authorize every frame cannot afford.
+        self._one_read_per_key = one_read_per_key
         self._loops: WeakKeyDictionary[asyncio.AbstractEventLoop, _LoopState[K, R]] = (
             WeakKeyDictionary()
         )
@@ -42,9 +52,12 @@ class FreshAudience[K: Hashable, R]:
         if batch is None:
             batch = []
             state.pending[key] = batch
-            task = loop.create_task(self._flush(state, key, batch))
+            running = state.latest.get(key) if self._one_read_per_key else None
+            task = loop.create_task(self._flush(state, key, batch, running))
             state.tasks.add(task)
             task.add_done_callback(state.tasks.discard)
+            if self._one_read_per_key:
+                state.latest[key] = task
         batch.append((actor_id, future))
         state.count += 1
         if len(batch) == MAX_AUTHORIZATION_ACTORS:
@@ -56,8 +69,11 @@ class FreshAudience[K: Hashable, R]:
         state: _LoopState[K, R],
         key: K,
         batch: list[tuple[UUID, asyncio.Future[R]]],
+        running: asyncio.Task | None,
     ) -> None:
         try:
+            if running is not None:
+                await asyncio.wait({running})
             async with state.slots:
                 # Seal before I/O. Later disclosures must start another database read.
                 if state.pending.get(key) is batch:
@@ -79,4 +95,6 @@ class FreshAudience[K: Hashable, R]:
         finally:
             if state.pending.get(key) is batch:
                 del state.pending[key]
+            if state.latest.get(key) is asyncio.current_task():
+                del state.latest[key]
             state.count -= len(batch)

@@ -107,6 +107,8 @@ PostgreSQL is authoritative on every permission boundary. Scalar content roles, 
 
 Point checks use the scalar PostgreSQL resolver after loading the domain row. Candidate paths use bounded set queries through `ResourceAccessResolver`; never loop over the scalar checker for search or URN batches. Request-scoped checker/resolver instances may reuse actor facts, group ids, defaults, and exact decisions while the request owns an unchanged database snapshot. A mutation must use a fresh context or clear the affected request-local entries.
 
+One resource against many people goes through `ResourceAudienceResolver.filter_resource`. It answers for every `ContentType`: set queries where they exist, otherwise the point resolver for each member on the same connection, so a new type is never dropped silently. It returns active members only; `include_support=True` adds operators inside a live SupportSession and is for showing content, never for mail or notifications. `tests/integration/access/test_mention_state_access.py` compares it with `ResourceAccessResolver` for every type and kind of person, and fails until a new type is described in `audience_content.py`.
+
 Valkey remains appropriate for queues, realtime, rate limits, search candidate hints, and non-authoritative presentation caches. Tag visibility used as an authorization filter must also have a live PostgreSQL gate before rows or metadata are returned.
 
 ## Search and tags

@@ -8,6 +8,7 @@ from uniffy.domains.permissions.access import (
     ResourceAccessDecision,
     ResourceAccessPurpose,
     ResourceAccessResolver,
+    ResourceAudienceResolver,
     ResourceKey,
     ResourceRowState,
 )
@@ -72,3 +73,29 @@ async def test_list_pages_are_split_into_bounded_batches() -> None:
 
     assert len(decisions) == 500
     assert [len(call.kwargs["keys"]) for call in resolve.await_args_list] == [300, 200]
+
+
+async def test_a_type_without_a_set_query_is_answered_by_the_point_resolver() -> None:
+    allowed, denied, former = generate_id(), generate_id(), generate_id()
+    audience = ResourceAudienceResolver(MagicMock())
+    key = ResourceKey(ContentType.AGENT_FOLDER, generate_id())
+
+    async def decide(_self, *, actor_id, keys, **_kwargs):
+        return {
+            key: ResourceAccessDecision(
+                key=key, row_state=ResourceRowState.LIVE, can_view=actor_id != denied
+            )
+            for key in keys
+        }
+
+    with (
+        patch.object(audience, "active_roles", AsyncMock(return_value={allowed: 1, denied: 1})),
+        patch.object(ResourceAccessResolver, "resolve", decide),
+    ):
+        viewers = await audience.filter_resource(
+            organization_id=generate_id(),
+            key=key,
+            candidate_user_ids=[denied, allowed, former],
+        )
+
+    assert viewers == [allowed]

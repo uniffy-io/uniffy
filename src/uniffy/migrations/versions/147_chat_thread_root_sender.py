@@ -29,7 +29,8 @@ _INVALID = sa.text("SELECT NOT indisvalid FROM pg_index WHERE indexrelid = to_re
 
 
 def upgrade() -> None:
-    op.add_column(_TABLE, sa.Column(_COLUMN, sa.Uuid(), nullable=True))
+    # The index build commits what comes before it, so a stopped upgrade runs all of this again.
+    op.add_column(_TABLE, sa.Column(_COLUMN, sa.Uuid(), nullable=True), if_not_exists=True)
     op.execute(
         "UPDATE chat_threads SET root_sender_id = chat_messages.sender_id "
         "FROM chat_messages WHERE chat_messages.id = chat_threads.root_message_id"

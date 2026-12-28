@@ -1,17 +1,36 @@
 """PostgreSQL visibility predicates for tags and their assignments."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from typing import cast as typing_cast
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, cast, false, func, or_, select
+from sqlalchemy import (
+    ARRAY,
+    ColumnElement,
+    Select,
+    Uuid,
+    and_,
+    any_,
+    cast,
+    exists,
+    false,
+    func,
+    literal,
+    literal_column,
+    or_,
+    select,
+)
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.auth.permissions.checker import PermissionChecker
-from uniffy.core.auth.permissions.queries import ContentAccessQuery
+from uniffy.core.auth.permissions.queries import ContentAccessQuery, own_group_ids
 from uniffy.core.content.registry import find_visibility_filter
+from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
+from uniffy.core.models.permissions.content_member import ContentMember
+from uniffy.core.models.permissions.domain_admin import DomainAdmin
 from uniffy.core.models.tags.tag import Tag, TagAssignment
-from uniffy.core.types import ContentType
+from uniffy.core.types import ContentType, DomainType
 
 _TAGGABLE_ACCESS_MODE_TYPES: tuple[ContentType, ...] = (
     ContentType.NOTE,
@@ -22,6 +41,24 @@ _TAGGABLE_ACCESS_MODE_TYPES: tuple[ContentType, ...] = (
     ContentType.AGENT,
     ContentType.ROOM,
 )
+
+# Filter builders only compare the actor id inside SQL, so this column can stand in for it and
+# one statement asks the same question for every row of the ``viewer`` relation.
+_VIEWER_ID = typing_cast(UUID, literal_column("viewer.user_id", Uuid()))
+
+
+class _MemberAccessQuery(ContentAccessQuery):
+    """Builds filters for actors the caller has already found to be active members."""
+
+    async def is_active_member(self, user_id: UUID, organization_id: UUID) -> bool:
+        return True
+
+    @classmethod
+    def names_own_group(cls, user_id: UUID, organization_id: UUID) -> ColumnElement[bool]:
+        # Asked for a column of actors, PostgreSQL answers IN (subquery) by reading every group
+        # grant once per actor. An array of one actor's few groups uses the subject index.
+        groups = own_group_ids(user_id, organization_id).scalar_subquery()
+        return ContentMember.subject_id == any_(func.array(groups))
 
 
 def _content_columns(content_type: ContentType) -> tuple:
@@ -126,6 +163,70 @@ async def compute_visible_tag_ids(
     return set((await session.execute(stmt)).scalars().all())
 
 
+async def filter_tag_viewers(
+    session: AsyncSession,
+    *,
+    organization_id: UUID,
+    tag_id: UUID,
+    member_ids: Collection[UUID],
+) -> set[UUID]:
+    """Which of these active members can see the tag, in as many statements for one as for all."""
+    moderators = await _chat_moderators(session, organization_id, member_ids)
+    viewers: set[UUID] = set()
+    for moderator, actor_ids in ((True, moderators), (False, set(member_ids) - moderators)):
+        if not actor_ids:
+            continue
+        branches = await _content_branches(
+            _MemberAccessQuery(session), _VIEWER_ID, organization_id, moderator=moderator
+        )
+        viewer = (
+            func
+            .unnest(literal(list(actor_ids), ARRAY(Uuid())))
+            .table_valued("user_id")
+            .render_derived(name="viewer")
+        )
+        visible = (
+            select(Tag.id)
+            .where(
+                Tag.id == tag_id,
+                Tag.organization_id == organization_id,
+                _tag_predicate(_VIEWER_ID, branches),
+            )
+            .exists()
+        )
+        viewers.update(
+            (await session.execute(select(viewer.c.user_id).where(visible))).scalars().all()
+        )
+    return viewers
+
+
+async def _chat_moderators(
+    session: AsyncSession,
+    organization_id: UUID,
+    member_ids: Collection[UUID],
+) -> set[UUID]:
+    if not member_ids:
+        return set()
+    chat_admin = exists(
+        select(DomainAdmin.id).where(
+            DomainAdmin.organization_id == organization_id,
+            DomainAdmin.user_id == OrganizationMember.user_id,
+            DomainAdmin.domain == DomainType.CHAT,
+        )
+    )
+    rows = await session.execute(
+        select(OrganizationMember.user_id).where(
+            OrganizationMember.organization_id == organization_id,
+            OrganizationMember.user_id.in_(member_ids),
+            or_(
+                OrganizationMember.role.in_((OrganizationRole.OWNER, OrganizationRole.ADMIN)),
+                chat_admin,
+            ),
+        )
+    )
+    return set(rows.scalars().all())
+
+
 async def build_tag_visibility_predicate(
     session: AsyncSession,
     *,
@@ -163,8 +264,13 @@ async def _tag_visibility(
     organization_id: UUID,
 ) -> ColumnElement[bool] | None:
     branches = await _visible_content(session, user_id, organization_id)
-    if branches is None:
-        return None
+    return None if branches is None else _tag_predicate(user_id, branches)
+
+
+def _tag_predicate(
+    user_id: UUID,
+    branches: Sequence[tuple[str, Select]],
+) -> ColumnElement[bool]:
     assigned = (
         select(TagAssignment.tag_id)
         .where(
@@ -193,9 +299,26 @@ async def _visible_content(
     """
     access_query = ContentAccessQuery(session)
     active_member = await access_query.is_active_member(user_id, organization_id)
-    if not active_member and not await access_query.has_support_access(user_id, organization_id):
-        return None
+    if not active_member:
+        if not await access_query.has_support_access(user_id, organization_id):
+            return None
+        # A support session never reaches chat.
+        return await _content_branches(access_query, user_id, organization_id, moderator=None)
+    checker = PermissionChecker(session)
+    moderator = await checker.is_org_admin(
+        user_id, organization_id
+    ) or await checker.is_domain_admin(user_id, organization_id, ContentType.CHAT)
+    return await _content_branches(access_query, user_id, organization_id, moderator=moderator)
 
+
+async def _content_branches(
+    access_query: ContentAccessQuery,
+    user_id: UUID,
+    organization_id: UUID,
+    *,
+    moderator: bool | None,
+) -> list[tuple[str, Select]]:
+    """``moderator`` is None for an actor who cannot reach chat at all."""
     branches: list[tuple[str, Select]] = []
     for content_type in _TAGGABLE_ACCESS_MODE_TYPES:
         model, id_col, _owner_col, _am_col, _baseline_col, org_col = _content_columns(content_type)
@@ -212,10 +335,10 @@ async def _visible_content(
         ContentType.TASK.value,
         await _visible_task(access_query, user_id, organization_id),
     ))
-    if active_member:
+    if moderator is not None:
         branches.append((
             ContentType.CHAT.value,
-            await _visible_channel(session, user_id, organization_id),
+            _visible_channel(user_id, organization_id, moderator=moderator),
         ))
     return branches
 
@@ -278,19 +401,16 @@ async def _visible_task(
     )
 
 
-async def _visible_channel(
-    session: AsyncSession,
+def _visible_channel(
     user_id: UUID,
     organization_id: UUID,
+    *,
+    moderator: bool,
 ) -> Select:
     """PUBLIC channels plus the actor's memberships; chat moderators reach every channel."""
     from uniffy.core.models.chat.channel import ChannelType, ChatChannel
     from uniffy.core.models.chat.channel_member import ChatChannelMember
 
-    checker = PermissionChecker(session)
-    moderator = await checker.is_org_admin(
-        user_id, organization_id
-    ) or await checker.is_domain_admin(user_id, organization_id, ContentType.CHAT)
     member_channels = select(ChatChannelMember.channel_id).where(
         ChatChannelMember.user_id == user_id,
     )
