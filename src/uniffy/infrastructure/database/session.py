@@ -206,10 +206,10 @@ async def init_db(*, skip_migrations: bool = False, application_name: str = "uni
     database_url = get_database_url()
     logger.info(f"Connecting to database: {database_url.split('@')[1]}")
 
-    pool_size = int(os.getenv("DB_POOL_SIZE", "10"))
-    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "20"))
+    pool_size = int(os.getenv("DB_POOL_SIZE", "30"))
+    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "70"))
     pool_recycle_seconds = int(os.getenv("DB_POOL_RECYCLE", "1800"))
-    pool_timeout_seconds = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+    pool_timeout_seconds = int(os.getenv("DB_POOL_TIMEOUT", "10"))
     pre_ping = os.getenv("DB_POOL_PRE_PING", "false").lower() == "true"  # noqa: PLR2004
     idle_ping_seconds = float(os.getenv("DB_POOL_PING_IDLE_SECONDS", "30"))
 

@@ -285,19 +285,18 @@ class ChatAccessChecker:
                 )
             )
         ).all()
-        if channel.is_self_dm:
-            allowed = {
-                row.user_id for row in rows if row.channel_member and row.user_id == channel.owner_id
-            }
-            return [user_id for user_id in candidates if user_id in allowed]
+        moderated = not (personal_membership_only and channel.channel_type in PERSONAL_CHANNEL_TYPES)
         allowed = {
             row.user_id
             for row in rows
-            if row.channel_member
-            or channel.channel_type == ChannelType.PUBLIC
-            or (
-                not (personal_membership_only and channel.channel_type in PERSONAL_CHANNEL_TYPES)
-                and (row.role in (OrganizationRole.OWNER, OrganizationRole.ADMIN) or row.chat_admin)
+            if self.can_view_from_facts(
+                is_active_member=True,
+                is_moderator=moderated
+                and (row.role in (OrganizationRole.OWNER, OrganizationRole.ADMIN) or row.chat_admin),
+                channel_type=channel.channel_type,
+                has_membership=row.channel_member
+                and (not channel.is_self_dm or self.owns_self_dm(channel, row.user_id)),
+                is_self_dm=channel.is_self_dm,
             )
         }
         return [user_id for user_id in candidates if user_id in allowed]

@@ -8,11 +8,11 @@ from loguru import logger
 from uniffy.core.content.references import parse_urn
 from uniffy.core.database import SessionFactory
 from uniffy.core.types import ContentType
-from uniffy.domains.permissions.access import (
-    ResourceAccessPurpose,
-    ResourceAccessResolver,
-    ResourceKey,
+from uniffy.domains.notifications.recipients import (
+    recipient_can_view,
+    recipient_is_active_member,
 )
+from uniffy.domains.permissions.access import ResourceKey
 from uniffy.domains.tags.events import (
     EVENT_TAG_ASSIGNMENT_CHANGED,
     EVENT_TAG_CREATED,
@@ -49,7 +49,7 @@ class TagEventRelay:
             if event_type == EVENT_TAG_UPDATED:
                 return await self._project_tag_lifecycle(body, urn_status=None)
             if event_type == EVENT_TAG_DELETED:
-                return self._project_tag_deleted(body)
+                return await self._project_tag_deleted(body)
         except Exception:
             logger.warning("tag-event projection failed")
         return []
@@ -131,36 +131,34 @@ class TagEventRelay:
             logger.opt(exception=True).warning("mention-state recipient gate failed; dropping event")
             return False
 
-    def _project_tag_deleted(self, body: dict[str, Any]) -> list[dict[str, str]]:
+    async def _project_tag_deleted(self, body: dict[str, Any]) -> list[dict[str, str]]:
         tag_id_raw = body.get("tag_id") or ""
         try:
             tag_id = UUID(tag_id_raw)
         except TypeError, ValueError:
             return []
+        if not await self._is_active_recipient():
+            return []
         urn = f"urn:uniffy:content:TAG:{tag_id}"
         return [{"urn": urn, "urn_status": "DELETED"}]
 
     async def _can_view_content(self, content_type: ContentType, content_id: UUID) -> bool:
-        key = ResourceKey(content_type, content_id)
-        async with self._session_factory() as session:
-            decisions = await ResourceAccessResolver(session).resolve(
-                actor_id=self.user_id,
-                organization_id=self.organization_id,
-                keys=[key],
-                purpose=ResourceAccessPurpose.REFERENCE,
-            )
-        return decisions[key].can_view
+        return await recipient_can_view(
+            self._session_factory,
+            organization_id=self.organization_id,
+            user_id=self.user_id,
+            key=ResourceKey(content_type, content_id),
+        )
 
     async def _tag_visible(self, tag_id: UUID) -> bool:
         return await self._can_view_content(ContentType.TAG, tag_id)
 
     async def _is_active_recipient(self) -> bool:
-        async with self._session_factory() as session:
-            subject = await ResourceAccessResolver(session).subject(
-                actor_id=self.user_id,
-                organization_id=self.organization_id,
-            )
-        return subject.is_active_member
+        return await recipient_is_active_member(
+            self._session_factory,
+            organization_id=self.organization_id,
+            user_id=self.user_id,
+        )
 
 
 def _normalize_tag_state(state: dict[str, Any]) -> dict[str, str]:

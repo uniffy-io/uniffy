@@ -10,7 +10,7 @@ from types import SimpleNamespace as NS
 import pytest
 import pytest_asyncio
 
-from uniffy.core.auth.permissions.visible_sets import compute_visible_tag_ids
+from uniffy.core.auth.permissions.visible_sets import compute_visible_tag_ids, filter_tag_viewers
 from uniffy.core.errors import NotFoundError
 from uniffy.core.models.chat.channel import ChannelType, ChatChannel
 from uniffy.core.models.chat.channel_member import ChatChannelMember
@@ -216,6 +216,21 @@ async def test_candidates_narrow_the_visible_set(session, tagged, actor) -> None
     )
 
     assert visible == _visible_tags(tagged, actor) & candidates
+
+
+async def test_the_audience_of_a_tag_is_every_member_who_sees_it(session, tagged) -> None:
+    for name, tag_id in tagged.tags.items():
+        viewers = await filter_tag_viewers(
+            session,
+            organization_id=tagged.org_id,
+            tag_id=tag_id,
+            member_ids=[tagged.actors[actor] for actor in MEMBERS],
+        )
+
+        expected = {
+            tagged.actors[actor] for actor in MEMBERS if tag_id in _visible_tags(tagged, actor)
+        }
+        assert viewers == expected, name
 
 
 @pytest.mark.parametrize("actor", ACTORS)

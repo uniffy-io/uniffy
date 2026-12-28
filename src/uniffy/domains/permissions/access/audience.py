@@ -19,9 +19,10 @@ from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
 from uniffy.core.models.login.user import User
 from uniffy.core.models.permissions.content_member import ContentMember
+from uniffy.core.models.platform.support_session import SupportSession, SupportSessionState
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType
 from uniffy.domains.chat.access import ChatAccessChecker
-from uniffy.domains.permissions.access.filtering import filter_resource_audience
+from uniffy.domains.permissions.access.filtering import filter_resource_audience, point_viewers
 from uniffy.domains.permissions.access.types import ResourceKey
 
 
@@ -133,12 +134,33 @@ class ResourceAudienceResolver:
         organization_id: UUID,
         key: ResourceKey,
         candidate_user_ids: Collection[UUID],
+        include_support: bool = False,
     ) -> list[UUID]:
-        return await filter_resource_audience(
+        """Active members who can view ``key``; ``include_support`` adds live SupportSessions."""
+        members = await filter_resource_audience(
             self,
             organization_id=organization_id,
             key=key,
             candidate_user_ids=candidate_user_ids,
+        )
+        others = set(candidate_user_ids) - set(members)
+        if not include_support or not others:
+            return members
+        # Only a user with a session row is worth asking about; the point resolver decides
+        # whether that session is still live and what it opens.
+        operators = (
+            await self.session.execute(
+                select(SupportSession.support_user_id)
+                .where(
+                    SupportSession.organization_id == organization_id,
+                    SupportSession.state == SupportSessionState.ACTIVE,
+                    SupportSession.support_user_id.in_(others),
+                )
+                .distinct()
+            )
+        ).scalars()
+        return members + await point_viewers(
+            self.session, organization_id=organization_id, key=key, user_ids=operators.all()
         )
 
     async def filter_chat(

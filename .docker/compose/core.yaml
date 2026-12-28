@@ -50,8 +50,10 @@ services:
     # Memory defaults fit an 8 GB laptop. On a bigger machine raise them in a
     # .env next to the root compose file, for example
     # POSTGRES_SHARED_BUFFERS=4GB and POSTGRES_EFFECTIVE_CACHE_SIZE=16GB.
-    # max_connections covers backend plus three worker fleets at their default
-    # pool of 30 each. random_page_cost assumes the volume sits on an SSD.
+    # max_connections covers the pool of 30 that backend and three worker fleets
+    # each keep, plus the overflow of 70 in one of them at a time. Raise it when
+    # several run at their peak together. random_page_cost assumes the volume
+    # sits on an SSD.
     command:
       - postgres
       - -c

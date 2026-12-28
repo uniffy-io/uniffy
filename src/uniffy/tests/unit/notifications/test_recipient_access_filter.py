@@ -2,12 +2,9 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 from uniffy.core.events.types import NotificationEvent
 from uniffy.core.models.shared import NotificationType
 from uniffy.core.types import ContentRole, ContentType, generate_id
-from uniffy.domains.permissions.access import AUDIENCE_CONTENT_TYPES
 from uniffy.domains.notifications.jobs import jobs as task
 
 ORG = generate_id()
@@ -175,18 +172,3 @@ async def test_system_announcements_skip_deactivated_members() -> None:
     out = await task._resolve_recipients(session, event)
 
     assert out == [KEPT]
-
-
-@pytest.mark.parametrize(
-    "content_type",
-    [
-        ContentType.NOTE,
-        ContentType.PROJECT,
-        ContentType.TASK,
-        ContentType.CALENDAR_EVENT,
-        ContentType.FILE,
-        ContentType.FOLDER,
-    ],
-)
-def test_the_worker_can_resolve_notified_content_types(content_type) -> None:
-    assert content_type in AUDIENCE_CONTENT_TYPES

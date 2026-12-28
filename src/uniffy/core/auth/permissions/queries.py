@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, case, false, func, or_, select, true
+from sqlalchemy import ColumnElement, and_, case, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql import Select
@@ -138,8 +138,16 @@ class ContentAccessQuery:
             has_any_access,
         )
 
-    @staticmethod
+    @classmethod
+    def names_own_group(cls, user_id: UUID, organization_id: UUID) -> ColumnElement[bool]:
+        """A ``ContentMember`` subject that is one of the user's active groups."""
+        from uniffy.core.models.permissions.content_member import ContentMember
+
+        return ContentMember.subject_id.in_(own_group_ids(user_id, organization_id))
+
+    @classmethod
     def explicit_grant_subquery(
+        cls,
         user_id: UUID,
         organization_id: UUID,
         content_type: ContentType,
@@ -149,20 +157,9 @@ class ContentAccessQuery:
         A grant alone is not access: callers AND it with ``build_accessible_filter`` or with
         ``build_not_blocked_filter``, since a BLOCKED row on another subject still wins.
         """
-        from uniffy.core.models.login.group import Group
-        from uniffy.core.models.login.group_member import GroupMember
         from uniffy.core.models.permissions.content_member import ContentMember
 
         now = datetime.now(UTC)
-        user_groups_subq = (
-            select(GroupMember.group_id)
-            .join(Group, Group.id == GroupMember.group_id)
-            .where(
-                GroupMember.user_id == user_id,
-                GroupMember.is_active.is_(True),
-                Group.organization_id == organization_id,
-            )
-        )
         return select(ContentMember.content_id).where(
             ContentMember.organization_id == organization_id,
             ContentMember.content_type == content_type,
@@ -178,7 +175,7 @@ class ContentAccessQuery:
                 ),
                 and_(
                     ContentMember.subject_type == SubjectType.GROUP,
-                    ContentMember.subject_id.in_(user_groups_subq),
+                    cls.names_own_group(user_id, organization_id),
                 ),
             ),
         )
@@ -216,22 +213,9 @@ class ContentAccessQuery:
         onto ``build_accessible_filter`` (e.g. domain-membership bypasses) must
         AND this onto that branch.
         """
-        from uniffy.core.models.login.group import Group
-        from uniffy.core.models.login.group_member import GroupMember
         from uniffy.core.models.permissions.content_member import ContentMember
 
         now = datetime.now(UTC)
-
-        user_groups_subq = (
-            select(GroupMember.group_id)
-            .join(Group, Group.id == GroupMember.group_id)
-            .where(
-                GroupMember.user_id == user_id,
-                GroupMember.is_active.is_(True),
-                Group.organization_id == organization_id,
-            )
-        )
-
         blocked_subq = select(ContentMember.content_id).where(
             ContentMember.organization_id == organization_id,
             ContentMember.content_type == content_type,
@@ -247,7 +231,7 @@ class ContentAccessQuery:
                 ),
                 and_(
                     ContentMember.subject_type == SubjectType.GROUP,
-                    ContentMember.subject_id.in_(user_groups_subq),
+                    self.names_own_group(user_id, organization_id),
                 ),
             ),
         )
@@ -319,6 +303,21 @@ class ContentAccessQuery:
             baseline_role_column=baseline_role_column,
         )
         return query.where(filter_expr)
+
+
+def own_group_ids(user_id: UUID, organization_id: UUID) -> Select:
+    from uniffy.core.models.login.group import Group
+    from uniffy.core.models.login.group_member import GroupMember
+
+    return (
+        select(GroupMember.group_id)
+        .join(Group, Group.id == GroupMember.group_id)
+        .where(
+            GroupMember.user_id == user_id,
+            GroupMember.is_active.is_(True),
+            Group.organization_id == organization_id,
+        )
+    )
 
 
 def _org_default_scalar(

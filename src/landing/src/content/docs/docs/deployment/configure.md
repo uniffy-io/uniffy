@@ -32,8 +32,8 @@ The primary store. Uniffy targets PostgreSQL 18 and requires async (`asyncpg`).
 | `POSTGRES_PASSWORD` | `uniffy` | Role password. Override outside development. |
 | `POSTGRES_DB` | `uniffy` | Database name. |
 | `SQL_ECHO` | `false` | Echo every SQL statement to logs, without the values in it. Debug only. |
-| `DB_POOL_SIZE` | `30` | Base connection pool per process. |
-| `DB_MAX_OVERFLOW` | `70` | Additional connections allowed beyond the pool under load. |
+| `DB_POOL_SIZE` | `30` | Connections each process keeps open for reuse. The backend and every worker process have their own pool. |
+| `DB_MAX_OVERFLOW` | `70` | Additional connections allowed beyond the pool under load. They close when returned. |
 | `DB_POOL_RECYCLE` | `1800` | Seconds before a pooled connection is replaced. Prevents stale connections. |
 | `DB_POOL_PRE_PING` | `false` | Ping every pooled connection before lending it. Off by default because a closed connection is detected without a round trip. Turn it on only if your network silently drops idle connections. |
 | `DB_POOL_PING_IDLE_SECONDS` | `30` | A pooled connection idle longer than this gets one ping on its next checkout. `0` skips it. Ignored when `DB_POOL_PRE_PING` is on. |
@@ -44,6 +44,10 @@ The primary store. Uniffy targets PostgreSQL 18 and requires async (`asyncpg`).
 Total max connections per backend pod is `WORKERS * (DB_POOL_SIZE + DB_MAX_OVERFLOW)`. Include backend, core, egress, and media pods when sizing Postgres `max_connections`.
 
 Add three for account erasure. While the core worker erases accounts it opens up to three connections of its own, outside the pool. They show up in `pg_stat_activity` as `uniffy-maintenance`. Some of their statements read whole tables, so `DB_COMMAND_TIMEOUT` does not end them. `DB_STATEMENT_TIMEOUT_MS` still applies, except in the steps that lift it on purpose. The run has a time limit of its own.
+
+Stock PostgreSQL allows 100 connections, and one busy process can take all of them. Raise `max_connections` first. An unused slot costs little.
+
+If your server caps connections, lower `DB_POOL_SIZE` and `DB_MAX_OVERFLOW` instead. The price is that requests queue sooner when many people arrive at once, and fail after `DB_POOL_TIMEOUT`.
 
 ### Tuning
 

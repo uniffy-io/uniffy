@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core.auth.permissions.visible_sets import filter_tag_viewers
 from uniffy.core.models.agents.cron_task import AgentCronTask
 from uniffy.core.models.calendar.attendee import EventAttendee
 from uniffy.core.models.calendar.event import CalendarEvent
@@ -14,21 +16,18 @@ from uniffy.core.models.chat.message import ChatMessage
 from uniffy.core.models.files.attachment import Attachment
 from uniffy.core.models.projects.task import Task
 from uniffy.core.types import ContentType
-from uniffy.domains.permissions.access.registry import DIRECT_CONTENT_TYPES
+from uniffy.domains.calls.access import load_call_parents
+from uniffy.domains.directory.access import live_directory_keys
+from uniffy.domains.permissions.access.registry import (
+    DIRECT_CONTENT_TYPES,
+    DIRECTORY_CONTENT_TYPES,
+)
+from uniffy.domains.permissions.access.resolver import ResourceAccessResolver
 from uniffy.domains.permissions.access.standard import load_direct_policy_rows
-from uniffy.domains.permissions.access.types import ResourceKey
+from uniffy.domains.permissions.access.types import ResourceAccessPurpose, ResourceKey
 
 if TYPE_CHECKING:
     from uniffy.domains.permissions.access.audience import ResourceAudienceResolver
-
-AUDIENCE_CONTENT_TYPES = DIRECT_CONTENT_TYPES | frozenset({
-    ContentType.TASK,
-    ContentType.CALENDAR_EVENT,
-    ContentType.CHAT,
-    ContentType.AGENT_CHAT,
-    ContentType.CHAT_MESSAGE,
-    ContentType.AGENT_CRON_TASK,
-})
 
 
 async def filter_resource_audience(
@@ -37,28 +36,11 @@ async def filter_resource_audience(
     organization_id: UUID,
     key: ResourceKey,
     candidate_user_ids: Collection[UUID],
+    include_attachment_parent: bool = True,
 ) -> list[UUID]:
-    candidates = tuple(dict.fromkeys(candidate_user_ids))
-    return await _filter_resource_audience(
-        resolver,
-        organization_id=organization_id,
-        key=key,
-        candidate_user_ids=candidates,
-        visited=frozenset(),
-    )
-
-
-async def _filter_resource_audience(
-    resolver: ResourceAudienceResolver,
-    *,
-    organization_id: UUID,
-    key: ResourceKey,
-    candidate_user_ids: tuple[UUID, ...],
-    visited: frozenset[ResourceKey],
-) -> list[UUID]:
-    if not candidate_user_ids or key in visited:
+    candidate_user_ids = tuple(dict.fromkeys(candidate_user_ids))
+    if not candidate_user_ids:
         return []
-    visited = visited | {key}
 
     if key.content_type in DIRECT_CONTENT_TYPES:
         row = (
@@ -81,7 +63,7 @@ async def _filter_resource_audience(
                 candidate_user_ids=candidate_user_ids,
             )
         )
-        if key.content_type == ContentType.FILE:
+        if key.content_type == ContentType.FILE and include_attachment_parent:
             parents = (
                 await resolver.session.execute(
                     select(Attachment.content_type, Attachment.content_id).where(
@@ -90,15 +72,25 @@ async def _filter_resource_audience(
                     )
                 )
             ).all()
+            lifted: set[UUID] = set()
             for parent_type, parent_id in parents:
-                parent_allowed = await _filter_resource_audience(
-                    resolver,
-                    organization_id=organization_id,
-                    key=ResourceKey(parent_type, parent_id),
-                    candidate_user_ids=candidate_user_ids,
-                    visited=visited,
+                lifted.update(
+                    await filter_resource_audience(
+                        resolver,
+                        organization_id=organization_id,
+                        key=ResourceKey(parent_type, parent_id),
+                        candidate_user_ids=candidate_user_ids,
+                        include_attachment_parent=False,
+                    )
                 )
-                allowed.update(parent_allowed)
+            lifted -= allowed
+            # An explicit BLOCKED grant on the file itself beats the parent-derived read.
+            allowed.update(
+                lifted
+                - await resolver.blocked_users(
+                    organization_id, ContentType.FILE, key.content_id, lifted
+                )
+            )
         return [user_id for user_id in candidate_user_ids if user_id in allowed]
 
     if key.content_type == ContentType.TASK:
@@ -112,12 +104,11 @@ async def _filter_resource_audience(
         ).one_or_none()
         if task is None or task.is_deleted:
             return []
-        return await _filter_resource_audience(
+        return await filter_resource_audience(
             resolver,
             organization_id=organization_id,
             key=ResourceKey(ContentType.PROJECT, task.project_id),
             candidate_user_ids=candidate_user_ids,
-            visited=visited,
         )
 
     if key.content_type == ContentType.CALENDAR_EVENT:
@@ -166,12 +157,11 @@ async def _filter_resource_audience(
             ).scalars()
         )
         calendar_readers = set(
-            await _filter_resource_audience(
+            await filter_resource_audience(
                 resolver,
                 organization_id=organization_id,
                 key=ResourceKey(ContentType.CALENDAR, master.calendar_id),
                 candidate_user_ids=candidate_user_ids,
-                visited=visited,
             )
         )
         lifted = (attendees | calendar_readers) - allowed
@@ -242,4 +232,57 @@ async def _filter_resource_audience(
             candidate_user_ids=candidate_user_ids,
         )
 
-    return []
+    if key.content_type == ContentType.CALL:
+        parents = await load_call_parents(resolver.session, organization_id, [key.content_id])
+        if key.content_id not in parents:
+            return []
+        return await filter_resource_audience(
+            resolver,
+            organization_id=organization_id,
+            key=parents[key.content_id],
+            candidate_user_ids=candidate_user_ids,
+        )
+
+    active = await resolver.active_roles(organization_id, candidate_user_ids)
+    members = [user_id for user_id in candidate_user_ids if user_id in active]
+    if key.content_type in DIRECTORY_CONTENT_TYPES:
+        live = await live_directory_keys(
+            resolver.session, organization_id, {key.content_type: [key.content_id]}
+        )
+        return members if key in live else []
+
+    if key.content_type == ContentType.TAG:
+        viewers = await filter_tag_viewers(
+            resolver.session,
+            organization_id=organization_id,
+            tag_id=key.content_id,
+            member_ids=members,
+        )
+        return [user_id for user_id in members if user_id in viewers]
+
+    # Every other type, one added later included, keeps the point resolver's own answer.
+    return await point_viewers(
+        resolver.session, organization_id=organization_id, key=key, user_ids=members
+    )
+
+
+async def point_viewers(
+    session: AsyncSession,
+    *,
+    organization_id: UUID,
+    key: ResourceKey,
+    user_ids: Collection[UUID],
+) -> list[UUID]:
+    """Who the point resolver lets view ``key``, asked one user at a time on one connection."""
+    resolver = ResourceAccessResolver(session)
+    viewers: list[UUID] = []
+    for user_id in user_ids:
+        decisions = await resolver.resolve(
+            actor_id=user_id,
+            organization_id=organization_id,
+            keys=[key],
+            purpose=ResourceAccessPurpose.REFERENCE,
+        )
+        if decisions[key].can_view:
+            viewers.append(user_id)
+    return viewers

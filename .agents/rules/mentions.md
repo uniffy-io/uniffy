@@ -123,7 +123,7 @@ Conventions:
 - The `changes` payload is a `dict[str, str]` with snake_case keys - same shape as the index metadata, plus virtual keys `title`, `description`, `urn_status`.
 - Send the **full** denormalized payload rather than a diff. Diffing across callers tends to be fragile; the payload is small.
 - The publish call is idempotent - safe to retry, safe to no-op when there are no listeners (Valkey-down case).
-- The org-wide pubsub payload carries no authorization hint. `NotificationsHandlers` gates every mention-state event per recipient through `TagEventRelay`; callers cannot opt out by classifying an event as unrestricted.
+- The org-wide pubsub payload carries no authorization hint. `NotificationsHandlers` gates every mention-state event per recipient through `TagEventRelay`; callers cannot opt out by classifying an event as unrestricted. The recipients waiting on one event share one fresh PostgreSQL read (`domains/notifications/recipients.py`); never open a session per stream there.
 - Only an exact type-only tombstone (`{"urn_status": "DELETED"}`) may bypass current content access, and only for active members of that organization. Every payload containing display state requires current authoritative access.
 
 ### Resolve path and privacy boundary
