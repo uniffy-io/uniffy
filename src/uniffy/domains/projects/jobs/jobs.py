@@ -20,6 +20,7 @@ from uniffy.core.types import ContentRole, ContentType, SubjectType
 from uniffy.domains.notifications.jobs.contracts import wake_notification_outbox
 from uniffy.domains.projects.jobs.contracts import REFRESH_PROJECT_SEARCH_ACL
 from uniffy.domains.projects.jobs.reminders import REMINDER_BATCH_SIZE, stage_due_task_reminders
+from uniffy.domains.projects.tasks.sync import prune_removals
 from uniffy.domains.projects.time.reminders import process_period_schedule
 from uniffy.domains.projects.time.timers import pause_timers_past_limit
 from uniffy.infrastructure.database import open_session
@@ -33,6 +34,9 @@ _FLUSH_BATCH = 100
 _ATTEMPTS_ALERT_THRESHOLD = 60
 # Ten batches drain a midnight backlog of 5,000 tasks in one run; the next minute takes the rest.
 _REMINDER_MAX_BATCHES = 10
+_REMOVAL_BATCH = 5_000
+# A larger backlog waits for the next day; keeping a removal too long only costs its row.
+_REMOVAL_MAX_BATCHES = 100
 
 
 def _lock_key(project_id: UUID) -> str:
@@ -265,6 +269,18 @@ async def pause_overrun_timers(ctx: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         logger.exception("Error pausing overrun timers")
         return {"status": "error"}
+
+
+async def prune_task_removals(ctx: dict[str, Any]) -> dict[str, Any]:
+    count = 0
+    for _ in range(_REMOVAL_MAX_BATCHES):
+        async with open_session() as session:
+            pruned = await prune_removals(session, batch_size=_REMOVAL_BATCH)
+            await session.commit()
+        count += pruned
+        if pruned < _REMOVAL_BATCH:
+            break
+    return {"status": "success", "count": count}
 
 
 async def run_timesheet_periods(ctx: dict[str, Any]) -> dict[str, Any]:

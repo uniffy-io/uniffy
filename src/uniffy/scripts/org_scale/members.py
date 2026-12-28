@@ -20,7 +20,7 @@ from uniffy.scripts.stress.chat_stress import CHAT_MESSAGES
 HEARTBEAT_SECONDS = 60
 # The seeded project that holds a third of all tasks.
 BIG_PROJECT = "Platform"
-TASK_PAGE_SIZE = 1000
+TASK_PAGE_SIZE = 500
 NOTE_PAGE_SIZE = 200
 RECENT_NOTES = 50
 NOTE_SECTIONS = (
@@ -41,6 +41,8 @@ class MemberState:
     projects: list[str] = field(default_factory=list)
     big_project: str | None = None
     tasks: list[str] = field(default_factory=list)
+    # The cursor a tab keeps per project it has opened, so a second visit costs one delta.
+    synced: dict[str, str] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
 
@@ -204,19 +206,23 @@ class Member:
             return
         big = self.state.big_project
         project = big if big and self._rng.random() < 0.2 else self._rng.choice(self.state.projects)
-        # The board loads page one, then every other page at once, as fetchAllPages does.
-        first = await self._tasks_page(project, 1)
-        pages = first.get("pagination", {}).get("totalPages", 1)
-        rest = await asyncio.gather(
-            *(self._tasks_page(project, page) for page in range(2, pages + 1))
-        )
-        self.state.tasks = [task["id"] for page in (first, *rest) for task in page.get("tasks", [])]
-
-    async def _tasks_page(self, project: str, page: int) -> dict[str, Any]:
-        return await self._call(
-            "projects.v1.ProjectsService/ListTasks",
-            {"projectId": project, "pagination": {"page": page, "pageSize": TASK_PAGE_SIZE}},
-        )
+        seen: list[str] = []
+        while True:
+            page = await self._call(
+                "projects.v1.ProjectsService/SyncProjectTasks",
+                {
+                    "projectId": project,
+                    "cursor": self.state.synced.get(project, ""),
+                    "limit": TASK_PAGE_SIZE,
+                },
+            )
+            if not page:
+                return
+            seen += [task["id"] for task in page.get("tasks", [])]
+            self.state.synced[project] = page.get("nextCursor", "")
+            if not page.get("hasMore"):
+                break
+        self.state.tasks = seen or self.state.tasks
 
     async def update_task(self) -> None:
         if not self.state.tasks:

@@ -41,6 +41,7 @@ from uniffy.domains.projects.export.rows import (
     task_row,
 )
 from uniffy.domains.projects.tasks.expressions import MAX_ANCESTRY_DEPTH
+from uniffy.domains.projects.tasks.listing import TaskListing
 from uniffy.domains.projects.tasks.reader import TaskReader
 from uniffy.domains.projects.views.definition import NodeCase
 
@@ -83,11 +84,13 @@ class ProjectExportOperations:
             query = await reader.list_query(
                 user_id,
                 request.organization_id,
-                project.id,
-                task_filter=task_filter,
-                sort=sort,
-                view=request.view_id,
-                time_zone=request.time_zone,
+                TaskListing(
+                    project.id,
+                    task_filter=task_filter,
+                    sort=sort,
+                    view=request.view_id,
+                    time_zone=request.time_zone,
+                ),
             )
             if roots_only:
                 query = query.where(Task.parent_id.is_(None))

@@ -508,7 +508,7 @@ _MAX_TASK_PAGE_SIZE = 200
 
 async def _execute_list_tasks(ctx: ToolContext, args: dict) -> ToolResult:
     """List tasks in a project, optionally through a saved view, a filter tree and sort keys."""
-    from uniffy.domains.projects.operations import TaskReader
+    from uniffy.domains.projects.operations import TaskListing, TaskReader
 
     project_id_str = args.get("project_id", "")
     if not project_id_str:
@@ -530,25 +530,29 @@ async def _execute_list_tasks(ctx: ToolContext, args: dict) -> ToolResult:
 
     limit = clamp_int(args.get("limit", _TASK_PAGE_SIZE), _TASK_PAGE_SIZE, 1, _MAX_TASK_PAGE_SIZE)
     page = clamp_page(args.get("page", 1))
-    tasks, total = await TaskReader(ctx.session).list_tasks(
-        user_id=ctx.user_id,
-        organization_id=ctx.organization_id,
-        project_id=project_id,
-        parent_id=parent_id,
-        task_filter=task_filter,
-        sort=sort,
-        view=str(args["view"]) if args.get("view") else None,
-        time_zone=ctx.user_timezone,
+    listed = await TaskReader(ctx.session).list_numbered(
+        ctx.user_id,
+        ctx.organization_id,
+        TaskListing(
+            project_id,
+            parent_id=parent_id,
+            task_filter=task_filter,
+            sort=sort,
+            view=str(args["view"]) if args.get("view") else None,
+            time_zone=ctx.user_timezone,
+        ),
         page=page,
         page_size=limit,
     )
+    tasks, total = listed.tasks, listed.total_count or 0
+    total_text = f"more than {total}" if listed.total_count_capped else str(total)
 
     if not tasks:
         return ToolResult(success=True, data="No tasks found matching the filters.")
 
     first = (page - 1) * limit + 1
     last = first + len(tasks) - 1
-    lines = [f"Found {total} tasks (showing {first}-{last}):"]
+    lines = [f"Found {total_text} tasks (showing {first}-{last}):"]
     for t in tasks:
         urn = f"urn:uniffy:content:TASK:{t.id}"
         meta_parts = [f"{t.status}", f"priority:{t.priority}", f"type:{t.task_type}"]
@@ -568,10 +572,9 @@ async def _execute_list_tasks(ctx: ToolContext, args: dict) -> ToolResult:
             meta_parts.append(f"sprint:{t.sprint_id}")
         meta = " | ".join(meta_parts)
         lines.append(f"- [[[{t.title}|{urn}]]] ({meta})")
-    if last < total:
-        lines.append(
-            f"{total - last} more not shown. Ask for page {page + 1}, or narrow the filter."
-        )
+    if last < total or (listed.total_count_capped and len(tasks) == limit):
+        remaining = "More" if listed.total_count_capped else f"{total - last} more"
+        lines.append(f"{remaining} not shown. Ask for page {page + 1}, or narrow the filter.")
 
     return ToolResult(success=True, data="\n".join(lines))
 

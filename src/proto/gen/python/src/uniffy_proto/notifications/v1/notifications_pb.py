@@ -1119,8 +1119,8 @@ class ContentAccessChangedPayload(Message[_ContentAccessChangedPayloadFields]):
             string content_id = 2;
             ```
         action:
-            What happened: "granted", "revoked", "access_mode_changed", "child_added"
-            (a task was created in the project) or "views_changed" (a shared view changed)
+            What happened: "granted", "revoked", "access_mode_changed", "views_changed" (a shared view
+            changed) or "tasks_changed" (tasks of the project changed; SyncProjectTasks returns them)
 
             ```proto
             string action = 3;

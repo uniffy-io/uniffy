@@ -31,6 +31,7 @@ from uniffy.domains.comments.purge import stage_comment_purge
 from uniffy.domains.permissions.purge import stage_grant_purge
 from uniffy.domains.permissions.requests.purge import stage_access_request_purge
 from uniffy.domains.permissions.succession import OwnershipSuccession
+from uniffy.domains.projects.changes import projects_changed
 from uniffy.domains.projects.projects import ProjectOperations
 from uniffy.domains.projects.tasks.mutations import TaskMutationOperations
 from uniffy.domains.projects.tasks.reader import TaskReader
@@ -315,6 +316,7 @@ class _ProjectsErasure:
             for task in tasks:
                 task.assignee_ids = [value for value in task.assignee_ids or [] if value != member]
             await self._session.commit()
+            await projects_changed(scope.organization_id, {task.project_id for task in tasks})
             if scope.organization_continues:
                 await self._refresh_search(tasks)
 

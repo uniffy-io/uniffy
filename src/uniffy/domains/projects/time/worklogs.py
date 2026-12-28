@@ -23,6 +23,7 @@ from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.task import Task
 from uniffy.core.models.projects.worklog import Worklog, WorklogSource
 from uniffy.core.types import ContentType
+from uniffy.domains.projects.changes import tasks_changed
 from uniffy.domains.projects.tasks.notifications import TaskNotifications
 from uniffy.domains.projects.time.access import TimeAccess
 from uniffy.domains.projects.time.durations import format_minutes
@@ -281,6 +282,7 @@ class WorklogOperations:
         task_id = row.worklog.task_id
         await self.session.commit()
         await publish_content_changed(ContentType.TASK, task_id, organization_id)
+        await tasks_changed(organization_id, row.project_id)
         return row, rollup
 
     async def stage_create(
@@ -430,6 +432,7 @@ class WorklogOperations:
         task_id = worklog.task_id
         await self.session.commit()
         await publish_content_changed(ContentType.TASK, task_id, organization_id)
+        await tasks_changed(organization_id, row.project_id)
         return row, rollup
 
     async def delete(
@@ -439,7 +442,8 @@ class WorklogOperations:
         policy = await load_time_policy(self.session, organization_id)
         worklog = (await self._get(organization_id, worklog_id)).worklog
         await lock_time_people(self.session, organization_id, [worklog.user_id])
-        worklog = (await self._get(organization_id, worklog_id)).worklog
+        row = await self._get(organization_id, worklog_id)
+        worklog = row.worklog
         on_behalf = await self._require_own_or_reviewer(actor_id, organization_id, worklog)
         override = await self._require_unlocked(
             actor_id, organization_id, worklog.user_id, worklog.work_date, policy
@@ -467,6 +471,7 @@ class WorklogOperations:
         task_id = worklog.task_id
         await self.session.commit()
         await publish_content_changed(ContentType.TASK, task_id, organization_id)
+        await tasks_changed(organization_id, row.project_id)
         return task_id, rollup
 
     async def list_for_task(

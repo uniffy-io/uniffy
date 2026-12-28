@@ -23,6 +23,7 @@ from uniffy.core.models.projects.timer import Timer, TimerPauseReason
 from uniffy.core.models.projects.worklog import WorklogSource
 from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import ContentType, NotificationType
+from uniffy.domains.projects.changes import tasks_changed
 from uniffy.domains.projects.time.access import TimeAccess
 from uniffy.domains.projects.time.policy import (
     ResolvedTimePolicy,
@@ -166,6 +167,7 @@ class TimerOperations:
         )
         if replaced is not None and replaced.worklog is not None:
             await publish_content_changed(ContentType.TASK, replaced.task_id, organization_id)
+            await tasks_changed(organization_id, replaced.worklog.project_id)
         return row, replaced
 
     async def stage_stop_active(
@@ -244,6 +246,7 @@ class TimerOperations:
         )
         if result.worklog is not None:
             await publish_content_changed(ContentType.TASK, result.task_id, organization_id)
+            await tasks_changed(organization_id, result.worklog.project_id)
         return result
 
     async def _stage_stop(

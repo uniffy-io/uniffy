@@ -20,7 +20,7 @@ from protobuf import DescService
 
 from . import projects_pb
 from .metrics_pb import GetTaskMetricsRequest, GetTaskMetricsResponse
-from .projects_pb import BulkCheckTaskWatchersRequest, BulkCheckTaskWatchersResponse, BulkUpdateTasksRequest, BulkUpdateTasksResponse, CompleteSprintRequest, CompleteSprintResponse, CreateFieldRequest, CreateFieldResponse, CreateProjectRequest, CreateProjectResponse, CreateSprintRequest, CreateSprintResponse, CreateTaskRequest, CreateTaskResponse, CreateViewRequest, CreateViewResponse, DeleteFieldRequest, DeleteFieldResponse, DeleteProjectRequest, DeleteProjectResponse, DeleteSprintRequest, DeleteSprintResponse, DeleteTaskRequest, DeleteTaskResponse, DeleteTasksRequest, DeleteTasksResponse, DeleteViewRequest, DeleteViewResponse, ExportTasksRequest, ExportTasksResponse, GetProjectRequest, GetProjectResponse, GetTaskRequest, GetTaskResponse, GetViewCatalogRequest, GetViewCatalogResponse, ListActivitiesRequest, ListActivitiesResponse, ListProjectsRequest, ListProjectsResponse, ListSprintsRequest, ListSprintsResponse, ListTaskWatchersRequest, ListTaskWatchersResponse, ListTasksRequest, ListTasksResponse, MoveTaskRequest, MoveTaskResponse, ReorderFieldsRequest, ReorderFieldsResponse, ReorderViewsRequest, ReorderViewsResponse, StartSprintRequest, StartSprintResponse, ToggleTaskWatcherRequest, ToggleTaskWatcherResponse, UpdateFieldRequest, UpdateFieldResponse, UpdateProjectRequest, UpdateProjectResponse, UpdateSprintRequest, UpdateSprintResponse, UpdateTaskRequest, UpdateTaskResponse, UpdateViewRequest, UpdateViewResponse
+from .projects_pb import BulkCheckTaskWatchersRequest, BulkCheckTaskWatchersResponse, BulkUpdateTasksRequest, BulkUpdateTasksResponse, CompleteSprintRequest, CompleteSprintResponse, CreateFieldRequest, CreateFieldResponse, CreateProjectRequest, CreateProjectResponse, CreateSprintRequest, CreateSprintResponse, CreateTaskRequest, CreateTaskResponse, CreateViewRequest, CreateViewResponse, DeleteFieldRequest, DeleteFieldResponse, DeleteProjectRequest, DeleteProjectResponse, DeleteSprintRequest, DeleteSprintResponse, DeleteStatusRequest, DeleteStatusResponse, DeleteTaskRequest, DeleteTaskResponse, DeleteTasksRequest, DeleteTasksResponse, DeleteViewRequest, DeleteViewResponse, ExportTasksRequest, ExportTasksResponse, GetProjectRequest, GetProjectResponse, GetTaskRequest, GetTaskResponse, GetViewCatalogRequest, GetViewCatalogResponse, ListActivitiesRequest, ListActivitiesResponse, ListProjectsRequest, ListProjectsResponse, ListSprintsRequest, ListSprintsResponse, ListTaskWatchersRequest, ListTaskWatchersResponse, ListTasksRequest, ListTasksResponse, MoveTaskRequest, MoveTaskResponse, ReorderFieldsRequest, ReorderFieldsResponse, ReorderViewsRequest, ReorderViewsResponse, StartSprintRequest, StartSprintResponse, SyncProjectTasksRequest, SyncProjectTasksResponse, ToggleTaskWatcherRequest, ToggleTaskWatcherResponse, UpdateFieldRequest, UpdateFieldResponse, UpdateProjectRequest, UpdateProjectResponse, UpdateSprintRequest, UpdateSprintResponse, UpdateTaskRequest, UpdateTaskResponse, UpdateViewRequest, UpdateViewResponse
 from .time_pb import AggregateWorklogsRequest, AggregateWorklogsResponse, ApproveTimesheetRequest, ApproveTimesheetResponse, ClosePeriodRequest, ClosePeriodResponse, CreateInternalTimeProjectRequest, CreateInternalTimeProjectResponse, CreateWorklogRequest, CreateWorklogResponse, DeleteWorklogRequest, DeleteWorklogResponse, GetActiveTimerRequest, GetActiveTimerResponse, GetSprintCapacityRequest, GetSprintCapacityResponse, GetTimePolicyRequest, GetTimePolicyResponse, GetTimesheetRequest, GetTimesheetResponse, GrantGraceRequest, GrantGraceResponse, ListPeriodsRequest, ListPeriodsResponse, ListReviewTimesheetsRequest, ListReviewTimesheetsResponse, ListTaskWorklogsRequest, ListTaskWorklogsResponse, ListUserWorklogsRequest, ListUserWorklogsResponse, PauseTimerRequest, PauseTimerResponse, RecallTimesheetRequest, RecallTimesheetResponse, RejectTimesheetRequest, RejectTimesheetResponse, ReopenPeriodRequest, ReopenPeriodResponse, ResumeTimerRequest, ResumeTimerResponse, StartTimerRequest, StartTimerResponse, StopTimerRequest, StopTimerResponse, SubmitTimesheetRequest, SubmitTimesheetResponse, UpdateTimePolicyRequest, UpdateTimePolicyResponse, UpdateWorklogRequest, UpdateWorklogResponse
 
 if TYPE_CHECKING:
@@ -67,6 +67,16 @@ class ProjectsService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def list_tasks(self, request: ListTasksRequest, ctx: RequestContext[ListTasksRequest, ListTasksResponse], /) -> ListTasksResponse:
+        """
+        One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+        keeps a copy of it with SyncProjectTasks.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def sync_project_tasks(self, request: SyncProjectTasksRequest, ctx: RequestContext[SyncProjectTasksRequest, SyncProjectTasksResponse], /) -> SyncProjectTasksResponse:
+        """
+        Every live task of a project once, then only what changed since the caller's last call.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def move_task(self, request: MoveTaskRequest, ctx: RequestContext[MoveTaskRequest, MoveTaskResponse], /) -> MoveTaskResponse:
@@ -97,6 +107,12 @@ class ProjectsService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def reorder_fields(self, request: ReorderFieldsRequest, ctx: RequestContext[ReorderFieldsRequest, ReorderFieldsResponse], /) -> ReorderFieldsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def delete_status(self, request: DeleteStatusRequest, ctx: RequestContext[DeleteStatusRequest, DeleteStatusResponse], /) -> DeleteStatusResponse:
+        """
+        Removes one option of the status field and moves its tasks in the same transaction.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def create_view(self, request: CreateViewRequest, ctx: RequestContext[CreateViewRequest, CreateViewResponse], /) -> CreateViewResponse:
@@ -468,6 +484,10 @@ class ProjectsServiceClient(ConnectClient):
         headers: Headers | Mapping[str, str] | None = None,
         timeout_ms: int | None = None,
     ) -> ListTasksResponse:
+        """
+        One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+        keeps a copy of it with SyncProjectTasks.
+        """
         return await self.execute_unary(
             request=request,
             method=MethodInfo(
@@ -475,6 +495,29 @@ class ProjectsServiceClient(ConnectClient):
                 service_name="projects.v1.ProjectsService",
                 input=ListTasksRequest,
                 output=ListTasksResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def sync_project_tasks(
+        self,
+        request: SyncProjectTasksRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> SyncProjectTasksResponse:
+        """
+        Every live task of a project once, then only what changed since the caller's last call.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SyncProjectTasks",
+                service_name="projects.v1.ProjectsService",
+                input=SyncProjectTasksRequest,
+                output=SyncProjectTasksResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),
@@ -641,6 +684,29 @@ class ProjectsServiceClient(ConnectClient):
                 service_name="projects.v1.ProjectsService",
                 input=ReorderFieldsRequest,
                 output=ReorderFieldsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def delete_status(
+        self,
+        request: DeleteStatusRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> DeleteStatusResponse:
+        """
+        Removes one option of the status field and moves its tasks in the same transaction.
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteStatus",
+                service_name="projects.v1.ProjectsService",
+                input=DeleteStatusRequest,
+                output=DeleteStatusResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),
@@ -1522,6 +1588,16 @@ class ProjectsServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def list_tasks(self, request: ListTasksRequest, ctx: RequestContext[ListTasksRequest, ListTasksResponse], /) -> ListTasksResponse:
+        """
+        One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+        keeps a copy of it with SyncProjectTasks.
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def sync_project_tasks(self, request: SyncProjectTasksRequest, ctx: RequestContext[SyncProjectTasksRequest, SyncProjectTasksResponse], /) -> SyncProjectTasksResponse:
+        """
+        Every live task of a project once, then only what changed since the caller's last call.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def move_task(self, request: MoveTaskRequest, ctx: RequestContext[MoveTaskRequest, MoveTaskResponse], /) -> MoveTaskResponse:
@@ -1552,6 +1628,12 @@ class ProjectsServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def reorder_fields(self, request: ReorderFieldsRequest, ctx: RequestContext[ReorderFieldsRequest, ReorderFieldsResponse], /) -> ReorderFieldsResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def delete_status(self, request: DeleteStatusRequest, ctx: RequestContext[DeleteStatusRequest, DeleteStatusResponse], /) -> DeleteStatusResponse:
+        """
+        Removes one option of the status field and moves its tasks in the same transaction.
+        """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def create_view(self, request: CreateViewRequest, ctx: RequestContext[CreateViewRequest, CreateViewResponse], /) -> CreateViewResponse:
@@ -1917,6 +1999,10 @@ class ProjectsServiceClientSync(ConnectClientSync):
         headers: Headers | Mapping[str, str] | None = None,
         timeout_ms: int | None = None,
     ) -> ListTasksResponse:
+        """
+        One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+        keeps a copy of it with SyncProjectTasks.
+        """
         return self.execute_unary(
             request=request,
             method=MethodInfo(
@@ -1924,6 +2010,29 @@ class ProjectsServiceClientSync(ConnectClientSync):
                 service_name="projects.v1.ProjectsService",
                 input=ListTasksRequest,
                 output=ListTasksResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def sync_project_tasks(
+        self,
+        request: SyncProjectTasksRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> SyncProjectTasksResponse:
+        """
+        Every live task of a project once, then only what changed since the caller's last call.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SyncProjectTasks",
+                service_name="projects.v1.ProjectsService",
+                input=SyncProjectTasksRequest,
+                output=SyncProjectTasksResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),
@@ -2090,6 +2199,29 @@ class ProjectsServiceClientSync(ConnectClientSync):
                 service_name="projects.v1.ProjectsService",
                 input=ReorderFieldsRequest,
                 output=ReorderFieldsResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def delete_status(
+        self,
+        request: DeleteStatusRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> DeleteStatusResponse:
+        """
+        Removes one option of the status field and moves its tasks in the same transaction.
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="DeleteStatus",
+                service_name="projects.v1.ProjectsService",
+                input=DeleteStatusRequest,
+                output=DeleteStatusResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

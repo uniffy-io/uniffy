@@ -1,6 +1,6 @@
 """Mutation operations for tags and assignments."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -14,7 +14,7 @@ from uniffy.core.cache.operations import (
     cache_delete,
     cache_invalidate_many,
 )
-from uniffy.core.content.references import CONTENT_URN_PREFIX
+from uniffy.core.content.references import CONTENT_URN_PREFIX, parse_urn
 from uniffy.core.errors import (
     ConflictError,
     NotFoundError,
@@ -24,6 +24,11 @@ from uniffy.core.errors import (
 from uniffy.core.models.tags.tag import Tag, TagAssignment
 from uniffy.core.search.indexer import SearchIndexer
 from uniffy.core.types import AccessMode, ContentRole, ContentType
+from uniffy.domains.projects.changes import (
+    projects_changed,
+    projects_using_tag,
+    tagged_task_changed,
+)
 from uniffy.domains.tags.events import (
     EVENT_TAG_ASSIGNMENT_CHANGED,
     EVENT_TAG_CREATED,
@@ -219,6 +224,9 @@ class TagOperations(TagReader):
                 "slug_changed": slug_changed,
             },
         )
+        await projects_changed(
+            organization_id, await projects_using_tag(self.session, organization_id, tag.id)
+        )
         return tag, slug_changed
 
     async def delete(
@@ -229,10 +237,12 @@ class TagOperations(TagReader):
         tag_id: UUID,
     ) -> list[str]:
         """Returns the URNs assigned at delete time so the caller can schedule a search reindex."""
+        await self._lock_tags(organization_id, [tag_id])
         tag = await self._get_by_id(organization_id, tag_id)
         if tag is None:
             raise NotFoundError("Tag", tag_id)
 
+        shown_in = await projects_using_tag(self.session, organization_id, tag_id)
         urns_result = await self.session.execute(
             select(TagAssignment.content_urn).where(TagAssignment.tag_id == tag_id)
         )
@@ -251,6 +261,7 @@ class TagOperations(TagReader):
             EVENT_TAG_DELETED,
             {"tag_id": str(tag_id)},
         )
+        await projects_changed(organization_id, shown_in)
         return urns
 
     async def assign(
@@ -299,6 +310,7 @@ class TagOperations(TagReader):
         new_tag_ids = [tag.id for tag in tags if tag.id not in existing_by_tag]
         merged_tag_ids = [tag.id for tag in tags if tag.id in existing_by_tag]
 
+        await self._mark_used([tag.id for tag in tags], now)
         for tag_id in new_tag_ids:
             self.session.add(
                 TagAssignment(
@@ -316,11 +328,6 @@ class TagOperations(TagReader):
             if source not in assignment.sources:
                 assignment.sources = sorted({*assignment.sources, source})
                 self.session.add(assignment)
-
-        if tags:
-            await self.session.execute(
-                update(Tag).where(Tag.id.in_([t.id for t in tags])).values(last_used_at=now)
-            )
 
         await self.session.commit()
 
@@ -343,6 +350,7 @@ class TagOperations(TagReader):
                 "tag_urns": {str(tid): _tag_urn(tid) for tid in affected_tag_ids},
             },
         )
+        await self._content_tags_changed(organization_id, content_urn)
 
         return rows
 
@@ -427,6 +435,7 @@ class TagOperations(TagReader):
                 "tag_urns": {str(tid): _tag_urn(tid) for tid in affected_id_list},
             },
         )
+        await self._content_tags_changed(organization_id, content_urn)
         return removed_tag_ids
 
     async def unassign_all_for_urn(
@@ -491,6 +500,7 @@ class TagOperations(TagReader):
                 "tag_urns": {str(tag_id): _tag_urn(tag_id) for tag_id in removed_tag_ids},
             },
         )
+        await self._content_tags_changed(staged.organization_id, staged.content_urn)
         return removed_tag_ids
 
     async def replace_manual_tags(
@@ -568,7 +578,8 @@ class TagOperations(TagReader):
             )
 
         now = datetime.now(UTC)
-        affected_tag_ids: set[UUID] = set()
+        affected_tag_ids = {*to_remove, *to_add}
+        await self._mark_used(affected_tag_ids, now)
         removed_tag_ids: list[UUID] = []
         added_tag_ids: list[UUID] = []
 
@@ -581,7 +592,6 @@ class TagOperations(TagReader):
                 self.session.add(row)
             else:
                 rows_to_drop.append(tag_id)
-            affected_tag_ids.add(tag_id)
 
         if rows_to_drop:
             await self.session.execute(
@@ -608,13 +618,7 @@ class TagOperations(TagReader):
             elif SOURCE_MANUAL not in existing.sources:
                 existing.sources = sorted({*existing.sources, SOURCE_MANUAL})
                 self.session.add(existing)
-            affected_tag_ids.add(tag_id)
             added_tag_ids.append(tag_id)
-
-        if affected_tag_ids:
-            await self.session.execute(
-                update(Tag).where(Tag.id.in_(list(affected_tag_ids))).values(last_used_at=now)
-            )
 
         return StagedManualTagReplacement(
             organization_id=organization_id,
@@ -650,6 +654,7 @@ class TagOperations(TagReader):
                 "tag_urns": {str(tid): _tag_urn(tid) for tid in affected_id_list},
             },
         )
+        await self._content_tags_changed(staged.organization_id, staged.content_urn)
 
         return await self._fetch_assignments(staged.content_urn, None)
 
@@ -676,6 +681,7 @@ class TagOperations(TagReader):
         if source_tag_id == target_tag_id:
             raise ValidationError("source_tag_id", "Cannot merge tag into itself")
 
+        await self._lock_tags(organization_id, [source_tag_id, target_tag_id])
         source = await self._get_by_id(organization_id, source_tag_id)
         if source is None:
             raise NotFoundError("Tag", source_tag_id)
@@ -704,6 +710,7 @@ class TagOperations(TagReader):
             },
         ).returning(TagAssignment.__table__.c.content_urn)
 
+        shown_in = await projects_using_tag(self.session, organization_id, source_tag_id)
         moved_rows = (await self.session.execute(upsert)).all()
         moved_count = len(moved_rows)
 
@@ -742,6 +749,7 @@ class TagOperations(TagReader):
                 "moved_urn_count": moved_count,
             },
         )
+        await projects_changed(organization_id, shown_in)
 
         if moved_count:
             logger.info(
@@ -752,6 +760,28 @@ class TagOperations(TagReader):
                 component=LOGGER_COMPONENT,
             )
         return target
+
+    async def _lock_tags(self, organization_id: UUID, tag_ids: list[UUID]) -> None:
+        """Changing a tag or its assignments also marks the tagged tasks. Every path takes the tag
+        rows before the task rows, so two of them cannot wait on each other.
+        """
+        await self.session.execute(
+            select(Tag.id)
+            .where(Tag.id.in_(tag_ids), Tag.organization_id == organization_id)
+            .order_by(Tag.id)
+            .with_for_update()
+        )
+
+    async def _mark_used(self, tag_ids: Collection[UUID], now: datetime) -> None:
+        """Runs before the assignments change, which keeps the lock order of ``_lock_tags``."""
+        await self.session.execute(
+            update(Tag).where(Tag.id.in_(list(tag_ids))).values(last_used_at=now)
+        )
+
+    async def _content_tags_changed(self, organization_id: UUID, content_urn: str) -> None:
+        target = parse_urn(content_urn)
+        if target is not None and target[0] is ContentType.TASK:
+            await tagged_task_changed(self.session, organization_id, target[1])
 
     async def _index_tag_entity(
         self,

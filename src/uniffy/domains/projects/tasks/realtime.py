@@ -15,6 +15,7 @@ from uniffy.core.realtime.metrics import REALTIME_BLANK_CONTENT_OVERWRITES_TOTAL
 from uniffy.core.search import SearchIndexer
 from uniffy.core.types import ContentType
 from uniffy.domains.files.attachments.inline import stage_inline_reconciliation
+from uniffy.domains.projects.changes import tasks_changed
 from uniffy.domains.projects.queries import extract_urns_from_content
 from uniffy.domains.projects.tasks.content import TaskContentOperations
 from uniffy.domains.projects.tasks.notifications import TaskNotifications
@@ -109,8 +110,14 @@ class TaskRealtimePersistence:
                     task, actor_id or project.owner_id, old_refs, task.outgoing_references
                 )
 
+        # Project views show a task's references but not its text, and typing saves every few
+        # seconds, so only a changed reference is worth waking every open client for.
+        references_changed = (old_refs or []) != (references or [])
+
         async def after_commit() -> None:
             await self.after_projection(organization_id, task_id)
+            if references_changed:
+                await tasks_changed(organization_id, task.project_id)
 
         return task, after_commit
 

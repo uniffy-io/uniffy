@@ -14,6 +14,7 @@ from uniffy.tests.integration.internal.migrations.test_migration_run import (
     ("before", "revision", "index"),
     [
         ("146", "147", "ix_chat_threads_root_sender_id"),
+        ("147", "148", "ix_projects_tasks_project_change"),
     ],
 )
 async def test_a_stopped_build_resumes(

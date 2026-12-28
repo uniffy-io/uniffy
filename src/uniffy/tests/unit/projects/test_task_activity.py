@@ -33,6 +33,7 @@ _SYSTEM_COLUMNS = {
     "created_at",
     "updated_at",
     "deleted_at",
+    "change_xid",
 }
 # Proto request fields whose update argument carries another name.
 _REQUEST_TO_ARGUMENT = {"blocked_by": "blocked_by_task_ids"}

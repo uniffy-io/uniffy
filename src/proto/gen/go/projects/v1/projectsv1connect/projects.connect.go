@@ -62,6 +62,9 @@ const (
 	// ProjectsServiceListTasksProcedure is the fully-qualified name of the ProjectsService's ListTasks
 	// RPC.
 	ProjectsServiceListTasksProcedure = "/projects.v1.ProjectsService/ListTasks"
+	// ProjectsServiceSyncProjectTasksProcedure is the fully-qualified name of the ProjectsService's
+	// SyncProjectTasks RPC.
+	ProjectsServiceSyncProjectTasksProcedure = "/projects.v1.ProjectsService/SyncProjectTasks"
 	// ProjectsServiceMoveTaskProcedure is the fully-qualified name of the ProjectsService's MoveTask
 	// RPC.
 	ProjectsServiceMoveTaskProcedure = "/projects.v1.ProjectsService/MoveTask"
@@ -86,6 +89,9 @@ const (
 	// ProjectsServiceReorderFieldsProcedure is the fully-qualified name of the ProjectsService's
 	// ReorderFields RPC.
 	ProjectsServiceReorderFieldsProcedure = "/projects.v1.ProjectsService/ReorderFields"
+	// ProjectsServiceDeleteStatusProcedure is the fully-qualified name of the ProjectsService's
+	// DeleteStatus RPC.
+	ProjectsServiceDeleteStatusProcedure = "/projects.v1.ProjectsService/DeleteStatus"
 	// ProjectsServiceCreateViewProcedure is the fully-qualified name of the ProjectsService's
 	// CreateView RPC.
 	ProjectsServiceCreateViewProcedure = "/projects.v1.ProjectsService/CreateView"
@@ -224,7 +230,11 @@ type ProjectsServiceClient interface {
 	GetTask(context.Context, *connect.Request[v1.GetTaskRequest]) (*connect.Response[v1.GetTaskResponse], error)
 	UpdateTask(context.Context, *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error)
 	DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error)
+	// One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+	// keeps a copy of it with SyncProjectTasks.
 	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
+	// Every live task of a project once, then only what changed since the caller's last call.
+	SyncProjectTasks(context.Context, *connect.Request[v1.SyncProjectTasksRequest]) (*connect.Response[v1.SyncProjectTasksResponse], error)
 	MoveTask(context.Context, *connect.Request[v1.MoveTaskRequest]) (*connect.Response[v1.MoveTaskResponse], error)
 	BulkUpdateTasks(context.Context, *connect.Request[v1.BulkUpdateTasksRequest]) (*connect.Response[v1.BulkUpdateTasksResponse], error)
 	DeleteTasks(context.Context, *connect.Request[v1.DeleteTasksRequest]) (*connect.Response[v1.DeleteTasksResponse], error)
@@ -235,6 +245,8 @@ type ProjectsServiceClient interface {
 	UpdateField(context.Context, *connect.Request[v1.UpdateFieldRequest]) (*connect.Response[v1.UpdateFieldResponse], error)
 	DeleteField(context.Context, *connect.Request[v1.DeleteFieldRequest]) (*connect.Response[v1.DeleteFieldResponse], error)
 	ReorderFields(context.Context, *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error)
+	// Removes one option of the status field and moves its tasks in the same transaction.
+	DeleteStatus(context.Context, *connect.Request[v1.DeleteStatusRequest]) (*connect.Response[v1.DeleteStatusResponse], error)
 	// ----- View Configs -----
 	CreateView(context.Context, *connect.Request[v1.CreateViewRequest]) (*connect.Response[v1.CreateViewResponse], error)
 	UpdateView(context.Context, *connect.Request[v1.UpdateViewRequest]) (*connect.Response[v1.UpdateViewResponse], error)
@@ -356,6 +368,12 @@ func NewProjectsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(projectsServiceMethods.ByName("ListTasks")),
 			connect.WithClientOptions(opts...),
 		),
+		syncProjectTasks: connect.NewClient[v1.SyncProjectTasksRequest, v1.SyncProjectTasksResponse](
+			httpClient,
+			baseURL+ProjectsServiceSyncProjectTasksProcedure,
+			connect.WithSchema(projectsServiceMethods.ByName("SyncProjectTasks")),
+			connect.WithClientOptions(opts...),
+		),
 		moveTask: connect.NewClient[v1.MoveTaskRequest, v1.MoveTaskResponse](
 			httpClient,
 			baseURL+ProjectsServiceMoveTaskProcedure,
@@ -402,6 +420,12 @@ func NewProjectsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+ProjectsServiceReorderFieldsProcedure,
 			connect.WithSchema(projectsServiceMethods.ByName("ReorderFields")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteStatus: connect.NewClient[v1.DeleteStatusRequest, v1.DeleteStatusResponse](
+			httpClient,
+			baseURL+ProjectsServiceDeleteStatusProcedure,
+			connect.WithSchema(projectsServiceMethods.ByName("DeleteStatus")),
 			connect.WithClientOptions(opts...),
 		),
 		createView: connect.NewClient[v1.CreateViewRequest, v1.CreateViewResponse](
@@ -665,6 +689,7 @@ type projectsServiceClient struct {
 	updateTask                *connect.Client[v1.UpdateTaskRequest, v1.UpdateTaskResponse]
 	deleteTask                *connect.Client[v1.DeleteTaskRequest, v1.DeleteTaskResponse]
 	listTasks                 *connect.Client[v1.ListTasksRequest, v1.ListTasksResponse]
+	syncProjectTasks          *connect.Client[v1.SyncProjectTasksRequest, v1.SyncProjectTasksResponse]
 	moveTask                  *connect.Client[v1.MoveTaskRequest, v1.MoveTaskResponse]
 	bulkUpdateTasks           *connect.Client[v1.BulkUpdateTasksRequest, v1.BulkUpdateTasksResponse]
 	deleteTasks               *connect.Client[v1.DeleteTasksRequest, v1.DeleteTasksResponse]
@@ -673,6 +698,7 @@ type projectsServiceClient struct {
 	updateField               *connect.Client[v1.UpdateFieldRequest, v1.UpdateFieldResponse]
 	deleteField               *connect.Client[v1.DeleteFieldRequest, v1.DeleteFieldResponse]
 	reorderFields             *connect.Client[v1.ReorderFieldsRequest, v1.ReorderFieldsResponse]
+	deleteStatus              *connect.Client[v1.DeleteStatusRequest, v1.DeleteStatusResponse]
 	createView                *connect.Client[v1.CreateViewRequest, v1.CreateViewResponse]
 	updateView                *connect.Client[v1.UpdateViewRequest, v1.UpdateViewResponse]
 	deleteView                *connect.Client[v1.DeleteViewRequest, v1.DeleteViewResponse]
@@ -766,6 +792,11 @@ func (c *projectsServiceClient) ListTasks(ctx context.Context, req *connect.Requ
 	return c.listTasks.CallUnary(ctx, req)
 }
 
+// SyncProjectTasks calls projects.v1.ProjectsService.SyncProjectTasks.
+func (c *projectsServiceClient) SyncProjectTasks(ctx context.Context, req *connect.Request[v1.SyncProjectTasksRequest]) (*connect.Response[v1.SyncProjectTasksResponse], error) {
+	return c.syncProjectTasks.CallUnary(ctx, req)
+}
+
 // MoveTask calls projects.v1.ProjectsService.MoveTask.
 func (c *projectsServiceClient) MoveTask(ctx context.Context, req *connect.Request[v1.MoveTaskRequest]) (*connect.Response[v1.MoveTaskResponse], error) {
 	return c.moveTask.CallUnary(ctx, req)
@@ -804,6 +835,11 @@ func (c *projectsServiceClient) DeleteField(ctx context.Context, req *connect.Re
 // ReorderFields calls projects.v1.ProjectsService.ReorderFields.
 func (c *projectsServiceClient) ReorderFields(ctx context.Context, req *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error) {
 	return c.reorderFields.CallUnary(ctx, req)
+}
+
+// DeleteStatus calls projects.v1.ProjectsService.DeleteStatus.
+func (c *projectsServiceClient) DeleteStatus(ctx context.Context, req *connect.Request[v1.DeleteStatusRequest]) (*connect.Response[v1.DeleteStatusResponse], error) {
+	return c.deleteStatus.CallUnary(ctx, req)
 }
 
 // CreateView calls projects.v1.ProjectsService.CreateView.
@@ -1024,7 +1060,11 @@ type ProjectsServiceHandler interface {
 	GetTask(context.Context, *connect.Request[v1.GetTaskRequest]) (*connect.Response[v1.GetTaskResponse], error)
 	UpdateTask(context.Context, *connect.Request[v1.UpdateTaskRequest]) (*connect.Response[v1.UpdateTaskResponse], error)
 	DeleteTask(context.Context, *connect.Request[v1.DeleteTaskRequest]) (*connect.Response[v1.DeleteTaskResponse], error)
+	// One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+	// keeps a copy of it with SyncProjectTasks.
 	ListTasks(context.Context, *connect.Request[v1.ListTasksRequest]) (*connect.Response[v1.ListTasksResponse], error)
+	// Every live task of a project once, then only what changed since the caller's last call.
+	SyncProjectTasks(context.Context, *connect.Request[v1.SyncProjectTasksRequest]) (*connect.Response[v1.SyncProjectTasksResponse], error)
 	MoveTask(context.Context, *connect.Request[v1.MoveTaskRequest]) (*connect.Response[v1.MoveTaskResponse], error)
 	BulkUpdateTasks(context.Context, *connect.Request[v1.BulkUpdateTasksRequest]) (*connect.Response[v1.BulkUpdateTasksResponse], error)
 	DeleteTasks(context.Context, *connect.Request[v1.DeleteTasksRequest]) (*connect.Response[v1.DeleteTasksResponse], error)
@@ -1035,6 +1075,8 @@ type ProjectsServiceHandler interface {
 	UpdateField(context.Context, *connect.Request[v1.UpdateFieldRequest]) (*connect.Response[v1.UpdateFieldResponse], error)
 	DeleteField(context.Context, *connect.Request[v1.DeleteFieldRequest]) (*connect.Response[v1.DeleteFieldResponse], error)
 	ReorderFields(context.Context, *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error)
+	// Removes one option of the status field and moves its tasks in the same transaction.
+	DeleteStatus(context.Context, *connect.Request[v1.DeleteStatusRequest]) (*connect.Response[v1.DeleteStatusResponse], error)
 	// ----- View Configs -----
 	CreateView(context.Context, *connect.Request[v1.CreateViewRequest]) (*connect.Response[v1.CreateViewResponse], error)
 	UpdateView(context.Context, *connect.Request[v1.UpdateViewRequest]) (*connect.Response[v1.UpdateViewResponse], error)
@@ -1152,6 +1194,12 @@ func NewProjectsServiceHandler(svc ProjectsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(projectsServiceMethods.ByName("ListTasks")),
 		connect.WithHandlerOptions(opts...),
 	)
+	projectsServiceSyncProjectTasksHandler := connect.NewUnaryHandler(
+		ProjectsServiceSyncProjectTasksProcedure,
+		svc.SyncProjectTasks,
+		connect.WithSchema(projectsServiceMethods.ByName("SyncProjectTasks")),
+		connect.WithHandlerOptions(opts...),
+	)
 	projectsServiceMoveTaskHandler := connect.NewUnaryHandler(
 		ProjectsServiceMoveTaskProcedure,
 		svc.MoveTask,
@@ -1198,6 +1246,12 @@ func NewProjectsServiceHandler(svc ProjectsServiceHandler, opts ...connect.Handl
 		ProjectsServiceReorderFieldsProcedure,
 		svc.ReorderFields,
 		connect.WithSchema(projectsServiceMethods.ByName("ReorderFields")),
+		connect.WithHandlerOptions(opts...),
+	)
+	projectsServiceDeleteStatusHandler := connect.NewUnaryHandler(
+		ProjectsServiceDeleteStatusProcedure,
+		svc.DeleteStatus,
+		connect.WithSchema(projectsServiceMethods.ByName("DeleteStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
 	projectsServiceCreateViewHandler := connect.NewUnaryHandler(
@@ -1468,6 +1522,8 @@ func NewProjectsServiceHandler(svc ProjectsServiceHandler, opts ...connect.Handl
 			projectsServiceDeleteTaskHandler.ServeHTTP(w, r)
 		case ProjectsServiceListTasksProcedure:
 			projectsServiceListTasksHandler.ServeHTTP(w, r)
+		case ProjectsServiceSyncProjectTasksProcedure:
+			projectsServiceSyncProjectTasksHandler.ServeHTTP(w, r)
 		case ProjectsServiceMoveTaskProcedure:
 			projectsServiceMoveTaskHandler.ServeHTTP(w, r)
 		case ProjectsServiceBulkUpdateTasksProcedure:
@@ -1484,6 +1540,8 @@ func NewProjectsServiceHandler(svc ProjectsServiceHandler, opts ...connect.Handl
 			projectsServiceDeleteFieldHandler.ServeHTTP(w, r)
 		case ProjectsServiceReorderFieldsProcedure:
 			projectsServiceReorderFieldsHandler.ServeHTTP(w, r)
+		case ProjectsServiceDeleteStatusProcedure:
+			projectsServiceDeleteStatusHandler.ServeHTTP(w, r)
 		case ProjectsServiceCreateViewProcedure:
 			projectsServiceCreateViewHandler.ServeHTTP(w, r)
 		case ProjectsServiceUpdateViewProcedure:
@@ -1615,6 +1673,10 @@ func (UnimplementedProjectsServiceHandler) ListTasks(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("projects.v1.ProjectsService.ListTasks is not implemented"))
 }
 
+func (UnimplementedProjectsServiceHandler) SyncProjectTasks(context.Context, *connect.Request[v1.SyncProjectTasksRequest]) (*connect.Response[v1.SyncProjectTasksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("projects.v1.ProjectsService.SyncProjectTasks is not implemented"))
+}
+
 func (UnimplementedProjectsServiceHandler) MoveTask(context.Context, *connect.Request[v1.MoveTaskRequest]) (*connect.Response[v1.MoveTaskResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("projects.v1.ProjectsService.MoveTask is not implemented"))
 }
@@ -1645,6 +1707,10 @@ func (UnimplementedProjectsServiceHandler) DeleteField(context.Context, *connect
 
 func (UnimplementedProjectsServiceHandler) ReorderFields(context.Context, *connect.Request[v1.ReorderFieldsRequest]) (*connect.Response[v1.ReorderFieldsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("projects.v1.ProjectsService.ReorderFields is not implemented"))
+}
+
+func (UnimplementedProjectsServiceHandler) DeleteStatus(context.Context, *connect.Request[v1.DeleteStatusRequest]) (*connect.Response[v1.DeleteStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("projects.v1.ProjectsService.DeleteStatus is not implemented"))
 }
 
 func (UnimplementedProjectsServiceHandler) CreateView(context.Context, *connect.Request[v1.CreateViewRequest]) (*connect.Response[v1.CreateViewResponse], error) {

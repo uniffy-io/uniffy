@@ -45,6 +45,7 @@ from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType,
 from uniffy.domains.projects.export.operations import ProjectExportOperations
 from uniffy.domains.projects.export.plan import ExportRequest
 from uniffy.domains.projects.operations import ProjectViewOperations
+from uniffy.domains.projects.tasks.listing import TaskListing
 from uniffy.domains.projects.tasks.reader import TaskReader
 from uniffy.domains.projects.tasks.validation import TaskValidator
 from uniffy.infrastructure.database import open_session
@@ -204,16 +205,14 @@ async def seeded(session, env):
 
 async def _list(session, env, seeded, **kwargs) -> list[str]:
     zone = kwargs.pop("time_zone", CONTEXT["time_zone"])
-    tasks, total = await TaskReader(session).list_tasks(
-        user_id=kwargs.pop("user_id", env.admin_id),
-        organization_id=env.org_id,
-        project_id=seeded.project_id,
-        time_zone=zone,
+    page = await TaskReader(session).list_page(
+        kwargs.pop("user_id", env.admin_id),
+        env.org_id,
+        TaskListing(seeded.project_id, time_zone=zone, **kwargs),
         now=noon_of_today(zone),
-        **kwargs,
     )
-    assert total == len(tasks)
-    return [seeded.names[task.id] for task in tasks]
+    assert page.total_count == len(page.tasks) and page.next_cursor is None
+    return [seeded.names[task.id] for task in page.tasks]
 
 
 async def test_every_filter_case_keeps_what_the_web_keeps(session, env, seeded) -> None:
@@ -317,6 +316,35 @@ async def test_every_sort_case_orders_as_the_web_does(session, env, seeded) -> N
         ordered = await _list(session, env, seeded, sort=sort_keys(case, seeded.ids))
         if ordered != case["expected"]:
             mismatches[case["name"]] = ordered
+    assert mismatches == {}
+
+
+async def test_every_sort_case_keeps_its_order_across_pages(session, env, seeded) -> None:
+    """One task per page, so every pair of neighbours, empty values included, crosses a cursor."""
+    reader = TaskReader(session)
+    mismatches = {}
+    for case in CASES["sorts"]:
+        listing = TaskListing(
+            seeded.project_id,
+            sort=sort_keys(case, seeded.ids),
+            time_zone=CONTEXT["time_zone"],
+        )
+        walked, cursor = [], None
+        while len(walked) <= len(CASES["tasks"]):
+            page = await reader.list_page(
+                env.admin_id,
+                env.org_id,
+                listing,
+                cursor=cursor,
+                limit=1,
+                now=noon_of_today(CONTEXT["time_zone"]),
+            )
+            walked += [seeded.names[task.id] for task in page.tasks]
+            cursor = page.next_cursor
+            if cursor is None:
+                break
+        if walked != case["expected"]:
+            mismatches[case["name"]] = walked
     assert mismatches == {}
 
 
@@ -585,14 +613,10 @@ async def _exported(env, seeded, **kwargs) -> list[str]:
 
 async def _listed_now(session, env, seeded, **kwargs) -> list[str]:
     """The table's rows for the same clock the export runs on."""
-    tasks, _ = await TaskReader(session).list_tasks(
-        user_id=env.admin_id,
-        organization_id=env.org_id,
-        project_id=seeded.project_id,
-        page_size=1000,
-        **kwargs,
+    page = await TaskReader(session).list_page(
+        env.admin_id, env.org_id, TaskListing(seeded.project_id, **kwargs)
     )
-    return [seeded.names[task.id] for task in tasks]
+    return [seeded.names[task.id] for task in page.tasks]
 
 
 async def test_every_filter_and_sort_case_exports_the_rows_the_table_lists(

@@ -19,7 +19,6 @@ from uniffy_proto.notifications.v1.notifications_pb import (
     BulkDeleteNotificationsResponse,
     BulkMarkAsReadRequest,
     BulkMarkAsReadResponse,
-    ContentAccessChangedPayload,
     DailyNotificationStat,
     DeleteNotificationRequest,
     DeleteNotificationResponse,
@@ -62,7 +61,7 @@ from uniffy.core.events.realtime import NotificationPayloadType
 from uniffy.core.models.login.user import User
 from uniffy.core.realtime.reauth import REAUTH_INTERVAL_SECONDS
 from uniffy.core.streaming.disconnect import get_disconnect_event
-from uniffy.domains.notifications.content import project_content_change
+from uniffy.domains.notifications.content import project_access_change, project_content_change
 from uniffy.domains.notifications.converters import (
     notification_to_proto,
     notification_type_from_proto,
@@ -661,15 +660,17 @@ class NotificationsHandlers:
                         continue
 
                     if payload.get("_type") == NotificationPayloadType.CONTENT_ACCESS_CHANGED:
-                        yield StreamNotificationsResponse(
-                            event_type=StreamNotificationsResponse.EventType.CONTENT_ACCESS_CHANGED,
-                            content_access_changed=ContentAccessChangedPayload(
-                                content_type=payload.get("content_type", 0),
-                                content_id=payload.get("content_id", ""),
-                                action=payload.get("action", ""),
-                            ),
+                        access_change = await project_access_change(
+                            payload, user_id, organization_id, open_session
                         )
-                        last_send = now
+                        if access_change is not None:
+                            yield StreamNotificationsResponse(
+                                event_type=(
+                                    StreamNotificationsResponse.EventType.CONTENT_ACCESS_CHANGED
+                                ),
+                                content_access_changed=access_change,
+                            )
+                            last_send = now
                         continue
 
                     if payload.get("_type") == NotificationPayloadType.ACCESS_REQUEST_CHANGED:

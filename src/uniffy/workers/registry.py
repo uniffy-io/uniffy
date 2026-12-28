@@ -297,6 +297,7 @@ from uniffy.domains.projects.jobs.contracts import (
     PAUSE_OVERRUN_TIMERS_SCHEDULE,
     PROJECT_JOB_REFS,
     PROJECT_SCHEDULED_JOB_REFS,
+    PRUNE_TASK_REMOVALS_SCHEDULE,
     REFRESH_PROJECT_SEARCH_ACL,
     TIMESHEET_PERIODS_SCHEDULE,
 )
@@ -304,6 +305,7 @@ from uniffy.domains.projects.jobs.jobs import (
     check_task_due_dates,
     flush_project_search_acl_refreshes,
     pause_overrun_timers,
+    prune_task_removals,
     refresh_project_search_acl,
     run_timesheet_periods,
 )
@@ -702,6 +704,7 @@ CORE_SCHEDULED_REGISTRATIONS = (
         minute=(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55),
     ),
     _bind_schedule(TIMESHEET_PERIODS_SCHEDULE, run_timesheet_periods, minute=(7,)),
+    _bind_schedule(PRUNE_TASK_REMOVALS_SCHEDULE, prune_task_removals, hour=3, minute=40),
     _bind_schedule(
         FLUSH_CALENDAR_SEARCH_ACL_REFRESHES_SCHEDULE,
         flush_calendar_search_acl_refreshes,

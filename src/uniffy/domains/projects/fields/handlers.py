@@ -10,6 +10,8 @@ from uniffy_proto.projects.v1.projects_pb import (
     CreateFieldResponse,
     DeleteFieldRequest,
     DeleteFieldResponse,
+    DeleteStatusRequest,
+    DeleteStatusResponse,
     ReorderFieldsRequest,
     ReorderFieldsResponse,
     UpdateFieldRequest,
@@ -18,11 +20,14 @@ from uniffy_proto.projects.v1.projects_pb import (
 
 from uniffy.core.auth.principal import current_user_id
 from uniffy.core.json_codec import JSONDecodeError, loads
+from uniffy.core.realtime.buffer import UpdateBuffer
+from uniffy.core.search import SearchIndexer
 from uniffy.domains.projects.converters import field_to_proto, field_type_from_proto
 from uniffy.domains.projects.fields.operations import (
     DEFAULT_CUSTOM_FIELD_SORT_ORDER,
     ProjectFieldOperations,
 )
+from uniffy.domains.projects.fields.status_deletion import StatusDeletionOperations
 from uniffy.domains.projects.rpc import map_domain_error, parse_uuid
 from uniffy.infrastructure.database import open_session
 
@@ -35,6 +40,9 @@ def _parse_config(raw: str) -> dict[str, Any] | None:
 
 
 class FieldHandlers:
+    search_indexer: SearchIndexer
+    buffer: UpdateBuffer
+
     async def create_field(
         self,
         request: CreateFieldRequest,
@@ -136,3 +144,32 @@ class FieldHandlers:
             raise
         except Exception as exc:
             raise map_domain_error("reorder_fields", exc) from exc
+
+    async def delete_status(
+        self,
+        request: DeleteStatusRequest,
+        ctx: RequestContext,
+    ) -> DeleteStatusResponse:
+        user_id = current_user_id()
+        organization_id = parse_uuid(request.organization_id, "organization_id")
+        project_id = parse_uuid(request.project_id, "project_id")
+
+        try:
+            async with open_session() as session:
+                deletion = await StatusDeletionOperations(
+                    session, self.search_indexer, self.buffer
+                ).delete(
+                    user_id,
+                    organization_id,
+                    project_id,
+                    request.status_id,
+                    move_to=request.move_to_status_id or None,
+                )
+                return DeleteStatusResponse(
+                    field=field_to_proto(deletion.field),
+                    moved_task_count=deletion.moved_task_count,
+                )
+        except ConnectError:
+            raise
+        except Exception as exc:
+            raise map_domain_error("delete_status", exc) from exc
