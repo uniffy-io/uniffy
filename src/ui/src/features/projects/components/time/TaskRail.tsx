@@ -10,8 +10,8 @@ import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
 import { useTaskSearch } from "@/features/projects/hooks/useTaskSearch";
 import type { Worklog } from "@/features/projects/types/time";
 import { useAssignedTasks } from "@/features/projects/hooks/useAssignedTasks";
-import { selectTaskListLoadedIds } from "@/features/projects/store/projectsSlice";
-import { fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { selectTasksComplete } from "@/features/projects/store/projectsSlice";
+import { fetchOpenTasks } from "@/features/projects/store/projectsThunks";
 import { useTaskMetric } from "@/features/dashboard/hooks/useTaskMetric";
 import type { WidgetFilters } from "@/features/dashboard/types";
 import { selectWeekEvents, selectWeekWorklogs } from "@/features/projects/store/timeSlice";
@@ -181,15 +181,15 @@ export function TaskRail({
     RECENT_TASK_ROWS,
   ).data;
 
-  // Meetings land on the internal project's tasks, so that one project's first page loads.
-  const loadedIds = useAppSelector(selectTaskListLoadedIds);
+  // Meetings land on an open task of the internal project, so one page of those is enough.
+  const pinnedLoaded = useAppSelector(selectTasksComplete(pinnedProjectId ?? ""));
   const requestedPinned = useRef<string | null>(null);
   useEffect(() => {
-    if (!pinnedProjectId || loadedIds[pinnedProjectId]) return;
+    if (!pinnedProjectId || pinnedLoaded) return;
     if (requestedPinned.current === pinnedProjectId) return;
     requestedPinned.current = pinnedProjectId;
-    void dispatch(fetchProjectTasks({ projectId: pinnedProjectId, firstPageOnly: true }));
-  }, [dispatch, pinnedProjectId, loadedIds]);
+    void dispatch(fetchOpenTasks(pinnedProjectId));
+  }, [dispatch, pinnedProjectId, pinnedLoaded]);
 
   // What the person logged lately is the best guess at what they will log next.
   const today = effectiveDayKey(new Date());

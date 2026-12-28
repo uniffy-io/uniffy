@@ -99,6 +99,22 @@ React Native's Android fetch has no native timeouts, so an RPC without a deadlin
 - **Cancellable or retried calls accept `options?: { signal?: AbortSignal }`** in the api method and thread it to the client, so hooks can abort in-flight work (see the upload pipeline).
 - **Connectivity and focus are already wired** (`core/api/connectivity.ts` feeds TanStack's `focusManager`/`onlineManager`). New query hooks get foreground refetch for free; do not add per-screen AppState refetch listeners.
 
+### Project tasks
+
+`useProjectTasks` holds one copy of a project in the query cache and keeps it equal to the server
+through `SyncProjectTasks` (`taskSetSync.ts`, server side in `backend.md`). It lives in memory only.
+
+- The tasks sit under `taskSetKey` and are only changed in place through `taskSet.ts`. The query under
+  `taskSyncKey` reads the feed. Never invalidate or refetch the first; call `requestTaskSync` after a
+  write.
+- An optimistic change goes through `editTaskSet`, which keeps it apart from the server's rows until
+  the answer settles it. Do not patch the cached tasks.
+- `tasks` stays empty until every task is in, so check `complete` before showing a count or an empty
+  state.
+- `viewFilter.ts` and `viewSort.ts` evaluate a view on the phone. They, the web evaluator and the
+  server's SQL are held to `src/proto/tests/fixtures/view_filter_cases.json`; a new operator or field
+  starts with a case there.
+
 ## Cross-cutting placement
 
 Concerns used across many domains do not belong to any one feature:

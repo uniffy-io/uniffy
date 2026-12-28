@@ -33,7 +33,6 @@ import {
   useProjectShade,
   useTask,
   useProjectSprints,
-  useProjectTasks,
 } from "@features/projects/useProjects";
 import { useCreateTask, useUpdateTask } from "@features/projects/useProjectMutations";
 import { descriptionPatch } from "@shared/lib/descriptionPatch";
@@ -67,9 +66,7 @@ export function CreateTaskScreen() {
 
   const sprintsQuery = useProjectSprints(projectId);
   const sprints = sprintsQuery.data ?? [];
-  // Only needed to resolve the parent's type for the hierarchy hint; the list
-  // is already cached by whichever project screen got here.
-  const allProjectTasks = useProjectTasks(projectId).data ?? [];
+  const parentQuery = useTask(task?.parentId);
 
   const statusOptions = project ? getStatusOptions(project) : [];
   const priorityOptions = project ? getPriorityOptions(project) : [];
@@ -144,9 +141,7 @@ export function CreateTaskScreen() {
   const typeConfig = getTaskTypeConfig(taskType);
   const TypeIcon = typeConfig.Icon;
   const selectedSprint = sprints.find((s) => s.id === sprintId);
-  const parentType = task?.parentId
-    ? (allProjectTasks.find((t) => t.id === task.parentId)?.taskType ?? null)
-    : null;
+  const parentType = task?.parentId ? (parentQuery.data?.taskType ?? null) : null;
   const hierarchyWarning = getHierarchyRuleViolation(taskType, parentType);
 
   function handleSave() {

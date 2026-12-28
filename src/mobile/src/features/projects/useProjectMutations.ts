@@ -10,15 +10,22 @@ import {
 } from "@features/projects/projectViewsCache";
 import { projectsApi } from "@features/projects/projectsApi";
 import { ViewVisibility } from "@uniffy/proto/projects/v1/projects_pb";
-import type { ViewDefinition } from "@uniffy/proto/projects/v1/projects_pb";
+import type {
+  MoveTaskResponse,
+  UpdateTaskResponse,
+  ViewDefinition,
+} from "@uniffy/proto/projects/v1/projects_pb";
 import {
   getStatusOptions,
+  taskToPlain,
   viewToPlain,
   visibilityStringToProto,
 } from "@features/projects/projectsSerializer";
 import type { SerializedProject, SerializedTask } from "@features/projects/projectsSerializer";
 import { isCompletedStatus } from "@features/projects/statusSemantics";
 import type { TaskMove } from "@features/projects/taskOrdering";
+import type { TaskSet } from "@features/projects/taskSet";
+import { editTaskSet, requestTaskSync, taskSetKey } from "@features/projects/taskSetSync";
 import type { GroupDrop } from "@features/projects/taskGrouping";
 
 export function useCreateProject() {
@@ -135,7 +142,7 @@ export function useCreateTask() {
         tagIds: args.tagIds ?? [],
       }),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, variables.projectId] });
+      requestTaskSync(queryClient, organizationId, variables.projectId);
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (error) => {
@@ -194,7 +201,7 @@ export function useUpdateTask() {
         recurrenceRule: args.recurrenceRule !== undefined ? (args.recurrenceRule ?? "") : undefined,
       }),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, variables.projectId] });
+      requestTaskSync(queryClient, organizationId, variables.projectId);
       queryClient.invalidateQueries({ queryKey: ["task", organizationId, variables.taskId] });
       queryClient.invalidateQueries({ queryKey: ["task-activities", organizationId] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
@@ -217,7 +224,7 @@ export function useDeleteTask() {
         permanent: false,
       }),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, variables.projectId] });
+      requestTaskSync(queryClient, organizationId, variables.projectId);
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (error) => {
@@ -248,6 +255,28 @@ export function useUpdateField() {
   });
 }
 
+/** The server moves the status's tasks and removes it in one step, so neither happens alone. */
+export function useDeleteStatus() {
+  const { organizationId } = useAuth();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (args: { projectId: string; statusId: string; moveToStatusId?: string }) =>
+      projectsApi.deleteStatus({ organizationId: organizationId!, ...args }),
+    onSuccess: (_data, { projectId }) => {
+      requestTaskSync(queryClient, organizationId, projectId);
+      queryClient.invalidateQueries({ queryKey: ["project", organizationId, projectId] });
+      queryClient.invalidateQueries({
+        queryKey: ["status-task-counts", organizationId, projectId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+    onError: (error) => {
+      Alert.alert("Could not delete status", serverMessage(error, "The status was not deleted"));
+    },
+  });
+}
+
 export function useBulkUpdateTasks() {
   const { organizationId } = useAuth();
   const queryClient = useQueryClient();
@@ -270,7 +299,7 @@ export function useBulkUpdateTasks() {
         assigneeIds: args.assigneeIds,
       }),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, variables.projectId] });
+      requestTaskSync(queryClient, organizationId, variables.projectId);
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (error) => {
@@ -291,7 +320,7 @@ export function useDeleteTasks() {
         permanent: false,
       }),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, variables.projectId] });
+      requestTaskSync(queryClient, organizationId, variables.projectId);
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (error) => {
@@ -328,6 +357,11 @@ export function serverMessage(error: unknown, fallback: string): string {
   return raw.match(/Validation error on '[^']+': (.+)/)?.[1] ?? raw;
 }
 
+/** The rows an edit wrote. A completed subtask moves its parent, a recurring task spawns the next. */
+function writtenTasks({ task, updatedParent }: MoveTaskResponse | UpdateTaskResponse) {
+  return [task, updatedParent].flatMap((row) => (row ? taskToPlain(row) : []));
+}
+
 function moveErrorMessage(error: unknown): string {
   if (error instanceof ConnectError) {
     if (error.code === Code.PermissionDenied) {
@@ -352,7 +386,7 @@ export function useMoveTasks() {
       // together rather than in sequence: a 200-task respace over LTE is 200
       // round trips, and a failure part-way through a serial loop would leave
       // the column half-respaced with no signal.
-      await Promise.all(
+      const answers = await Promise.all(
         args.moves.map((move) =>
           projectsApi.moveTask({
             organizationId: organizationId!,
@@ -362,47 +396,39 @@ export function useMoveTasks() {
           }),
         ),
       );
+      return answers.flatMap(writtenTasks);
     },
-    onMutate: async (args) => {
-      const key = ["tasks", organizationId, args.projectId];
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueriesData<SerializedTask[]>({ queryKey: key });
+    // A card that snaps back to where it started while the round trip runs reads as a rejected
+    // drop, so the drop shows first.
+    onMutate: (args) => {
+      const held = queryClient.getQueryData<TaskSet>(taskSetKey(organizationId, args.projectId));
       const statusOptions = getStatusOptions(
         queryClient.getQueryData<SerializedProject>(
           projectQueryKey(organizationId, args.projectId, user?.id),
         ),
       );
-
-      // A card that snaps back to where it started while the round trip runs
-      // reads as a rejected drop, so the drop is applied locally first.
-      queryClient.setQueriesData<SerializedTask[]>({ queryKey: key }, (tasks) => {
-        if (!tasks) return tasks;
-        const byId = new Map(args.moves.map((m) => [m.taskId, m]));
-        return tasks.map((task) => {
-          const move = byId.get(task.id);
-          if (!move) return task;
-          const wasDone = isCompletedStatus(statusOptions, task.status);
-          const isDone = isCompletedStatus(statusOptions, move.status);
-          return {
-            ...task,
-            status: move.status,
-            sortOrder: move.sortOrder,
-            // Mirrors what the server stamps, so progress, blocked markers and the
-            // struck-through title update with the drop rather than a round trip later.
-            completedAt:
-              isDone === wasDone ? task.completedAt : isDone ? new Date().toISOString() : undefined,
-          };
-        });
+      const changes = args.moves.map(({ taskId, status, sortOrder }) => {
+        const task = held?.rows.get(taskId);
+        const isDone = isCompletedStatus(statusOptions, status);
+        const change: Partial<SerializedTask> = { status, sortOrder };
+        // Mirrors what the server stamps, so progress, blocked markers and the struck-through
+        // title update with the drop rather than a round trip later.
+        if (task && isDone !== isCompletedStatus(statusOptions, task.status)) {
+          change.completedAt = isDone ? new Date().toISOString() : undefined;
+        }
+        return [taskId, change] as const;
       });
-
-      return { previous };
+      return {
+        settle: editTaskSet(queryClient, organizationId!, args.projectId, new Map(changes)),
+      };
     },
+    onSuccess: (written, _args, { settle }) => settle(written),
     onError: (error, _args, context) => {
-      for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data);
+      context?.settle();
       Alert.alert("Could not move task", moveErrorMessage(error));
     },
     onSettled: (_data, _error, args) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, args.projectId] });
+      requestTaskSync(queryClient, organizationId, args.projectId);
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
   });
@@ -423,7 +449,7 @@ function useSprintMutation<TArgs extends { projectId: string }>(
     mutationFn: (args: TArgs) => run(organizationId!, args),
     onSuccess: (_data, args) => {
       queryClient.invalidateQueries({ queryKey: ["sprints", organizationId, args.projectId] });
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, args.projectId] });
+      requestTaskSync(queryClient, organizationId, args.projectId);
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (error) => {
@@ -498,7 +524,7 @@ export function useMoveTasksToSprint() {
     },
     onSuccess: (_data, args) => {
       queryClient.invalidateQueries({ queryKey: ["sprints", organizationId, args.projectId] });
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, args.projectId] });
+      requestTaskSync(queryClient, organizationId, args.projectId);
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (error) => {
@@ -508,35 +534,32 @@ export function useMoveTasksToSprint() {
 }
 
 /**
- * Writes the value of the group a task was dropped on. Applied to every loaded list of the
- * project first, so the row lands in its new group without waiting for the round trip.
+ * Writes the value of the group a task was dropped on. It shows first, so the row lands in its
+ * new group without waiting for the round trip.
  */
 export function useDropTaskOnGroup() {
   const { organizationId } = useAuth();
   const queryClient = useQueryClient();
 
-  const patch = (task: SerializedTask, drop: Exclude<GroupDrop, { kind: "status" }>) => {
+  const changeOf = (drop: Exclude<GroupDrop, { kind: "status" }>): Partial<SerializedTask> => {
     switch (drop.kind) {
       case "priority":
-        return { ...task, priority: drop.priority };
+        return { priority: drop.priority };
       case "sprint":
-        return { ...task, sprintId: drop.sprintId ?? undefined };
+        return { sprintId: drop.sprintId ?? undefined };
       case "select":
-        return {
-          ...task,
-          fieldValues: { ...task.fieldValues, [drop.fieldId]: drop.optionId ?? "" },
-        };
+        return { fieldValues: { [drop.fieldId]: JSON.stringify(drop.optionId) } };
     }
   };
 
   return useMutation({
-    mutationFn: (args: {
+    mutationFn: async (args: {
       projectId: string;
       taskId: string;
       drop: Exclude<GroupDrop, { kind: "status" }>;
     }) => {
       const { drop } = args;
-      return projectsApi.updateTask({
+      const answer = await projectsApi.updateTask({
         organizationId: organizationId!,
         taskId: args.taskId,
         priority: drop.kind === "priority" ? drop.priority : undefined,
@@ -546,22 +569,23 @@ export function useDropTaskOnGroup() {
         fieldValues:
           drop.kind === "select" ? { [drop.fieldId]: JSON.stringify(drop.optionId) } : undefined,
       });
+      return writtenTasks(answer);
     },
-    onMutate: async (args) => {
-      const key = ["tasks", organizationId, args.projectId];
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueriesData<SerializedTask[]>({ queryKey: key });
-      queryClient.setQueriesData<SerializedTask[]>({ queryKey: key }, (tasks) =>
-        tasks?.map((task) => (task.id === args.taskId ? patch(task, args.drop) : task)),
-      );
-      return { previous };
-    },
+    onMutate: ({ projectId, taskId, drop }) => ({
+      settle: editTaskSet(
+        queryClient,
+        organizationId!,
+        projectId,
+        new Map([[taskId, changeOf(drop)]]),
+      ),
+    }),
+    onSuccess: (written, _args, { settle }) => settle(written),
     onError: (error, _args, context) => {
-      for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data);
+      context?.settle();
       Alert.alert("Could not move task", serverMessage(error, "The task could not be moved"));
     },
     onSettled: (_data, _error, args) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, args.projectId] });
+      requestTaskSync(queryClient, organizationId, args.projectId);
       queryClient.invalidateQueries({ queryKey: ["sprints", organizationId, args.projectId] });
     },
   });

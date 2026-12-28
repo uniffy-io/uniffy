@@ -11,9 +11,11 @@ import { fetchFilesTree } from "@/features/files/store/filesTreeSlice";
 import { fetchActiveTimer } from "@/features/projects/store/timeThunks";
 import { syncNotesAccess } from "@/features/notes/store/notesThunks";
 import { removeNote } from "@/features/notes/store/notesSlice";
+import { projectAccessChanged } from "@/features/projects/sync/taskSync";
 import {
   contentAccessUrn,
   emitContentAccessChanged,
+  movesAccess,
   type ContentAccessAction,
 } from "@/features/notifications/contentAccessEmitter";
 import { emitContentChanged } from "@/features/notifications/contentChangedEmitter";
@@ -307,14 +309,19 @@ export function useNotificationStream() {
               }
             }
 
-            // A shared project view changed. Nobody's access moved, so the
-            // member and mention caches stay; only the open project refetches.
+            // Tasks or shared views of a project changed. Nobody's access moved, so the
+            // member and mention caches stay; only a page that shows the project reads again.
+            const accessAction = event.contentAccessChanged?.action as
+              | ContentAccessAction
+              | undefined;
             if (
               event.eventType === StreamNotificationsResponse_EventType.CONTENT_ACCESS_CHANGED &&
-              event.contentAccessChanged?.action === "views_changed"
+              event.contentAccessChanged &&
+              accessAction &&
+              !movesAccess(accessAction)
             ) {
               const { contentType, contentId } = event.contentAccessChanged;
-              emitContentAccessChanged({ contentType, contentId, action: "views_changed" });
+              emitContentAccessChanged({ contentType, contentId, action: accessAction });
             }
 
             // CONTENT_ACCESS_CHANGED: the user's accessible-content set
@@ -326,17 +333,15 @@ export function useNotificationStream() {
             if (
               event.eventType === StreamNotificationsResponse_EventType.CONTENT_ACCESS_CHANGED &&
               event.contentAccessChanged &&
-              event.contentAccessChanged.action !== "views_changed"
+              accessAction &&
+              movesAccess(accessAction)
             ) {
-              const { contentType, contentId, action } = event.contentAccessChanged;
+              const { contentType, contentId } = event.contentAccessChanged;
+              const action = accessAction;
               // Membership changed server-side, so a cached member list for
               // this content is stale; drop it and let the share dialog refetch.
               dispatch(clearContentMembers({ contentType, contentId }));
-              const changedUrn = contentAccessUrn({
-                contentType,
-                contentId,
-                action: action as ContentAccessAction,
-              });
+              const changedUrn = contentAccessUrn({ contentType, contentId, action });
               if (changedUrn) {
                 invalidateMentionState(changedUrn);
                 invalidateUrnMetadataCache([changedUrn]);
@@ -398,11 +403,10 @@ export function useNotificationStream() {
                   }, 500);
                 }
               }
-              emitContentAccessChanged({
-                contentType,
-                contentId,
-                action: action as ContentAccessAction,
-              });
+              if (contentType === ContentType.PROJECT) {
+                dispatch(projectAccessChanged(contentId, action));
+              }
+              emitContentAccessChanged({ contentType, contentId, action });
             }
 
             if (

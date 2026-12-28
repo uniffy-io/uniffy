@@ -7,8 +7,8 @@ import {
 import type { TaskGroup } from "@/features/projects/utils/groupTasks";
 import { makeTask } from "@/features/projects/utils/__tests__/taskFixtures";
 
-const epic = makeTask({ id: "epic", subtaskTotal: 2 });
-const story = makeTask({ id: "story", parentId: "epic", subtaskTotal: 1 });
+const epic = makeTask({ id: "epic" });
+const story = makeTask({ id: "story", parentId: "epic" });
 const step = makeTask({ id: "step", parentId: "story" });
 const bug = makeTask({ id: "bug", parentId: "epic" });
 const chore = makeTask({ id: "chore" });
@@ -69,7 +69,7 @@ describe("buildTableRows", () => {
   });
 
   it("stops at a parent cycle", () => {
-    const loop = makeTask({ id: "loop", parentId: "loop", subtaskTotal: 1 });
+    const loop = makeTask({ id: "loop", parentId: "loop" });
     const rows = rowsOf({
       tasks: [loop],
       expandedIds: new Set(["loop"]),

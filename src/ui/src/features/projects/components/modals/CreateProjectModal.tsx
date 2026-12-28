@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { closeCreateProjectModal } from "@/features/projects/store/projectsUiSlice";
-import { createProject, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { createProject } from "@/features/projects/store/projectsThunks";
 import { ProjectIcon, type ProjectIconName } from "@/features/projects/utils/projectIcons";
 import { TagPicker, type TagPickerHandle } from "@/features/tags";
 
@@ -90,7 +90,6 @@ export function CreateProjectModal() {
           tagIds: committedTagIds.length ? committedTagIds : undefined,
         }),
       ).unwrap();
-      dispatch(fetchProjectTasks(result.id));
       navigate(`/projects/${result.id}`);
       handleClose();
     } finally {

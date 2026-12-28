@@ -19,8 +19,10 @@ import {
   DeleteSprintRequestSchema,
   ListSprintsRequestSchema,
   StartSprintRequestSchema,
+  SyncProjectTasksRequestSchema,
   BulkUpdateTasksRequestSchema,
   UpdateFieldRequestSchema,
+  DeleteStatusRequestSchema,
   DeleteTasksRequestSchema,
   ToggleTaskWatcherRequestSchema,
   ListTaskWatchersRequestSchema,
@@ -74,6 +76,11 @@ export const projectsApi = {
     request: MessageInitShape<typeof ListTasksRequestSchema>,
     options?: { signal?: AbortSignal },
   ) => client.listTasks(request, { signal: options?.signal }),
+
+  syncProjectTasks: (
+    request: MessageInitShape<typeof SyncProjectTasksRequestSchema>,
+    options?: { signal?: AbortSignal },
+  ) => client.syncProjectTasks(request, { signal: options?.signal }),
 
   getTask: (request: MessageInitShape<typeof GetTaskRequestSchema>) => client.getTask(request),
 
@@ -151,6 +158,9 @@ export const projectsApi = {
 
   updateField: (request: MessageInitShape<typeof UpdateFieldRequestSchema>) =>
     client.updateField(request),
+
+  deleteStatus: (request: MessageInitShape<typeof DeleteStatusRequestSchema>) =>
+    client.deleteStatus(request),
 
   deleteTasks: (request: MessageInitShape<typeof DeleteTasksRequestSchema>) =>
     client.deleteTasks(request),

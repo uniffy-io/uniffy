@@ -7,9 +7,8 @@ import {
   upsertSprint,
   removeSprint,
 } from "@/features/projects/store/sprintsSlice";
-import { bulkUpdateTasks } from "@/features/projects/store/projectsSlice";
+import { syncOpenProject } from "@/features/projects/sync/openProjects";
 import type { RootState } from "@/app/store";
-import type { Task } from "@/features/projects/types/project";
 import type {
   CreateSprintRequest,
   UpdateSprintRequest,
@@ -98,17 +97,9 @@ export const deleteSprint = createAsyncThunk(
     const organizationId = state.auth.currentOrganizationId;
     if (!organizationId) throw new Error("No organization selected");
 
-    // Capture affected tasks before delete so the store can move them to backlog after.
-    const tasks = state.projects.tasks as Record<string, Task>;
-    const affectedTaskIds = Object.values(tasks)
-      .filter((t) => t.sprintId === sprintId)
-      .map((t) => t.id);
-
     await projectsApi.deleteSprint(sprintId, organizationId);
     dispatch(removeSprint({ sprintId, projectId }));
-
-    if (affectedTaskIds.length > 0) {
-      dispatch(bulkUpdateTasks({ ids: affectedTaskIds, changes: { sprintId: null } }));
-    }
+    // The server moved its tasks back to the backlog.
+    syncOpenProject(projectId);
   },
 );

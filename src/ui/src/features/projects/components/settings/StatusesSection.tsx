@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Plus, Check, DotsSixVertical } from "@phosphor-icons/react";
-import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
 import { EmptyCard, SettingGroup } from "@/components/ui/settings";
 import { PageHeader, PageContainer } from "@/components/ui/page";
@@ -8,7 +8,11 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
-import { moveTasksOutOfStatus, updateFieldThunk } from "@/features/projects/store/projectsThunks";
+import {
+  countTasksInStatus,
+  deleteStatusThunk,
+  updateFieldThunk,
+} from "@/features/projects/store/projectsThunks";
 import { updateFieldDefinition } from "@/features/projects/store/projectsSlice";
 import { RowActions } from "@/features/projects/components/settings/RowActions";
 import { SYSTEM_FIELD_IDS } from "@/features/projects/types";
@@ -19,6 +23,13 @@ import { randomUUID } from "@/shared/utils/uuid";
 
 interface StatusesSectionProps {
   project: Project;
+}
+
+interface StatusToDelete {
+  status: SelectOption;
+  /** Live tasks that use it, as the server counts them. */
+  count: number;
+  capped: boolean;
 }
 
 // Colours default to the status's slot on the brand axis; the swatch row while editing overrides
@@ -33,7 +44,7 @@ export function StatusesSection({ project }: StatusesSectionProps) {
   const [draftLabel, setDraftLabel] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [isAdding, setIsAdding] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<SelectOption | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StatusToDelete | null>(null);
   const [migrationTargetId, setMigrationTargetId] = useState<string>("");
 
   const editInputRef = useRef<HTMLInputElement>(null);
@@ -110,35 +121,23 @@ export function StatusesSection({ project }: StatusesSectionProps) {
     persistOptions(newItems);
   };
 
-  // The server refuses to drop a status that live tasks still use, so they move first.
-  const deleteTargetTaskCount = useAppSelector((state) => {
-    if (!deleteTarget) return 0;
-    let count = 0;
-    for (const task of Object.values(state.projects.tasks)) {
-      if (task.projectId === project.id && task.status === deleteTarget.id && !task.deletedAt) {
-        count += 1;
-      }
-    }
-    return count;
-  });
+  const requestDelete = async (status: SelectOption) => {
+    const use = await dispatch(countTasksInStatus({ projectId: project.id, statusId: status.id }));
+    if (!countTasksInStatus.fulfilled.match(use)) return;
+    setMigrationTargetId(items.find((item) => item.id !== status.id)?.id ?? "");
+    setDeleteTarget({ status, ...use.payload });
+  };
 
-  const handleDeleteConfirm = async () => {
+  const handleDeleteConfirm = () => {
     if (!deleteTarget) return;
-    const target = deleteTarget;
-    const toStatus = migrationTargetId;
-    const mustMove = deleteTargetTaskCount > 0;
+    void dispatch(
+      deleteStatusThunk({
+        projectId: project.id,
+        statusId: deleteTarget.status.id,
+        moveToStatusId: deleteTarget.count > 0 ? migrationTargetId : null,
+      }),
+    );
     setDeleteTarget(null);
-    setMigrationTargetId("");
-    if (mustMove) {
-      if (!toStatus) return;
-      const moved = await dispatch(
-        moveTasksOutOfStatus({ projectId: project.id, fromStatus: target.id, toStatus }),
-      ).unwrap();
-      if (!moved) return;
-    }
-    const newItems = items.filter((item) => item.id !== target.id);
-    setItems(newItems);
-    persistOptions(newItems);
   };
 
   const handleAddNew = () => {
@@ -283,15 +282,7 @@ export function StatusesSection({ project }: StatusesSectionProps) {
                   <RowActions
                     name={item.label}
                     onEdit={() => startEdit(item)}
-                    onDelete={
-                      items.length > 1
-                        ? () => {
-                            setDeleteTarget(item);
-                            const firstOther = items.find((i) => i.id !== item.id);
-                            setMigrationTargetId(firstOther?.id || "");
-                          }
-                        : undefined
-                    }
+                    onDelete={items.length > 1 ? () => void requestDelete(item) : undefined}
                     deleteBlockedReason={requiredStatusHint(item)}
                   />
                 </>
@@ -329,29 +320,26 @@ export function StatusesSection({ project }: StatusesSectionProps) {
 
       <ConfirmDialog
         isOpen={!!deleteTarget}
-        onClose={() => {
-          setDeleteTarget(null);
-          setMigrationTargetId("");
-        }}
+        onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
         title="Delete status"
         message={
           <div className="space-y-3">
             <p>
-              {deleteTargetTaskCount === 0
-                ? `No task uses "${deleteTarget?.label}".`
-                : deleteTargetTaskCount === 1
-                  ? `1 task uses "${deleteTarget?.label}". It moves to the status you pick first.`
-                  : `${deleteTargetTaskCount} tasks use "${deleteTarget?.label}". They move to the status you pick first.`}
+              {deleteTarget?.count === 0
+                ? `No task uses "${deleteTarget.status.label}".`
+                : deleteTarget?.count === 1
+                  ? `1 task uses "${deleteTarget.status.label}". It moves to the status you pick.`
+                  : `${deleteTarget?.count.toLocaleString()}${deleteTarget?.capped ? "+" : ""} tasks use "${deleteTarget?.status.label}". They move to the status you pick.`}
             </p>
-            {deleteTargetTaskCount > 0 && (
+            {(deleteTarget?.count ?? 0) > 0 && (
               <div>
                 <p className="mb-1 text-sm text-muted-foreground">Move tasks to</p>
                 <Select
                   value={migrationTargetId}
                   onChange={setMigrationTargetId}
                   options={items
-                    .filter((i) => i.id !== deleteTarget?.id)
+                    .filter((i) => i.id !== deleteTarget?.status.id)
                     .map((i) => ({ value: i.id, label: i.label }))}
                   ariaLabel="Move tasks to"
                   className="w-full"

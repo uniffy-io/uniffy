@@ -1,5 +1,13 @@
 import React, { useMemo } from "react";
-import { View, Text, ScrollView, StyleSheet, Platform, ActivityIndicator } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { WarningCircle } from "phosphor-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
@@ -20,10 +28,9 @@ export function ResourcesScreen() {
 
   const projectQuery = useProject(projectId);
   const projectColor = useProjectShade(projectId);
-  const tasksQuery = useProjectTasks(projectId);
+  const { tasks, complete, failed, retry } = useProjectTasks(projectId);
   const { byId } = useDirectory();
 
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   const buckets = useMemo(() => buildResourceBuckets(tasks), [tasks]);
   const busiest = buckets.reduce((max, b) => Math.max(max, b.open + b.done), 0);
 
@@ -40,9 +47,17 @@ export function ResourcesScreen() {
         icon="projects"
       />
 
-      {tasksQuery.isLoading ? (
+      {!complete ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color={T.accent} />
+          {failed ? (
+            <TouchableOpacity onPress={retry} activeOpacity={0.7} accessibilityRole="button">
+              <Text style={[styles.empty, { color: T.textDim }]}>
+                Tasks could not be loaded. Tap to try again.
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <ActivityIndicator size="large" color={T.accent} />
+          )}
         </View>
       ) : (
         <ScrollView

@@ -1,25 +1,11 @@
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ViewDefinitionSchema } from "@uniffy/proto/projects/v1/projects_pb";
-import { tasksForView, usesTaskOutline } from "@features/projects/viewResults";
-import { applyFacets, NO_FACETS, readFacets } from "@features/projects/viewFacets";
-import { narrowTasks } from "@features/projects/taskFilters";
-import type { SerializedTask } from "@features/projects/projectsSerializer";
+import { usesTaskOutline } from "@features/projects/viewResults";
+
+vi.mock("@core/datetimePrefs", () => ({ getEffectiveTimeZone: () => "UTC" }));
 
 describe("view task rows", () => {
-  it("keeps a fresh server match when the unfiltered cache has stale status", () => {
-    const old = { id: "task", status: "todo", sortOrder: 0 } as SerializedTask;
-    const current = { ...old, status: "done" };
-    const definition = create(ViewDefinitionSchema, {
-      filter: applyFacets(undefined, {
-        ...NO_FACETS,
-        ids: { ...NO_FACETS.ids, status: { ...NO_FACETS.ids.status, ids: ["done"] } },
-      }),
-    });
-    const rows = tasksForView([old], [current], definition);
-    expect(narrowTasks(rows, "", readFacets(definition.filter).facets)).toEqual([current]);
-  });
-
   it("shows children once as flat rows without expanding them under parents", () => {
     const definition = create(ViewDefinitionSchema, {
       layout: { case: "table", value: { flat: true } },

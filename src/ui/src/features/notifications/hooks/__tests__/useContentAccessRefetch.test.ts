@@ -47,8 +47,8 @@ afterEach(() => {
 
 describe("useContentAccessRefetch", () => {
   it.each<[ContentAccessAction, ContentAccessAction]>([
-    ["child_added", "views_changed"],
-    ["views_changed", "child_added"],
+    ["tasks_changed", "views_changed"],
+    ["views_changed", "tasks_changed"],
     ["granted", "views_changed"],
     ["views_changed", "revoked"],
   ])("keeps both %s and %s in one burst", (first, second) => {
@@ -117,7 +117,7 @@ describe("useContentAccessRefetch", () => {
     emitContentAccessChanged(change("views_changed"));
     cleanups.forEach((cleanup) => cleanup());
     cleanups = [];
-    emitContentAccessChanged(change("child_added"));
+    emitContentAccessChanged(change("tasks_changed"));
     vi.advanceTimersByTime(500);
     expect(refetch).not.toHaveBeenCalled();
   });

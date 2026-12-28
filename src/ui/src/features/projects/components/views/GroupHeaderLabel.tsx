@@ -1,5 +1,6 @@
 import { SubjectAvatar } from "@/components/subject";
 import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import type { GroupSum, TaskGroup } from "@/features/projects/utils/groupTasks";
 import { formatMinutes } from "@/features/projects/utils/timeFormatting";
 import { cn } from "@/shared/utils/cn";
@@ -39,7 +40,10 @@ function formatGroupSum(sum: GroupSum): string {
   return sum.minutes ? formatMinutes(sum.total) : sum.total.toLocaleString();
 }
 
-/** Count first, then each sum; the whole row stays one line and truncates on narrow screens. */
+/**
+ * Count first, then each sum; the whole row stays one line and truncates on narrow screens. While
+ * the project loads, the count reads as "at least" and the sums wait.
+ */
 export function GroupHeaderStats({
   count,
   sums,
@@ -50,16 +54,20 @@ export function GroupHeaderStats({
   sums: readonly GroupSum[];
   className?: string;
 }) {
+  const complete = useTasksComplete();
   return (
     <span
       className={cn("flex items-center gap-2 min-w-0 text-xs text-muted-foreground", className)}
     >
       {count !== undefined && (
-        <span className="shrink-0 tabular-nums" title={`${count} task${count === 1 ? "" : "s"}`}>
-          {count}
+        <span
+          className="shrink-0 tabular-nums"
+          title={complete ? `${count} task${count === 1 ? "" : "s"}` : `At least ${count} tasks`}
+        >
+          {complete ? count : `${count}+`}
         </span>
       )}
-      {sums.map((sum) => (
+      {(complete ? sums : []).map((sum) => (
         <span key={sum.key} className="truncate" title={`${sum.label}: ${formatGroupSum(sum)}`}>
           <span className="text-subtle-foreground">{sum.label}</span>{" "}
           <span className="tabular-nums">{formatGroupSum(sum)}</span>

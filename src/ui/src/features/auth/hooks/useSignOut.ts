@@ -21,6 +21,7 @@ import {
   hasUnsyncedEdits,
   listPendingOrganizations,
 } from "@/features/realtime";
+import { clearStoredTasks } from "@/features/projects/sync/taskCache";
 import { cancelRecording } from "@/features/recording/store/recordingThunks";
 import {
   clearRecentItemsForOrganization,
@@ -68,6 +69,7 @@ export async function clearSessionCaches(
       if (userId) {
         clearRecentItemsForOrganization(organizationId, userId);
         work.push(clearPendingSends(userId, organizationId));
+        work.push(clearStoredTasks(userId, organizationId));
       }
     } else {
       uploadService.resetForScope();
@@ -77,6 +79,7 @@ export async function clearSessionCaches(
     if (userId) {
       work.push(uploadService.purgeUser(userId));
       work.push(clearPendingSends(userId));
+      work.push(clearStoredTasks(userId));
       clearRecentItemsForUser(userId);
       clearStoredFilesFilters(userId);
     } else {

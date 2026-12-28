@@ -5,6 +5,8 @@ import {
   StreamNotificationsResponse_EventType,
   type StreamNotificationsResponse,
 } from "@uniffy/proto/notifications/v1/notifications_pb";
+import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { allTaskSetsChanged, dropTaskSet, taskSetChanged } from "@features/projects/taskSetSync";
 import { notificationStreamApi } from "@features/notifications/notificationStreamApi";
 import { useAuth } from "@core/providers/AuthContext";
 import { addOnlineListener } from "@core/api/connectivity";
@@ -92,6 +94,7 @@ function kick() {
 
 async function runLoop(orgId: string, queryClient: QueryClient, ctl: AbortController) {
   let backoffMs = RECONNECT_BASE_MS;
+  let missedEvents = false;
   while (!ctl.signal.aborted) {
     const attempt = new AbortController();
     attemptController = attempt;
@@ -110,6 +113,8 @@ async function runLoop(orgId: string, queryClient: QueryClient, ctl: AbortContro
         if (attempt.signal.aborted) break;
         lastEventAtMs = Date.now();
         backoffMs = RECONNECT_BASE_MS;
+        if (missedEvents) allTaskSetsChanged(queryClient, orgId);
+        missedEvents = false;
         applyNotificationEvent(orgId, queryClient, event);
       }
     } catch {
@@ -121,6 +126,7 @@ async function runLoop(orgId: string, queryClient: QueryClient, ctl: AbortContro
       if (attemptController === attempt) attemptController = null;
     }
     if (ctl.signal.aborted) break;
+    missedEvents = true;
     await sleep(jitter(backoffMs), ctl.signal);
     backoffMs = Math.min(backoffMs * 2, RECONNECT_MAX_MS);
   }
@@ -170,9 +176,27 @@ function applyNotificationEvent(
       void queryClient.invalidateQueries({ queryKey: ["notifications", "unread-count", orgId] });
       break;
     }
+    case StreamNotificationsResponse_EventType.CONTENT_ACCESS_CHANGED: {
+      const change = event.contentAccessChanged;
+      if (change?.contentType === ContentType.PROJECT) {
+        applyProjectChange(queryClient, orgId, change.contentId, change.action);
+      }
+      break;
+    }
     default:
       break;
   }
+}
+
+function applyProjectChange(
+  queryClient: QueryClient,
+  orgId: string,
+  projectId: string,
+  action: string,
+) {
+  if (action === "revoked") dropTaskSet(queryClient, orgId, projectId);
+  // Any other change of access counts as well: the next read tells whether the project is still open.
+  else if (action !== "views_changed") taskSetChanged(queryClient, orgId, projectId);
 }
 
 // Presence is cached per requested id-set (key: ["presence", org, ids.join(",")]).

@@ -36,6 +36,22 @@ export function buildTaskRelations(tasks: readonly SerializedTask[]): TaskRelati
   return { byId, childrenByParent, subtaskCounts };
 }
 
+const MAX_DEPTH = 64;
+
+/** Nearest first. A chain that loops stops where it meets itself. */
+export function ancestorIdsOf(
+  task: SerializedTask,
+  byId: ReadonlyMap<string, SerializedTask>,
+): string[] {
+  const ids = new Set<string>();
+  let parentId = task.parentId;
+  while (parentId && !ids.has(parentId) && ids.size < MAX_DEPTH) {
+    ids.add(parentId);
+    parentId = byId.get(parentId)?.parentId;
+  }
+  return [...ids];
+}
+
 /**
  * Blockers that are loaded and still open. An id missing from the loaded set is unknown, not
  * open: the server ignores it too, and treating it as open would mark a free task blocked with

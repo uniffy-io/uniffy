@@ -27,9 +27,8 @@ export function useTaskGroups(
   tasks: readonly Task[],
   groupBy: ViewGroupBy | null,
 ): TaskGrouping {
-  const selectProjectTasks = useMemo(() => selectTasksForProject(projectId), [projectId]);
-  const projectTasks = useAppSelector(selectProjectTasks);
-  const filterCtx = useTaskFilterContext(projectId, projectTasks);
+  const projectTasks = useAppSelector(selectTasksForProject(projectId));
+  const filterCtx = useTaskFilterContext(projectId);
   const sprints = useAppSelector(selectSprintsForProject(projectId));
   const tagsById = useAppSelector((state) => state.tags.byId);
 

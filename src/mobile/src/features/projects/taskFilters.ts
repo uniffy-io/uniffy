@@ -1,5 +1,4 @@
 import type { SerializedTask } from "@features/projects/projectsSerializer";
-import type { TaskFacets } from "@features/projects/viewFacets";
 
 export function todayIso(): string {
   const now = new Date();
@@ -26,23 +25,8 @@ function matchesQuery(task: SerializedTask, needle: string): boolean {
   );
 }
 
-/**
- * The server applies the whole view filter; the search box and the status and priority facets
- * also apply here, so a tap narrows the list at once while the server result is on its way.
- */
-export function narrowTasks(
-  tasks: SerializedTask[],
-  query: string,
-  facets: TaskFacets,
-): SerializedTask[] {
+/** The search box, on top of what the view shows. */
+export function searchTasks(tasks: SerializedTask[], query: string): SerializedTask[] {
   const needle = query.trim().toLowerCase();
-  const statuses = facets.ids.status.ids;
-  const priorities = facets.ids.priority.ids;
-  if (!needle && statuses.length === 0 && priorities.length === 0) return tasks;
-  return tasks.filter(
-    (task) =>
-      (!needle || matchesQuery(task, needle)) &&
-      (statuses.length === 0 || statuses.includes(task.status)) &&
-      (priorities.length === 0 || priorities.includes(task.priority)),
-  );
+  return needle ? tasks.filter((task) => matchesQuery(task, needle)) : tasks;
 }

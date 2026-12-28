@@ -11,6 +11,7 @@ import {
 } from "@/components/layout/CollapsibleSidebarRail";
 import { Drawer } from "@/components/ui/drawer";
 import { PaneSeparator } from "@/components/ui/pane-separator";
+import { movesAccess } from "@/features/notifications/contentAccessEmitter";
 import { useContentAccessRefetch } from "@/features/notifications/hooks/useContentAccessRefetch";
 import { CreateProjectModal } from "@/features/projects/components/modals/CreateProjectModal";
 import { ProjectsSidebar } from "@/features/projects/components/sidebar/ProjectsSidebar";
@@ -56,7 +57,7 @@ export function ProjectsShell() {
   }, [dispatch, organizationId, section]);
 
   useContentAccessRefetch(ContentType.PROJECT, (changes) => {
-    if (changes.some(({ action }) => action !== "views_changed" && action !== "child_added")) {
+    if (changes.some(({ action }) => movesAccess(action))) {
       void dispatch(fetchProjects());
     }
   });

@@ -3,7 +3,6 @@ import type { TimeReportState } from "@/features/projects/types/time";
 
 export interface LoadingState {
   projects: boolean;
-  tasks: boolean;
   creating: boolean;
   /** ID of item being updated. */
   updating: string | null;
@@ -13,7 +12,6 @@ export interface LoadingState {
 
 export interface ErrorState {
   projects: string | null;
-  tasks: string | null;
   general: string | null;
 }
 

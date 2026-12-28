@@ -15,6 +15,7 @@ import {
   FilterLogic as ProtoFilterLogic,
   TaskFilterOperator as ProtoTaskFilterOperator,
   TaskPseudoField as ProtoTaskPseudoField,
+  SortDirection as ProtoSortDirection,
   type ViewVisibility,
 } from "@uniffy/proto/projects/v1/projects_pb";
 import type { TypeFieldSchema as ProtoTypeFieldSchema } from "@uniffy/proto/projects/v1/projects_pb";
@@ -56,11 +57,23 @@ import {
   protoViewConfigToFrontend,
 } from "./viewConverters";
 
+export interface TaskSyncPage {
+  tasks: Task[];
+  protoTasks: ProtoTask[];
+  /** Tasks to forget; some may never have been held. */
+  removedTaskIds: string[];
+  /** Position after this page, to keep together with its tasks. */
+  cursor: string;
+  hasMore: boolean;
+  /** The cursor cannot be continued. Nothing else is filled; start over with an empty one. */
+  reset: boolean;
+}
+
 const projectsClient = createClient(ProjectsService, unaryTransport);
 const projectsStreamClient = createClient(ProjectsService, transport);
 
-// The ListTasks handler clamps larger requests to this size.
-const TASK_PAGE_SIZE = 1000;
+// The largest page SyncProjectTasks sends.
+const SYNC_PAGE_SIZE = 500;
 // The ListProjects handler clamps larger requests to this size.
 const PROJECT_PAGE_SIZE = 100;
 
@@ -204,12 +217,9 @@ function protoTaskToFrontend(proto: ProtoTask): Task {
       : new Date().toISOString(),
     deletedAt: proto.deletedAt ? timestampDate(proto.deletedAt).toISOString() : null,
     urn: proto.urn,
-    userRole: proto.userRole,
     number: proto.number,
     taskType: proto.taskType || "task",
     sprintId: proto.sprintId ?? null,
-    subtaskTotal: proto.subtaskTotal,
-    subtaskCompleted: proto.subtaskCompleted,
     estimatedMinutes: proto.estimatedMinutes ?? null,
     timeSpentMinutes: proto.timeSpentMinutes ?? null,
     tagIds: proto.tags.map((t) => t.id),
@@ -425,33 +435,96 @@ export const projectsApi = {
     };
   },
 
-  listTasks: async (
+  /** One page of the project's change feed; an empty cursor starts a full snapshot. */
+  syncTasks: async (
     projectId: string,
     organizationId: string,
-    options: {
-      /** Stop after one page instead of loading the whole project. */
-      firstPageOnly?: boolean;
-      signal?: AbortSignal;
-    } = {},
-  ): Promise<{ tasks: Task[]; protoTasks: ProtoTask[] }> => {
-    const request = { organizationId, projectId };
-    const protoTasks = await fetchAllPages(
-      async (page) => {
-        const response = await projectsClient.listTasks(
-          { ...request, pagination: { page, pageSize: TASK_PAGE_SIZE } },
-          { signal: options.signal },
-        );
-        return {
-          items: response.tasks,
-          totalPages: options.firstPageOnly ? 1 : (response.pagination?.totalPages ?? 1),
-        };
-      },
-      { key: (task) => task.id },
+    cursor: string,
+    signal?: AbortSignal,
+  ): Promise<TaskSyncPage> => {
+    const response = await projectsClient.syncProjectTasks(
+      { organizationId, projectId, cursor, limit: SYNC_PAGE_SIZE },
+      { signal },
     );
     return {
-      tasks: protoTasks.map(protoTaskToFrontend),
-      protoTasks,
+      tasks: response.tasks.map(protoTaskToFrontend),
+      protoTasks: response.tasks,
+      removedTaskIds: response.removedTaskIds,
+      cursor: response.nextCursor,
+      hasMore: response.hasMore,
+      reset: response.reset,
     };
+  },
+
+  /** The oldest open tasks of a project, one bounded page. */
+  listOpenTasks: async (
+    projectId: string,
+    organizationId: string,
+    options: { limit: number; signal?: AbortSignal },
+  ): Promise<{ tasks: Task[]; protoTasks: ProtoTask[] }> => {
+    const response = await projectsClient.listTasks(
+      {
+        organizationId,
+        projectId,
+        limit: options.limit,
+        filter: filterGroupToProto({
+          logic: ProtoFilterLogic.AND,
+          nodes: [
+            {
+              kind: "condition",
+              condition: {
+                field: { kind: "pseudo", pseudo: ProtoTaskPseudoField.COMPLETED_AT },
+                operator: ProtoTaskFilterOperator.IS_EMPTY,
+                value: null,
+              },
+            },
+          ],
+        }),
+        sort: [
+          {
+            field: { ref: { case: "pseudo", value: ProtoTaskPseudoField.NUMBER } },
+            direction: ProtoSortDirection.ASC,
+          },
+        ],
+      },
+      { signal: options.signal },
+    );
+    return { tasks: response.tasks.map(protoTaskToFrontend), protoTasks: response.tasks };
+  },
+
+  /** How many live tasks use a status. The server stops counting at its cap. */
+  countTasksInStatus: async (
+    projectId: string,
+    organizationId: string,
+    statusId: string,
+  ): Promise<{ count: number; capped: boolean }> => {
+    const response = await projectsClient.listTasks({
+      organizationId,
+      projectId,
+      limit: 1,
+      filter: filterGroupToProto({
+        logic: ProtoFilterLogic.AND,
+        nodes: [
+          {
+            kind: "condition",
+            condition: {
+              field: { kind: "field", fieldId: SYSTEM_FIELD_IDS.STATUS },
+              operator: ProtoTaskFilterOperator.IS,
+              value: {
+                kind: "ids",
+                ids: {
+                  ids: [statusId],
+                  includeCurrentUser: false,
+                  includeEmpty: false,
+                  includeActiveSprint: false,
+                },
+              },
+            },
+          },
+        ],
+      }),
+    });
+    return { count: response.totalCount ?? 0, capped: response.totalCountCapped };
   },
 
   /** One page of a project's tasks whose title contains the query, or whose number equals it. */
@@ -487,7 +560,7 @@ export const projectsApi = {
       {
         organizationId,
         projectId,
-        pagination: { page: 1, pageSize: options.limit },
+        limit: options.limit,
         filter: filterGroupToProto({ logic: ProtoFilterLogic.OR, nodes }),
       },
       { signal: options.signal },
@@ -739,6 +812,25 @@ export const projectsApi = {
     });
     return {
       success: response.success,
+    };
+  },
+
+  /** Removes a status and moves its tasks to another one in the same step. */
+  deleteStatus: async (
+    projectId: string,
+    statusId: string,
+    moveToStatusId: string | null,
+    organizationId: string,
+  ): Promise<{ field: FieldDefinition; movedTaskCount: number }> => {
+    const response = await projectsClient.deleteStatus({
+      organizationId,
+      projectId,
+      statusId,
+      moveToStatusId: moveToStatusId ?? undefined,
+    });
+    return {
+      field: protoFieldDefinitionToFrontend(response.field!),
+      movedTaskCount: response.movedTaskCount,
     };
   },
 

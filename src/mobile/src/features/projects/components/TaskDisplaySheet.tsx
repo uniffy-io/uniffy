@@ -18,7 +18,9 @@ import {
   ASSIGNEE_FIELD_ID,
   DUE_DATE_FIELD_ID,
   PRIORITY_FIELD_ID,
+  START_DATE_FIELD_ID,
   STATUS_FIELD_ID,
+  TITLE_FIELD_ID,
 } from "@features/projects/projectsSerializer";
 import type {
   SerializedFieldDefinition,
@@ -38,9 +40,6 @@ import {
   withGroupBy,
   withSort,
 } from "@features/projects/viewDefinition";
-
-const TITLE_FIELD_ID = "field_title";
-const START_DATE_FIELD_ID = "field_start_date";
 
 const SORTABLE_CUSTOM_TYPES: ReadonlySet<FieldType> = new Set([
   FieldType.TEXT,

@@ -21,6 +21,8 @@ import type {
 import { toast } from "sonner";
 import { TaskExportFormat } from "@uniffy/proto/projects/v1/projects_pb";
 import { bulkUpsertTags, tagToPlain } from "@/features/tags";
+import { syncOpenProject } from "@/features/projects/sync/openProjects";
+import { dropStoredTasks, keepStoredProjects } from "@/features/projects/sync/taskCache";
 import { selectActiveDefinition } from "./viewSelectors";
 import {
   buildExportFilename,
@@ -61,6 +63,14 @@ export const fetchProjects = createAsyncThunk<
 
     const response = await projectsApi.listProjects(orgId);
     hydrateProjectTags(dispatch, response.protoProjects);
+    const userId = state.auth.user?.id;
+    if (userId) {
+      // A project missing from the list was deleted or taken away, and its stored tasks go too.
+      void keepStoredProjects(
+        { organizationId: orgId, userId },
+        response.projects.map((project) => project.id),
+      );
+    }
     return response.projects;
   } catch (error) {
     return rejectWithValue(error instanceof Error ? error.message : "Failed to fetch projects");
@@ -103,19 +113,19 @@ export const fetchTask = createAsyncThunk<
   }
 });
 
-export const fetchProjectTasks = createAsyncThunk<
-  Task[],
-  string | { projectId: string; firstPageOnly?: boolean },
-  { dispatch: AppDispatch; rejectValue: string }
->("projects/fetchProjectTasks", async (arg, { getState, dispatch, rejectWithValue, signal }) => {
-  try {
-    const state = getState() as RootState;
-    const orgId = state.auth.currentOrganizationId;
-    if (!orgId) return rejectWithValue("No organization selected");
+const OPEN_TASK_ROWS = 200;
 
-    const params = typeof arg === "string" ? { projectId: arg } : arg;
-    const response = await projectsApi.listTasks(params.projectId, orgId, {
-      firstPageOnly: params.firstPageOnly,
+/** The oldest open tasks of a project that is not kept in sync here, one bounded page. */
+export const fetchOpenTasks = createAsyncThunk<
+  Task[],
+  string,
+  { dispatch: AppDispatch; rejectValue: string }
+>("projects/fetchOpenTasks", async (projectId, { getState, dispatch, rejectWithValue, signal }) => {
+  try {
+    const orgId = (getState() as RootState).auth.currentOrganizationId;
+    if (!orgId) return rejectWithValue("No organization selected");
+    const response = await projectsApi.listOpenTasks(projectId, orgId, {
+      limit: OPEN_TASK_ROWS,
       signal,
     });
     hydrateTaskTags(dispatch, response.protoTasks);
@@ -126,8 +136,8 @@ export const fetchProjectTasks = createAsyncThunk<
 });
 
 /**
- * Server matches for a task picker query, merged into the store, so a project loaded only in
- * part still finds tasks the client never fetched.
+ * Server matches for a task picker query, merged into the store, so a project that is still
+ * loading already finds every task.
  */
 export const searchProjectTasks = createAsyncThunk<
   Task[],
@@ -246,6 +256,8 @@ export const deleteProject = createAsyncThunk<void, string, { rejectValue: strin
       if (!orgId) return rejectWithValue("No organization selected");
 
       await projectsApi.deleteProject(projectId, orgId);
+      const userId = state.auth.user?.id;
+      if (userId) void dropStoredTasks({ organizationId: orgId, userId, projectId });
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : "Failed to delete project");
     }
@@ -394,6 +406,40 @@ export const updateFieldThunk = createAsyncThunk<
       // Callers show the edit before it is saved; reloading the project drops a refused one.
       void dispatch(fetchProject(projectId));
       return rejectWithValue(error instanceof Error ? error.message : "Failed to update field");
+    }
+  },
+);
+
+export const countTasksInStatus = createAsyncThunk<
+  { count: number; capped: boolean },
+  { projectId: string; statusId: string },
+  { rejectValue: string }
+>("projects/countTasksInStatus", async ({ projectId, statusId }, { getState, rejectWithValue }) => {
+  try {
+    const orgId = (getState() as RootState).auth.currentOrganizationId;
+    if (!orgId) return rejectWithValue("No organization selected");
+    return await projectsApi.countTasksInStatus(projectId, orgId, statusId);
+  } catch (error) {
+    return rejectWithValue(error instanceof Error ? error.message : "Failed to count tasks");
+  }
+});
+
+/** The server moves the tasks and removes the status together, or refuses both. */
+export const deleteStatusThunk = createAsyncThunk<
+  FieldDefinition,
+  { projectId: string; statusId: string; moveToStatusId: string | null },
+  { rejectValue: string }
+>(
+  "projects/deleteStatus",
+  async ({ projectId, statusId, moveToStatusId }, { getState, rejectWithValue }) => {
+    try {
+      const orgId = (getState() as RootState).auth.currentOrganizationId;
+      if (!orgId) return rejectWithValue("No organization selected");
+      const response = await projectsApi.deleteStatus(projectId, statusId, moveToStatusId, orgId);
+      if (response.movedTaskCount > 0) syncOpenProject(projectId);
+      return response.field;
+    } catch (error) {
+      return rejectWithValue(error instanceof Error ? error.message : "Failed to delete status");
     }
   },
 );
@@ -552,25 +598,6 @@ export const bulkUpdateTasksThunk = createAsyncThunk<
         error instanceof Error ? error.message : "Failed to bulk update tasks",
       );
     }
-  },
-);
-
-export const moveTasksOutOfStatus = createAsyncThunk<
-  boolean,
-  { projectId: string; fromStatus: string; toStatus: string },
-  { dispatch: AppDispatch }
->(
-  "projects/moveTasksOutOfStatus",
-  async ({ projectId, fromStatus, toStatus }, { getState, dispatch }) => {
-    const state = getState() as RootState;
-    const taskIds = Object.values(state.projects.tasks)
-      .filter((t) => t.projectId === projectId && t.status === fromStatus && !t.deletedAt)
-      .map((t) => t.id);
-    if (taskIds.length === 0) return true;
-    const moved = await dispatch(bulkUpdateTasksThunk({ taskIds, updates: { status: toStatus } }));
-    // Bulk updates can commit before failure and omit parent counters on success.
-    await dispatch(fetchProjectTasks(projectId));
-    return bulkUpdateTasksThunk.fulfilled.match(moved);
   },
 );
 

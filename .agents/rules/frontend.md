@@ -154,6 +154,28 @@ Copy is sentence case. No icon or intro sentence next to a page or section title
 - **URN utilities** (`@/shared/utils/urn`): `parseUrn`, `buildUrn`, `urnToPath`, `getUrnIcon`, `getUrnTypeLabel`, `isValidUrn`. Navigation via `@/shared/utils/navigation` (`navigateTo`, `openInNewTab`). Class merging via `cn` (`@/shared/utils/cn`).
 - **Attachments** (`@/features/attachments`) for linking files to content; **uploads** go through the unified engine owned by `files-domain.md`.
 
+## Project tasks
+
+The store holds every task of an open project and `features/projects/sync/` keeps them equal to the
+server through `SyncProjectTasks` (server side in `backend.md`). Views filter, sort and group what is
+held. Never load a project's tasks with `ListTasks`; it serves bounded pages for pickers and counts.
+
+- `useProjectTaskSync(projectId)` keeps a project current while something shows it. One read per
+  project runs at a time, started by opening it, a `tasks_changed` event, a stream reconnect or focus.
+- Rows enter `state.projects.tasks` only through `store/taskRows.ts`. It keeps the server's row under
+  every unanswered edit, so a delta never undoes an edit on screen and a refused edit falls back to
+  what the server has by then. A thunk that answers with task rows joins `rowRequests` in
+  `projectsSlice.ts`, which settles answers that cross on the wire.
+- Until `selectTasksComplete(projectId)`, a count, a total or an empty state would be a guess. Show
+  `TaskLoadStatus` or nothing. Subtask counts come from `useSubtaskProgress`, never from the row.
+- `taskSets` and other records keyed by a project id from the URL use `taskSetKey`.
+- `sync/taskCache.ts` is the encrypted device copy, one log per user, organization and project. Sign
+  out, a lost organization and lost access delete it. Without Web Crypto (plain HTTP) nothing is
+  stored and the sync runs in memory. Raise `TASK_SHAPE` when the stored shape of `Task` changes.
+- A project can hold 50,000 tasks. Each merge makes the open view work through all of them, so derive
+  shared data in a selector (`selectTasksForProject`, `selectTaskHierarchy`) instead of once per hook,
+  and never read or write such a list item by item through an immer draft.
+
 ## Error handling
 
 Global pipeline: rejected thunk -> `errorToastMiddleware` -> `friendlyErrorMessage()` (`@/config/errorMessages.ts`) -> toast. Therefore:
@@ -168,10 +190,10 @@ Global pipeline: rejected thunk -> `errorToastMiddleware` -> `friendlyErrorMessa
 - Access tokens are memory-only (`memoryAccessToken` in `config/api.ts`) - **never persisted**; this is a security boundary. The interceptor auto-refreshes before calls.
 - Authenticated `<img>`/`<video>`/`<audio>` resources use the asset-read cookie - contract, URL builders (`shared/utils/fileUrls.ts`), and the 401-retry listener are owned by `files-domain.md`. There is no service-worker auth proxy.
 - **One session, one organization per tab.** Every tab shares one user-level session: `uniffy:auth` (localStorage, `features/auth/store/credentialStorage.ts`) holds the user, the session id and the rotating refresh token, and never an organization. The org id, slug, role and domain-admin domains are tab-local. A tab's organization lives in Redux and in `uniffy:tab-org:{userId}` (sessionStorage, `tabOrganizationStorage.ts`). `credentialMiddleware` writes it on every `setCredentials` that names an org and clears it on an org-less one, on logout and on a failed rehydrate. A reload refreshes into the tab org. A fresh tab or a sign-in lands in `uniffy:last-org:{userId}` (localStorage), the device's last pick. Both only name the org the refresh asks for: the refresh response decides, and authorization never comes from storage.
-- **Shared stores are keyed by organization and user.** localStorage, IndexedDB and `persist:root` are shared by every tab of the origin, and another tab may be in another organization. Org content on the device sits under keys that carry the org and the user (`uniffy:recent-items:{org}:{user}`, `uniffy-files-view:filter:{org}:{user}`); a device-wide key holds preferences only. A slice that reads org-scoped storage loads it when credentials name the org, never at module init, and a boundary resets its state without writing storage. `persist:root` is one blob every tab writes: `credentialSafeStorage` writes only the slices this tab changed, and the transforms in `app/store.ts` persist preferences and layout only, never reply or edit text, event prefills or open dialogs. Projects views and drafts are the one exception, since globally unique project ids never resolve in another org.
+- **Shared stores are keyed by organization and user.** localStorage, IndexedDB and `persist:root` are shared by every tab of the origin, and another tab may be in another organization. Org content on the device sits under keys that carry the org and the user (`uniffy:recent-items:{org}:{user}`, `uniffy-files-view:filter:{org}:{user}`, the `uniffy-project-tasks` database); a device-wide key holds preferences only. A slice that reads org-scoped storage loads it when credentials name the org, never at module init, and a boundary resets its state without writing storage. `persist:root` is one blob every tab writes: `credentialSafeStorage` writes only the slices this tab changed, and the transforms in `app/store.ts` persist preferences and layout only, never reply or edit text, event prefills or open dialogs. Projects views and drafts are the one exception, since globally unique project ids never resolve in another org.
 - **A switch clears only this tab's memory.** `withSessionScope` (`app/sessionScope.ts`) resets data slices on `resetOrganizationScope`, retaining device preferences and layout (chat, calendar, Files view) and Projects views and drafts. Caches outside Redux reset for this tab only. Stores that another tab in another org may need stay.
 - **A lost grant carries the org id.** A refresh that comes back without the tab's org dispatches `resetOrganizationScope` and fires `ORGANIZATION_LOST_EVENT` (`config/api.ts`), a `CustomEvent` whose `detail.organizationId` names the lost org, so cleanup drops that org's device stores for this user and nothing else. A switch or a lost grant never drops pending realtime edits (`notes-realtime.md`).
-- **Logout clears everything user-scoped.** `withSessionScope` resets data slices on `logout`, the tab org is cleared, and the user's device stores (recent items, stored Files filters, uploads) go with the session. Sign-out through `useSignOut` also drops the storage key. A session that ends by itself (expiry mid-session in `clearAuthAndRedirect`, or found dead on reload in `rehydrateAuth`) keeps the storage key and pending realtime rows, so the same user's next sign-in drains those edits. Caches outside Redux (upload engine, blob cache, URN metadata) are cleared by `clearSessionCaches`; sign-out goes through `useSignOut`. `sessionScopeMiddleware` runs before thunk middleware, aborts pending async thunks, and drops dispatches from work started in an ended session, including nested hydration actions.
+- **Logout clears everything user-scoped.** `withSessionScope` resets data slices on `logout`, the tab org is cleared, and the user's device stores (recent items, stored Files filters, project tasks, uploads) go with the session. Sign-out through `useSignOut` also drops the storage key. A session that ends by itself (expiry mid-session in `clearAuthAndRedirect`, or found dead on reload in `rehydrateAuth`) keeps the storage key and pending realtime rows, so the same user's next sign-in drains those edits. Caches outside Redux (upload engine, blob cache, URN metadata) are cleared by `clearSessionCaches`; sign-out goes through `useSignOut`. `sessionScopeMiddleware` runs before thunk middleware, aborts pending async thunks, and drops dispatches from work started in an ended session, including nested hydration actions.
 
 ## Admin surfaces
 

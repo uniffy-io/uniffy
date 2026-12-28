@@ -60,7 +60,10 @@ vi.mock("@connectrpc/connect", async (original) => ({
 }));
 vi.mock("@connectrpc/connect-web", () => ({ createConnectTransport: () => ({}) }));
 vi.mock("@/config/env", () => ({ env: { apiBaseUrl: "http://test" } }));
-vi.mock("@/shared/crypto/storageEncryption", () => ({ initStorageEncryption: vi.fn() }));
+vi.mock("@/shared/crypto/storageEncryption", () => ({
+  initStorageEncryption: vi.fn(),
+  registerEncryptedDatabase: vi.fn(),
+}));
 vi.mock("@/features/auth/hooks/useSignOut", () => ({ clearSessionCaches: vi.fn() }));
 
 const EXPIRES_AT = new Date("2026-11-01T09:00:00.000Z");

@@ -1,10 +1,10 @@
-import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, original, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store";
 import type { HistoryEntry } from "@/features/projects/types/ui";
 import type { ViewDefinition } from "@/features/projects/types/views";
 import type { TimeReportState } from "@/features/projects/types/time";
 import { initialProjectsUiState } from "@/features/projects/types/ui";
-import { deleteTasks, deleteViewThunk } from "@/features/projects/store/projectsThunks";
+import { createTask, deleteTasks, deleteViewThunk } from "@/features/projects/store/projectsThunks";
 import { definitionsEqual } from "@/features/projects/utils/viewDraft";
 import { AUTH_ACTION_TYPES } from "@/features/auth/store/authActions";
 
@@ -34,7 +34,8 @@ export const projectsUiSlice = createSlice({
     },
     setTaskNavigationOrder: (state, action: PayloadAction<string[]>) => {
       const next = action.payload;
-      const current = state.taskNavigationOrder;
+      // Reading 50,000 ids through a draft costs more than the rest of the render.
+      const current = original(state.taskNavigationOrder) ?? [];
       if (current.length === next.length && current.every((id, index) => id === next[index]))
         return;
       state.taskNavigationOrder = next;
@@ -93,12 +94,6 @@ export const projectsUiSlice = createSlice({
       state.outlineExpanded[projectId] = expanded.includes(taskId)
         ? expanded.filter((id) => id !== taskId)
         : [...expanded, taskId];
-    },
-
-    expandOutlineRow: (state, action: PayloadAction<{ projectId: string; taskId: string }>) => {
-      const { projectId, taskId } = action.payload;
-      const expanded = state.outlineExpanded[projectId] ?? [];
-      if (!expanded.includes(taskId)) state.outlineExpanded[projectId] = [...expanded, taskId];
     },
 
     setColumnWidth: (
@@ -229,6 +224,13 @@ export const projectsUiSlice = createSlice({
       state.columnWidths = {};
       state.searchQuery = "";
     });
+    // Only the person's own subtask opens its parent; one that arrives from someone else does not.
+    builder.addCase(createTask.fulfilled, (state, action) => {
+      const { projectId, parentId } = action.payload.task;
+      if (!parentId) return;
+      const expanded = state.outlineExpanded[projectId] ?? [];
+      if (!expanded.includes(parentId)) state.outlineExpanded[projectId] = [...expanded, parentId];
+    });
     builder.addCase(deleteViewThunk.fulfilled, (state, action) => {
       const { projectId, viewId } = action.payload;
       const views = state.columnWidths[projectId];
@@ -257,7 +259,6 @@ export const {
   beginViewSave,
   finishViewSave,
   toggleOutlineRow,
-  expandOutlineRow,
   setColumnWidth,
   copyColumnWidths,
   selectTask,

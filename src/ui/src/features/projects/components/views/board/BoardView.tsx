@@ -70,6 +70,8 @@ import {
 } from "@/features/projects/components/views/board/boardDropIds";
 import { AddStatusDialog } from "@/features/projects/components/views/board/AddStatusDialog";
 import { EmptyState } from "@/features/projects/components/views/table/EmptyState";
+import { TasksPending } from "@/features/projects/components/TaskLoadStatus";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
 import { randomUUID } from "@/shared/utils/uuid";
 
@@ -101,6 +103,7 @@ export function BoardView() {
   const project = useAppSelector(selectCurrentProject);
   const projectId = project?.id ?? "";
   const tasks = useFilteredTasks(projectId, { includeSubtasks: true });
+  const tasksComplete = useTasksComplete();
   const searchQuery = useAppSelector(selectSearchQuery);
   const definition = useAppSelector(selectActiveDefinition(projectId));
   const allSprints = useAppSelector(selectSprintsForProject(projectId));
@@ -475,6 +478,10 @@ export function BoardView() {
     dispatch(updateTask({ id: task.id, ...update }));
     if (warning) toast.warning(warning);
   };
+
+  if (tasks.length === 0 && !searchQuery && !tasksComplete) {
+    return <TasksPending projectId={projectId} />;
+  }
 
   // Show empty state if no tasks, no search, and no sprints at all (non-sprint project)
   if (tasks.length === 0 && !searchQuery && !hasSprints) {

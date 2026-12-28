@@ -838,8 +838,7 @@ function IdValueInput({
   onChange: (set: ViewFilterIdSet) => void;
 }) {
   const { projectId, fieldsById } = context;
-  const selectProjectTasks = useMemo(() => selectTasksForProject(projectId), [projectId]);
-  const tasks = useAppSelector(selectProjectTasks);
+  const tasks = useAppSelector(selectTasksForProject(projectId));
   const sprints = useAppSelector(selectSprintsForProject(projectId));
   const single = SINGLE_ID_OPERATORS.has(condition.operator);
   // "Is all of" a set that includes empty is contradictory; the server refuses it.

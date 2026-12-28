@@ -20,6 +20,7 @@ import { TaskTitleLink } from "@/features/projects/components/TaskTitleLink";
 import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
 import { TaskParentChip } from "@/features/projects/components/TaskParentChip";
 import { BlockedBadge } from "@/features/projects/components/BlockedBadge";
+import { useSubtaskProgress } from "@/features/projects/hooks/useSubtaskProgress";
 import { useOpenBlockerCount } from "@/features/projects/hooks/useOpenBlockerCount";
 import { extractFallbackLabel } from "@/shared/utils/mentionUtils";
 import { TagChip } from "@/features/tags";
@@ -88,6 +89,7 @@ const TaskCardBody = memo(function TaskCardBody({
   projectSlug,
 }: Pick<TaskCardProps, "task" | "priorityOption" | "projectSlug">) {
   const taskOverdue = !task.completedAt && !!task.dueDate && isOverdue(task.dueDate);
+  const subtasks = useSubtaskProgress(task);
   const hasTimeTracking = (task.estimatedMinutes ?? 0) > 0 || (task.timeSpentMinutes ?? 0) > 0;
 
   const ticketId = `${projectSlug}-${task.number}`;
@@ -168,15 +170,15 @@ const TaskCardBody = memo(function TaskCardBody({
         )}
 
         {/* Subtask Progress */}
-        {task.subtaskTotal > 0 && (
+        {subtasks && (
           <span className="flex items-center text-muted-foreground bg-muted px-1.5 py-0.5 rounded gap-1 text-[10px]">
             <CheckCircle
               size={10}
-              className={task.subtaskCompleted === task.subtaskTotal ? "text-green-500" : ""}
+              className={subtasks.completed === subtasks.total ? "text-green-500" : ""}
             />
-            {task.subtaskCompleted}/{task.subtaskTotal}
+            {subtasks.completed}/{subtasks.total}
             <span className="text-muted-foreground/70">
-              ({Math.round((task.subtaskCompleted / task.subtaskTotal) * 100)}%)
+              ({Math.round((subtasks.completed / subtasks.total) * 100)}%)
             </span>
           </span>
         )}
@@ -208,15 +210,15 @@ const TaskCardBody = memo(function TaskCardBody({
       </div>
 
       {/* Subtask Progress Bar */}
-      {task.subtaskTotal > 0 && (
+      {subtasks && (
         <div className="mt-2 h-1 bg-muted rounded-full overflow-hidden">
           <div
             className={cn(
               "h-full rounded-full transition-all",
-              task.subtaskCompleted === task.subtaskTotal ? "bg-green-500" : "bg-primary",
+              subtasks.completed === subtasks.total ? "bg-green-500" : "bg-primary",
             )}
             style={{
-              width: `${(task.subtaskCompleted / task.subtaskTotal) * 100}%`,
+              width: `${(subtasks.completed / subtasks.total) * 100}%`,
             }}
           />
         </div>

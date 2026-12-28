@@ -47,11 +47,12 @@ export function buildTableRows({
 
   const push = (task: Task, depth: number, parentKey: string, groupKey: string | null) => {
     const key = `${parentKey}/${task.id}`;
-    const expandable = outline && task.subtaskTotal > 0 && depth < MAX_SUBTASK_DEPTH;
+    const subtasks = subtasksByParent.get(task.id) ?? [];
+    const expandable = outline && subtasks.length > 0 && depth < MAX_SUBTASK_DEPTH;
     const expanded = expandable && expandedIds.has(task.id);
     rows.push({ kind: "task", key, groupKey, task, depth, expandable, expanded });
     if (!expanded) return;
-    for (const child of subtasksByParent.get(task.id) ?? []) push(child, depth + 1, key, groupKey);
+    for (const child of subtasks) push(child, depth + 1, key, groupKey);
   };
 
   if (!groups) {

@@ -48,7 +48,7 @@ import type {
   ZoomLevel,
 } from "@features/projects/roadmapLayout";
 import { isTaskBlocked, parentKeyOf } from "@features/projects/taskRelations";
-import type { TaskRelations } from "@features/projects/taskRelations";
+import type { SubtaskCount, TaskRelations } from "@features/projects/taskRelations";
 import type { SerializedTask, PlainSelectOption } from "@features/projects/projectsSerializer";
 
 const ZOOM_LABEL: Record<ZoomLevel, string> = { day: "Day", week: "Week", month: "Month" };
@@ -266,6 +266,7 @@ export function ProjectRoadmapView({
                       <RoadmapBar
                         bar={bar}
                         task={row.task}
+                        subtasks={relations.subtaskCounts.get(row.task.id)}
                         timeline={timeline}
                         zoom={zoom}
                         color={color}
@@ -586,12 +587,14 @@ function RoadmapLabel({
 function RoadmapBar({
   bar,
   task,
+  subtasks,
   timeline,
   zoom,
   color,
 }: {
   bar: TaskBar;
   task: SerializedTask;
+  subtasks: SubtaskCount | undefined;
   timeline: Timeline;
   zoom: ZoomLevel;
   color: string;
@@ -625,8 +628,7 @@ function RoadmapBar({
   }
 
   const overdue = isOverdue(task);
-  const progress =
-    task.subtaskTotal > 0 ? Math.round((task.subtaskCompleted / task.subtaskTotal) * 100) : 0;
+  const progress = subtasks ? Math.round((subtasks.done / subtasks.total) * 100) : 0;
   // An open-ended task is anchored on the date it does have, so the missing end
   // reads as missing rather than as a one-day task.
   const left = bar.kind === "due" ? geo.left + geo.width - Math.max(geo.width, 26) : geo.left;

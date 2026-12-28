@@ -11,6 +11,7 @@ import {
 } from "@/features/projects/store/sprintsSlice";
 import { fetchSprints } from "@/features/projects/store/sprintsThunks";
 import { useFilteredTasks } from "@/features/projects/hooks/useTasks";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import {
   SprintCapacitySync,
   SprintHeader,
@@ -76,6 +77,7 @@ export function BacklogView() {
   const [collapsedSprintIds, setCollapsedSprintIds] = useState<ReadonlySet<string>>(new Set());
 
   const tasks = useFilteredTasks(projectId);
+  const tasksComplete = useTasksComplete();
   const sprints = useAppSelector(selectSprintsForProject(projectId));
   const activeSprint = useAppSelector(selectActiveSprint(projectId));
 
@@ -136,7 +138,7 @@ export function BacklogView() {
               <div className="flex items-center gap-2 px-4 py-3">
                 <span className="font-medium text-foreground">Backlog</span>
                 <span className="text-xs text-muted-foreground px-1.5 py-0.5 bg-muted rounded-full">
-                  {row.count}
+                  {tasksComplete ? row.count : `${row.count}+`}
                 </span>
               </div>
             </CardHeader>
@@ -156,9 +158,11 @@ export function BacklogView() {
           return (
             <CardRow isLast>
               <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-                {row.sprintId === null
-                  ? "No tasks in backlog. Create tasks or move them here from a sprint."
-                  : "No tasks in this sprint."}
+                {!tasksComplete
+                  ? "None of its tasks are loaded yet."
+                  : row.sprintId === null
+                    ? "No tasks in backlog. Create tasks or move them here from a sprint."
+                    : "No tasks in this sprint."}
               </div>
             </CardRow>
           );
@@ -177,7 +181,7 @@ export function BacklogView() {
           );
       }
     },
-    [projectId, projectSlug, showClosed, toggleSprint],
+    [projectId, projectSlug, showClosed, toggleSprint, tasksComplete],
   );
 
   if (!project) return null;

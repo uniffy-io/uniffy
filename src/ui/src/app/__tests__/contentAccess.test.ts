@@ -11,13 +11,18 @@ import { revalidateViewerAccess } from "@/features/files/store/viewerThunks";
 import { fileToPlain } from "@/features/files/store/filesThunks";
 import { removeChannel } from "@/features/chat/store/chatChannelsSlice";
 import { onContentAccessChanged } from "@/features/notifications/contentAccessEmitter";
-import { projectsReducer, setCurrentProject } from "@/features/projects/store/projectsSlice";
+import {
+  projectsReducer,
+  setCurrentProject,
+  taskPagesMerged,
+  taskSetOpened,
+} from "@/features/projects/store/projectsSlice";
 import {
   projectsUiReducer,
   selectTask,
   openDetailPanel,
 } from "@/features/projects/store/projectsUiSlice";
-import { fetchProjects, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { fetchProjects } from "@/features/projects/store/projectsThunks";
 import type { Project, Task } from "@/features/projects/types/project";
 
 const { getFile } = vi.hoisted(() => ({ getFile: vi.fn() }));
@@ -36,6 +41,17 @@ function makeStore() {
     middleware: (defaults) => defaults().concat(contentAccessMiddleware),
   });
 }
+
+const opened = (projectId: string) => taskSetOpened({ projectId, stored: null });
+const loaded = (projectId: string, tasks: Task[]) =>
+  taskPagesMerged({
+    projectId,
+    requestId: "page",
+    tasks,
+    removedTaskIds: [],
+    cursor: "end",
+    complete: true,
+  });
 
 beforeEach(() => {
   getFile.mockReset();
@@ -107,11 +123,12 @@ describe("parent access refresh", () => {
     const task = { id: "task", projectId: "project" } as Task;
     store.dispatch(fetchProjects.fulfilled([project], "projects"));
     store.dispatch(setCurrentProject(project.id));
-    store.dispatch(fetchProjectTasks.fulfilled([task], "tasks", project.id));
+    store.dispatch(opened(project.id));
+    store.dispatch(loaded(project.id, [task]));
     store.dispatch(selectTask(task.id));
     store.dispatch(openDetailPanel());
     store.dispatch(fetchProjects.fulfilled([], "revoked"));
-    store.dispatch(fetchProjectTasks.fulfilled([task], "late", project.id));
+    store.dispatch(loaded(project.id, [task]));
     expect(store.getState().projects.tasks).toEqual({});
     expect(store.getState().projects.currentProjectId).toBeNull();
     expect(store.getState().projectsUi).toMatchObject({
@@ -125,7 +142,8 @@ describe("parent access refresh", () => {
     const project = { id: "project", userRole: 3 } as Project;
     const task = { id: "task", projectId: "project" } as Task;
     store.dispatch(fetchProjects.fulfilled([project], "projects"));
-    store.dispatch(fetchProjectTasks.fulfilled([task], "tasks", project.id));
+    store.dispatch(opened(project.id));
+    store.dispatch(loaded(project.id, [task]));
     store.dispatch(selectTask(task.id));
     store.dispatch(openDetailPanel());
     store.dispatch(fetchProjects.fulfilled([{ ...project, userRole: 1 }], "changed"));
@@ -146,7 +164,8 @@ describe("parent access refresh", () => {
       selectedTaskId: task.id,
       isDetailPanelOpen: true,
     });
-    store.dispatch(fetchProjectTasks.fulfilled([task], "tasks", project.id));
+    store.dispatch(opened(project.id));
+    store.dispatch(loaded(project.id, [task]));
     expect(store.getState().projects.tasks[task.id]).toEqual(task);
     expect(store.getState().projectsUi.selectedTaskId).toBe(task.id);
   });

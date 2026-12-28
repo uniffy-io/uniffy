@@ -28,7 +28,7 @@ import type { SerializedFile } from "@/features/files/store/filesThunks";
 import { getDownloadGateState } from "@/features/files/utils/transcodeGate";
 import { roleCanEdit } from "@/shared/utils/contentRoles";
 import { ContentRole } from "@uniffy/proto/common/v1/common_pb";
-import { onContentAccessChanged } from "@/features/notifications/contentAccessEmitter";
+import { movesAccess, onContentAccessChanged } from "@/features/notifications/contentAccessEmitter";
 import { revalidateViewerAccess } from "@/features/files/store/viewerThunks";
 
 // Import viewer-specific styles
@@ -73,7 +73,7 @@ export function FileViewerModal() {
     if (!isOpen) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = onContentAccessChanged((change) => {
-      if (change.action === "child_added") return;
+      if (!movesAccess(change.action)) return;
       clearTimeout(timer);
       timer = setTimeout(() => void dispatch(revalidateViewerAccess()), 100);
     });

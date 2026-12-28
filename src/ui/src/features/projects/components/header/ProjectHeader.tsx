@@ -54,7 +54,7 @@ import {
   hasFilterProblems,
 } from "@/features/projects/utils/filterTree";
 import {
-  selectTaskListLoadedIds,
+  selectTasksComplete,
   selectTasksForProject,
 } from "@/features/projects/store/projectsSlice";
 import {
@@ -140,9 +140,8 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
   const selectedTagIds = chipOf("tags")?.values ?? [];
   const quickRootOnly = chipOf("rootOnly") !== null;
   const tableOutlineEnabled = definition.layout.type === "table" && !definition.layout.flat;
-  const selectProjectTasks = useMemo(() => selectTasksForProject(project.id), [project.id]);
-  const projectTasks = useAppSelector(selectProjectTasks);
-  const tasksLoaded = useAppSelector((state) => !!selectTaskListLoadedIds(state)[project.id]);
+  const projectTasks = useAppSelector(selectTasksForProject(project.id));
+  const tasksComplete = useAppSelector(selectTasksComplete(project.id));
   const epicOptions = useMemo(
     () =>
       projectTasks
@@ -344,7 +343,7 @@ export function ProjectHeader({ project }: ProjectHeaderProps) {
       {activeSprint && fit.sprint && (
         <SprintChip
           sprint={activeSprint}
-          tasks={tasksLoaded ? projectTasks : null}
+          tasks={tasksComplete ? projectTasks : null}
           showEndDate={fit.roomy}
         />
       )}

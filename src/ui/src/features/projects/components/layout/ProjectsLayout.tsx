@@ -5,7 +5,7 @@ import { Kanban } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { loadPanelLayout, savePanelLayout } from "@/shared/utils/panelStorage";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
-import { PageLoader } from "@/components/feedback/PageLoader";
+import { TaskLoadStatus, TasksPending } from "@/features/projects/components/TaskLoadStatus";
 import { LAYOUT } from "@/features/projects/constants";
 import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import { ProjectHeader } from "@/features/projects/components/header/ProjectHeader";
@@ -30,7 +30,7 @@ import {
 import {
   selectCurrentProject,
   selectProjects,
-  selectTaskListLoadedIds,
+  selectTaskSet,
 } from "@/features/projects/store/projectsSlice";
 import { selectActiveDefinition, selectActiveView } from "@/features/projects/store/viewSelectors";
 import { ProjectsEmptyState } from "@/features/projects/components/ProjectsEmptyState";
@@ -57,10 +57,10 @@ export function ProjectsLayout({
   const isCreateTaskModalOpen = useAppSelector((state) => state.projectsUi.isCreateTaskModalOpen);
   const { canEdit: canEditProject } = useProjectPermission();
 
-  // A failed load falls through to the view, which reads as empty next to the error toast.
-  const isFirstTaskLoad = useAppSelector((state) => {
-    if (!currentProjectId || state.projects.errors.tasks !== null) return false;
-    return !selectTaskListLoadedIds(state)[currentProjectId];
+  // From the first page on, the view fills up as tasks arrive.
+  const awaitsTasks = useAppSelector((state) => {
+    const set = selectTaskSet(currentProjectId ?? "")(state);
+    return !set || (!set.complete && set.received === 0);
   });
 
   // Fetch sprints whenever the current project changes
@@ -114,9 +114,10 @@ export function ProjectsLayout({
           {currentProject ? (
             <div className="flex h-full flex-col overflow-hidden bg-surface">
               <ProjectHeader project={currentProject} />
+              <TaskLoadStatus projectId={currentProject.id} />
               <div className="flex-1 overflow-hidden">
-                {isFirstTaskLoad ? (
-                  <PageLoader className="h-full min-h-0 bg-transparent" delayMs={150} />
+                {awaitsTasks ? (
+                  <TasksPending projectId={currentProject.id} />
                 ) : (
                   <>
                     {viewType === "table" && <TableView key={viewKey} />}

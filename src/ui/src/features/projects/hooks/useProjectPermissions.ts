@@ -31,14 +31,11 @@ export function useProjectPermission(): {
 }
 
 export function useTaskPermission(taskId: string): { canEdit: boolean } {
-  const tasksMap = useAppSelector(selectTasksMap);
-  const project = useAppSelector(selectCurrentProject);
-
-  return useMemo(() => {
-    const task = tasksMap[taskId];
-    const role = task?.userRole && task.userRole > 0 ? task.userRole : (project?.userRole ?? null);
-    return {
-      canEdit: roleCanEdit(role),
-    };
-  }, [tasksMap, taskId, project?.userRole]);
+  // A task has no role of its own; its project decides.
+  const role = useAppSelector((state) => {
+    const projectId = selectTasksMap(state)[taskId]?.projectId;
+    const project = projectId ? state.projects.projects[projectId] : selectCurrentProject(state);
+    return project?.userRole ?? null;
+  });
+  return { canEdit: roleCanEdit(role) };
 }

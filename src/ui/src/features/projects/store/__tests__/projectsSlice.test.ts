@@ -5,19 +5,26 @@ import {
   type FieldDefinition,
   type SelectOption,
 } from "@/features/projects/types/fields";
+import type { RootState } from "@/app/store";
 import {
   applyLiveDescription,
   optimisticUpdateTask,
   projectsSlice,
+  selectSubtaskProgress,
+  selectTasksComplete,
+  selectTaskSet,
+  taskPagesMerged,
+  taskSetOpened,
   type ProjectsState,
 } from "@/features/projects/store/projectsSlice";
+import { makeTask as makeFixture } from "@/features/projects/utils/__tests__/taskFixtures";
 import {
   deleteTask,
   deleteTasks,
   fetchProjects,
-  fetchProjectTasks,
   fetchTask,
   reorderFieldsThunk,
+  searchProjectTasks,
   updateTask,
 } from "@/features/projects/store/projectsThunks";
 
@@ -30,43 +37,10 @@ const STATUSES: SelectOption[] = [
   { id: "status_shipped", label: "Shipped", color: "", sortOrder: 3, semantic: "completed" },
 ];
 
-function makeTask(id: string, overrides: Partial<Task> = {}): Task {
-  return {
-    id,
-    projectId: "proj-1",
-    organizationId: "org-1",
-    ownerId: "user-1",
-    title: id,
-    description: "",
-    status: "status_backlog",
-    priority: "priority_medium",
-    assigneeIds: [],
-    startDate: null,
-    dueDate: null,
-    completedAt: null,
-    parentId: null,
-    blockedByTaskIds: [],
-    isMilestone: false,
-    recurrenceRule: null,
-    sortOrder: 0,
-    fieldValues: {},
-    outgoingReferences: [],
-    createdAt: "",
-    updatedAt: "",
-    deletedAt: null,
-    urn: `urn:uniffy:content:TASK:${id}`,
-    userRole: 0,
-    number: 1,
-    taskType: "task",
-    sprintId: null,
-    subtaskTotal: 0,
-    subtaskCompleted: 0,
-    estimatedMinutes: null,
-    timeSpentMinutes: null,
-    tagIds: [],
-    ...overrides,
-  };
-}
+const makeTask = (id: string, overrides: Partial<Task> = {}): Task => ({
+  ...makeFixture({ id, title: id, status: "status_backlog" }),
+  ...overrides,
+});
 
 function stateWith(tasks: Task[]): ProjectsState {
   const initial = reducer(undefined, { type: "@@init" });
@@ -94,117 +68,128 @@ function stateWith(tasks: Task[]): ProjectsState {
   };
 }
 
-const parent = makeTask("parent", { subtaskTotal: 2, subtaskCompleted: 0 });
+const held = (state: ProjectsState) => ({ projects: state }) as unknown as RootState;
 
 describe("optimisticUpdateTask", () => {
-  it("counts a subtask moved to a custom completed status and stamps completedAt", () => {
-    const state = stateWith([parent, makeTask("sub", { parentId: "parent" })]);
-    const next = reducer(state, optimisticUpdateTask({ id: "sub", status: "status_shipped" }));
-    expect(next.tasks.parent.subtaskCompleted).toBe(1);
-    expect(next.tasks.sub.completedAt).not.toBeNull();
-    expect(next._pendingParentSnapshots?.parent.subtaskCompleted).toBe(0);
+  it("stamps completedAt on a move to a custom completed status", () => {
+    const state = stateWith([makeTask("task")]);
+    const next = reducer(state, optimisticUpdateTask({ id: "task", status: "status_shipped" }));
+    expect(next.tasks.task.completedAt).not.toBeNull();
   });
 
   it("ignores a status whose id reads like done but whose semantic is review", () => {
-    const state = stateWith([parent, makeTask("sub", { parentId: "parent" })]);
-    const next = reducer(state, optimisticUpdateTask({ id: "sub", status: "status_done" }));
-    expect(next.tasks.parent.subtaskCompleted).toBe(0);
-    expect(next.tasks.sub.completedAt).toBeNull();
+    const state = stateWith([makeTask("task")]);
+    const next = reducer(state, optimisticUpdateTask({ id: "task", status: "status_done" }));
+    expect(next.tasks.task.completedAt).toBeNull();
   });
 
-  it("uncounts a subtask moved out of the completed status and clears completedAt", () => {
+  it("clears completedAt on a move out of the completed status", () => {
     const state = stateWith([
-      { ...parent, subtaskCompleted: 1 },
-      makeTask("sub", {
-        parentId: "parent",
-        status: "status_shipped",
-        completedAt: "2026-09-01T00:00:00Z",
-      }),
+      makeTask("task", { status: "status_shipped", completedAt: "2026-09-01T00:00:00Z" }),
     ]);
-    const next = reducer(state, optimisticUpdateTask({ id: "sub", status: "status_doing" }));
-    expect(next.tasks.parent.subtaskCompleted).toBe(0);
-    expect(next.tasks.sub.completedAt).toBeNull();
-  });
-
-  it("carries a completed subtask's count to its new parent", () => {
-    const other = makeTask("other", { subtaskTotal: 0, subtaskCompleted: 0 });
-    const state = stateWith([
-      { ...parent, subtaskCompleted: 1 },
-      other,
-      makeTask("sub", {
-        parentId: "parent",
-        status: "status_shipped",
-        completedAt: "2026-09-01T00:00:00Z",
-      }),
-    ]);
-    const next = reducer(state, optimisticUpdateTask({ id: "sub", parentId: "other" }));
-    expect(next.tasks.parent).toMatchObject({ subtaskTotal: 1, subtaskCompleted: 0 });
-    expect(next.tasks.other).toMatchObject({ subtaskTotal: 1, subtaskCompleted: 1 });
+    const next = reducer(state, optimisticUpdateTask({ id: "task", status: "status_doing" }));
+    expect(next.tasks.task.completedAt).toBeNull();
   });
 });
 
-describe("task deletion", () => {
-  const completedSub = makeTask("sub", {
-    parentId: "parent",
-    status: "status_shipped",
-    completedAt: "2026-09-01T00:00:00Z",
-  });
+describe("subtask counts", () => {
+  const done = { status: "status_shipped", completedAt: "2026-09-01T00:00:00Z" };
+  const counts = (state: ProjectsState, id: string) => selectSubtaskProgress(held(state)).get(id);
 
-  it("uncounts a completed subtask", () => {
-    const state = stateWith([{ ...parent, subtaskCompleted: 1 }, completedSub]);
-    const next = reducer(state, deleteTask.fulfilled(undefined, "req", "sub"));
-    expect(next.tasks.parent).toMatchObject({ subtaskTotal: 1, subtaskCompleted: 0 });
-    expect(next.tasks.sub).toBeUndefined();
-  });
+  it("follow a subtask that completes, moves to another parent and is deleted", () => {
+    let state = stateWith([
+      makeTask("parent"),
+      makeTask("other"),
+      makeTask("a", { parentId: "parent" }),
+      makeTask("b", { parentId: "parent", ...done }),
+    ]);
+    expect(counts(state, "parent")).toEqual({ total: 2, completed: 1 });
 
-  it("uncounts completed subtasks in a bulk delete", () => {
-    const state = stateWith([{ ...parent, subtaskCompleted: 1 }, completedSub]);
-    const next = reducer(state, deleteTasks.fulfilled(["sub"], "req", ["sub"]));
-    expect(next.tasks.parent).toMatchObject({ subtaskTotal: 1, subtaskCompleted: 0 });
+    state = reducer(state, optimisticUpdateTask({ id: "a", status: "status_shipped" }));
+    expect(counts(state, "parent")).toEqual({ total: 2, completed: 2 });
+
+    state = reducer(state, optimisticUpdateTask({ id: "b", parentId: "other" }));
+    expect(counts(state, "parent")).toEqual({ total: 1, completed: 1 });
+    expect(counts(state, "other")).toEqual({ total: 1, completed: 1 });
+
+    state = reducer(state, deleteTask.fulfilled(undefined, "req", "b"));
+    state = reducer(state, deleteTasks.fulfilled(["a"], "req", ["a"]));
+    expect(counts(state, "parent")).toBeUndefined();
+    expect(Object.keys(state.tasks)).toEqual(["parent", "other"]);
   });
 });
 
-it("rolls back every field and parent count when a combined board update fails", () => {
-  const task = makeTask("sub", { parentId: parent.id, assigneeIds: ["amy"], sortOrder: 1000 });
-  const original = stateWith([parent, task]);
+it("rolls back every field when a combined board update fails", () => {
+  const task = makeTask("task", { assigneeIds: ["amy"], sortOrder: 1000 });
+  const original = stateWith([task]);
   const request = { id: task.id, status: "status_shipped", sortOrder: 0, assigneeIds: ["zoe"] };
-  const optimistic = reducer(original, optimisticUpdateTask(request));
-  expect(optimistic.tasks.parent.subtaskCompleted).toBe(1);
-  const rejected = reducer(
-    optimistic,
-    updateTask.rejected(null, "request", request, "Task is blocked"),
-  );
-  expect(rejected.tasks).toEqual(original.tasks);
-  expect(rejected._pendingTaskSnapshot).toBeUndefined();
-  expect(rejected._pendingParentSnapshots).toBeUndefined();
+  let state = reducer(original, optimisticUpdateTask(request));
+  state = reducer(state, updateTask.pending("request", request));
+  expect(state.tasks.task).toMatchObject(request);
+  state = reducer(state, updateTask.rejected(null, "request", request, "Task is blocked"));
+  expect(state.tasks).toEqual(original.tasks);
+  expect(state.editedTasks).toEqual({});
 });
 
-describe("task list arriving around the project list", () => {
+describe("tasks arriving around the project list", () => {
   const project = { id: "proj-1" } as Project;
   const listed = (projects: Project[]) =>
     fetchProjects.fulfilled(projects, "list-request", undefined);
-  const tasksLoaded = (tasks: Task[]) =>
-    fetchProjectTasks.fulfilled(tasks, "tasks-request", "proj-1");
+  const opened = taskSetOpened({ projectId: "proj-1", stored: null });
+  const arrive = (tasks: Task[]) =>
+    taskPagesMerged({
+      projectId: "proj-1",
+      requestId: "page",
+      tasks,
+      removedTaskIds: [],
+      cursor: "c1",
+      complete: true,
+    });
 
-  it("keeps tasks that land before the project list, then keeps them once it lists the project", () => {
-    let state = reducer(undefined, tasksLoaded([makeTask("a"), makeTask("b")]));
+  it("keeps tasks that land before the list, and after it once it names the project", () => {
+    let state = reducer(reducer(undefined, opened), arrive([makeTask("a"), makeTask("b")]));
     expect(Object.keys(state.tasks)).toEqual(["a", "b"]);
-    expect(state.taskListLoadedIds["proj-1"]).toBe(true);
 
     state = reducer(state, listed([project]));
     expect(Object.keys(state.tasks)).toEqual(["a", "b"]);
+    expect(selectTasksComplete("proj-1")(held(state))).toBe(true);
   });
 
-  it("prunes early tasks when the project list leaves their project out", () => {
-    let state = reducer(undefined, tasksLoaded([makeTask("a")]));
+  it("forgets the tasks and the sync position when the list leaves the project out", () => {
+    let state = reducer(reducer(undefined, opened), arrive([makeTask("a")]));
     state = reducer(state, listed([]));
     expect(state.tasks).toEqual({});
+    expect(selectTaskSet("proj-1")(held(state))).toBeUndefined();
   });
 
-  it("drops a late task list for a project the loaded list no longer has", () => {
-    let state = reducer(undefined, listed([]));
-    state = reducer(state, tasksLoaded([makeTask("a")]));
+  it("drops a late page of a project the list no longer has", () => {
+    let state = reducer(reducer(undefined, opened), listed([]));
+    state = reducer(state, arrive([makeTask("a")]));
     expect(state.tasks).toEqual({});
+    expect(state.taskSets).toEqual({});
+  });
+
+  it("drops late picker matches of a project the list no longer has", () => {
+    const arg = { projectId: "proj-1", query: "a" };
+    const state = reducer(
+      reducer(undefined, listed([])),
+      searchProjectTasks.fulfilled([makeTask("a")], "search", arg),
+    );
+    expect(state.tasks).toEqual({});
+  });
+
+  it("keeps picker matches that land before the list", () => {
+    const arg = { projectId: "proj-1", query: "a" };
+    const state = reducer(undefined, searchProjectTasks.fulfilled([makeTask("a")], "search", arg));
+    expect(Object.keys(state.tasks)).toEqual(["a"]);
+  });
+
+  it("treats a project id that names an object member like any other", () => {
+    const empty = reducer(undefined, { type: "init" });
+    expect(selectTaskSet("constructor")(held(empty))).toBeUndefined();
+    const state = reducer(empty, taskSetOpened({ projectId: "__proto__", stored: null }));
+    expect(Object.keys(state.taskSets)).toHaveLength(1);
+    expect(selectTaskSet("__proto__")(held(state))?.complete).toBe(false);
   });
 });
 
@@ -213,7 +198,6 @@ describe("live descriptions", () => {
     const task = makeTask("t1", { description: "old" });
     const live = reducer(stateWith([task]), applyLiveDescription({ id: "t1", description: "new" }));
     expect(live.tasks.t1.description).toBe("new");
-    expect(live._pendingTaskSnapshot).toBeUndefined();
 
     const request = { id: "t1", status: "status_doing" };
     const settled = reducer(
@@ -243,15 +227,32 @@ describe("live descriptions", () => {
     expect(rejected.tasks.t1.description).toBe("new");
   });
 
-  it("accepts a later peer description from a task list refetch", () => {
+  it("accepts a later peer description from the project sync", () => {
     const task = makeTask("t1", { description: "old" });
     const live = reducer(stateWith([task]), applyLiveDescription({ id: "t1", description: "new" }));
-    const refetched = reducer(
-      live,
-      fetchProjectTasks.fulfilled([{ ...task, description: "rendered" }], "req", "proj-1"),
-    );
-    expect(refetched.tasks.t1.description).toBe("rendered");
-    expect(refetched.liveDescriptionIds.t1).toBeUndefined();
+    const synced = [
+      taskSetOpened({ projectId: "proj-1", stored: null }),
+      taskPagesMerged({
+        projectId: "proj-1",
+        requestId: "page",
+        tasks: [{ ...task, description: "rendered" }],
+        removedTaskIds: [],
+        cursor: "c1",
+        complete: true,
+      }),
+    ].reduce(reducer, live);
+    expect(synced.tasks.t1.description).toBe("rendered");
+    expect(synced.liveDescriptionIds.t1).toBeUndefined();
+  });
+
+  it("keeps the live text under an edit that is refused later", () => {
+    const task = makeTask("t1", { description: "old" });
+    const request = { id: "t1", title: "Renamed" };
+    let state = reducer(stateWith([task]), optimisticUpdateTask(request));
+    state = reducer(state, updateTask.pending("req", request));
+    state = reducer(state, applyLiveDescription({ id: "t1", description: "new" }));
+    state = reducer(state, updateTask.rejected(null, "req", request, "blocked"));
+    expect(state.tasks.t1).toMatchObject({ title: "t1", description: "new" });
   });
 });
 
@@ -262,7 +263,6 @@ it("updates a collapsed task description after a content-change refetch", () => 
     fetchTask.fulfilled(makeTask("t1", { description: "peer edit" }), "request", "t1"),
   );
   expect(next.tasks.t1.description).toBe("peer edit");
-  expect(next.loading.tasks).toBe(false);
 });
 
 describe("reorderFieldsThunk", () => {
