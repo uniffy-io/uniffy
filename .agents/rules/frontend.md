@@ -168,7 +168,8 @@ held. Never load a project's tasks with `ListTasks`; it serves bounded pages for
   `projectsSlice.ts`, which settles answers that cross on the wire.
 - Until `selectTasksComplete(projectId)`, a count, a total or an empty state would be a guess. Show
   `TaskLoadStatus` or nothing. Subtask counts come from `useSubtaskProgress`, never from the row.
-- `taskSets` and other records keyed by a project id from the URL use `taskSetKey`.
+- Ids can come from the URL. `taskSets` is keyed by `taskSetKey`, the records beside the task map by
+  `taskRecordKey`, and a task is looked up by id through `heldTask`, so no id reaches `Object.prototype`.
 - `sync/taskCache.ts` is the encrypted device copy, one log per user, organization and project. Sign
   out, a lost organization and lost access delete it. Without Web Crypto (plain HTTP) nothing is
   stored and the sync runs in memory. Raise `TASK_SHAPE` when the stored shape of `Task` changes.

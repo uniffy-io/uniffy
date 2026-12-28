@@ -43,7 +43,7 @@ export interface RowClock {
   now: number;
   /** Time each open request left, by request id. */
   sentAt: Record<string, number>;
-  /** Time a task last took a row or a removal, kept only while requests are open. */
+  /** Time a task last took a row or a removal, by `taskRecordKey`, kept only while requests are open. */
   landedAt: Record<string, number>;
 }
 
@@ -82,6 +82,16 @@ const SET_KEY_PREFIX = "project:";
 /** Project ids can come from the URL; the prefix keeps every key off Object.prototype members. */
 export function taskSetKey(projectId: string): string {
   return `${SET_KEY_PREFIX}${projectId}`;
+}
+
+/** Key of a task in the records beside the task map, prefixed for the same reason. */
+export function taskRecordKey(taskId: string): string {
+  return `task:${taskId}`;
+}
+
+/** The task, or nothing for an id that only names a member of Object.prototype. */
+export function heldTask({ tasks }: Pick<TaskRowState, "tasks">, taskId: string): Task | undefined {
+  return Object.hasOwn(tasks, taskId) ? tasks[taskId] : undefined;
 }
 
 function projectIdOfSetKey(key: string): string {
@@ -150,7 +160,7 @@ function hasOpenRequests(state: TaskRowState): boolean {
 
 function markLanded(state: TaskRowState, taskId: string): void {
   state.rowClock.now += 1;
-  state.rowClock.landedAt[taskId] = state.rowClock.now;
+  state.rowClock.landedAt[taskRecordKey(taskId)] = state.rowClock.now;
 }
 
 export function openRequest(state: TaskRowState, requestId: string): void {
@@ -162,7 +172,7 @@ export function closeRequest(state: TaskRowState, requestId: string): Raced {
   const since = sentAt[requestId];
   delete sentAt[requestId];
   if (!hasOpenRequests(state)) state.rowClock.landedAt = {};
-  return (taskId) => since !== undefined && (landedAt[taskId] ?? 0) > since;
+  return (taskId) => since !== undefined && (landedAt[taskRecordKey(taskId)] ?? 0) > since;
 }
 
 function withEdits(server: Task, edits: readonly PendingEdit[]): Task {
@@ -180,31 +190,32 @@ function withEdits(server: Task, edits: readonly PendingEdit[]): Task {
 }
 
 function serverRow(state: TaskRowState, taskId: string): Task | undefined {
-  return state.editedTasks[taskId]?.server ?? state.tasks[taskId];
+  return state.editedTasks[taskRecordKey(taskId)]?.server ?? heldTask(state, taskId);
 }
 
 /** Shows an edit before the server has answered it. */
 export function showEdit(state: TaskRowState, taskId: string, changes: Partial<Task>): void {
-  const task = state.tasks[taskId];
+  const task = heldTask(state, taskId);
   if (!task) return;
-  const { server, edits } = state.editedTasks[taskId] ?? { server: task, edits: [] };
+  const { server, edits } = state.editedTasks[taskRecordKey(taskId)] ?? { server: task, edits: [] };
   const edited: EditedTask = { server, edits: [...edits, { requestId: null, changes }] };
-  state.editedTasks[taskId] = edited;
+  state.editedTasks[taskRecordKey(taskId)] = edited;
   putTask(state, withEdits(server, edited.edits));
 }
 
 /** The request that just left carries every edit of the task shown so far and not sent yet. */
 export function sendEdits(state: TaskRowState, taskId: string, requestId: string): void {
-  for (const edit of state.editedTasks[taskId]?.edits ?? []) edit.requestId ??= requestId;
+  for (const edit of state.editedTasks[taskRecordKey(taskId)]?.edits ?? [])
+    edit.requestId ??= requestId;
 }
 
 /** Takes the edits of an answered request off the task, whether it was accepted or refused. */
 export function settleEdits(state: TaskRowState, taskId: string, requestId: string): void {
-  const edited = state.editedTasks[taskId];
+  const edited = state.editedTasks[taskRecordKey(taskId)];
   if (!edited) return;
   const edits = edited.edits.filter((edit) => edit.requestId !== requestId);
-  if (edits.length > 0) state.editedTasks[taskId] = { ...edited, edits };
-  else delete state.editedTasks[taskId];
+  if (edits.length > 0) state.editedTasks[taskRecordKey(taskId)] = { ...edited, edits };
+  else delete state.editedTasks[taskRecordKey(taskId)];
   putTask(state, withEdits(edited.server, edits));
 }
 
@@ -214,13 +225,14 @@ export function patchServerRow(
   taskId: string,
   changes: Partial<Pick<Task, "description" | "timeSpentMinutes">>,
 ): void {
-  const edited = state.editedTasks[taskId];
+  const edited = state.editedTasks[taskRecordKey(taskId)];
   if (edited) {
     Object.assign(edited.server, changes);
-    state.tasks[taskId] = withEdits(edited.server, edited.edits);
-  } else if (state.tasks[taskId]) {
-    Object.assign(state.tasks[taskId], changes);
+    putTask(state, withEdits(edited.server, edited.edits));
+    return;
   }
+  const task = heldTask(state, taskId);
+  if (task) putTask(state, { ...task, ...changes });
 }
 
 /**
@@ -242,7 +254,7 @@ function withLiveDescription(
   held: Task | undefined,
   described: boolean,
 ): Task {
-  const superseded = state.liveDescriptionIds[row.id];
+  const superseded = state.liveDescriptionIds[taskRecordKey(row.id)];
   if (!superseded) return row;
   if (
     !described &&
@@ -252,7 +264,7 @@ function withLiveDescription(
   ) {
     return { ...row, description: held.description };
   }
-  delete state.liveDescriptionIds[row.id];
+  delete state.liveDescriptionIds[taskRecordKey(row.id)];
   return row;
 }
 
@@ -270,8 +282,8 @@ export function takeServerRows(
   let projectId: string | null = null;
   let set: ProjectTaskSet | undefined;
   for (const row of rows) {
-    const edited = state.editedTasks[row.id];
-    const held = edited?.server ?? state.tasks[row.id];
+    const edited = state.editedTasks[taskRecordKey(row.id)];
+    const held = edited?.server ?? heldTask(state, row.id);
     if (raced?.(row.id) && !isNewer(row, held, fromSync)) continue;
     if (contended) markLanded(state, row.id);
     if (row.projectId !== projectId) {
@@ -282,17 +294,17 @@ export function takeServerRows(
 
     const next = withLiveDescription(state, row, held, row.id === describedTaskId);
     if (held && sameRow(held, next)) continue;
-    if (edited) state.editedTasks[row.id] = { ...edited, server: next };
+    if (edited) state.editedTasks[taskRecordKey(row.id)] = { ...edited, server: next };
     putTask(state, edited ? withEdits(next, edited.edits) : next);
   }
 }
 
 export function dropTask(state: TaskRowState, taskId: string): void {
   if (hasOpenRequests(state)) markLanded(state, taskId);
-  if (state.tasks[taskId]) delete writableTasks(state)[taskId];
-  delete state.activities[taskId];
-  delete state.editedTasks[taskId];
-  delete state.liveDescriptionIds[taskId];
+  if (heldTask(state, taskId)) delete writableTasks(state)[taskId];
+  delete state.activities[taskRecordKey(taskId)];
+  delete state.editedTasks[taskRecordKey(taskId)];
+  delete state.liveDescriptionIds[taskRecordKey(taskId)];
 }
 
 /** Starts a set from a stored copy, or from nothing: the first load, or a cursor that lapsed. */

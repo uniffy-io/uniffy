@@ -15,6 +15,7 @@ import {
   closeRequest,
   dropProjectTasks,
   dropTask,
+  heldTask,
   initialTaskRows,
   keepProjects,
   mergeTaskPages,
@@ -25,6 +26,7 @@ import {
   settleEdits,
   showEdit,
   takeServerRows,
+  taskRecordKey,
   taskSetKey,
   type ProjectTaskSet,
   type TaskRowState,
@@ -142,7 +144,7 @@ export const projectsSlice = createSlice({
     /** The edit stays on the task until the update or move dispatched right after it is answered. */
     optimisticUpdateTask: (state, action: PayloadAction<Partial<Task> & { id: string }>) => {
       const { id, ...changes } = action.payload;
-      const task = state.tasks[id];
+      const task = heldTask(state, id);
       if (!task) return;
       if (changes.status && changes.status !== task.status && !("completedAt" in changes)) {
         // Mirrors the server: completion follows the status semantic, and completedAt moves
@@ -159,9 +161,9 @@ export const projectsSlice = createSlice({
     /** Description persisted by the realtime session; no RPC follows. */
     applyLiveDescription: (state, action: PayloadAction<{ id: string; description: string }>) => {
       const { id, description } = action.payload;
-      const task = state.tasks[id];
+      const task = heldTask(state, id);
       if (!task) return;
-      const superseded = (state.liveDescriptionIds[id] ??= []);
+      const superseded = (state.liveDescriptionIds[taskRecordKey(id)] ??= []);
       if (!superseded.includes(task.description)) superseded.push(task.description);
       patchServerRow(state, id, { description });
     },
@@ -525,7 +527,7 @@ export const projectsSlice = createSlice({
     });
 
     builder.addCase(fetchActivities.fulfilled, (state, action) => {
-      state.activities[action.payload.taskId] = action.payload.activities;
+      state.activities[taskRecordKey(action.payload.taskId)] = action.payload.activities;
     });
 
     // Answers that carry task rows can cross each other and the project sync on the wire.
@@ -633,7 +635,7 @@ export const selectTasksComplete =
     selectTaskSet(projectId)(state)?.complete ?? false;
 
 export const selectTaskById = (id: string) =>
-  createSelector([selectProjectsState], (state) => state.tasks[id]);
+  createSelector([selectProjectsState], (state) => heldTask(state, id));
 
 export const selectSubtasksByParentId = (parentId: string) =>
   createSelector([selectAllTasks], (tasks) => tasks.filter((t) => t.parentId === parentId));
@@ -654,7 +656,7 @@ export const selectTaskHierarchy = (projectId: string) => (state: RootState) =>
   selectProjectHierarchy(state, projectId);
 
 export const selectActivitiesForTask = (taskId: string) =>
-  createSelector([selectProjectsState], (state) => state.activities[taskId] ?? []);
+  createSelector([selectProjectsState], (state) => state.activities[taskRecordKey(taskId)] ?? []);
 
 export const selectViewCatalog = (state: RootState) => state.projects.viewCatalog;
 

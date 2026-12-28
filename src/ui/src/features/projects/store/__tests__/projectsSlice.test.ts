@@ -8,9 +8,11 @@ import {
 import type { RootState } from "@/app/store";
 import {
   applyLiveDescription,
+  applyTaskTimeSpent,
   optimisticUpdateTask,
   projectsSlice,
   selectSubtaskProgress,
+  selectTaskById,
   selectTasksComplete,
   selectTaskSet,
   taskPagesMerged,
@@ -191,6 +193,19 @@ describe("tasks arriving around the project list", () => {
     expect(Object.keys(state.taskSets)).toHaveLength(1);
     expect(selectTaskSet("__proto__")(held(state))?.complete).toBe(false);
   });
+
+  it.each(["__proto__", "constructor"])("finds no task behind the URL id %s", (id) => {
+    const empty = stateWith([]);
+    expect(selectTaskById(id)(held(empty))).toBeUndefined();
+    const after = [
+      optimisticUpdateTask({ id, title: "x" }),
+      applyLiveDescription({ id, description: "x" }),
+      applyTaskTimeSpent({ id, timeSpentMinutes: 5 }),
+    ].reduce(reducer, empty);
+    expect(after).toEqual(empty);
+    expect({}).not.toHaveProperty("timeSpentMinutes");
+    expect(Object).not.toHaveProperty("timeSpentMinutes");
+  });
 });
 
 describe("live descriptions", () => {
@@ -216,7 +231,7 @@ describe("live descriptions", () => {
       updateTask.fulfilled({ task: { ...task, description: "typed" } }, "req", request),
     );
     expect(settled.tasks.t1.description).toBe("typed");
-    expect(settled.liveDescriptionIds.t1).toBeUndefined();
+    expect(settled.liveDescriptionIds).toEqual({});
   });
 
   it("does not roll the live text back when an unrelated update fails", () => {
@@ -242,7 +257,7 @@ describe("live descriptions", () => {
       }),
     ].reduce(reducer, live);
     expect(synced.tasks.t1.description).toBe("rendered");
-    expect(synced.liveDescriptionIds.t1).toBeUndefined();
+    expect(synced.liveDescriptionIds).toEqual({});
   });
 
   it("keeps the live text under an edit that is refused later", () => {
