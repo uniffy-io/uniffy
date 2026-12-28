@@ -53,10 +53,20 @@ async def record_thread_reply(
     thread = result.scalar_one_or_none()
 
     if not thread:
+        root_sender_id = (
+            root_message.sender_id
+            if root_message is not None
+            else (
+                await session.execute(
+                    select(ChatMessage.sender_id).where(ChatMessage.id == root_message_id)
+                )
+            ).scalar_one()
+        )
         session.add(
             ChatThread(
                 root_message_id=root_message_id,
                 channel_id=channel_id,
+                root_sender_id=root_sender_id,
                 created_at=at,
             )
         )

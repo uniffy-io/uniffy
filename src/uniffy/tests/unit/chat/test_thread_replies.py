@@ -11,6 +11,7 @@ from uniffy.domains.chat.threads.replies import counts_as_thread_reply, record_t
 
 CHANNEL = generate_id()
 ROOT = generate_id()
+AUTHOR = generate_id()
 NOW = datetime.now(UTC)
 
 
@@ -63,7 +64,9 @@ class TestCountsAsThreadReply:
 
 class TestRecordThreadReply:
     async def test_agent_reply_writes_no_follow(self) -> None:
-        session = _session(thread=ChatThread(root_message_id=ROOT, channel_id=CHANNEL))
+        session = _session(
+            thread=ChatThread(root_message_id=ROOT, channel_id=CHANNEL, root_sender_id=AUTHOR)
+        )
 
         await record_thread_reply(
             session,
@@ -78,7 +81,9 @@ class TestRecordThreadReply:
         assert session.execute.await_count == 3
 
     async def test_user_reply_follows_the_thread(self) -> None:
-        session = _session(thread=ChatThread(root_message_id=ROOT, channel_id=CHANNEL))
+        session = _session(
+            thread=ChatThread(root_message_id=ROOT, channel_id=CHANNEL, root_sender_id=AUTHOR)
+        )
 
         await record_thread_reply(
             session,
@@ -93,6 +98,7 @@ class TestRecordThreadReply:
 
     async def test_first_reply_creates_the_thread_and_its_counter(self) -> None:
         session = _session(thread=None)
+        session.execute.return_value.scalar_one.return_value = AUTHOR
 
         await record_thread_reply(
             session,
@@ -103,7 +109,9 @@ class TestRecordThreadReply:
             at=NOW,
         )
 
-        assert len(_added(session, ChatThread)) == 1
+        # Agents reply without the root at hand, so its sender is read from the message.
+        [thread] = _added(session, ChatThread)
+        assert thread.root_sender_id == AUTHOR
         stats = _added(session, ChatThreadStats)
         assert [(s.reply_count, s.last_reply_at) for s in stats] == [(1, NOW)]
 

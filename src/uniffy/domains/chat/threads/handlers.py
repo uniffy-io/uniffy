@@ -202,7 +202,6 @@ class ThreadHandlers:
                 rows = await ops.get_threads_inbox(
                     user_id,
                     org_id,
-                    unread_only=request.unread_only,
                     limit=request.limit or 20,
                 )
 
@@ -229,10 +228,11 @@ class ThreadHandlers:
 
         root_proto = ProtoChatMessage(
             id=str(row.root_message_id),
-            channel_id=str(row.thread.channel_id),
+            channel_id=str(row.channel_id),
             sender_id=str(row.sender_id),
             sender_type=SENDER_TYPE_TO_PROTO.get(row.sender_type),
             content=row.content_preview,
+            is_deleted=row.is_deleted,
             sender_name=sender_name,
         )
         if sender_avatar:
@@ -241,14 +241,14 @@ class ThreadHandlers:
             root_proto.created_at = datetime_to_timestamp(row.created_at)
 
         item = ThreadInboxItem(
-            root_message_id=str(row.thread.root_message_id),
-            channel_id=str(row.thread.channel_id),
-            channel_name=row.channel.name,
+            root_message_id=str(row.root_message_id),
+            channel_id=str(row.channel_id),
+            channel_name=row.channel_name or "",
             root_message=root_proto,
-            reply_count=row.stats.reply_count,
+            reply_count=row.reply_count,
         )
-        if row.stats.last_reply_at:
-            item.last_reply_at = datetime_to_timestamp(row.stats.last_reply_at)
+        if row.last_reply_at:
+            item.last_reply_at = datetime_to_timestamp(row.last_reply_at)
         return item
 
     async def follow_thread(

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Column, DateTime, ForeignKey
+from sqlalchemy import Column, DateTime, ForeignKey, Index
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field, SQLModel
 
@@ -21,6 +21,8 @@ class ChatThread(SQLModel, table=True):
     channel_id: UUID = Field(
         sa_column=Column(ForeignKey("chat_channels.id", ondelete="CASCADE"), nullable=False),
     )
+    # The root message's sender, a user or an agent, kept here so a person's threads have an index.
+    root_sender_id: UUID = Field(nullable=False, index=True)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
@@ -46,6 +48,7 @@ class ChatThreadParticipant(SQLModel, table=True):
     """Append-only record of subjects (users or agents) that have participated in a thread."""
 
     __tablename__ = "chat_thread_participants"
+    __table_args__ = (Index("ix_chat_thread_participants_subject", "subject_type", "subject_id"),)
 
     root_message_id: UUID = Field(
         sa_column=Column(

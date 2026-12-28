@@ -235,8 +235,8 @@ async def _threads(conn: SeedConnection) -> None:
     )
     await conn.execute(
         """
-        INSERT INTO chat_threads (root_message_id, channel_id, created_at)
-        SELECT root_id, channel_id, created_at FROM scale_roots;
+        INSERT INTO chat_threads (root_message_id, channel_id, root_sender_id, created_at)
+        SELECT root_id, channel_id, sender_id, created_at FROM scale_roots;
         INSERT INTO chat_thread_stats (root_message_id, reply_count, last_reply_at)
         SELECT m.root_id, count(*), max(m.created_at)
         FROM chat_messages m JOIN scale_roots s ON s.root_id = m.root_id
