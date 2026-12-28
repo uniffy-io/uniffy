@@ -222,7 +222,9 @@ export function threadInboxItemToPlain(proto: ProtoThreadInboxItem): ThreadInbox
     rootMessageId: proto.rootMessageId,
     channelId: proto.channelId,
     channelName: proto.channelName,
-    rootMessageContent: proto.rootMessage?.content ?? "",
+    rootMessageContent: proto.rootMessage?.isDeleted
+      ? "This message was deleted"
+      : (proto.rootMessage?.content ?? ""),
     rootMessageSenderId: proto.rootMessage?.senderId ?? "",
     rootMessageSenderName: proto.rootMessage?.senderName ?? undefined,
     replyCount: proto.replyCount,

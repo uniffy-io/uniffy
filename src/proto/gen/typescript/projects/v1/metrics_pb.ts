@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file projects/v1/metrics.proto.
  */
 export const file_projects_v1_metrics: GenFile = /*@__PURE__*/
-  fileDesc("Chlwcm9qZWN0cy92MS9tZXRyaWNzLnByb3RvEgtwcm9qZWN0cy52MSK6AQoQVGFza01ldHJpY3NTY29wZRIxCghwcm9qZWN0cxgBIAEoDjIfLnByb2plY3RzLnYxLk1ldHJpY1Byb2plY3RTY29wZRITCgtwcm9qZWN0X2lkcxgCIAMoCRIuCgZwZW9wbGUYAyABKA4yHi5wcm9qZWN0cy52MS5NZXRyaWNQZW9wbGVTY29wZRIuCgZzcHJpbnQYBCABKA4yHi5wcm9qZWN0cy52MS5NZXRyaWNTcHJpbnRTY29wZSK3AQoVR2V0VGFza01ldHJpY3NSZXF1ZXN0EhcKD29yZ2FuaXphdGlvbl9pZBgBIAEoCRInCgZtZXRyaWMYAiABKA4yFy5wcm9qZWN0cy52MS5UYXNrTWV0cmljEiwKBXNjb3BlGAMgASgLMh0ucHJvamVjdHMudjEuVGFza01ldHJpY3NTY29wZRINCgVsaW1pdBgEIAEoBRIMCgRkYXlzGAUgASgFEhEKCXRpbWVfem9uZRgGIAEoCSKpAgoOVGFza01ldHJpY0l0ZW0SDwoHdGFza19pZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEg4KBm51bWJlchgDIAEoBRINCgV0aXRsZRgEIAEoCRIQCghkdWVfZGF0ZRgFIAEoCRIUCgxhc3NpZ25lZV9pZHMYBiADKAkSDgoGc3RhdHVzGAcgASgJEhAKCHByaW9yaXR5GAggASgJEhEKCXRhc2tfdHlwZRgJIAEoCRIuCgp1cGRhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI1Cgxjb21wbGV0ZWRfYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSACIAQFCDwoNX2NvbXBsZXRlZF9hdCI9CgtXb3JrbG9hZFJvdxIPCgd1c2VyX2lkGAEgASgJEgwKBG9wZW4YAiABKAUSDwoHb3ZlcmR1ZRgDIAEoBSLqAQoQUHJvamVjdFN0YXR1c1JvdxISCgpwcm9qZWN0X2lkGAEgASgJEgwKBHRvZG8YAiABKAUSEwoLaW5fcHJvZ3Jlc3MYAyABKAUSDgoGcmV2aWV3GAQgASgFEhEKCWNvbXBsZXRlZBgFIAEoBRIXCg90b3BfbGV2ZWxfdG90YWwYBiABKAUSGwoTdG9wX2xldmVsX2NvbXBsZXRlZBgHIAEoBRIPCgdvdmVyZHVlGAggASgFEhkKEWVzdGltYXRlZF9taW51dGVzGAkgASgDEhoKEnRpbWVfc3BlbnRfbWludXRlcxgKIAEoAyI9Cg1CdWdUcmVuZFBvaW50EgwKBGRhdGUYASABKAkSDgoGb3BlbmVkGAIgASgFEg4KBmNsb3NlZBgDIAEoBSIwCg1CdXJuZG93blBvaW50EgwKBGRhdGUYASABKAkSEQoJcmVtYWluaW5nGAIgASgFIrsBCg5TcHJpbnRQcm9ncmVzcxIRCglzcHJpbnRfaWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIMCgRuYW1lGAMgASgJEhIKCnN0YXJ0X2RhdGUYBCABKAkSEAoIZW5kX2RhdGUYBSABKAkSDQoFdG90YWwYBiABKAUSEQoJY29tcGxldGVkGAcgASgFEiwKCGJ1cm5kb3duGAggAygLMhoucHJvamVjdHMudjEuQnVybmRvd25Qb2ludCJBCglEdWVHcm91cHMSDwoHb3ZlcmR1ZRgBIAEoBRIRCglkdWVfdG9kYXkYAiABKAUSEAoIdXBjb21pbmcYAyABKAUiQwoPVGFza0FjdGl2aXR5RGF5EgwKBGRhdGUYASABKAkSDwoHdXBkYXRlZBgCIAEoBRIRCgljb21wbGV0ZWQYAyABKAUiNwoNTWV0cmljUHJvamVjdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBHNsdWcYAyABKAkioAMKFkdldFRhc2tNZXRyaWNzUmVzcG9uc2USDQoFdG90YWwYASABKAUSKgoFaXRlbXMYAiADKAsyGy5wcm9qZWN0cy52MS5UYXNrTWV0cmljSXRlbRIqCgh3b3JrbG9hZBgDIAMoCzIYLnByb2plY3RzLnYxLldvcmtsb2FkUm93EjgKEXN0YXR1c19ieV9wcm9qZWN0GAQgAygLMh0ucHJvamVjdHMudjEuUHJvamVjdFN0YXR1c1JvdxItCglidWdfdHJlbmQYBSADKAsyGi5wcm9qZWN0cy52MS5CdWdUcmVuZFBvaW50EiwKB3NwcmludHMYBiADKAsyGy5wcm9qZWN0cy52MS5TcHJpbnRQcm9ncmVzcxIsCghwcm9qZWN0cxgHIAMoCzIaLnByb2plY3RzLnYxLk1ldHJpY1Byb2plY3QSKgoKZHVlX2dyb3VwcxgIIAEoCzIWLnByb2plY3RzLnYxLkR1ZUdyb3VwcxIuCghhY3Rpdml0eRgJIAMoCzIcLnByb2plY3RzLnYxLlRhc2tBY3Rpdml0eURheSrKAgoKVGFza01ldHJpYxIbChdUQVNLX01FVFJJQ19VTlNQRUNJRklFRBAAEh8KG1RBU0tfTUVUUklDX1NQUklOVF9QUk9HUkVTUxABEhcKE1RBU0tfTUVUUklDX09WRVJEVUUQAhIXChNUQVNLX01FVFJJQ19CTE9DS0VEEAMSGAoUVEFTS19NRVRSSUNfV09SS0xPQUQQBBIhCh1UQVNLX01FVFJJQ19TVEFUVVNfQllfUFJPSkVDVBAFEhkKFVRBU0tfTUVUUklDX0JVR19UUkVORBAGEhwKGFRBU0tfTUVUUklDX1JFVklFV19RVUVVRRAHEhoKFlRBU0tfTUVUUklDX0RVRV9HUk9VUFMQCBIgChxUQVNLX01FVFJJQ19SRUNFTlRMWV9VUERBVEVEEAkSGAoUVEFTS19NRVRSSUNfQUNUSVZJVFkQCiqhAQoSTWV0cmljUHJvamVjdFNjb3BlEiQKIE1FVFJJQ19QUk9KRUNUX1NDT1BFX1VOU1BFQ0lGSUVEEAASHAoYTUVUUklDX1BST0pFQ1RfU0NPUEVfQUxMEAESJAogTUVUUklDX1BST0pFQ1RfU0NPUEVfTVlfUFJPSkVDVFMQAhIhCh1NRVRSSUNfUFJPSkVDVF9TQ09QRV9TRUxFQ1RFRBADKpgBChFNZXRyaWNQZW9wbGVTY29wZRIjCh9NRVRSSUNfUEVPUExFX1NDT1BFX1VOU1BFQ0lGSUVEEAASIAocTUVUUklDX1BFT1BMRV9TQ09QRV9FVkVSWU9ORRABEhoKFk1FVFJJQ19QRU9QTEVfU0NPUEVfTUUQAhIgChxNRVRSSUNfUEVPUExFX1NDT1BFX01ZX1RFQU1TEAMqdQoRTWV0cmljU3ByaW50U2NvcGUSIwofTUVUUklDX1NQUklOVF9TQ09QRV9VTlNQRUNJRklFRBAAEhsKF01FVFJJQ19TUFJJTlRfU0NPUEVfQU5ZEAESHgoaTUVUUklDX1NQUklOVF9TQ09QRV9BQ1RJVkUQAkI9WjtnaXRodWIuY29tL3VuaWZmeS1pby91bmlmZnktcHJvdG8tZ28vcHJvamVjdHMvdjE7cHJvamVjdHN2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Chlwcm9qZWN0cy92MS9tZXRyaWNzLnByb3RvEgtwcm9qZWN0cy52MSK6AQoQVGFza01ldHJpY3NTY29wZRIxCghwcm9qZWN0cxgBIAEoDjIfLnByb2plY3RzLnYxLk1ldHJpY1Byb2plY3RTY29wZRITCgtwcm9qZWN0X2lkcxgCIAMoCRIuCgZwZW9wbGUYAyABKA4yHi5wcm9qZWN0cy52MS5NZXRyaWNQZW9wbGVTY29wZRIuCgZzcHJpbnQYBCABKA4yHi5wcm9qZWN0cy52MS5NZXRyaWNTcHJpbnRTY29wZSKFAQoPVGFza01ldHJpY1F1ZXJ5EicKBm1ldHJpYxgBIAEoDjIXLnByb2plY3RzLnYxLlRhc2tNZXRyaWMSLAoFc2NvcGUYAiABKAsyHS5wcm9qZWN0cy52MS5UYXNrTWV0cmljc1Njb3BlEg0KBWxpbWl0GAMgASgFEgwKBGRheXMYBCABKAUilAEKFUdldFRhc2tNZXRyaWNzUmVxdWVzdBIXCg9vcmdhbml6YXRpb25faWQYASABKAkSEQoJdGltZV96b25lGAYgASgJEi0KB3F1ZXJpZXMYByADKAsyHC5wcm9qZWN0cy52MS5UYXNrTWV0cmljUXVlcnlKBAgCEAZSBm1ldHJpY1IFc2NvcGVSBWxpbWl0UgRkYXlzIqkCCg5UYXNrTWV0cmljSXRlbRIPCgd0YXNrX2lkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDgoGbnVtYmVyGAMgASgFEg0KBXRpdGxlGAQgASgJEhAKCGR1ZV9kYXRlGAUgASgJEhQKDGFzc2lnbmVlX2lkcxgGIAMoCRIOCgZzdGF0dXMYByABKAkSEAoIcHJpb3JpdHkYCCABKAkSEQoJdGFza190eXBlGAkgASgJEi4KCnVwZGF0ZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjUKDGNvbXBsZXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAIgBAUIPCg1fY29tcGxldGVkX2F0Ij0KC1dvcmtsb2FkUm93Eg8KB3VzZXJfaWQYASABKAkSDAoEb3BlbhgCIAEoBRIPCgdvdmVyZHVlGAMgASgFIuoBChBQcm9qZWN0U3RhdHVzUm93EhIKCnByb2plY3RfaWQYASABKAkSDAoEdG9kbxgCIAEoBRITCgtpbl9wcm9ncmVzcxgDIAEoBRIOCgZyZXZpZXcYBCABKAUSEQoJY29tcGxldGVkGAUgASgFEhcKD3RvcF9sZXZlbF90b3RhbBgGIAEoBRIbChN0b3BfbGV2ZWxfY29tcGxldGVkGAcgASgFEg8KB292ZXJkdWUYCCABKAUSGQoRZXN0aW1hdGVkX21pbnV0ZXMYCSABKAMSGgoSdGltZV9zcGVudF9taW51dGVzGAogASgDIj0KDUJ1Z1RyZW5kUG9pbnQSDAoEZGF0ZRgBIAEoCRIOCgZvcGVuZWQYAiABKAUSDgoGY2xvc2VkGAMgASgFIjAKDUJ1cm5kb3duUG9pbnQSDAoEZGF0ZRgBIAEoCRIRCglyZW1haW5pbmcYAiABKAUiuwEKDlNwcmludFByb2dyZXNzEhEKCXNwcmludF9pZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEgwKBG5hbWUYAyABKAkSEgoKc3RhcnRfZGF0ZRgEIAEoCRIQCghlbmRfZGF0ZRgFIAEoCRINCgV0b3RhbBgGIAEoBRIRCgljb21wbGV0ZWQYByABKAUSLAoIYnVybmRvd24YCCADKAsyGi5wcm9qZWN0cy52MS5CdXJuZG93blBvaW50IkEKCUR1ZUdyb3VwcxIPCgdvdmVyZHVlGAEgASgFEhEKCWR1ZV90b2RheRgCIAEoBRIQCgh1cGNvbWluZxgDIAEoBSJDCg9UYXNrQWN0aXZpdHlEYXkSDAoEZGF0ZRgBIAEoCRIPCgd1cGRhdGVkGAIgASgFEhEKCWNvbXBsZXRlZBgDIAEoBSI3Cg1NZXRyaWNQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEc2x1ZxgDIAEoCSL8AgoQVGFza01ldHJpY1Jlc3VsdBINCgV0b3RhbBgBIAEoBRIqCgVpdGVtcxgCIAMoCzIbLnByb2plY3RzLnYxLlRhc2tNZXRyaWNJdGVtEioKCHdvcmtsb2FkGAMgAygLMhgucHJvamVjdHMudjEuV29ya2xvYWRSb3cSOAoRc3RhdHVzX2J5X3Byb2plY3QYBCADKAsyHS5wcm9qZWN0cy52MS5Qcm9qZWN0U3RhdHVzUm93Ei0KCWJ1Z190cmVuZBgFIAMoCzIaLnByb2plY3RzLnYxLkJ1Z1RyZW5kUG9pbnQSLAoHc3ByaW50cxgGIAMoCzIbLnByb2plY3RzLnYxLlNwcmludFByb2dyZXNzEioKCmR1ZV9ncm91cHMYByABKAsyFi5wcm9qZWN0cy52MS5EdWVHcm91cHMSLgoIYWN0aXZpdHkYCCADKAsyHC5wcm9qZWN0cy52MS5UYXNrQWN0aXZpdHlEYXkSDgoGZmFpbGVkGAkgASgIIt0BChZHZXRUYXNrTWV0cmljc1Jlc3BvbnNlEiwKCHByb2plY3RzGAcgAygLMhoucHJvamVjdHMudjEuTWV0cmljUHJvamVjdBIuCgdyZXN1bHRzGAogAygLMh0ucHJvamVjdHMudjEuVGFza01ldHJpY1Jlc3VsdEoECAEQB0oECAgQCUoECAkQClIFdG90YWxSBWl0ZW1zUgh3b3JrbG9hZFIRc3RhdHVzX2J5X3Byb2plY3RSCWJ1Z190cmVuZFIHc3ByaW50c1IKZHVlX2dyb3Vwc1IIYWN0aXZpdHkqygIKClRhc2tNZXRyaWMSGwoXVEFTS19NRVRSSUNfVU5TUEVDSUZJRUQQABIfChtUQVNLX01FVFJJQ19TUFJJTlRfUFJPR1JFU1MQARIXChNUQVNLX01FVFJJQ19PVkVSRFVFEAISFwoTVEFTS19NRVRSSUNfQkxPQ0tFRBADEhgKFFRBU0tfTUVUUklDX1dPUktMT0FEEAQSIQodVEFTS19NRVRSSUNfU1RBVFVTX0JZX1BST0pFQ1QQBRIZChVUQVNLX01FVFJJQ19CVUdfVFJFTkQQBhIcChhUQVNLX01FVFJJQ19SRVZJRVdfUVVFVUUQBxIaChZUQVNLX01FVFJJQ19EVUVfR1JPVVBTEAgSIAocVEFTS19NRVRSSUNfUkVDRU5UTFlfVVBEQVRFRBAJEhgKFFRBU0tfTUVUUklDX0FDVElWSVRZEAoqoQEKEk1ldHJpY1Byb2plY3RTY29wZRIkCiBNRVRSSUNfUFJPSkVDVF9TQ09QRV9VTlNQRUNJRklFRBAAEhwKGE1FVFJJQ19QUk9KRUNUX1NDT1BFX0FMTBABEiQKIE1FVFJJQ19QUk9KRUNUX1NDT1BFX01ZX1BST0pFQ1RTEAISIQodTUVUUklDX1BST0pFQ1RfU0NPUEVfU0VMRUNURUQQAyqYAQoRTWV0cmljUGVvcGxlU2NvcGUSIwofTUVUUklDX1BFT1BMRV9TQ09QRV9VTlNQRUNJRklFRBAAEiAKHE1FVFJJQ19QRU9QTEVfU0NPUEVfRVZFUllPTkUQARIaChZNRVRSSUNfUEVPUExFX1NDT1BFX01FEAISIAocTUVUUklDX1BFT1BMRV9TQ09QRV9NWV9URUFNUxADKnUKEU1ldHJpY1NwcmludFNjb3BlEiMKH01FVFJJQ19TUFJJTlRfU0NPUEVfVU5TUEVDSUZJRUQQABIbChdNRVRSSUNfU1BSSU5UX1NDT1BFX0FOWRABEh4KGk1FVFJJQ19TUFJJTlRfU0NPUEVfQUNUSVZFEAJCPVo7Z2l0aHViLmNvbS91bmlmZnktaW8vdW5pZmZ5LXByb3RvLWdvL3Byb2plY3RzL3YxO3Byb2plY3RzdjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * Unspecified values mean all readable projects, everyone and any sprint.
@@ -49,6 +49,44 @@ export const TaskMetricsScopeSchema: GenMessage<TaskMetricsScope> = /*@__PURE__*
   messageDesc(file_projects_v1_metrics, 0);
 
 /**
+ * One widget's question. Queries of one request share the viewer's access resolution.
+ *
+ * @generated from message projects.v1.TaskMetricQuery
+ */
+export type TaskMetricQuery = Message<"projects.v1.TaskMetricQuery"> & {
+  /**
+   * @generated from field: projects.v1.TaskMetric metric = 1;
+   */
+  metric: TaskMetric;
+
+  /**
+   * @generated from field: projects.v1.TaskMetricsScope scope = 2;
+   */
+  scope?: TaskMetricsScope | undefined;
+
+  /**
+   * Rows in task lists, 1 to 50 (default 8). Due groups return up to this many per group.
+   *
+   * @generated from field: int32 limit = 3;
+   */
+  limit: number;
+
+  /**
+   * Days covered by the bug trend and the activity, 7 to 180 (default 30).
+   *
+   * @generated from field: int32 days = 4;
+   */
+  days: number;
+};
+
+/**
+ * Describes the message projects.v1.TaskMetricQuery.
+ * Use `create(TaskMetricQuerySchema)` to create a new message.
+ */
+export const TaskMetricQuerySchema: GenMessage<TaskMetricQuery> = /*@__PURE__*/
+  messageDesc(file_projects_v1_metrics, 1);
+
+/**
  * @generated from message projects.v1.GetTaskMetricsRequest
  */
 export type GetTaskMetricsRequest = Message<"projects.v1.GetTaskMetricsRequest"> & {
@@ -58,35 +96,18 @@ export type GetTaskMetricsRequest = Message<"projects.v1.GetTaskMetricsRequest">
   organizationId: string;
 
   /**
-   * @generated from field: projects.v1.TaskMetric metric = 2;
-   */
-  metric: TaskMetric;
-
-  /**
-   * @generated from field: projects.v1.TaskMetricsScope scope = 3;
-   */
-  scope?: TaskMetricsScope | undefined;
-
-  /**
-   * Rows in task lists, 1 to 50 (default 8). Due groups return up to this many per group.
-   *
-   * @generated from field: int32 limit = 4;
-   */
-  limit: number;
-
-  /**
-   * Days covered by the bug trend and the activity, 7 to 180 (default 30).
-   *
-   * @generated from field: int32 days = 5;
-   */
-  days: number;
-
-  /**
    * IANA zone that decides what "today" and "overdue" mean; UTC when empty.
    *
    * @generated from field: string time_zone = 6;
    */
   timeZone: string;
+
+  /**
+   * 1 to 20 queries, answered in order.
+   *
+   * @generated from field: repeated projects.v1.TaskMetricQuery queries = 7;
+   */
+  queries: TaskMetricQuery[];
 };
 
 /**
@@ -94,7 +115,7 @@ export type GetTaskMetricsRequest = Message<"projects.v1.GetTaskMetricsRequest">
  * Use `create(GetTaskMetricsRequestSchema)` to create a new message.
  */
 export const GetTaskMetricsRequestSchema: GenMessage<GetTaskMetricsRequest> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 1);
+  messageDesc(file_projects_v1_metrics, 2);
 
 /**
  * @generated from message projects.v1.TaskMetricItem
@@ -161,7 +182,7 @@ export type TaskMetricItem = Message<"projects.v1.TaskMetricItem"> & {
  * Use `create(TaskMetricItemSchema)` to create a new message.
  */
 export const TaskMetricItemSchema: GenMessage<TaskMetricItem> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 2);
+  messageDesc(file_projects_v1_metrics, 3);
 
 /**
  * @generated from message projects.v1.WorkloadRow
@@ -190,7 +211,7 @@ export type WorkloadRow = Message<"projects.v1.WorkloadRow"> & {
  * Use `create(WorkloadRowSchema)` to create a new message.
  */
 export const WorkloadRowSchema: GenMessage<WorkloadRow> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 3);
+  messageDesc(file_projects_v1_metrics, 4);
 
 /**
  * @generated from message projects.v1.ProjectStatusRow
@@ -255,7 +276,7 @@ export type ProjectStatusRow = Message<"projects.v1.ProjectStatusRow"> & {
  * Use `create(ProjectStatusRowSchema)` to create a new message.
  */
 export const ProjectStatusRowSchema: GenMessage<ProjectStatusRow> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 4);
+  messageDesc(file_projects_v1_metrics, 5);
 
 /**
  * @generated from message projects.v1.BugTrendPoint
@@ -284,7 +305,7 @@ export type BugTrendPoint = Message<"projects.v1.BugTrendPoint"> & {
  * Use `create(BugTrendPointSchema)` to create a new message.
  */
 export const BugTrendPointSchema: GenMessage<BugTrendPoint> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 5);
+  messageDesc(file_projects_v1_metrics, 6);
 
 /**
  * @generated from message projects.v1.BurndownPoint
@@ -306,7 +327,7 @@ export type BurndownPoint = Message<"projects.v1.BurndownPoint"> & {
  * Use `create(BurndownPointSchema)` to create a new message.
  */
 export const BurndownPointSchema: GenMessage<BurndownPoint> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 6);
+  messageDesc(file_projects_v1_metrics, 7);
 
 /**
  * @generated from message projects.v1.SprintProgress
@@ -360,7 +381,7 @@ export type SprintProgress = Message<"projects.v1.SprintProgress"> & {
  * Use `create(SprintProgressSchema)` to create a new message.
  */
 export const SprintProgressSchema: GenMessage<SprintProgress> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 7);
+  messageDesc(file_projects_v1_metrics, 8);
 
 /**
  * Open task counts per due date group. Upcoming holds tasks due after today and undated ones.
@@ -389,7 +410,7 @@ export type DueGroups = Message<"projects.v1.DueGroups"> & {
  * Use `create(DueGroupsSchema)` to create a new message.
  */
 export const DueGroupsSchema: GenMessage<DueGroups> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 8);
+  messageDesc(file_projects_v1_metrics, 9);
 
 /**
  * @generated from message projects.v1.TaskActivityDay
@@ -418,7 +439,7 @@ export type TaskActivityDay = Message<"projects.v1.TaskActivityDay"> & {
  * Use `create(TaskActivityDaySchema)` to create a new message.
  */
 export const TaskActivityDaySchema: GenMessage<TaskActivityDay> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 9);
+  messageDesc(file_projects_v1_metrics, 10);
 
 /**
  * A project a row above points at; every one is readable by the caller.
@@ -447,12 +468,12 @@ export type MetricProject = Message<"projects.v1.MetricProject"> & {
  * Use `create(MetricProjectSchema)` to create a new message.
  */
 export const MetricProjectSchema: GenMessage<MetricProject> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 10);
+  messageDesc(file_projects_v1_metrics, 11);
 
 /**
- * @generated from message projects.v1.GetTaskMetricsResponse
+ * @generated from message projects.v1.TaskMetricResult
  */
-export type GetTaskMetricsResponse = Message<"projects.v1.GetTaskMetricsResponse"> & {
+export type TaskMetricResult = Message<"projects.v1.TaskMetricResult"> & {
   /**
    * The headline count: overdue, blocked or in-review tasks, open tasks for workload and due
    * groups, or the rows returned for recently updated tasks.
@@ -490,6 +511,37 @@ export type GetTaskMetricsResponse = Message<"projects.v1.GetTaskMetricsResponse
   sprints: SprintProgress[];
 
   /**
+   * @generated from field: projects.v1.DueGroups due_groups = 7;
+   */
+  dueGroups?: DueGroups | undefined;
+
+  /**
+   * One entry per day of the requested range, oldest first.
+   *
+   * @generated from field: repeated projects.v1.TaskActivityDay activity = 8;
+   */
+  activity: TaskActivityDay[];
+
+  /**
+   * This query could not be answered; the other results stand.
+   *
+   * @generated from field: bool failed = 9;
+   */
+  failed: boolean;
+};
+
+/**
+ * Describes the message projects.v1.TaskMetricResult.
+ * Use `create(TaskMetricResultSchema)` to create a new message.
+ */
+export const TaskMetricResultSchema: GenMessage<TaskMetricResult> = /*@__PURE__*/
+  messageDesc(file_projects_v1_metrics, 12);
+
+/**
+ * @generated from message projects.v1.GetTaskMetricsResponse
+ */
+export type GetTaskMetricsResponse = Message<"projects.v1.GetTaskMetricsResponse"> & {
+  /**
    * Names for the projects the rows reference, so a client needs no project list of its own.
    *
    * @generated from field: repeated projects.v1.MetricProject projects = 7;
@@ -497,16 +549,11 @@ export type GetTaskMetricsResponse = Message<"projects.v1.GetTaskMetricsResponse
   projects: MetricProject[];
 
   /**
-   * @generated from field: projects.v1.DueGroups due_groups = 8;
-   */
-  dueGroups?: DueGroups | undefined;
-
-  /**
-   * One entry per day of the requested range, oldest first.
+   * One result per query, in request order.
    *
-   * @generated from field: repeated projects.v1.TaskActivityDay activity = 9;
+   * @generated from field: repeated projects.v1.TaskMetricResult results = 10;
    */
-  activity: TaskActivityDay[];
+  results: TaskMetricResult[];
 };
 
 /**
@@ -514,7 +561,7 @@ export type GetTaskMetricsResponse = Message<"projects.v1.GetTaskMetricsResponse
  * Use `create(GetTaskMetricsResponseSchema)` to create a new message.
  */
 export const GetTaskMetricsResponseSchema: GenMessage<GetTaskMetricsResponse> = /*@__PURE__*/
-  messageDesc(file_projects_v1_metrics, 11);
+  messageDesc(file_projects_v1_metrics, 13);
 
 /**
  * @generated from enum projects.v1.TaskMetric

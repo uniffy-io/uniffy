@@ -278,24 +278,16 @@ class Member:
             for offset in range(_ACTIVITY_DAYS)
         ]
         await asyncio.gather(
-            *(
-                self._call(
-                    "projects.v1.ProjectsService/GetTaskMetrics",
-                    {"metric": metric, "scope": mine, "limit": 10},
-                )
-                for metric in _METRICS
-            ),
             self._call(
                 "projects.v1.ProjectsService/GetTaskMetrics",
-                {"metric": "TASK_METRIC_DUE_GROUPS", "scope": mine, "limit": 8},
-            ),
-            self._call(
-                "projects.v1.ProjectsService/GetTaskMetrics",
-                {"metric": "TASK_METRIC_RECENTLY_UPDATED", "scope": everyone, "limit": 20},
-            ),
-            self._call(
-                "projects.v1.ProjectsService/GetTaskMetrics",
-                {"metric": "TASK_METRIC_ACTIVITY", "scope": mine},
+                {
+                    "queries": [
+                        *({"metric": metric, "scope": mine, "limit": 10} for metric in _METRICS),
+                        {"metric": "TASK_METRIC_DUE_GROUPS", "scope": mine, "limit": 8},
+                        {"metric": "TASK_METRIC_RECENTLY_UPDATED", "scope": everyone, "limit": 20},
+                        {"metric": "TASK_METRIC_ACTIVITY", "scope": mine},
+                    ]
+                },
             ),
             self._call(
                 "notes.v1.NotesService/ListNotes",

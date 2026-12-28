@@ -98,6 +98,7 @@ USER_COLUMNS: Mapping[str, Mapping[str, Disposition]] = MappingProxyType({
     "chat_thread_follows": {"user_id": OWNED, "subject_id": OWNED},
     "chat_thread_participants": {"user_id": OWNED, "subject_id": OWNED},
     "chat_thread_read_cursors": {"user_id": ERASE},
+    "chat_threads": {"root_sender_id": KEEP},
     "comments_comments": {"author_id": OWNED, "resolved_by": KEEP},
     "comments_reactions": {"user_id": OWNED},
     "deployment_settings": {"updated_by_user_id": KEEP},

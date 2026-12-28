@@ -1,14 +1,16 @@
 """Chat thread operations."""
 
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import case, delete, func, select, union
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.errors import NotFoundError, ValidationError
 from uniffy.core.models.chat.channel import ChatChannel
-from uniffy.core.models.chat.message import ChatMessage
+from uniffy.core.models.chat.message import ChatMessage, SenderType
 from uniffy.core.models.chat.thread import ChatThread, ChatThreadParticipant, ChatThreadStats
 from uniffy.core.models.chat.thread_follow import ChatThreadFollow
 from uniffy.core.types import SubjectType
@@ -18,39 +20,18 @@ THREAD_PARTICIPANT_PREVIEW_LIMIT = 20
 THREAD_INBOX_CONTENT_PREVIEW_CHARS = 200
 
 
+@dataclass(frozen=True, slots=True)
 class ThreadInboxRow:
-    """Preview-only row; content trimmed at SQL level to avoid TOAST detoast on the inbox path."""
-
-    __slots__ = (
-        "thread",
-        "stats",
-        "root_message_id",
-        "sender_id",
-        "sender_type",
-        "created_at",
-        "content_preview",
-        "channel",
-    )
-
-    def __init__(
-        self,
-        thread: ChatThread,
-        stats: ChatThreadStats,
-        root_message_id: UUID,
-        sender_id: UUID,
-        sender_type,
-        created_at,
-        content_preview: str,
-        channel: ChatChannel,
-    ) -> None:
-        self.thread = thread
-        self.stats = stats
-        self.root_message_id = root_message_id
-        self.sender_id = sender_id
-        self.sender_type = sender_type
-        self.created_at = created_at
-        self.content_preview = content_preview
-        self.channel = channel
+    root_message_id: UUID
+    channel_id: UUID
+    channel_name: str | None
+    reply_count: int
+    last_reply_at: datetime | None
+    sender_id: UUID
+    sender_type: SenderType
+    created_at: datetime
+    is_deleted: bool
+    content_preview: str
 
 
 class ChatThreadOperations:
@@ -188,80 +169,64 @@ class ChatThreadOperations:
         self,
         user_id: UUID,
         organization_id: UUID,
-        unread_only: bool = False,
         limit: int = 20,
     ) -> list[ThreadInboxRow]:
-        """Inbox of threads where the user follows, rooted, or replied; sorted by last_reply_at."""
+        """Threads the user follows, started or answered in channels they can read, newest first."""
         limit = min(max(limit, 1), 50)
-
-        query = (
+        # Rows outlive a channel membership, so the channel decides what is still readable.
+        readable = (
+            await self.access.accessible_channels_statement(user_id, organization_id)
+        ).subquery()
+        mine = union(
+            select(ChatThreadFollow.root_message_id).where(
+                ChatThreadFollow.subject_type == SubjectType.USER,
+                ChatThreadFollow.subject_id == user_id,
+            ),
+            select(ChatThreadParticipant.root_message_id).where(
+                ChatThreadParticipant.subject_type == SubjectType.USER,
+                ChatThreadParticipant.subject_id == user_id,
+            ),
+            select(ChatThread.root_message_id).where(ChatThread.root_sender_id == user_id),
+        ).subquery()
+        latest = (
             select(
-                ChatThread,
-                ChatThreadStats,
-                ChatMessage.id,
+                ChatThread.root_message_id,
+                ChatThread.channel_id,
+                ChatThreadStats.reply_count,
+                ChatThreadStats.last_reply_at,
+            )
+            .join(mine, mine.c.root_message_id == ChatThread.root_message_id)
+            .join(readable, readable.c.id == ChatThread.channel_id)
+            .join(ChatThreadStats, ChatThreadStats.root_message_id == ChatThread.root_message_id)
+            .order_by(
+                ChatThreadStats.last_reply_at.desc().nulls_last(),
+                ChatThread.root_message_id.desc(),
+            )
+            .limit(limit)
+            .subquery()
+        )
+        # Message text is read for the listed rows only, trimmed in SQL to skip the TOAST detoast.
+        rows = await self.session.execute(
+            select(
+                latest.c.root_message_id,
+                latest.c.channel_id,
+                ChatChannel.name.label("channel_name"),
+                latest.c.reply_count,
+                latest.c.last_reply_at,
                 ChatMessage.sender_id,
                 ChatMessage.sender_type,
                 ChatMessage.created_at,
-                func.left(ChatMessage.content, THREAD_INBOX_CONTENT_PREVIEW_CHARS).label(
-                    "content_preview"
-                ),
-                ChatChannel,
+                ChatMessage.is_deleted,
+                case(
+                    (ChatMessage.is_deleted.is_(True), ""),
+                    else_=func.left(ChatMessage.content, THREAD_INBOX_CONTENT_PREVIEW_CHARS),
+                ).label("content_preview"),
             )
-            .join(
-                ChatThreadStats,
-                ChatThreadStats.root_message_id == ChatThread.root_message_id,
-            )
-            .join(
-                ChatMessage,
-                ChatMessage.id == ChatThread.root_message_id,
-            )
-            .join(
-                ChatChannel,
-                ChatChannel.id == ChatThread.channel_id,
-            )
-            .outerjoin(
-                ChatThreadFollow,
-                and_(
-                    ChatThreadFollow.root_message_id == ChatThread.root_message_id,
-                    ChatThreadFollow.user_id == user_id,
-                ),
-            )
-            .outerjoin(
-                ChatThreadParticipant,
-                and_(
-                    ChatThreadParticipant.root_message_id == ChatThread.root_message_id,
-                    ChatThreadParticipant.subject_type == SubjectType.USER,
-                    ChatThreadParticipant.subject_id == user_id,
-                ),
-            )
-            .where(
-                ChatChannel.organization_id == organization_id,
-                ChatChannel.is_deleted == False,  # noqa: E712
-                or_(
-                    ChatThreadFollow.user_id.is_not(None),
-                    ChatThreadParticipant.subject_id.is_not(None),
-                    ChatMessage.sender_id == user_id,
-                ),
-            )
-            .distinct()
-            .order_by(ChatThreadStats.last_reply_at.desc().nullslast())
-            .limit(limit)
+            .join(ChatMessage, ChatMessage.id == latest.c.root_message_id)
+            .join(ChatChannel, ChatChannel.id == latest.c.channel_id)
+            .order_by(latest.c.last_reply_at.desc().nulls_last(), latest.c.root_message_id.desc())
         )
-
-        result = await self.session.execute(query)
-        return [
-            ThreadInboxRow(
-                thread=row[0],
-                stats=row[1],
-                root_message_id=row[2],
-                sender_id=row[3],
-                sender_type=row[4],
-                created_at=row[5],
-                content_preview=row[6] or "",
-                channel=row[7],
-            )
-            for row in result.all()
-        ]
+        return [ThreadInboxRow(**row) for row in rows.mappings()]
 
     async def follow_thread(
         self,
@@ -269,14 +234,14 @@ class ChatThreadOperations:
         organization_id: UUID,
         root_message_id: UUID,
     ) -> None:
-        from datetime import UTC, datetime
-
         result = await self.session.execute(
             select(ChatThread).where(ChatThread.root_message_id == root_message_id)
         )
         thread = result.scalar_one_or_none()
         if not thread:
             raise NotFoundError("thread", root_message_id)
+        channel = await self.access.get_channel(thread.channel_id, organization_id)
+        await self.access.check_access(user_id, organization_id, channel)
 
         await self.session.execute(
             pg_insert(ChatThreadFollow)

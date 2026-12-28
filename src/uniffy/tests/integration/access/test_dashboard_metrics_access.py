@@ -9,8 +9,20 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import select
+from connectrpc.code import Code
+from connectrpc.errors import ConnectError
+from sqlalchemy import select, text
+from uniffy_proto.projects.v1.metrics_pb import (
+    GetTaskMetricsRequest,
+    GetTaskMetricsResponse,
+    MetricPeopleScope,
+    MetricProjectScope,
+    TaskMetric,
+    TaskMetricQuery,
+    TaskMetricsScope,
+)
 
+from uniffy.core.auth.permissions.queries import ContentAccessQuery
 from uniffy.core.errors import ConflictError, MembershipRequiredError
 from uniffy.core.models.permissions.content_member import ContentMember
 from uniffy.core.models.projects.field_definition import (
@@ -22,18 +34,20 @@ from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.sprint import Sprint, SprintStatus
 from uniffy.core.models.projects.task import Task, TaskType
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType, generate_id
+from uniffy.domains.projects.metrics.handlers import MAX_QUERIES, MetricsHandlers
 from uniffy.domains.projects.metrics.queries import TaskMetricsReader
 from uniffy.domains.projects.metrics.scope import (
     MetricScope,
     PeopleScope,
     ProjectScope,
+    ScopeResolver,
     SprintScope,
-    resolve_scope,
 )
 from uniffy.domains.settings.dashboard.definition import Definition, Widget, load_catalog
 from uniffy.domains.settings.dashboard.operations import DashboardOperations
 from uniffy.domains.settings.operations import SettingsOperations
 from uniffy.infrastructure.database import open_session
+from uniffy.tests.integration.access.rpc_calls import call_rpc
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -151,7 +165,7 @@ async def board(session, access):
 
 async def _metric(access, user_id, method: str, scope: MetricScope = MetricScope(), *args):
     async with open_session() as db:
-        resolved = await resolve_scope(db, user_id, access.org_id, scope)
+        resolved = await ScopeResolver(db, user_id, access.org_id).resolve(scope)
         return await getattr(TaskMetricsReader(db, resolved), method)(*args)
 
 
@@ -223,6 +237,67 @@ async def test_status_bug_trend_and_sprints_respect_access(access, board) -> Non
         access, access.admin_id, "overdue", MetricScope(sprint=SprintScope.ACTIVE), 10
     )
     assert active.total == 0
+
+
+async def test_workload_ranks_people_and_counts_unassigned_work_apart(
+    session, access, board
+) -> None:
+    session.add_all([
+        Task(
+            project_id=board.open,
+            organization_id=access.org_id,
+            owner_id=access.member_id,
+            title=f"Pair {number}",
+            number=number,
+            assignee_ids=[str(access.peer_id), str(access.ghost_id)],
+        )
+        for number in (50, 51)
+    ])
+    await session.commit()
+    ghost, peer = str(access.ghost_id), str(access.peer_id)
+
+    # Shared is unassigned and overdue; equal open counts rank by overdue work.
+    total, rows = await _metric(access, access.admin_id, "workload", MetricScope(), 10)
+    assert total == 6
+    assert [(row.user_id, row.open, row.overdue) for row in rows] == [
+        (ghost, 3, 1),
+        (peer, 3, 0),
+        (None, 1, 1),
+        (str(access.member_id), 1, 0),
+    ]
+    total, rows = await _metric(access, access.admin_id, "workload", MetricScope(), 2)
+    assert (total, [row.user_id for row in rows]) == (6, [ghost, peer])
+    # A pair task counts for the viewer alone when the scope is the viewer.
+    mine = MetricScope(people=PeopleScope.ME)
+    total, rows = await _metric(access, access.peer_id, "workload", mine, 10)
+    assert (total, [(row.user_id, row.open) for row in rows]) == (3, [(peer, 3)])
+
+
+async def test_bug_trend_counts_each_end_only_inside_the_window(session, access, board) -> None:
+    now = datetime.now(UTC)
+    session.add_all([
+        Task(
+            project_id=board.open,
+            organization_id=access.org_id,
+            owner_id=access.member_id,
+            title=f"Old bug {number}",
+            number=number,
+            task_type=TaskType.BUG.value,
+            created_at=now - timedelta(days=40),
+            completed_at=completed_at,
+        )
+        for number, completed_at in ((60, now), (61, now - timedelta(days=20)), (62, None))
+    ])
+    await session.commit()
+    days = await _metric(access, access.admin_id, "bug_trend", MetricScope(), 7)
+    # The board has two bugs opened today, one of them closed; only one old bug closed this week.
+    assert (sum(day.opened for day in days), sum(day.closed for day in days)) == (2, 2)
+    assert (days[-1].opened, days[-1].closed) == (2, 2)
+
+
+async def test_a_task_list_counts_past_its_limit(access, board) -> None:
+    overdue = await _metric(access, access.member_id, "overdue", MetricScope(), 1)
+    assert (overdue.total, len(overdue.items)) == (3, 1)
 
 
 async def test_sprints_under_me_skip_sprints_without_the_viewers_work(
@@ -343,8 +418,9 @@ async def test_activity_counts_the_viewers_tasks_per_day(session, access, board)
 
 async def test_project_refs_name_only_readable_projects(access, board) -> None:
     async with open_session() as db:
-        resolved = await resolve_scope(db, access.admin_id, access.org_id, MetricScope())
-        refs = await TaskMetricsReader(db, resolved).project_refs({
+        scopes = ScopeResolver(db, access.admin_id, access.org_id)
+        await scopes.resolve(MetricScope())
+        refs = await scopes.project_refs({
             board.open,
             board.shared,
             board.private,
@@ -357,6 +433,122 @@ async def test_project_refs_name_only_readable_projects(access, board) -> None:
 
 async def test_a_non_member_counts_nothing(access, board) -> None:
     assert (await _metric(access, access.outsider_id, "overdue", MetricScope(), 10)).total == 0
+
+
+async def _ask(access, user_id, *queries: TaskMetricQuery) -> GetTaskMetricsResponse:
+    return await call_rpc(
+        MetricsHandlers().get_task_metrics,
+        GetTaskMetricsRequest(organization_id=str(access.org_id), queries=list(queries)),
+        user_id=user_id,
+        organization_id=access.org_id,
+    )
+
+
+async def test_one_request_answers_every_query_in_order_under_its_own_scope(access, board) -> None:
+    response = await _ask(
+        access,
+        access.member_id,
+        TaskMetricQuery(metric=TaskMetric.OVERDUE),
+        TaskMetricQuery(
+            metric=TaskMetric.OVERDUE, scope=TaskMetricsScope(people=MetricPeopleScope.ME)
+        ),
+        TaskMetricQuery(
+            metric=TaskMetric.OVERDUE,
+            scope=TaskMetricsScope(
+                projects=MetricProjectScope.SELECTED, project_ids=[str(board.shared)]
+            ),
+        ),
+        TaskMetricQuery(metric=TaskMetric.REVIEW_QUEUE, limit=1),
+    )
+    assert [result.total for result in response.results] == [3, 1, 1, 2]
+    assert [item.project_id for item in response.results[1].items] == [str(board.private)]
+    assert [item.project_id for item in response.results[2].items] == [str(board.shared)]
+    assert len(response.results[3].items) == 1
+    assert {project.name for project in response.projects} == {"Open", "Private", "Shared"}
+
+
+async def test_a_selected_private_project_stays_hidden_beside_readable_queries(
+    access, board
+) -> None:
+    response = await _ask(
+        access,
+        access.admin_id,
+        TaskMetricQuery(metric=TaskMetric.STATUS_BY_PROJECT),
+        TaskMetricQuery(
+            metric=TaskMetric.OVERDUE,
+            scope=TaskMetricsScope(
+                projects=MetricProjectScope.SELECTED, project_ids=[str(board.private)]
+            ),
+        ),
+    )
+    assert response.results[1].total == 0
+    assert {project.name for project in response.projects} == {"Open", "Shared"}
+
+
+async def test_queries_of_one_request_share_the_access_resolution(
+    access, board, monkeypatch
+) -> None:
+    resolutions = 0
+    build = ContentAccessQuery.build_accessible_filter
+
+    async def counted(self, **kwargs):
+        nonlocal resolutions
+        resolutions += 1
+        return await build(self, **kwargs)
+
+    monkeypatch.setattr(ContentAccessQuery, "build_accessible_filter", counted)
+    me = TaskMetricsScope(people=MetricPeopleScope.ME)
+    await _ask(
+        access,
+        access.member_id,
+        TaskMetricQuery(metric=TaskMetric.OVERDUE),
+        TaskMetricQuery(metric=TaskMetric.WORKLOAD, scope=me),
+        TaskMetricQuery(metric=TaskMetric.DUE_GROUPS, scope=me),
+    )
+    assert resolutions == 1
+
+
+async def test_a_failing_query_leaves_the_other_results_standing(access, board, monkeypatch) -> None:
+    async def broken(self, limit):
+        await self.session.execute(text("SELECT 1 / 0"))
+
+    monkeypatch.setattr(TaskMetricsReader, "blocked", broken)
+    response = await _ask(
+        access,
+        access.member_id,
+        TaskMetricQuery(metric=TaskMetric.OVERDUE),
+        TaskMetricQuery(metric=TaskMetric.BLOCKED),
+        TaskMetricQuery(metric=TaskMetric.REVIEW_QUEUE),
+    )
+    assert [result.failed for result in response.results] == [False, True, False]
+    assert [result.total for result in response.results] == [3, 0, 2]
+    assert {project.name for project in response.projects} == {"Open", "Private", "Shared"}
+
+
+@pytest.mark.parametrize(
+    "queries",
+    [
+        [],
+        [TaskMetricQuery(metric=TaskMetric.OVERDUE)] * (MAX_QUERIES + 1),
+        [TaskMetricQuery(metric=TaskMetric.OVERDUE), TaskMetricQuery()],
+    ],
+    ids=["none", "too many", "no metric"],
+)
+async def test_a_malformed_request_is_refused(access, board, queries) -> None:
+    with pytest.raises(ConnectError) as refused:
+        await _ask(access, access.member_id, *queries)
+    assert refused.value.code == Code.INVALID_ARGUMENT
+
+
+async def test_an_outsider_gets_empty_results_and_no_project_names(access, board) -> None:
+    response = await _ask(
+        access,
+        access.outsider_id,
+        TaskMetricQuery(metric=TaskMetric.OVERDUE),
+        TaskMetricQuery(metric=TaskMetric.RECENTLY_UPDATED),
+    )
+    assert [result.total for result in response.results] == [0, 0]
+    assert list(response.projects) == []
 
 
 async def test_layout_saves_per_viewer_with_revision_checks(access, board) -> None:

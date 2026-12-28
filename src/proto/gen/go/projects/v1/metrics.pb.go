@@ -327,24 +327,91 @@ func (x *TaskMetricsScope) GetSprint() MetricSprintScope {
 	return MetricSprintScope_METRIC_SPRINT_SCOPE_UNSPECIFIED
 }
 
+// One widget's question. Queries of one request share the viewer's access resolution.
+type TaskMetricQuery struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Metric TaskMetric             `protobuf:"varint,1,opt,name=metric,proto3,enum=projects.v1.TaskMetric" json:"metric,omitempty"`
+	Scope  *TaskMetricsScope      `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Rows in task lists, 1 to 50 (default 8). Due groups return up to this many per group.
+	Limit int32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	// Days covered by the bug trend and the activity, 7 to 180 (default 30).
+	Days          int32 `protobuf:"varint,4,opt,name=days,proto3" json:"days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TaskMetricQuery) Reset() {
+	*x = TaskMetricQuery{}
+	mi := &file_projects_v1_metrics_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TaskMetricQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TaskMetricQuery) ProtoMessage() {}
+
+func (x *TaskMetricQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_projects_v1_metrics_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TaskMetricQuery.ProtoReflect.Descriptor instead.
+func (*TaskMetricQuery) Descriptor() ([]byte, []int) {
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TaskMetricQuery) GetMetric() TaskMetric {
+	if x != nil {
+		return x.Metric
+	}
+	return TaskMetric_TASK_METRIC_UNSPECIFIED
+}
+
+func (x *TaskMetricQuery) GetScope() *TaskMetricsScope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *TaskMetricQuery) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *TaskMetricQuery) GetDays() int32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
 type GetTaskMetricsRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
-	Metric         TaskMetric             `protobuf:"varint,2,opt,name=metric,proto3,enum=projects.v1.TaskMetric" json:"metric,omitempty"`
-	Scope          *TaskMetricsScope      `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
-	// Rows in task lists, 1 to 50 (default 8). Due groups return up to this many per group.
-	Limit int32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
-	// Days covered by the bug trend and the activity, 7 to 180 (default 30).
-	Days int32 `protobuf:"varint,5,opt,name=days,proto3" json:"days,omitempty"`
 	// IANA zone that decides what "today" and "overdue" mean; UTC when empty.
-	TimeZone      string `protobuf:"bytes,6,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	TimeZone string `protobuf:"bytes,6,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
+	// 1 to 20 queries, answered in order.
+	Queries       []*TaskMetricQuery `protobuf:"bytes,7,rep,name=queries,proto3" json:"queries,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetTaskMetricsRequest) Reset() {
 	*x = GetTaskMetricsRequest{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[1]
+	mi := &file_projects_v1_metrics_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -356,7 +423,7 @@ func (x *GetTaskMetricsRequest) String() string {
 func (*GetTaskMetricsRequest) ProtoMessage() {}
 
 func (x *GetTaskMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[1]
+	mi := &file_projects_v1_metrics_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -369,7 +436,7 @@ func (x *GetTaskMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskMetricsRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{1}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GetTaskMetricsRequest) GetOrganizationId() string {
@@ -379,39 +446,18 @@ func (x *GetTaskMetricsRequest) GetOrganizationId() string {
 	return ""
 }
 
-func (x *GetTaskMetricsRequest) GetMetric() TaskMetric {
-	if x != nil {
-		return x.Metric
-	}
-	return TaskMetric_TASK_METRIC_UNSPECIFIED
-}
-
-func (x *GetTaskMetricsRequest) GetScope() *TaskMetricsScope {
-	if x != nil {
-		return x.Scope
-	}
-	return nil
-}
-
-func (x *GetTaskMetricsRequest) GetLimit() int32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
-}
-
-func (x *GetTaskMetricsRequest) GetDays() int32 {
-	if x != nil {
-		return x.Days
-	}
-	return 0
-}
-
 func (x *GetTaskMetricsRequest) GetTimeZone() string {
 	if x != nil {
 		return x.TimeZone
 	}
 	return ""
+}
+
+func (x *GetTaskMetricsRequest) GetQueries() []*TaskMetricQuery {
+	if x != nil {
+		return x.Queries
+	}
+	return nil
 }
 
 type TaskMetricItem struct {
@@ -433,7 +479,7 @@ type TaskMetricItem struct {
 
 func (x *TaskMetricItem) Reset() {
 	*x = TaskMetricItem{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[2]
+	mi := &file_projects_v1_metrics_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -445,7 +491,7 @@ func (x *TaskMetricItem) String() string {
 func (*TaskMetricItem) ProtoMessage() {}
 
 func (x *TaskMetricItem) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[2]
+	mi := &file_projects_v1_metrics_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -458,7 +504,7 @@ func (x *TaskMetricItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskMetricItem.ProtoReflect.Descriptor instead.
 func (*TaskMetricItem) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{2}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *TaskMetricItem) GetTaskId() string {
@@ -550,7 +596,7 @@ type WorkloadRow struct {
 
 func (x *WorkloadRow) Reset() {
 	*x = WorkloadRow{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[3]
+	mi := &file_projects_v1_metrics_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -562,7 +608,7 @@ func (x *WorkloadRow) String() string {
 func (*WorkloadRow) ProtoMessage() {}
 
 func (x *WorkloadRow) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[3]
+	mi := &file_projects_v1_metrics_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -575,7 +621,7 @@ func (x *WorkloadRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadRow.ProtoReflect.Descriptor instead.
 func (*WorkloadRow) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{3}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *WorkloadRow) GetUserId() string {
@@ -619,7 +665,7 @@ type ProjectStatusRow struct {
 
 func (x *ProjectStatusRow) Reset() {
 	*x = ProjectStatusRow{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[4]
+	mi := &file_projects_v1_metrics_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -631,7 +677,7 @@ func (x *ProjectStatusRow) String() string {
 func (*ProjectStatusRow) ProtoMessage() {}
 
 func (x *ProjectStatusRow) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[4]
+	mi := &file_projects_v1_metrics_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -644,7 +690,7 @@ func (x *ProjectStatusRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectStatusRow.ProtoReflect.Descriptor instead.
 func (*ProjectStatusRow) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{4}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ProjectStatusRow) GetProjectId() string {
@@ -729,7 +775,7 @@ type BugTrendPoint struct {
 
 func (x *BugTrendPoint) Reset() {
 	*x = BugTrendPoint{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[5]
+	mi := &file_projects_v1_metrics_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -741,7 +787,7 @@ func (x *BugTrendPoint) String() string {
 func (*BugTrendPoint) ProtoMessage() {}
 
 func (x *BugTrendPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[5]
+	mi := &file_projects_v1_metrics_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -754,7 +800,7 @@ func (x *BugTrendPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BugTrendPoint.ProtoReflect.Descriptor instead.
 func (*BugTrendPoint) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{5}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BugTrendPoint) GetDate() string {
@@ -788,7 +834,7 @@ type BurndownPoint struct {
 
 func (x *BurndownPoint) Reset() {
 	*x = BurndownPoint{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[6]
+	mi := &file_projects_v1_metrics_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -800,7 +846,7 @@ func (x *BurndownPoint) String() string {
 func (*BurndownPoint) ProtoMessage() {}
 
 func (x *BurndownPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[6]
+	mi := &file_projects_v1_metrics_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -813,7 +859,7 @@ func (x *BurndownPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BurndownPoint.ProtoReflect.Descriptor instead.
 func (*BurndownPoint) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{6}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BurndownPoint) GetDate() string {
@@ -847,7 +893,7 @@ type SprintProgress struct {
 
 func (x *SprintProgress) Reset() {
 	*x = SprintProgress{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[7]
+	mi := &file_projects_v1_metrics_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -859,7 +905,7 @@ func (x *SprintProgress) String() string {
 func (*SprintProgress) ProtoMessage() {}
 
 func (x *SprintProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[7]
+	mi := &file_projects_v1_metrics_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -872,7 +918,7 @@ func (x *SprintProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SprintProgress.ProtoReflect.Descriptor instead.
 func (*SprintProgress) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{7}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SprintProgress) GetSprintId() string {
@@ -943,7 +989,7 @@ type DueGroups struct {
 
 func (x *DueGroups) Reset() {
 	*x = DueGroups{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[8]
+	mi := &file_projects_v1_metrics_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -955,7 +1001,7 @@ func (x *DueGroups) String() string {
 func (*DueGroups) ProtoMessage() {}
 
 func (x *DueGroups) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[8]
+	mi := &file_projects_v1_metrics_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -968,7 +1014,7 @@ func (x *DueGroups) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DueGroups.ProtoReflect.Descriptor instead.
 func (*DueGroups) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{8}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DueGroups) GetOverdue() int32 {
@@ -1004,7 +1050,7 @@ type TaskActivityDay struct {
 
 func (x *TaskActivityDay) Reset() {
 	*x = TaskActivityDay{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[9]
+	mi := &file_projects_v1_metrics_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1016,7 +1062,7 @@ func (x *TaskActivityDay) String() string {
 func (*TaskActivityDay) ProtoMessage() {}
 
 func (x *TaskActivityDay) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[9]
+	mi := &file_projects_v1_metrics_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1029,7 +1075,7 @@ func (x *TaskActivityDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskActivityDay.ProtoReflect.Descriptor instead.
 func (*TaskActivityDay) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{9}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *TaskActivityDay) GetDate() string {
@@ -1065,7 +1111,7 @@ type MetricProject struct {
 
 func (x *MetricProject) Reset() {
 	*x = MetricProject{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[10]
+	mi := &file_projects_v1_metrics_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1077,7 +1123,7 @@ func (x *MetricProject) String() string {
 func (*MetricProject) ProtoMessage() {}
 
 func (x *MetricProject) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[10]
+	mi := &file_projects_v1_metrics_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1090,7 +1136,7 @@ func (x *MetricProject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricProject.ProtoReflect.Descriptor instead.
 func (*MetricProject) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{10}
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *MetricProject) GetId() string {
@@ -1114,7 +1160,7 @@ func (x *MetricProject) GetSlug() string {
 	return ""
 }
 
-type GetTaskMetricsResponse struct {
+type TaskMetricResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The headline count: overdue, blocked or in-review tasks, open tasks for workload and due
 	// groups, or the rows returned for recently updated tasks.
@@ -1126,18 +1172,121 @@ type GetTaskMetricsResponse struct {
 	StatusByProject []*ProjectStatusRow `protobuf:"bytes,4,rep,name=status_by_project,json=statusByProject,proto3" json:"status_by_project,omitempty"`
 	BugTrend        []*BugTrendPoint    `protobuf:"bytes,5,rep,name=bug_trend,json=bugTrend,proto3" json:"bug_trend,omitempty"`
 	Sprints         []*SprintProgress   `protobuf:"bytes,6,rep,name=sprints,proto3" json:"sprints,omitempty"`
-	// Names for the projects the rows reference, so a client needs no project list of its own.
-	Projects  []*MetricProject `protobuf:"bytes,7,rep,name=projects,proto3" json:"projects,omitempty"`
-	DueGroups *DueGroups       `protobuf:"bytes,8,opt,name=due_groups,json=dueGroups,proto3" json:"due_groups,omitempty"`
+	DueGroups       *DueGroups          `protobuf:"bytes,7,opt,name=due_groups,json=dueGroups,proto3" json:"due_groups,omitempty"`
 	// One entry per day of the requested range, oldest first.
-	Activity      []*TaskActivityDay `protobuf:"bytes,9,rep,name=activity,proto3" json:"activity,omitempty"`
+	Activity []*TaskActivityDay `protobuf:"bytes,8,rep,name=activity,proto3" json:"activity,omitempty"`
+	// This query could not be answered; the other results stand.
+	Failed        bool `protobuf:"varint,9,opt,name=failed,proto3" json:"failed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TaskMetricResult) Reset() {
+	*x = TaskMetricResult{}
+	mi := &file_projects_v1_metrics_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TaskMetricResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TaskMetricResult) ProtoMessage() {}
+
+func (x *TaskMetricResult) ProtoReflect() protoreflect.Message {
+	mi := &file_projects_v1_metrics_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TaskMetricResult.ProtoReflect.Descriptor instead.
+func (*TaskMetricResult) Descriptor() ([]byte, []int) {
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *TaskMetricResult) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *TaskMetricResult) GetItems() []*TaskMetricItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *TaskMetricResult) GetWorkload() []*WorkloadRow {
+	if x != nil {
+		return x.Workload
+	}
+	return nil
+}
+
+func (x *TaskMetricResult) GetStatusByProject() []*ProjectStatusRow {
+	if x != nil {
+		return x.StatusByProject
+	}
+	return nil
+}
+
+func (x *TaskMetricResult) GetBugTrend() []*BugTrendPoint {
+	if x != nil {
+		return x.BugTrend
+	}
+	return nil
+}
+
+func (x *TaskMetricResult) GetSprints() []*SprintProgress {
+	if x != nil {
+		return x.Sprints
+	}
+	return nil
+}
+
+func (x *TaskMetricResult) GetDueGroups() *DueGroups {
+	if x != nil {
+		return x.DueGroups
+	}
+	return nil
+}
+
+func (x *TaskMetricResult) GetActivity() []*TaskActivityDay {
+	if x != nil {
+		return x.Activity
+	}
+	return nil
+}
+
+func (x *TaskMetricResult) GetFailed() bool {
+	if x != nil {
+		return x.Failed
+	}
+	return false
+}
+
+type GetTaskMetricsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Names for the projects the rows reference, so a client needs no project list of its own.
+	Projects []*MetricProject `protobuf:"bytes,7,rep,name=projects,proto3" json:"projects,omitempty"`
+	// One result per query, in request order.
+	Results       []*TaskMetricResult `protobuf:"bytes,10,rep,name=results,proto3" json:"results,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetTaskMetricsResponse) Reset() {
 	*x = GetTaskMetricsResponse{}
-	mi := &file_projects_v1_metrics_proto_msgTypes[11]
+	mi := &file_projects_v1_metrics_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1149,7 +1298,7 @@ func (x *GetTaskMetricsResponse) String() string {
 func (*GetTaskMetricsResponse) ProtoMessage() {}
 
 func (x *GetTaskMetricsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_metrics_proto_msgTypes[11]
+	mi := &file_projects_v1_metrics_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1162,49 +1311,7 @@ func (x *GetTaskMetricsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskMetricsResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskMetricsResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *GetTaskMetricsResponse) GetTotal() int32 {
-	if x != nil {
-		return x.Total
-	}
-	return 0
-}
-
-func (x *GetTaskMetricsResponse) GetItems() []*TaskMetricItem {
-	if x != nil {
-		return x.Items
-	}
-	return nil
-}
-
-func (x *GetTaskMetricsResponse) GetWorkload() []*WorkloadRow {
-	if x != nil {
-		return x.Workload
-	}
-	return nil
-}
-
-func (x *GetTaskMetricsResponse) GetStatusByProject() []*ProjectStatusRow {
-	if x != nil {
-		return x.StatusByProject
-	}
-	return nil
-}
-
-func (x *GetTaskMetricsResponse) GetBugTrend() []*BugTrendPoint {
-	if x != nil {
-		return x.BugTrend
-	}
-	return nil
-}
-
-func (x *GetTaskMetricsResponse) GetSprints() []*SprintProgress {
-	if x != nil {
-		return x.Sprints
-	}
-	return nil
+	return file_projects_v1_metrics_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetTaskMetricsResponse) GetProjects() []*MetricProject {
@@ -1214,16 +1321,9 @@ func (x *GetTaskMetricsResponse) GetProjects() []*MetricProject {
 	return nil
 }
 
-func (x *GetTaskMetricsResponse) GetDueGroups() *DueGroups {
+func (x *GetTaskMetricsResponse) GetResults() []*TaskMetricResult {
 	if x != nil {
-		return x.DueGroups
-	}
-	return nil
-}
-
-func (x *GetTaskMetricsResponse) GetActivity() []*TaskActivityDay {
-	if x != nil {
-		return x.Activity
+		return x.Results
 	}
 	return nil
 }
@@ -1238,14 +1338,16 @@ const file_projects_v1_metrics_proto_rawDesc = "" +
 	"\vproject_ids\x18\x02 \x03(\tR\n" +
 	"projectIds\x126\n" +
 	"\x06people\x18\x03 \x01(\x0e2\x1e.projects.v1.MetricPeopleScopeR\x06people\x126\n" +
-	"\x06sprint\x18\x04 \x01(\x0e2\x1e.projects.v1.MetricSprintScopeR\x06sprint\"\xed\x01\n" +
+	"\x06sprint\x18\x04 \x01(\x0e2\x1e.projects.v1.MetricSprintScopeR\x06sprint\"\xa1\x01\n" +
+	"\x0fTaskMetricQuery\x12/\n" +
+	"\x06metric\x18\x01 \x01(\x0e2\x17.projects.v1.TaskMetricR\x06metric\x123\n" +
+	"\x05scope\x18\x02 \x01(\v2\x1d.projects.v1.TaskMetricsScopeR\x05scope\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x12\n" +
+	"\x04days\x18\x04 \x01(\x05R\x04days\"\xb7\x01\n" +
 	"\x15GetTaskMetricsRequest\x12'\n" +
-	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12/\n" +
-	"\x06metric\x18\x02 \x01(\x0e2\x17.projects.v1.TaskMetricR\x06metric\x123\n" +
-	"\x05scope\x18\x03 \x01(\v2\x1d.projects.v1.TaskMetricsScopeR\x05scope\x12\x14\n" +
-	"\x05limit\x18\x04 \x01(\x05R\x05limit\x12\x12\n" +
-	"\x04days\x18\x05 \x01(\x05R\x04days\x12\x1b\n" +
-	"\ttime_zone\x18\x06 \x01(\tR\btimeZone\"\x95\x03\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1b\n" +
+	"\ttime_zone\x18\x06 \x01(\tR\btimeZone\x126\n" +
+	"\aqueries\x18\a \x03(\v2\x1c.projects.v1.TaskMetricQueryR\aqueriesJ\x04\b\x02\x10\x06R\x06metricR\x05scopeR\x05limitR\x04days\"\x95\x03\n" +
 	"\x0eTaskMetricItem\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x1d\n" +
 	"\n" +
@@ -1309,18 +1411,24 @@ const file_projects_v1_metrics_proto_rawDesc = "" +
 	"\rMetricProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04slug\x18\x03 \x01(\tR\x04slug\"\xfb\x03\n" +
-	"\x16GetTaskMetricsResponse\x12\x14\n" +
+	"\x04slug\x18\x03 \x01(\tR\x04slug\"\xd5\x03\n" +
+	"\x10TaskMetricResult\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x05R\x05total\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.projects.v1.TaskMetricItemR\x05items\x124\n" +
 	"\bworkload\x18\x03 \x03(\v2\x18.projects.v1.WorkloadRowR\bworkload\x12I\n" +
 	"\x11status_by_project\x18\x04 \x03(\v2\x1d.projects.v1.ProjectStatusRowR\x0fstatusByProject\x127\n" +
 	"\tbug_trend\x18\x05 \x03(\v2\x1a.projects.v1.BugTrendPointR\bbugTrend\x125\n" +
-	"\asprints\x18\x06 \x03(\v2\x1b.projects.v1.SprintProgressR\asprints\x126\n" +
-	"\bprojects\x18\a \x03(\v2\x1a.projects.v1.MetricProjectR\bprojects\x125\n" +
+	"\asprints\x18\x06 \x03(\v2\x1b.projects.v1.SprintProgressR\asprints\x125\n" +
 	"\n" +
-	"due_groups\x18\b \x01(\v2\x16.projects.v1.DueGroupsR\tdueGroups\x128\n" +
-	"\bactivity\x18\t \x03(\v2\x1c.projects.v1.TaskActivityDayR\bactivity*\xca\x02\n" +
+	"due_groups\x18\a \x01(\v2\x16.projects.v1.DueGroupsR\tdueGroups\x128\n" +
+	"\bactivity\x18\b \x03(\v2\x1c.projects.v1.TaskActivityDayR\bactivity\x12\x16\n" +
+	"\x06failed\x18\t \x01(\bR\x06failed\"\xf0\x01\n" +
+	"\x16GetTaskMetricsResponse\x126\n" +
+	"\bprojects\x18\a \x03(\v2\x1a.projects.v1.MetricProjectR\bprojects\x127\n" +
+	"\aresults\x18\n" +
+	" \x03(\v2\x1d.projects.v1.TaskMetricResultR\aresultsJ\x04\b\x01\x10\aJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"R\x05totalR\x05itemsR\bworkloadR\x11status_by_projectR\tbug_trendR\asprintsR\n" +
+	"due_groupsR\bactivity*\xca\x02\n" +
 	"\n" +
 	"TaskMetric\x12\x1b\n" +
 	"\x17TASK_METRIC_UNSPECIFIED\x10\x00\x12\x1f\n" +
@@ -1363,48 +1471,52 @@ func file_projects_v1_metrics_proto_rawDescGZIP() []byte {
 }
 
 var file_projects_v1_metrics_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_projects_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_projects_v1_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_projects_v1_metrics_proto_goTypes = []any{
 	(TaskMetric)(0),                // 0: projects.v1.TaskMetric
 	(MetricProjectScope)(0),        // 1: projects.v1.MetricProjectScope
 	(MetricPeopleScope)(0),         // 2: projects.v1.MetricPeopleScope
 	(MetricSprintScope)(0),         // 3: projects.v1.MetricSprintScope
 	(*TaskMetricsScope)(nil),       // 4: projects.v1.TaskMetricsScope
-	(*GetTaskMetricsRequest)(nil),  // 5: projects.v1.GetTaskMetricsRequest
-	(*TaskMetricItem)(nil),         // 6: projects.v1.TaskMetricItem
-	(*WorkloadRow)(nil),            // 7: projects.v1.WorkloadRow
-	(*ProjectStatusRow)(nil),       // 8: projects.v1.ProjectStatusRow
-	(*BugTrendPoint)(nil),          // 9: projects.v1.BugTrendPoint
-	(*BurndownPoint)(nil),          // 10: projects.v1.BurndownPoint
-	(*SprintProgress)(nil),         // 11: projects.v1.SprintProgress
-	(*DueGroups)(nil),              // 12: projects.v1.DueGroups
-	(*TaskActivityDay)(nil),        // 13: projects.v1.TaskActivityDay
-	(*MetricProject)(nil),          // 14: projects.v1.MetricProject
-	(*GetTaskMetricsResponse)(nil), // 15: projects.v1.GetTaskMetricsResponse
-	(*timestamppb.Timestamp)(nil),  // 16: google.protobuf.Timestamp
+	(*TaskMetricQuery)(nil),        // 5: projects.v1.TaskMetricQuery
+	(*GetTaskMetricsRequest)(nil),  // 6: projects.v1.GetTaskMetricsRequest
+	(*TaskMetricItem)(nil),         // 7: projects.v1.TaskMetricItem
+	(*WorkloadRow)(nil),            // 8: projects.v1.WorkloadRow
+	(*ProjectStatusRow)(nil),       // 9: projects.v1.ProjectStatusRow
+	(*BugTrendPoint)(nil),          // 10: projects.v1.BugTrendPoint
+	(*BurndownPoint)(nil),          // 11: projects.v1.BurndownPoint
+	(*SprintProgress)(nil),         // 12: projects.v1.SprintProgress
+	(*DueGroups)(nil),              // 13: projects.v1.DueGroups
+	(*TaskActivityDay)(nil),        // 14: projects.v1.TaskActivityDay
+	(*MetricProject)(nil),          // 15: projects.v1.MetricProject
+	(*TaskMetricResult)(nil),       // 16: projects.v1.TaskMetricResult
+	(*GetTaskMetricsResponse)(nil), // 17: projects.v1.GetTaskMetricsResponse
+	(*timestamppb.Timestamp)(nil),  // 18: google.protobuf.Timestamp
 }
 var file_projects_v1_metrics_proto_depIdxs = []int32{
 	1,  // 0: projects.v1.TaskMetricsScope.projects:type_name -> projects.v1.MetricProjectScope
 	2,  // 1: projects.v1.TaskMetricsScope.people:type_name -> projects.v1.MetricPeopleScope
 	3,  // 2: projects.v1.TaskMetricsScope.sprint:type_name -> projects.v1.MetricSprintScope
-	0,  // 3: projects.v1.GetTaskMetricsRequest.metric:type_name -> projects.v1.TaskMetric
-	4,  // 4: projects.v1.GetTaskMetricsRequest.scope:type_name -> projects.v1.TaskMetricsScope
-	16, // 5: projects.v1.TaskMetricItem.updated_at:type_name -> google.protobuf.Timestamp
-	16, // 6: projects.v1.TaskMetricItem.completed_at:type_name -> google.protobuf.Timestamp
-	10, // 7: projects.v1.SprintProgress.burndown:type_name -> projects.v1.BurndownPoint
-	6,  // 8: projects.v1.GetTaskMetricsResponse.items:type_name -> projects.v1.TaskMetricItem
-	7,  // 9: projects.v1.GetTaskMetricsResponse.workload:type_name -> projects.v1.WorkloadRow
-	8,  // 10: projects.v1.GetTaskMetricsResponse.status_by_project:type_name -> projects.v1.ProjectStatusRow
-	9,  // 11: projects.v1.GetTaskMetricsResponse.bug_trend:type_name -> projects.v1.BugTrendPoint
-	11, // 12: projects.v1.GetTaskMetricsResponse.sprints:type_name -> projects.v1.SprintProgress
-	14, // 13: projects.v1.GetTaskMetricsResponse.projects:type_name -> projects.v1.MetricProject
-	12, // 14: projects.v1.GetTaskMetricsResponse.due_groups:type_name -> projects.v1.DueGroups
-	13, // 15: projects.v1.GetTaskMetricsResponse.activity:type_name -> projects.v1.TaskActivityDay
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	0,  // 3: projects.v1.TaskMetricQuery.metric:type_name -> projects.v1.TaskMetric
+	4,  // 4: projects.v1.TaskMetricQuery.scope:type_name -> projects.v1.TaskMetricsScope
+	5,  // 5: projects.v1.GetTaskMetricsRequest.queries:type_name -> projects.v1.TaskMetricQuery
+	18, // 6: projects.v1.TaskMetricItem.updated_at:type_name -> google.protobuf.Timestamp
+	18, // 7: projects.v1.TaskMetricItem.completed_at:type_name -> google.protobuf.Timestamp
+	11, // 8: projects.v1.SprintProgress.burndown:type_name -> projects.v1.BurndownPoint
+	7,  // 9: projects.v1.TaskMetricResult.items:type_name -> projects.v1.TaskMetricItem
+	8,  // 10: projects.v1.TaskMetricResult.workload:type_name -> projects.v1.WorkloadRow
+	9,  // 11: projects.v1.TaskMetricResult.status_by_project:type_name -> projects.v1.ProjectStatusRow
+	10, // 12: projects.v1.TaskMetricResult.bug_trend:type_name -> projects.v1.BugTrendPoint
+	12, // 13: projects.v1.TaskMetricResult.sprints:type_name -> projects.v1.SprintProgress
+	13, // 14: projects.v1.TaskMetricResult.due_groups:type_name -> projects.v1.DueGroups
+	14, // 15: projects.v1.TaskMetricResult.activity:type_name -> projects.v1.TaskActivityDay
+	15, // 16: projects.v1.GetTaskMetricsResponse.projects:type_name -> projects.v1.MetricProject
+	16, // 17: projects.v1.GetTaskMetricsResponse.results:type_name -> projects.v1.TaskMetricResult
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_projects_v1_metrics_proto_init() }
@@ -1412,14 +1524,14 @@ func file_projects_v1_metrics_proto_init() {
 	if File_projects_v1_metrics_proto != nil {
 		return
 	}
-	file_projects_v1_metrics_proto_msgTypes[2].OneofWrappers = []any{}
+	file_projects_v1_metrics_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_projects_v1_metrics_proto_rawDesc), len(file_projects_v1_metrics_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

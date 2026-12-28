@@ -20,6 +20,7 @@ from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.sprint import Sprint, SprintStatus
 from uniffy.core.models.projects.task import Task
 from uniffy.core.types import ContentRole, ContentType, SubjectType
+from uniffy.domains.projects.metrics.results import ProjectRef
 
 
 class ProjectScope(StrEnum):
@@ -40,7 +41,7 @@ class SprintScope(StrEnum):
 
 
 MAX_SELECTED_PROJECTS = 100
-_UUIDS = ARRAY(PG_UUID(as_uuid=True))
+UUIDS = ARRAY(PG_UUID(as_uuid=True))
 
 
 @dataclass(frozen=True)
@@ -129,60 +130,91 @@ def _member_of_project(user_id: UUID, organization_id: UUID) -> ColumnElement[bo
     return or_(Project.owner_id == user_id, Project.id.in_(granted))
 
 
-async def resolve_scope(
-    session: AsyncSession,
-    user_id: UUID,
-    organization_id: UUID,
-    scope: MetricScope,
-    time_zone: str = "",
-) -> ResolvedScope:
-    zone = resolve_zone(time_zone)
-    readable = await ContentAccessQuery(session).build_accessible_filter(
-        user_id=user_id,
-        organization_id=organization_id,
-        content_type=ContentType.PROJECT,
-        content_id_column=Project.id,
-        owner_id_column=Project.owner_id,
-        access_mode_column=Project.access_mode,
-        baseline_role_column=Project.baseline_role,
-    )
-    projects: list[ColumnElement[bool]] = [
-        Project.organization_id == organization_id,
-        Project.is_deleted == False,  # noqa: E712
-        readable,
-    ]
-    if scope.projects is ProjectScope.MY_PROJECTS:
-        projects.append(_member_of_project(user_id, organization_id))
-    elif scope.projects is ProjectScope.SELECTED:
-        if len(scope.project_ids) > MAX_SELECTED_PROJECTS:
-            raise ValidationError("project_ids", f"At most {MAX_SELECTED_PROJECTS} projects")
-        projects.append(Project.id.in_(scope.project_ids))
+class ScopeResolver:
+    """Resolves the scopes of one viewer's request, reading each access fact once."""
 
-    # Resolved up front: the access predicate is per project, and joining it into every task
-    # aggregate leaves the planner guessing at its selectivity across the whole organization.
-    project_ids = tuple((await session.execute(select(Project.id).where(*projects))).scalars())
-    tasks: list[ColumnElement[bool]] = [
-        Task.organization_id == organization_id,
-        Task.project_id == any_(bindparam("scoped_project_ids", list(project_ids), type_=_UUIDS)),
-        Task.is_deleted == False,  # noqa: E712
-    ]
-    people: frozenset[str] | None = None
-    if scope.people is PeopleScope.ME:
-        people = frozenset({str(user_id)})
-        tasks.append(Task.assignee_ids.contains([str(user_id)]))
-    elif scope.people is PeopleScope.MY_TEAMS:
-        people = frozenset(await _team_member_ids(session, user_id, organization_id))
-        tasks.append(Task.assignee_ids.has_any(array(sorted(people))))
-    if scope.sprint is SprintScope.ACTIVE:
-        tasks.append(
-            Task.sprint_id.in_(select(Sprint.id).where(Sprint.status == SprintStatus.ACTIVE))
+    def __init__(
+        self, session: AsyncSession, user_id: UUID, organization_id: UUID, time_zone: str = ""
+    ) -> None:
+        self._session = session
+        self._user_id = user_id
+        self._organization_id = organization_id
+        self._zone = resolve_zone(time_zone)
+        self._today = datetime.now(self._zone).date()
+        self._access = ContentAccessQuery(session)
+        self._project_ids: dict[tuple[ProjectScope, tuple[UUID, ...]], tuple[UUID, ...]] = {}
+        self._team: frozenset[str] | None = None
+
+    async def resolve(self, scope: MetricScope) -> ResolvedScope:
+        # Resolved up front: the access predicate is per project, and joining it into every task
+        # aggregate leaves the planner guessing at its selectivity across the whole organization.
+        project_ids = await self._readable_projects(scope)
+        tasks: list[ColumnElement[bool]] = [
+            Task.organization_id == self._organization_id,
+            Task.project_id == any_(bindparam("scoped_project_ids", list(project_ids), type_=UUIDS)),
+            Task.is_deleted == False,  # noqa: E712
+        ]
+        people: frozenset[str] | None = None
+        if scope.people is PeopleScope.ME:
+            people = frozenset({str(self._user_id)})
+            tasks.append(Task.assignee_ids.contains([str(self._user_id)]))
+        elif scope.people is PeopleScope.MY_TEAMS:
+            people = await self._team_members()
+            tasks.append(Task.assignee_ids.has_any(array(sorted(people))))
+        if scope.sprint is SprintScope.ACTIVE:
+            tasks.append(
+                Task.sprint_id.in_(select(Sprint.id).where(Sprint.status == SprintStatus.ACTIVE))
+            )
+
+        return ResolvedScope(
+            organization_id=self._organization_id,
+            project_ids=project_ids,
+            task_predicates=tuple(tasks),
+            people=people,
+            today=self._today,
+            zone=self._zone,
         )
 
-    return ResolvedScope(
-        organization_id=organization_id,
-        project_ids=project_ids,
-        task_predicates=tuple(tasks),
-        people=people,
-        today=datetime.now(zone).date(),
-        zone=zone,
-    )
+    async def project_refs(self, project_ids: set[UUID]) -> list[ProjectRef]:
+        """Names for projects the results reference, limited to those a resolved scope can read."""
+        readable = project_ids & set().union(*self._project_ids.values())
+        if not readable:
+            return []
+        result = await self._session.execute(
+            select(Project.id, Project.name, Project.slug).where(Project.id.in_(readable))
+        )
+        return [ProjectRef(pid, name, slug) for pid, name, slug in result.all()]
+
+    async def _team_members(self) -> frozenset[str]:
+        if self._team is None:
+            self._team = frozenset(
+                await _team_member_ids(self._session, self._user_id, self._organization_id)
+            )
+        return self._team
+
+    async def _readable_projects(self, scope: MetricScope) -> tuple[UUID, ...]:
+        selected = scope.project_ids if scope.projects is ProjectScope.SELECTED else ()
+        if len(selected) > MAX_SELECTED_PROJECTS:
+            raise ValidationError("project_ids", f"At most {MAX_SELECTED_PROJECTS} projects")
+        key = (scope.projects, selected)
+        if key not in self._project_ids:
+            conditions: list[ColumnElement[bool]] = [
+                Project.organization_id == self._organization_id,
+                Project.is_deleted == False,  # noqa: E712
+                await self._access.build_accessible_filter(
+                    user_id=self._user_id,
+                    organization_id=self._organization_id,
+                    content_type=ContentType.PROJECT,
+                    content_id_column=Project.id,
+                    owner_id_column=Project.owner_id,
+                    access_mode_column=Project.access_mode,
+                    baseline_role_column=Project.baseline_role,
+                ),
+            ]
+            if scope.projects is ProjectScope.MY_PROJECTS:
+                conditions.append(_member_of_project(self._user_id, self._organization_id))
+            elif scope.projects is ProjectScope.SELECTED:
+                conditions.append(Project.id.in_(selected))
+            rows = await self._session.execute(select(Project.id).where(*conditions))
+            self._project_ids[key] = tuple(rows.scalars())
+        return self._project_ids[key]

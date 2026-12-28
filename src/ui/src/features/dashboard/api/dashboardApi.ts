@@ -1,4 +1,4 @@
-import { createClient } from "@connectrpc/connect";
+import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { unaryTransport } from "@/config/api";
 import { healthStats } from "@/features/projects/utils/projectHealth";
@@ -17,7 +17,8 @@ import {
   MetricProjectScope,
   MetricSprintScope,
   TaskMetric,
-  type GetTaskMetricsResponse,
+  type MetricProject,
+  type TaskMetricResult,
 } from "@uniffy/proto/projects/v1/metrics_pb";
 import type {
   DashboardCatalog,
@@ -136,10 +137,10 @@ const METRIC_SPRINT: Record<SprintScope, MetricSprintScope> = {
   active: MetricSprintScope.ACTIVE,
 };
 
-function metricsFromProto(response: GetTaskMetricsResponse): TaskMetrics {
+function metricsFromProto(result: TaskMetricResult, projects: MetricProject[]): TaskMetrics {
   return {
-    total: response.total,
-    items: response.items.map((item) => ({
+    total: result.total,
+    items: result.items.map((item) => ({
       taskId: item.taskId,
       projectId: item.projectId,
       number: item.number,
@@ -152,8 +153,8 @@ function metricsFromProto(response: GetTaskMetricsResponse): TaskMetrics {
       updatedAt: item.updatedAt ? timestampDate(item.updatedAt).toISOString() : "",
       completedAt: item.completedAt ? timestampDate(item.completedAt).toISOString() : null,
     })),
-    workload: response.workload.map((row) => ({ ...row })),
-    statusByProject: response.statusByProject.map((row) => ({
+    workload: result.workload.map((row) => ({ ...row })),
+    statusByProject: result.statusByProject.map((row) => ({
       projectId: row.projectId,
       todo: row.todo,
       inProgress: row.inProgress,
@@ -167,12 +168,12 @@ function metricsFromProto(response: GetTaskMetricsResponse): TaskMetrics {
         Number(row.timeSpentMinutes),
       ),
     })),
-    bugTrend: response.bugTrend.map((point) => ({
+    bugTrend: result.bugTrend.map((point) => ({
       date: point.date,
       opened: point.opened,
       closed: point.closed,
     })),
-    sprints: response.sprints.map((sprint) => ({
+    sprints: result.sprints.map((sprint) => ({
       sprintId: sprint.sprintId,
       projectId: sprint.projectId,
       name: sprint.name,
@@ -186,19 +187,96 @@ function metricsFromProto(response: GetTaskMetricsResponse): TaskMetrics {
       })),
     })),
     dueGroups: {
-      overdue: response.dueGroups?.overdue ?? 0,
-      dueToday: response.dueGroups?.dueToday ?? 0,
-      upcoming: response.dueGroups?.upcoming ?? 0,
+      overdue: result.dueGroups?.overdue ?? 0,
+      dueToday: result.dueGroups?.dueToday ?? 0,
+      upcoming: result.dueGroups?.upcoming ?? 0,
     },
-    activity: response.activity.map((day) => ({
+    activity: result.activity.map((day) => ({
       date: day.date,
       updated: day.updated,
       completed: day.completed,
     })),
     projects: Object.fromEntries(
-      response.projects.map((project) => [project.id, { name: project.name, slug: project.slug }]),
+      projects.map((project) => [project.id, { name: project.name, slug: project.slug }]),
     ),
   };
+}
+
+interface MetricRequest {
+  metric: TaskMetricKind;
+  filters: WidgetFilters;
+  limit?: number;
+  resolve: (metrics: TaskMetrics) => void;
+  reject: (error: unknown) => void;
+}
+
+/** The most queries the server answers in one request. */
+export const MAX_METRIC_QUERIES = 20;
+
+const pendingMetrics = new Map<string, MetricRequest[]>();
+
+async function sendMetrics(
+  organizationId: string,
+  timeZone: string,
+  requests: MetricRequest[],
+): Promise<void> {
+  try {
+    const response = await projectsClient.getTaskMetrics({
+      organizationId,
+      timeZone,
+      queries: requests.map(({ metric, filters, limit }) => ({
+        metric: METRIC[metric],
+        scope: {
+          projects: METRIC_PROJECTS[filters.projects],
+          projectIds: filters.projects === "selected" ? filters.projectIds : [],
+          people: METRIC_PEOPLE[filters.people],
+          sprint: METRIC_SPRINT[filters.sprint],
+        },
+        limit: limit ?? 0,
+      })),
+    });
+    requests.forEach(({ resolve, reject }, index) => {
+      const result = response.results[index];
+      if (!result || result.failed) {
+        reject(new ConnectError("Internal server error", Code.Internal));
+      } else {
+        resolve(metricsFromProto(result, response.projects));
+      }
+    });
+  } catch (error) {
+    for (const { reject } of requests) reject(error);
+  }
+}
+
+/**
+ * Widgets mount together and each asks for its own metric. Questions of one tick travel as one
+ * request, so the server resolves the viewer's access once and holds one database connection.
+ */
+function loadMetric(
+  organizationId: string,
+  timeZone: string,
+  request: Omit<MetricRequest, "resolve" | "reject">,
+): Promise<TaskMetrics> {
+  return new Promise((resolve, reject) => {
+    const key = `${organizationId}|${timeZone}`;
+    const waiting = pendingMetrics.get(key);
+    if (waiting) {
+      waiting.push({ ...request, resolve, reject });
+      return;
+    }
+    pendingMetrics.set(key, [{ ...request, resolve, reject }]);
+    queueMicrotask(() => {
+      const requests = pendingMetrics.get(key) ?? [];
+      pendingMetrics.delete(key);
+      for (let start = 0; start < requests.length; start += MAX_METRIC_QUERIES) {
+        void sendMetrics(
+          organizationId,
+          timeZone,
+          requests.slice(start, start + MAX_METRIC_QUERIES),
+        );
+      }
+    });
+  });
 }
 
 export const dashboardApi = {
@@ -257,25 +335,11 @@ export const dashboardApi = {
     return dashboardFromProto(response.dashboard);
   },
 
-  getTaskMetrics: async (
+  getTaskMetrics: (
     organizationId: string,
     metric: TaskMetricKind,
     filters: WidgetFilters,
     timeZone: string,
     limit?: number,
-  ): Promise<TaskMetrics> => {
-    const response = await projectsClient.getTaskMetrics({
-      organizationId,
-      metric: METRIC[metric],
-      scope: {
-        projects: METRIC_PROJECTS[filters.projects],
-        projectIds: filters.projects === "selected" ? filters.projectIds : [],
-        people: METRIC_PEOPLE[filters.people],
-        sprint: METRIC_SPRINT[filters.sprint],
-      },
-      limit: limit ?? 0,
-      timeZone,
-    });
-    return metricsFromProto(response);
-  },
+  ): Promise<TaskMetrics> => loadMetric(organizationId, timeZone, { metric, filters, limit }),
 };

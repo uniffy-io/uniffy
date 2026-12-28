@@ -129,7 +129,9 @@ async def _seed_threads(db_session: AsyncSession) -> NS:
     channel_last = _msg(7, "channel after threads")
     db_session.add_all([reply_a_user, reply_a_agent, reply_b_user, channel_last])
 
-    db_session.add(ChatThread(root_message_id=root_a.id, channel_id=channel.id))
+    db_session.add(
+        ChatThread(root_message_id=root_a.id, channel_id=channel.id, root_sender_id=agent.id)
+    )
     db_session.add(
         ChatThreadStats(root_message_id=root_a.id, reply_count=2, last_reply_at=BASE_TIME)
     )

@@ -1,10 +1,13 @@
 """Task metrics RPC handler."""
 
+from dataclasses import dataclass
 from uuid import UUID
 
 from connectrpc.code import Code
 from connectrpc.errors import ConnectError
 from connectrpc.request import RequestContext
+from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy_proto.projects.v1.metrics_pb import (
     BugTrendPoint,
     BurndownPoint,
@@ -20,6 +23,8 @@ from uniffy_proto.projects.v1.metrics_pb import (
     TaskActivityDay,
     TaskMetric,
     TaskMetricItem,
+    TaskMetricQuery,
+    TaskMetricResult,
     TaskMetricsScope,
     WorkloadRow,
 )
@@ -33,11 +38,14 @@ from uniffy.domains.projects.metrics.scope import (
     MetricScope,
     PeopleScope,
     ProjectScope,
+    ResolvedScope,
+    ScopeResolver,
     SprintScope,
-    resolve_scope,
 )
 from uniffy.domains.projects.rpc import map_domain_error, parse_uuid
 from uniffy.infrastructure.database import open_session
+
+logger = logger.bind(component="projects.metrics.handlers")
 
 _PROJECT_SCOPE = {
     MetricProjectScope.UNSPECIFIED: ProjectScope.ALL,
@@ -57,11 +65,22 @@ _SPRINT_SCOPE = {
     MetricSprintScope.ACTIVE: SprintScope.ACTIVE,
 }
 
+_KNOWN_METRICS = frozenset(TaskMetric) - {TaskMetric.UNSPECIFIED}
+
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 50
 DEFAULT_DAYS = 30
 MIN_DAYS = 7
 MAX_DAYS = 180
+MAX_QUERIES = 20
+
+
+@dataclass(frozen=True)
+class MetricQuery:
+    metric: TaskMetric
+    scope: MetricScope
+    limit: int
+    days: int
 
 
 def scope_from_proto(scope: TaskMetricsScope | None) -> MetricScope:
@@ -82,6 +101,17 @@ def scope_from_proto(scope: TaskMetricsScope | None) -> MetricScope:
     return MetricScope(projects=projects, project_ids=project_ids, people=people, sprint=sprint)
 
 
+def _query_from_proto(query: TaskMetricQuery) -> MetricQuery:
+    if query.metric not in _KNOWN_METRICS:
+        raise ConnectError(Code.INVALID_ARGUMENT, "Unknown metric")
+    return MetricQuery(
+        metric=query.metric,
+        scope=scope_from_proto(query.scope if query.has_field("scope") else None),
+        limit=min(query.limit, MAX_LIMIT) if query.limit > 0 else DEFAULT_LIMIT,
+        days=min(max(query.days, MIN_DAYS), MAX_DAYS) if query.days > 0 else DEFAULT_DAYS,
+    )
+
+
 def _item_to_proto(item: MetricItem) -> TaskMetricItem:
     return TaskMetricItem(
         task_id=str(item.task_id),
@@ -100,15 +130,12 @@ def _item_to_proto(item: MetricItem) -> TaskMetricItem:
     )
 
 
-def _list_response(tasks: TaskList) -> GetTaskMetricsResponse:
-    return GetTaskMetricsResponse(
-        total=tasks.total, items=[_item_to_proto(item) for item in tasks.items]
-    )
+def _list_response(tasks: TaskList) -> TaskMetricResult:
+    return TaskMetricResult(total=tasks.total, items=[_item_to_proto(item) for item in tasks.items])
 
 
-async def _metric(
-    reader: TaskMetricsReader, metric: TaskMetric, limit: int, days: int
-) -> GetTaskMetricsResponse:
+async def _metric(reader: TaskMetricsReader, query: MetricQuery) -> TaskMetricResult:
+    metric, limit, days = query.metric, query.limit, query.days
     if metric == TaskMetric.OVERDUE:
         return _list_response(await reader.overdue(limit))
     if metric == TaskMetric.BLOCKED:
@@ -120,7 +147,7 @@ async def _metric(
     if metric == TaskMetric.DUE_GROUPS:
         groups = await reader.due_groups(limit)
         counts = groups.counts
-        return GetTaskMetricsResponse(
+        return TaskMetricResult(
             total=counts.overdue + counts.due_today + counts.upcoming,
             items=[_item_to_proto(item) for item in groups.items],
             due_groups=DueGroups(
@@ -129,7 +156,7 @@ async def _metric(
         )
     if metric == TaskMetric.ACTIVITY:
         days_activity = await reader.activity(days)
-        return GetTaskMetricsResponse(
+        return TaskMetricResult(
             total=sum(day.updated for day in days_activity),
             activity=[
                 TaskActivityDay(
@@ -140,7 +167,7 @@ async def _metric(
         )
     if metric == TaskMetric.WORKLOAD:
         total, rows = await reader.workload(limit)
-        return GetTaskMetricsResponse(
+        return TaskMetricResult(
             total=total,
             workload=[
                 WorkloadRow(user_id=row.user_id or "", open=row.open, overdue=row.overdue)
@@ -149,7 +176,7 @@ async def _metric(
         )
     if metric == TaskMetric.STATUS_BY_PROJECT:
         rows = await reader.status_by_project(limit)
-        return GetTaskMetricsResponse(
+        return TaskMetricResult(
             total=sum(row.todo + row.in_progress + row.review for row in rows),
             status_by_project=[
                 ProjectStatusRow(
@@ -169,7 +196,7 @@ async def _metric(
         )
     if metric == TaskMetric.BUG_TREND:
         points = await reader.bug_trend(days)
-        return GetTaskMetricsResponse(
+        return TaskMetricResult(
             total=sum(point.opened for point in points),
             bug_trend=[
                 BugTrendPoint(date=point.day.isoformat(), opened=point.opened, closed=point.closed)
@@ -178,7 +205,7 @@ async def _metric(
         )
     if metric == TaskMetric.SPRINT_PROGRESS:
         sprints = await reader.sprints(limit)
-        return GetTaskMetricsResponse(
+        return TaskMetricResult(
             total=len(sprints),
             sprints=[
                 SprintProgress(
@@ -197,7 +224,20 @@ async def _metric(
                 for sprint in sprints
             ],
         )
-    raise ConnectError(Code.INVALID_ARGUMENT, "Unknown metric")
+    raise ValueError(f"Unhandled metric {metric}")
+
+
+async def _answer(
+    session: AsyncSession, scope: ResolvedScope, query: MetricQuery
+) -> TaskMetricResult:
+    """One query's result; a failure marks only this result, so the other widgets still load."""
+    try:
+        return await _metric(TaskMetricsReader(session, scope), query)
+    except Exception:
+        logger.exception("task metric {} failed", query.metric)
+        # The failed statement aborted the transaction the remaining queries would run in.
+        await session.rollback()
+        return TaskMetricResult(failed=True)
 
 
 class MetricsHandlers:
@@ -208,28 +248,30 @@ class MetricsHandlers:
     ) -> GetTaskMetricsResponse:
         user_id = current_user_id()
         organization_id = parse_uuid(request.organization_id, "organization_id")
-        scope = scope_from_proto(request.scope if request.has_field("scope") else None)
-        limit = min(request.limit, MAX_LIMIT) if request.limit > 0 else DEFAULT_LIMIT
-        days = min(max(request.days, MIN_DAYS), MAX_DAYS) if request.days > 0 else DEFAULT_DAYS
+        if not 1 <= len(request.queries) <= MAX_QUERIES:
+            raise ConnectError(Code.INVALID_ARGUMENT, f"Send 1 to {MAX_QUERIES} queries")
+        queries = [_query_from_proto(query) for query in request.queries]
 
         try:
             async with open_session() as session:
-                resolved = await resolve_scope(
-                    session, user_id, organization_id, scope, request.time_zone
-                )
-                reader = TaskMetricsReader(session, resolved)
-                response = await _metric(reader, request.metric, limit, days)
+                scopes = ScopeResolver(session, user_id, organization_id, request.time_zone)
+                resolved = [await scopes.resolve(query.scope) for query in queries]
+                results = [
+                    await _answer(session, scope, query)
+                    for scope, query in zip(resolved, queries, strict=True)
+                ]
                 referenced = {
                     UUID(row.project_id)
-                    for rows in (response.items, response.status_by_project, response.sprints)
+                    for result in results
+                    for rows in (result.items, result.status_by_project, result.sprints)
                     for row in rows
                 }
-                for ref in await reader.project_refs(referenced):
-                    response.projects.append(
+                return GetTaskMetricsResponse(
+                    results=results,
+                    projects=[
                         MetricProject(id=str(ref.project_id), name=ref.name, slug=ref.slug)
-                    )
-                return response
-        except ConnectError:
-            raise
+                        for ref in await scopes.project_refs(referenced)
+                    ],
+                )
         except Exception as exc:
             raise map_domain_error("get_task_metrics", exc) from exc

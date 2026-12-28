@@ -468,8 +468,10 @@ class TestChatMembershipCleanup:
         session.add_all([first_root, second_root])
         await session.flush()
         session.add_all([
-            ChatThread(root_message_id=first_root.id, channel_id=first.id),
-            ChatThread(root_message_id=second_root.id, channel_id=second.id),
+            ChatThread(
+                root_message_id=root.id, channel_id=root.channel_id, root_sender_id=root.sender_id
+            )
+            for root in (first_root, second_root)
         ])
         await session.flush()
         for root_id in (first_root.id, second_root.id):

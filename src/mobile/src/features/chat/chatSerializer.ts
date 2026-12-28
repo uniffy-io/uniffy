@@ -327,7 +327,9 @@ export function threadInboxItemToPlain(proto: ProtoThreadInboxItem): SerializedT
     channelId: proto.channelId,
     channelName: proto.channelName,
     rootSenderName: proto.rootMessage?.senderName || "Unknown",
-    rootPreview: proto.rootMessage?.content || "",
+    rootPreview: proto.rootMessage?.isDeleted
+      ? "This message was deleted"
+      : proto.rootMessage?.content || "",
     latestReplyPreview: proto.latestReply?.content || null,
     replyCount: proto.replyCount,
     lastReplyAtSeconds,
