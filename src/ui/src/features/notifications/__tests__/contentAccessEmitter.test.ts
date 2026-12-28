@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
-import { contentAccessUrn } from "@/features/notifications/contentAccessEmitter";
+import { contentAccessUrn, movesAccess } from "@/features/notifications/contentAccessEmitter";
 
 describe("contentAccessUrn", () => {
   it("builds the canonical content URN used by mention resolution", () => {
@@ -21,5 +21,12 @@ describe("contentAccessUrn", () => {
         action: "revoked",
       }),
     ).toBeNull();
+  });
+});
+
+describe("movesAccess", () => {
+  it("holds for shares and not for changes inside a project", () => {
+    expect((["granted", "revoked", "access_mode_changed"] as const).every(movesAccess)).toBe(true);
+    expect((["views_changed", "tasks_changed"] as const).some(movesAccess)).toBe(false);
   });
 });

@@ -7,7 +7,6 @@ from loguru import logger
 from sqlalchemy import and_, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from uniffy.core.events.realtime import ContentAccessAction
 from uniffy.core.models.projects.activity import TaskActivityAction
 from uniffy.core.models.projects.field_definition import (
     TaskStatusSemantic,
@@ -15,7 +14,7 @@ from uniffy.core.models.projects.field_definition import (
 from uniffy.core.models.projects.task import Task
 from uniffy.core.realtime.limits import validate_document_size
 from uniffy.domains.projects import queries
-from uniffy.domains.projects.audience import publish_project_access
+from uniffy.domains.projects.changes import tasks_changed
 from uniffy.domains.projects.projects import ProjectOperations
 from uniffy.domains.projects.statuses import (
     load_task_status_semantics,
@@ -49,7 +48,7 @@ class TaskCreateOperations:
             self.session,
             search_indexer=self.content.search_indexer,
         )
-        project = await project_ops.get_for_edit(user_id, organization_id, project_id)
+        await project_ops.get_for_edit(user_id, organization_id, project_id)
 
         counter_result = await self.session.execute(
             text(
@@ -156,6 +155,7 @@ class TaskCreateOperations:
         )
 
         await self.session.commit()
+        await tasks_changed(organization_id, project_id)
         await self.session.refresh(task)
 
         await self.content._sync_task_tags(actor_id=user_id, task=task, tag_ids=tag_ids)
@@ -168,7 +168,5 @@ class TaskCreateOperations:
         await TaskNotifications(self.session).emit_mention_notifications(
             task, user_id, None, task.outgoing_references
         )
-
-        await publish_project_access(self.session, project, ContentAccessAction.CHILD_ADDED)
 
         return task

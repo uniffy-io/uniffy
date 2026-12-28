@@ -1,13 +1,6 @@
 import { memo, useCallback, useMemo } from "react";
 import { Virtuoso } from "react-virtuoso";
-import {
-  CaretDown,
-  CaretRight,
-  User,
-  CalendarBlank,
-  Clock,
-  CheckCircle,
-} from "@phosphor-icons/react";
+import { CaretDown, CaretRight, User, CalendarBlank, Clock } from "@phosphor-icons/react";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
 import { SubjectAvatar } from "@/components/subject";
@@ -21,6 +14,9 @@ import { formatMinutes } from "@/features/projects/utils/timeFormatting";
 import { formatDateShort, isOverdue } from "@/shared/utils/dateFormatting";
 import { SYSTEM_FIELD_IDS } from "@/features/projects/types";
 import { statusPaint, type StatusPaint } from "@/features/projects/utils/statusPaint";
+import { SubtaskCount } from "@/features/projects/components/SubtaskCount";
+import { TasksPending } from "@/features/projects/components/TaskLoadStatus";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import { BlockedBadge } from "@/features/projects/components/BlockedBadge";
 import type { Task, SelectOption } from "@/features/projects/types";
 import type { Subject } from "@/components/subject/types";
@@ -62,6 +58,7 @@ export function ResourceView() {
   // Top-level tasks only: a subtask's work is counted through its parent.
   const tasks = useFilteredTasks(project?.id ?? "");
   const projectId = project?.id ?? "";
+  const tasksComplete = useTasksComplete();
   const collapsedKeys = useAppSelector(selectActiveDefinition(projectId)).collapsedGroupKeys;
   const collapsedSections = useMemo(() => new Set(collapsedKeys), [collapsedKeys]);
 
@@ -177,6 +174,7 @@ export function ResourceView() {
   if (!project) return null;
 
   if (tasks.length === 0) {
+    if (!tasksComplete) return <TasksPending projectId={projectId} />;
     return (
       <div className="h-full flex flex-col items-center justify-center p-8">
         <User size={48} className="text-muted-foreground/30 mb-4" />
@@ -210,6 +208,7 @@ function AssigneeHeader({
   collapsed: boolean;
   onToggle: (key: string) => void;
 }) {
+  const complete = useTasksComplete();
   return (
     <button
       type="button"
@@ -237,10 +236,12 @@ function AssigneeHeader({
       <span className="text-sm font-medium text-foreground">{subject?.name ?? "Unassigned"}</span>
 
       <span className="text-xs text-muted-foreground">
-        {group.tasks.length} task{group.tasks.length !== 1 ? "s" : ""}
+        {complete
+          ? `${group.tasks.length} task${group.tasks.length !== 1 ? "s" : ""}`
+          : `${group.tasks.length}+ tasks`}
       </span>
 
-      {group.totalEstimated > 0 && (
+      {complete && group.totalEstimated > 0 && (
         <span
           className={cn(
             "text-xs shrink-0 ml-auto",
@@ -295,18 +296,7 @@ const ResourceTaskRow = memo(function ResourceTaskRow({
       </span>
       <BlockedBadge task={task} variant="icon" />
 
-      {task.subtaskTotal > 0 && (
-        <span
-          className="flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0"
-          title="Completed subtasks"
-        >
-          <CheckCircle
-            size={10}
-            className={task.subtaskCompleted === task.subtaskTotal ? "text-green-500" : ""}
-          />
-          {task.subtaskCompleted}/{task.subtaskTotal}
-        </span>
-      )}
+      <SubtaskCount task={task} className="rounded bg-muted px-1.5 py-0.5" />
 
       {/* Priority */}
       {priority && (

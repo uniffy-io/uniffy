@@ -8,6 +8,7 @@ import { LAYOUT } from "@/features/projects/constants";
 import { statusPaint, type StatusPaint } from "@/features/projects/utils/statusPaint";
 import { statusSemanticOf } from "@/features/projects/utils/statusSemantics";
 import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
+import { SubtaskCount } from "@/features/projects/components/SubtaskCount";
 import { TaskParentChip } from "@/features/projects/components/TaskParentChip";
 import { BlockedBadge } from "@/features/projects/components/BlockedBadge";
 import type {
@@ -288,16 +289,7 @@ const RoadmapTaskRow = memo(function RoadmapTaskRow({
       </span>
       <BlockedBadge task={task} variant="icon" />
 
-      {/* Subtask progress */}
-      {task.subtaskTotal > 0 && (
-        <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground shrink-0">
-          <CheckCircle
-            size={10}
-            className={task.subtaskCompleted === task.subtaskTotal ? "text-green-500" : ""}
-          />
-          {task.subtaskCompleted}/{task.subtaskTotal}
-        </span>
-      )}
+      <SubtaskCount task={task} className="gap-0.5" />
 
       {/* No dates indicator */}
       {!hasDates && <span className="text-xs text-muted-foreground italic">No dates</span>}

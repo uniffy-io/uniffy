@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.events.realtime import publish_content_changed, publish_notification
 from uniffy.core.types import ContentType
+from uniffy.domains.projects.changes import tasks_changed
 from uniffy.domains.projects.time.periods import period_for
 from uniffy.domains.projects.time.policy import load_time_policy
 from uniffy.domains.projects.time.timers import TimerOperations, timer_changed_payload
@@ -50,4 +51,5 @@ async def submit_timesheet(
         )
         if stopped.worklog is not None:
             await publish_content_changed(ContentType.TASK, stopped.task_id, organization_id)
+            await tasks_changed(organization_id, stopped.worklog.project_id)
     return view

@@ -8,6 +8,7 @@ import { create } from "@bufbuild/protobuf";
 import { OrganizationRole } from "@uniffy/proto/common/v1/common_pb";
 import { MyOrganizationSchema } from "@uniffy/proto/organizations/v1/organizations_pb";
 import { IDBFactory } from "fake-indexeddb";
+import { openDB } from "idb";
 import * as Y from "yjs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RootState } from "@/app/store";
@@ -37,6 +38,8 @@ import {
   storeRawRow,
   type Editor,
 } from "@/features/realtime/persistence/__tests__/browser";
+import { storeTaskPage } from "@/features/projects/sync/taskCache";
+import { makeTask } from "@/features/projects/utils/__tests__/taskFixtures";
 import { attachEncryptedPersistence } from "@/features/realtime/persistence/encryptedYjsPersistence";
 import { isStorageEncryptionReady } from "@/shared/crypto/storageEncryption";
 
@@ -209,6 +212,26 @@ describe("sign-out draft guard", () => {
     // So do the titles and filters it left in every organization; another account keeps its own.
     for (const key of userKeys) expect(localStorage.getItem(key)).toBeNull();
     expect(localStorage.getItem(otherUserKey)).toBe("{}");
+  });
+
+  it("deletes the stored tasks of every organization the account opened here", async () => {
+    const page = { tags: [], removedTaskIds: [], cursor: "c1", complete: true };
+    for (const organizationId of ["org-1", "org-2"]) {
+      await storeTaskPage(
+        { organizationId, userId, projectId: "project" },
+        { ...page, tasks: [makeTask({ id: "task" })] },
+        { replace: true },
+      );
+    }
+    const stored = async () => {
+      const db = await openDB("uniffy-project-tasks");
+      const counts = await Promise.all([db.count("sets"), db.count("chunks")]);
+      db.close();
+      return counts;
+    };
+    expect(await stored()).toEqual([2, 2]);
+    expect(await mountSignOut()()).toBe(true);
+    await vi.waitFor(async () => expect(await stored()).toEqual([0, 0]));
   });
 
   it("names the organizations whose edits keep the user from signing out", async () => {

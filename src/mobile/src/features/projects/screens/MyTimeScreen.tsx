@@ -52,7 +52,7 @@ import {
 import { lockHint, sheetFor } from "@features/projects/timesheetStatus";
 import { useMyWeek, useTimePolicy, useTimesheet } from "@features/projects/useMyTime";
 import { useReviewInbox } from "@features/projects/useTimeReview";
-import { useProjectTasks } from "@features/projects/useProjects";
+import { useOpenTasks } from "@features/projects/useProjects";
 import { useTaskLabels } from "@features/projects/useTaskLabels";
 import {
   useCreateWorklog,
@@ -95,7 +95,7 @@ export function MyTimeScreen() {
   const weekQuery = useMyWeek(days[0], days[6]);
   const worklogs = useMemo(() => weekQuery.data?.worklogs ?? [], [weekQuery.data]);
   const served = useMemo(() => weekQuery.data?.days ?? [], [weekQuery.data]);
-  const internalTasksQuery = useProjectTasks(policy?.internalProjectId ?? undefined);
+  const internalTasksQuery = useOpenTasks(policy?.internalProjectId ?? undefined);
   const labels = useTaskLabels(worklogs.map((entry) => entry.taskId));
 
   const approvals = policy?.approvalsEnabled === true;
@@ -148,15 +148,12 @@ export function MyTimeScreen() {
 
   const internalTasks = useMemo(
     () =>
-      (internalTasksQuery.data ?? [])
-        .filter((task) => !task.completedAt)
-        .sort((a, b) => a.number - b.number)
-        .map((task) => ({
-          id: task.id,
-          projectId: task.projectId,
-          title: task.title,
-          subtitle: `#${task.number}`,
-        })),
+      (internalTasksQuery.data ?? []).map((task) => ({
+        id: task.id,
+        projectId: task.projectId,
+        title: task.title,
+        subtitle: `#${task.number}`,
+      })),
     [internalTasksQuery.data],
   );
 

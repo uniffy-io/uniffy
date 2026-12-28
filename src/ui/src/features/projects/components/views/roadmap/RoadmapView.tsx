@@ -59,6 +59,8 @@ import {
   type DependencyBar,
 } from "@/features/projects/components/views/roadmap/dependencyEdges";
 import { EmptyState } from "@/features/projects/components/views/table/EmptyState";
+import { TasksPending } from "@/features/projects/components/TaskLoadStatus";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 
 // Number of periods to show in each direction from center
 const PERIODS_BEFORE = 15;
@@ -155,6 +157,7 @@ export function RoadmapView() {
   const selectedTaskIds = useAppSelector(selectSelectedTaskIds);
   const selectedTaskIdSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
   const sprints = useAppSelector(selectSprintsForProject(project?.id ?? ""));
+  const tasksComplete = useTasksComplete();
   const searchQuery = useAppSelector(selectSearchQuery);
   const { canEdit } = useProjectPermission();
 
@@ -360,6 +363,7 @@ export function RoadmapView() {
 
   // Show empty state if no tasks
   if (filteredTasks.length === 0 && !searchQuery) {
+    if (!tasksComplete) return <TasksPending projectId={project.id} />;
     return <EmptyState onCreateTask={canEdit ? handleAddTask : undefined} />;
   }
 

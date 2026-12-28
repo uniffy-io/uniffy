@@ -1,5 +1,5 @@
 {
-  "description": "View filter and sort conformance: the web evaluator and the server's SQL have to keep and order the same tasks for every case. Ids are symbolic; a runner maps them onto its own rows.",
+  "description": "View filter and sort conformance: the web and phone evaluators and the server's SQL have to keep and order the same tasks for every case. Ids are symbolic; a runner maps them onto its own rows.",
   "context": {
     "today": "2026-09-23",
     "week_start": "monday",

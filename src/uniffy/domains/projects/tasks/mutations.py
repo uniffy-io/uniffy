@@ -31,6 +31,7 @@ from uniffy.core.types import (
 from uniffy.domains.files.attachments.inline import stage_inline_reconciliation
 from uniffy.domains.files.attachments.purge import purge_attachments_for_content
 from uniffy.domains.projects import queries
+from uniffy.domains.projects.changes import tasks_changed
 from uniffy.domains.projects.statuses import (
     load_task_status_semantics,
 )
@@ -53,6 +54,7 @@ logger = logger.bind(component="projects.tasks.mutations")
 class StagedTaskDelete:
     task_id: UUID
     organization_id: UUID
+    project_id: UUID
     retire: AfterCommit
     tags: StagedTagRemoval | None
 
@@ -253,6 +255,7 @@ class TaskMutationOperations:
                 self.session, ContentType.TASK, task_id, organization_id
             )
         await self.session.commit()
+        await tasks_changed(organization_id, task.project_id)
         await self.session.refresh(task)
         if merge is not None:
             await merge.after_commit()
@@ -410,7 +413,7 @@ class TaskMutationOperations:
 
     async def stage_delete(self, task: Task, *, actor_id: UUID, permanent: bool) -> StagedTaskDelete:
         """Checks no access: the caller authorizes, holds the task's document lock and audits."""
-        task_id, organization_id = task.id, task.organization_id
+        task_id, organization_id, project_id = task.id, task.organization_id, task.project_id
         # Tasks have no restore path, so trash removes the live document as well.
         retire = await stage_hard_delete(self.buffer, self.session, (ContentType.TASK, task_id))
 
@@ -440,10 +443,15 @@ class TaskMutationOperations:
             task.is_deleted = True
             task.deleted_at = datetime.now(UTC)
         return StagedTaskDelete(
-            task_id=task_id, organization_id=organization_id, retire=retire, tags=staged_tags
+            task_id=task_id,
+            organization_id=organization_id,
+            project_id=project_id,
+            retire=retire,
+            tags=staged_tags,
         )
 
     async def finish_delete_after_commit(self, staged: StagedTaskDelete) -> None:
+        await tasks_changed(staged.organization_id, staged.project_id)
         await staged.retire()
         if staged.tags is not None:
             # The row is gone for good, so a failure here must not leave it searchable.

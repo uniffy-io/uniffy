@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from uuid import UUID
 
+from sqlalchemy import Row
 from uniffy_proto.projects.v1.projects_pb import (
     ActivityAction,
     FieldType,
@@ -49,7 +50,8 @@ from uniffy.core.models.projects.view_config import (
     ViewConfig,
 )
 from uniffy.core.models.tags.tag import Tag
-from uniffy.core.types import AccessMode, ContentRole
+from uniffy.core.search.indexer import build_content_urn
+from uniffy.core.types import AccessMode, ContentRole, ContentType
 from uniffy.domains.projects.views.definition import definition_from_dict
 from uniffy.domains.tags.converters import tag_to_proto
 
@@ -201,7 +203,7 @@ def project_to_proto(
 
 
 def task_to_proto(
-    task: Task,
+    task: Task | Row,
     user_role: ContentRole | None = None,
     subtask_total: int = 0,
     subtask_completed: int = 0,
@@ -233,7 +235,7 @@ def task_to_proto(
         outgoing_references=task.outgoing_references or [],
         created_at=datetime_to_timestamp(task.created_at),
         updated_at=datetime_to_timestamp(task.updated_at),
-        urn=task.urn,
+        urn=build_content_urn(ContentType.TASK, task.id),
         subtask_total=subtask_total,
         subtask_completed=subtask_completed,
         tags=[tag_to_proto(tag) for tag in (tags or [])],

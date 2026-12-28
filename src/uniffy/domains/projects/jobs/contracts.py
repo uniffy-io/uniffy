@@ -42,6 +42,16 @@ PAUSE_OVERRUN_TIMERS_SCHEDULE = JobRef(
         trigger="five-minute core schedule",
     ),
 )
+PRUNE_TASK_REMOVALS_SCHEDULE = JobRef(
+    name="cron:prune_task_removals",
+    queue=QueueName.CORE,
+    workload=JobWorkload.CONTROL,
+    reliability=JobReliability.DURABLE,
+    recovery=JobRecovery(
+        fact="projects_task_removals rows no client cursor can still need",
+        trigger="daily core schedule",
+    ),
+)
 TIMESHEET_PERIODS_SCHEDULE = JobRef(
     name="cron:timesheet_periods",
     queue=QueueName.CORE,
@@ -58,5 +68,6 @@ PROJECT_SCHEDULED_JOB_REFS = (
     CHECK_TASK_DUE_DATES_SCHEDULE,
     FLUSH_PROJECT_SEARCH_ACL_REFRESHES_SCHEDULE,
     PAUSE_OVERRUN_TIMERS_SCHEDULE,
+    PRUNE_TASK_REMOVALS_SCHEDULE,
     TIMESHEET_PERIODS_SCHEDULE,
 )

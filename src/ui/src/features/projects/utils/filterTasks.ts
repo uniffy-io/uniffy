@@ -19,38 +19,36 @@ import { isTaskBlocked, type TaskLookup } from "@/features/projects/utils/taskRe
 import { fieldKindOf, type FieldKind } from "@/features/projects/utils/viewFields";
 
 export interface TaskHierarchyIndex {
-  depthById: Map<string, number>;
+  /** Subtasks only, so a large project of plain tasks costs next to nothing to index. */
   ancestorIdsById: Map<string, Set<string>>;
   hasChildren: Set<string>;
 }
 
+const MAX_DEPTH = 64;
+
 /** Cycles in parent_id are tolerated: each chain stops at MAX_DEPTH or on repeat. */
-export function buildTaskHierarchyIndex(tasks: Task[]): TaskHierarchyIndex {
-  const parentById = new Map<string, string | null>();
-  const hasChildren = new Set<string>();
-  for (const t of tasks) {
-    parentById.set(t.id, t.parentId ?? null);
-    if (t.parentId) hasChildren.add(t.parentId);
+export function buildTaskHierarchyIndex(tasks: readonly Task[]): TaskHierarchyIndex {
+  const parentById = new Map<string, string>();
+  for (const { id, parentId } of tasks) {
+    if (parentId) parentById.set(id, parentId);
   }
 
-  const depthById = new Map<string, number>();
   const ancestorIdsById = new Map<string, Set<string>>();
-  const MAX_DEPTH = 64;
-
-  for (const t of tasks) {
+  for (const [id, parentId] of parentById) {
     const ancestors = new Set<string>();
-    let depth = 0;
-    let currentParent = t.parentId ?? null;
-    while (currentParent && depth < MAX_DEPTH && !ancestors.has(currentParent)) {
-      ancestors.add(currentParent);
-      depth += 1;
-      currentParent = parentById.get(currentParent) ?? null;
+    let current: string | undefined = parentId;
+    while (current && ancestors.size < MAX_DEPTH && !ancestors.has(current)) {
+      ancestors.add(current);
+      current = parentById.get(current);
     }
-    depthById.set(t.id, depth);
-    ancestorIdsById.set(t.id, ancestors);
+    ancestorIdsById.set(id, ancestors);
   }
 
-  return { depthById, ancestorIdsById, hasChildren };
+  return { ancestorIdsById, hasChildren: new Set(parentById.values()) };
+}
+
+export function hierarchyDepth(hierarchy: TaskHierarchyIndex, taskId: string): number {
+  return hierarchy.ancestorIdsById.get(taskId)?.size ?? 0;
 }
 
 export interface FilterContext {
@@ -100,9 +98,9 @@ function pseudoValue(task: Task, pseudo: Pseudo, ctx: FilterContext): Value {
     case Pseudo.EPIC:
       return epicIdsOf(task, ctx);
     case Pseudo.HAS_SUBTASKS:
-      return ctx.hierarchy.hasChildren.has(task.id) || task.subtaskTotal > 0;
+      return ctx.hierarchy.hasChildren.has(task.id);
     case Pseudo.DEPTH:
-      return ctx.hierarchy.depthById.get(task.id) ?? 0;
+      return hierarchyDepth(ctx.hierarchy, task.id);
     case Pseudo.IS_MILESTONE:
       return task.isMilestone;
     case Pseudo.IS_BLOCKED:

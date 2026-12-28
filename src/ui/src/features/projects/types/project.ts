@@ -103,12 +103,9 @@ export interface Task {
   updatedAt: string;
   deletedAt: string | null;
   urn: string;
-  userRole: number;
   number: number;
   taskType: string;
   sprintId: string | null;
-  subtaskTotal: number;
-  subtaskCompleted: number;
   estimatedMinutes: number | null;
   timeSpentMinutes: number | null;
   tagIds: string[];

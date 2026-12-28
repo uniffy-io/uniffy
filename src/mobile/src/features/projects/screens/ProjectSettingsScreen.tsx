@@ -29,11 +29,16 @@ import { roleCanManage } from "@shared/permissions/contentRoles";
 import { useTheme } from "@shared/hooks/useTheme";
 import { BOTTOM_NAV_HEIGHT, STATUS_PALETTE } from "@theme/theme";
 import { FONT } from "@theme/typography";
-import { useProject, useProjectShade, useProjectTasks } from "@features/projects/useProjects";
+import {
+  useProject,
+  useProjectShade,
+  useStatusTaskCounts,
+  type StatusTaskCount,
+} from "@features/projects/useProjects";
 import {
   useUpdateField,
-  useBulkUpdateTasks,
   useDeleteProject,
+  useDeleteStatus,
 } from "@features/projects/useProjectMutations";
 import { buildFieldConfigJson, STATUS_FIELD_ID } from "@features/projects/projectsSerializer";
 import { isRequiredStatusOption, statusIdForSemantic } from "@features/projects/statusSemantics";
@@ -47,6 +52,10 @@ function newStatusId(): string {
   return `status_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function taskCountLabel({ count, capped }: StatusTaskCount): string {
+  return `${count}${capped ? "+" : ""} task${count === 1 ? "" : "s"}`;
+}
+
 export function ProjectSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const T = useTheme();
@@ -54,9 +63,8 @@ export function ProjectSettingsScreen() {
 
   const projectQuery = useProject(id);
   const projectColor = useProjectShade(id);
-  const tasksQuery = useProjectTasks(id);
   const updateField = useUpdateField();
-  const bulkUpdateTasks = useBulkUpdateTasks();
+  const deleteStatus = useDeleteStatus();
   const deleteProject = useDeleteProject();
 
   const [editTarget, setEditTarget] = useState<EditTarget>(null);
@@ -64,7 +72,6 @@ export function ProjectSettingsScreen() {
   const [shareOpen, setShareOpen] = useState(false);
 
   const project = projectQuery.data;
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   const statusField = project?.fieldDefinitions.find((f) => f.id === STATUS_FIELD_ID);
 
   // The editor shows what the server actually stores. `getStatusOptions` would
@@ -81,11 +88,9 @@ export function ProjectSettingsScreen() {
   const bottomPad =
     Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
 
-  const taskCountByStatus = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const task of tasks) counts.set(task.status, (counts.get(task.status) ?? 0) + 1);
-    return counts;
-  }, [tasks]);
+  const statusIds = useMemo(() => statuses.map((status) => status.id), [statuses]);
+  const { data: taskCounts } = useStatusTaskCounts(id, statusIds);
+  const migrateCount = migrateFrom ? taskCounts?.get(migrateFrom.id) : undefined;
 
   // sortOrder is renumbered from the array position on every write, so the list
   // order on screen is always what the board and the pickers will use.
@@ -117,34 +122,29 @@ export function ProjectSettingsScreen() {
     }
   };
 
-  const removeStatus = (option: PlainSelectOption) => {
-    persist(statuses.filter((s) => s.id !== option.id));
-  };
-
   const requestDelete = (option: PlainSelectOption) => {
-    const inUse = taskCountByStatus.get(option.id) ?? 0;
-    if (inUse > 0) {
-      // Dropping the option while tasks still reference it would strand them in
-      // a column no view renders, so the move happens first.
+    if (!project) return;
+    // The server refuses to strand tasks in a removed status, so a count that is out of date
+    // here ends in its message.
+    if (taskCounts?.get(option.id)?.count) {
       setMigrateFrom(option);
       return;
     }
     confirmDestructive({
       title: "Delete status",
       message: `"${option.label}" will be removed from this project.`,
-      onConfirm: () => removeStatus(option),
+      onConfirm: () => deleteStatus.mutate({ projectId: project.id, statusId: option.id }),
     });
   };
 
   const migrateAndDelete = (targetId: string) => {
     if (!migrateFrom || !project) return;
-    const doomed = migrateFrom;
-    const taskIds = tasks.filter((t) => t.status === doomed.id).map((t) => t.id);
     setMigrateFrom(null);
-    bulkUpdateTasks.mutate(
-      { projectId: project.id, taskIds, status: targetId },
-      { onSuccess: () => removeStatus(doomed) },
-    );
+    deleteStatus.mutate({
+      projectId: project.id,
+      statusId: migrateFrom.id,
+      moveToStatusId: targetId,
+    });
   };
 
   if (projectQuery.isLoading) {
@@ -166,7 +166,7 @@ export function ProjectSettingsScreen() {
     );
   }
 
-  const busy = updateField.isPending || bulkUpdateTasks.isPending;
+  const busy = updateField.isPending || deleteStatus.isPending;
 
   return (
     <View style={[styles.container, { backgroundColor: T.pageBg }]}>
@@ -221,7 +221,7 @@ export function ProjectSettingsScreen() {
             )}
             {statuses.map((option, index) => {
               const isProtected = isRequiredStatusOption(option);
-              const inUse = taskCountByStatus.get(option.id) ?? 0;
+              const inUse = taskCounts?.get(option.id);
               return (
                 <View
                   key={option.id}
@@ -239,7 +239,7 @@ export function ProjectSettingsScreen() {
                       {option.label}
                     </Text>
                     <Text style={[styles.statusMeta, { color: T.textDim }]}>
-                      {inUse} task{inUse === 1 ? "" : "s"}
+                      {inUse ? taskCountLabel(inUse) : " "}
                     </Text>
                   </View>
 
@@ -386,7 +386,7 @@ export function ProjectSettingsScreen() {
       <OptionPickerSheet
         visible={!!migrateFrom}
         onClose={() => setMigrateFrom(null)}
-        title={`Move ${taskCountByStatus.get(migrateFrom?.id ?? "") ?? 0} task(s) to`}
+        title={migrateCount ? `Move ${taskCountLabel(migrateCount)} to` : ""}
         options={statuses.filter((s) => s.id !== migrateFrom?.id)}
         selectedId={undefined}
         onSelect={migrateAndDelete}

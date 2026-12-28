@@ -122,8 +122,7 @@ export function TaskDetailScreen() {
   const projectQuery = useProject(task?.projectId);
   const projectColor = useProjectShade(task?.projectId);
   const project = projectQuery.data;
-  const tasksQuery = useProjectTasks(task?.projectId);
-  const allTasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
+  const { tasks: allTasks } = useProjectTasks(task?.projectId);
   const activitiesQuery = useTaskActivities(id);
   const activities = activitiesQuery.data ?? [];
   const sprintsQuery = useProjectSprints(task?.projectId);

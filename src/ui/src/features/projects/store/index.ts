@@ -3,7 +3,6 @@ export {
   setCurrentProject,
   clearErrors,
   optimisticUpdateTask,
-  bulkUpdateTasks,
   addFieldDefinition,
   removeFieldDefinition,
   updateFieldDefinition,
@@ -14,7 +13,6 @@ export {
   selectCurrentProjectId,
   selectTaskById,
   selectTasksForProject,
-  selectTasksByStatus,
   selectAllTasks,
   selectTasksMap,
   selectSubtasksByParentId,
@@ -84,7 +82,6 @@ export {
 export {
   fetchProjects,
   fetchProject,
-  fetchProjectTasks,
   createProject,
   updateProject,
   deleteProject,

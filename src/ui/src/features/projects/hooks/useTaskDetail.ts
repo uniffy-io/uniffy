@@ -6,6 +6,7 @@ import { useTaskPermission } from "@/features/projects/hooks/useProjectPermissio
 import {
   applyLiveDescription,
   optimisticUpdateTask,
+  selectTasksComplete,
   selectTasksForProject,
   selectTasksMap,
 } from "@/features/projects/store/projectsSlice";
@@ -71,9 +72,11 @@ export function useTaskDetail(taskId: string) {
     () => allProjectTasks.filter((t) => t.blockedByTaskIds.includes(taskId)).map((t) => t.id),
     [allProjectTasks, taskId],
   );
-  // Time logged on descendants, shown beside the task's own time; the Spent column and
-  // the group sums stay own-time only so nothing double counts.
+  const tasksComplete = useAppSelector(selectTasksComplete(projectId ?? ""));
+  // Time logged on descendants, shown beside the task's own time once they are all in; the Spent
+  // column and the group sums stay own-time only so nothing double counts.
   const subtaskTimeSpent = useMemo(() => {
+    if (!tasksComplete) return 0;
     const childrenOf = new Map<string, Task[]>();
     for (const t of allProjectTasks) {
       if (!t.parentId) continue;
@@ -89,7 +92,7 @@ export function useTaskDetail(taskId: string) {
       stack.push(...(childrenOf.get(t.id) ?? []));
     }
     return total;
-  }, [allProjectTasks, taskId]);
+  }, [allProjectTasks, taskId, tasksComplete]);
   const { canEdit } = useTaskPermission(taskId);
   const sprints = useAppSelector(selectSprintsForProject(projectId ?? ""));
 

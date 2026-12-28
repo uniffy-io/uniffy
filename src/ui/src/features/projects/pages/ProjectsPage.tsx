@@ -21,8 +21,10 @@ import {
 } from "@/features/projects/store/projectsUiSlice";
 import { selectActiveView, selectProjectViews } from "@/features/projects/store/viewSelectors";
 import { VIEW_PARAM, nextViewParamStep } from "@/features/projects/utils/viewLinks";
-import { fetchProject, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { fetchProject } from "@/features/projects/store/projectsThunks";
+import { useProjectTaskSync } from "@/features/projects/hooks/useProjectTaskSync";
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
+import { movesAccess } from "@/features/notifications/contentAccessEmitter";
 import { useContentAccessRefetch } from "@/features/notifications/hooks/useContentAccessRefetch";
 import {
   taskLinkPath,
@@ -88,10 +90,7 @@ export function ProjectsPage({ fullPage = false }: { fullPage?: boolean }) {
 
   useContentAccessRefetch(ContentType.PROJECT, (changes) => {
     const reachesTask = changes.some(
-      ({ action, contentId }) =>
-        action !== "views_changed" &&
-        action !== "child_added" &&
-        (!task || contentId === task.projectId),
+      ({ action, contentId }) => movesAccess(action) && (!task || contentId === task.projectId),
     );
     if (taskId && reachesTask) detail.retry();
   });
@@ -211,21 +210,7 @@ function ProjectsWorkspace({ taskRoute, taskDetail }: ProjectsWorkspaceProps) {
     projectViewParam,
     location.state,
   ]);
-  // A project load spans several pages; a newer load or a project switch cancels the pending one.
-  const tasksLoadRef = useRef<{ abort: () => void } | null>(null);
-  const loadProjectTasks = useCallback(
-    (id: string) => {
-      tasksLoadRef.current?.abort();
-      tasksLoadRef.current = dispatch(fetchProjectTasks(id));
-    },
-    [dispatch],
-  );
-
-  useEffect(() => {
-    if (!currentProjectId) return;
-    loadProjectTasks(currentProjectId);
-    return () => tasksLoadRef.current?.abort();
-  }, [loadProjectTasks, currentProjectId]);
+  useProjectTaskSync(currentProjectId);
 
   useContentAccessRefetch(
     ContentType.PROJECT,
@@ -239,16 +224,8 @@ function ProjectsWorkspace({ taskRoute, taskDetail }: ProjectsWorkspaceProps) {
         ) {
           dispatch(fetchProject(currentProjectId));
         }
-        if (
-          currentProjectId &&
-          changes.some(
-            (change) => change.action === "child_added" && change.contentId === currentProjectId,
-          )
-        ) {
-          loadProjectTasks(currentProjectId);
-        }
       },
-      [dispatch, currentProjectId, loadProjectTasks],
+      [dispatch, currentProjectId],
     ),
   );
 

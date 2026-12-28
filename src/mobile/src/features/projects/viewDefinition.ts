@@ -77,31 +77,6 @@ export function definitionsEqual(a: ViewDefinition, b: ViewDefinition): boolean 
   return equals(ViewDefinitionSchema, canonical(a), canonical(b));
 }
 
-/** True when the server has to evaluate the view: a filter to apply or an order to sort by. */
-export function shapesResults(definition: ViewDefinition): boolean {
-  return (definition.filter?.nodes.length ?? 0) > 0 || definition.sort.length > 0;
-}
-
-/** Only the filter and the sort decide which tasks come back and in what order. */
-export function resultKey(definition: ViewDefinition): string {
-  const { filter, sort } = canonical(definition);
-  return toJsonString(ViewDefinitionSchema, create(ViewDefinitionSchema, { filter, sort }));
-}
-
-/** Deleted sort fields are ignored when reading a saved view, without changing its draft. */
-export function viewQueryDefinition(
-  definition: ViewDefinition,
-  fields: readonly { id: string }[],
-): ViewDefinition {
-  const ids = new Set(fields.map((field) => field.id));
-  return {
-    ...definition,
-    sort: definition.sort.filter(
-      (sort) => sort.field?.ref.case !== "fieldId" || ids.has(sort.field.ref.value),
-    ),
-  };
-}
-
 export function withFilter(
   definition: ViewDefinition,
   filter: TaskFilterGroup | undefined,

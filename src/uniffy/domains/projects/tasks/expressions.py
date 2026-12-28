@@ -184,8 +184,7 @@ def has_subtasks(project_id: UUID) -> ColumnElement[bool]:
     )
 
 
-def is_blocked(project_id: UUID) -> ColumnElement[bool]:
-    """Incomplete with at least one live, incomplete blocker."""
+def has_open_blocker(project_id: UUID, *, except_status: str | None = None) -> ColumnElement[bool]:
     blocker = aliased(Task)
     listed = case(
         (func.jsonb_typeof(Task.blocked_by_task_ids) == _JSON_ARRAY, Task.blocked_by_task_ids),
@@ -194,19 +193,20 @@ def is_blocked(project_id: UUID) -> ColumnElement[bool]:
     blocker_ids = select(
         cast(func.jsonb_array_elements_text(listed), PG_UUID(as_uuid=True))
     ).correlate(Task)
-    open_blocker = (
-        exists()
-        .where(
-            and_(
-                blocker.id.in_(blocker_ids),
-                blocker.project_id == project_id,
-                blocker.is_deleted == False,  # noqa: E712
-                blocker.completed_at.is_(None),
-            )
-        )
-        .correlate(Task)
-    )
-    return and_(Task.completed_at.is_(None), open_blocker)
+    conditions = [
+        blocker.id.in_(blocker_ids),
+        blocker.project_id == project_id,
+        blocker.is_deleted == False,  # noqa: E712
+        blocker.completed_at.is_(None),
+    ]
+    if except_status is not None:
+        conditions.append(blocker.status != except_status)
+    return exists().where(and_(*conditions)).correlate(Task)
+
+
+def is_blocked(project_id: UUID) -> ColumnElement[bool]:
+    """Incomplete with at least one live, incomplete blocker."""
+    return and_(Task.completed_at.is_(None), has_open_blocker(project_id))
 
 
 def day_start(day: date, zone: ZoneInfo, offset: int = 0) -> ColumnElement:

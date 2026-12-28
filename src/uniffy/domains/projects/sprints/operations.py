@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy.core.errors import NotFoundError, ValidationError
 from uniffy.core.models.projects.sprint import Sprint, SprintStatus
 from uniffy.core.models.projects.task import Task
+from uniffy.domains.projects.changes import tasks_changed
 from uniffy.domains.projects.projects import ProjectOperations
 
 logger = logger.bind(component="projects.sprints")
@@ -165,12 +166,14 @@ class SprintOperations:
 
         await self.session.execute(
             sa_update(Task)
-            .where(Task.sprint_id == sprint_id)
+            .where(Task.sprint_id == sprint_id, Task.organization_id == organization_id)
             .values(sprint_id=None, updated_at=datetime.now(UTC))
         )
 
+        project_id = sprint.project_id
         await self.session.delete(sprint)
         await self.session.commit()
+        await tasks_changed(organization_id, project_id)
         return True
 
     async def list_sprints(

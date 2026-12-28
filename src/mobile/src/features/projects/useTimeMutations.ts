@@ -5,6 +5,7 @@ import { getEffectiveTimeZone } from "@core/datetimePrefs";
 import { useAuth } from "@core/providers/AuthContext";
 import { projectsApi } from "@features/projects/projectsApi";
 import { localDayKey, timerToPlain, worklogToPlain } from "@features/projects/timeSerializer";
+import { requestTaskSync } from "@features/projects/taskSetSync";
 import { timerQueryKey } from "@features/projects/useActiveTimer";
 import {
   myWeekQueryKey,
@@ -21,7 +22,7 @@ function refreshAfterWrite(
   projectId: string,
 ) {
   queryClient.invalidateQueries({ queryKey: ["task", organizationId, taskId] });
-  queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, projectId] });
+  requestTaskSync(queryClient, organizationId, projectId);
   queryClient.invalidateQueries({ queryKey: taskWorklogsQueryKey(organizationId, taskId) });
   queryClient.invalidateQueries({ queryKey: myWeekQueryKey(organizationId) });
   queryClient.invalidateQueries({ queryKey: timesheetQueryKey(organizationId) });
@@ -149,7 +150,7 @@ export function useStartTimer() {
           data.stoppedWorklog.projectId,
         );
       }
-      queryClient.invalidateQueries({ queryKey: ["tasks", organizationId, variables.projectId] });
+      requestTaskSync(queryClient, organizationId, variables.projectId);
     },
     onError: (error) => {
       Alert.alert("Could not start the timer", timeErrorMessage(error, "The timer did not start"));

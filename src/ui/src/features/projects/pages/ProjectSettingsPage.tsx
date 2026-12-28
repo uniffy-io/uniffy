@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useAppSelector, useAppDispatch } from "@/app/hooks";
 import { selectProjectById, setCurrentProject } from "@/features/projects/store/projectsSlice";
-import { fetchProject, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { fetchProject } from "@/features/projects/store/projectsThunks";
 import { roleCanManage } from "@/shared/utils/contentRoles";
 import { ProjectSettingsLayout } from "@/features/projects/components/settings/ProjectSettingsLayout";
 
@@ -22,10 +22,7 @@ export function ProjectSettingsPage() {
     if (!projectId || initializedProjectIdRef.current === projectId) return;
     initializedProjectIdRef.current = projectId;
     dispatch(setCurrentProject(projectId));
-    if (!project) {
-      dispatch(fetchProject(projectId));
-      dispatch(fetchProjectTasks(projectId));
-    }
+    if (!project) dispatch(fetchProject(projectId));
   }, [projectId, project, dispatch]);
 
   useEffect(() => {

@@ -4,7 +4,8 @@ from collections.abc import Iterable
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import String, and_, any_, exists, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.auth.permissions.visible_sets import (
@@ -273,7 +274,9 @@ class TagReader:
             .join(Tag, Tag.id == TagAssignment.tag_id)
             .where(
                 Tag.organization_id == organization_id,
-                TagAssignment.content_urn.in_(urn_list),
+                # One array instead of a parameter per URN, which would cost more to render than
+                # the rows cost to read.
+                TagAssignment.content_urn == any_(literal(urn_list, ARRAY(String))),
             )
             .order_by(TagAssignment.assigned_at.asc())
         )

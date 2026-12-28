@@ -6,13 +6,18 @@ export type ContentAccessAction =
   | "granted"
   | "revoked"
   | "access_mode_changed"
-  | "child_added"
-  | "views_changed";
+  | "views_changed"
+  | "tasks_changed";
 
 export interface ContentAccessChange {
   contentType: ContentType;
   contentId: string;
   action: ContentAccessAction;
+}
+
+/** Whether access moved, and not only what a project someone can open contains. */
+export function movesAccess(action: ContentAccessAction): boolean {
+  return action !== "views_changed" && action !== "tasks_changed";
 }
 
 export function contentAccessUrn(change: ContentAccessChange): string | null {

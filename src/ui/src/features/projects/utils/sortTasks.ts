@@ -6,7 +6,7 @@ import { calendarDayKey } from "@/shared/utils/dateFormatting";
 import { getTaskFieldValue, toIdList } from "@/features/projects/utils/taskFieldValue";
 import { TASK_TYPES } from "@/features/projects/utils/taskTypes";
 import { isTaskBlocked, type TaskLookup } from "@/features/projects/utils/taskRelations";
-import type { TaskHierarchyIndex } from "@/features/projects/utils/filterTasks";
+import { hierarchyDepth, type TaskHierarchyIndex } from "@/features/projects/utils/filterTasks";
 
 export interface TaskSortContext {
   fieldsById: ReadonlyMap<string, FieldDefinition>;
@@ -60,9 +60,9 @@ function pseudoSortValue(task: Task, pseudo: Pseudo, ctx: TaskSortContext): Sort
     case Pseudo.CREATOR:
       return personName(task.ownerId, ctx);
     case Pseudo.DEPTH:
-      return ctx.hierarchy.depthById.get(task.id) ?? 0;
+      return hierarchyDepth(ctx.hierarchy, task.id);
     case Pseudo.HAS_SUBTASKS:
-      return ctx.hierarchy.hasChildren.has(task.id) || task.subtaskTotal > 0 ? 1 : 0;
+      return ctx.hierarchy.hasChildren.has(task.id) ? 1 : 0;
     case Pseudo.IS_MILESTONE:
       return task.isMilestone ? 1 : 0;
     case Pseudo.IS_BLOCKED:

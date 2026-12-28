@@ -30,7 +30,10 @@ import { cn } from "@/shared/utils/cn";
 import { effectiveDayKey, formatDateWithWeekday } from "@/shared/utils/dateFormatting";
 import { formatMinutes } from "@/shared/utils/durationFormatting";
 import { useAppearanceSettings } from "@/features/settings/hooks/useSettings";
-import { selectTasksForProject } from "@/features/projects/store/projectsSlice";
+import {
+  selectTasksComplete,
+  selectTasksForProject,
+} from "@/features/projects/store/projectsSlice";
 import { saveProjectTimeReport } from "@/features/projects/store/projectsUiSlice";
 import {
   selectProjectReport,
@@ -113,8 +116,8 @@ export function TimeReport({ projectId, renderHeader }: TimeReportProps) {
   const key = reportKey(query);
   const report = useAppSelector(selectProjectReport(key));
   const loading = useAppSelector(selectReportLoading(key));
-  const selectTasks = useMemo(() => selectTasksForProject(projectId), [projectId]);
-  const tasks = useAppSelector(selectTasks);
+  const tasks = useAppSelector(selectTasksForProject(projectId));
+  const tasksComplete = useAppSelector(selectTasksComplete(projectId));
   const valid = rangeIsValid(range.from, range.to);
 
   useEffect(() => {
@@ -208,7 +211,7 @@ export function TimeReport({ projectId, renderHeader }: TimeReportProps) {
                 value={String(rows.length)}
               />
               {estimated !== null ? (
-                <Stat label="Estimated" value={formatMinutes(estimated)} />
+                <Stat label="Estimated" value={tasksComplete ? formatMinutes(estimated) : "..."} />
               ) : (
                 <Stat label="Busiest" value={busiest ? labelOf(busiest, groupBy, false) : "–"} />
               )}

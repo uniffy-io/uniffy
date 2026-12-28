@@ -11,6 +11,7 @@ import { STATUS_HEX_COLORS } from "@/config/theme/statusColors";
 import { startSprint, deleteSprint } from "@/features/projects/store/sprintsThunks";
 import { selectSprintCapacity } from "@/features/projects/store/timeSlice";
 import { fetchSprintCapacity } from "@/features/projects/store/timeThunks";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import { SprintCompletionDialog } from "@/features/projects/components/modals/SprintCompletionDialog";
 import { formatMinutes } from "@/features/projects/utils/timeFormatting";
 import type { Sprint, Task } from "@/features/projects/types";
@@ -28,6 +29,7 @@ interface SprintHeaderProps {
 /** Keeps a sprint's capacity current; it lives outside the list, so scrolling never refetches. */
 export function SprintCapacitySync({ sprint, tasks }: { sprint: Sprint; tasks: Task[] }) {
   const dispatch = useAppDispatch();
+  const tasksComplete = useTasksComplete();
   // Estimates, assignments and logged time all move the capacity picture; the dates do too.
   const capacityInputs = tasks
     .map(
@@ -37,8 +39,10 @@ export function SprintCapacitySync({ sprint, tasks }: { sprint: Sprint; tasks: T
     .join("|");
 
   useEffect(() => {
+    // The server knows every task already; what still arrives here changes nothing it adds up.
+    if (!tasksComplete) return;
     void dispatch(fetchSprintCapacity({ sprintId: sprint.id }));
-  }, [dispatch, sprint.id, sprint.startDate, sprint.endDate, capacityInputs]);
+  }, [dispatch, sprint.id, sprint.startDate, sprint.endDate, capacityInputs, tasksComplete]);
 
   return null;
 }
@@ -117,6 +121,7 @@ export function SprintHeader({
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const capacity = useAppSelector(selectSprintCapacity(sprint.id));
+  const tasksComplete = useTasksComplete();
 
   const completedCount = tasks.filter((t) => t.completedAt).length;
   const totalCount = tasks.length;
@@ -182,9 +187,11 @@ export function SprintHeader({
 
         {dateRange && <span className="text-xs text-muted-foreground shrink-0">{dateRange}</span>}
 
-        <span className="text-xs text-muted-foreground shrink-0">
-          {completedCount}/{totalCount} ({progressPct}%)
-        </span>
+        {tasksComplete && (
+          <span className="text-xs text-muted-foreground shrink-0">
+            {completedCount}/{totalCount} ({progressPct}%)
+          </span>
+        )}
 
         {hasCapacity && capacity ? (
           <button
@@ -216,6 +223,7 @@ export function SprintHeader({
             </span>
           </button>
         ) : (
+          tasksComplete &&
           sprintEstimated > 0 && (
             <span className="text-xs text-muted-foreground shrink-0">
               {formatMinutes(sprintSpent)} / {formatMinutes(sprintEstimated)}
@@ -228,12 +236,14 @@ export function SprintHeader({
         </span>
 
         {/* Progress bar */}
-        <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden shrink-0">
-          <div
-            className="h-full bg-primary transition-all duration-300"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
+        {tasksComplete && (
+          <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden shrink-0">
+            <div
+              className="h-full bg-primary transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        )}
 
         {sprint.status === "planned" && (
           <Button
@@ -254,6 +264,8 @@ export function SprintHeader({
             variant="outline"
             className="h-7 text-xs shrink-0"
             onClick={() => setIsCompletionDialogOpen(true)}
+            // The dialog asks where every unfinished task goes, so it needs all of them.
+            disabled={!tasksComplete}
           >
             <CheckCircle size={12} className="mr-1" />
             Complete

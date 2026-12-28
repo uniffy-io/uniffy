@@ -9,6 +9,7 @@ import {
   selectCurrentProject,
   optimisticUpdateTask,
 } from "@/features/projects/store/projectsSlice";
+import { useSubtaskProgress } from "@/features/projects/hooks/useSubtaskProgress";
 import { useOpenTask } from "@/features/projects/hooks/useOpenTask";
 import { createTask, updateTask } from "@/features/projects/store/projectsThunks";
 import { useTaskPermission } from "@/features/projects/hooks/useProjectPermissions";
@@ -181,7 +182,8 @@ function SubtaskItem({
   const openTask = useOpenTask();
   const [isExpanded, setIsExpanded] = useState(false);
   const subtasks = useAppSelector(selectSubtasksByParentId(task.id));
-  const hasChildren = task.subtaskTotal > 0;
+  const progress = useSubtaskProgress(task);
+  const hasChildren = subtasks.length > 0;
   const isCompleted = parentCompleted || !!task.completedAt;
   const canExpand = hasChildren && depth < MAX_DEPTH;
   const isAddingHere = addingForParentId === task.id;
@@ -238,9 +240,9 @@ function SubtaskItem({
         )}
 
         {/* Subtask count badge */}
-        {hasChildren && (
+        {progress && (
           <span className="text-[10px] text-muted-foreground shrink-0">
-            {task.subtaskCompleted}/{task.subtaskTotal}
+            {progress.completed}/{progress.total}
           </span>
         )}
 

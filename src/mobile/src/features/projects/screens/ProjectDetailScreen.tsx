@@ -40,6 +40,7 @@ import { FONT } from "@theme/typography";
 import { SubjectPickerSheet } from "@shared/directory/SubjectPickerSheet";
 import { useAssigneePinnedRows } from "@features/projects/useAssigneePinnedRows";
 import { useDateTimePrefs } from "@core/datetimePrefs";
+import { useAuth } from "@core/providers/AuthContext";
 import { zonedDayKey } from "@shared/lib/zonedTime";
 import { useDirectory } from "@shared/directory/useDirectory";
 import {
@@ -47,7 +48,6 @@ import {
   useProjectShade,
   useProjectSprints,
   useProjectTasks,
-  useViewTasks,
 } from "@features/projects/useProjects";
 import {
   useDeleteProject,
@@ -75,11 +75,11 @@ import { TaskDragPreview } from "@features/projects/components/TaskDragPreview";
 import { useTaskDrag } from "@features/projects/useTaskDrag";
 import { planTaskMove } from "@features/projects/taskOrdering";
 import { buildTaskRelations } from "@features/projects/taskRelations";
-import { narrowTasks } from "@features/projects/taskFilters";
+import { searchTasks } from "@features/projects/taskFilters";
 import { TASK_TYPES } from "@features/projects/taskTypes";
 import { activeFacetCount, readFacets } from "@features/projects/viewFacets";
-import { shapesResults, withFilter, isDescending } from "@features/projects/viewDefinition";
-import { tasksForView, usesTaskOutline } from "@features/projects/viewResults";
+import { withFilter, isDescending } from "@features/projects/viewDefinition";
+import { tasksForView, usesTaskOutline, type ViewContext } from "@features/projects/viewResults";
 import {
   buildTaskGroups,
   dimensionKey,
@@ -103,6 +103,7 @@ const DROP_DIMENSIONS: ReadonlySet<GroupDimension["kind"]> = new Set([
 
 const STATUS_DIMENSION: GroupDimension = { kind: "status" };
 const EMPTY_DEFINITION = create(ViewDefinitionSchema);
+const TASK_TYPE_VALUES = TASK_TYPES.map((type) => type.value);
 // Bulk assignment replaces every selected task's list, so its "Assign to me" never shows as picked.
 const NO_IDS: string[] = [];
 
@@ -169,7 +170,8 @@ export function ProjectBoardScreen() {
   // The shade identifies the project - the header tile, the icon on its card - while every
   // interactive surface stays on the app accent, the way the other domains do it.
   const projectColor = useProjectShade(id);
-  const tasksQuery = useProjectTasks(id);
+  const { user } = useAuth();
+  const { tasks, complete, failed, retry } = useProjectTasks(id);
   const sprintsQuery = useProjectSprints(id);
   const deleteProject = useDeleteProject();
   const bulkUpdateTasks = useBulkUpdateTasks();
@@ -178,13 +180,11 @@ export function ProjectBoardScreen() {
   const dropOnGroup = useDropTaskOnGroup();
 
   const project = projectQuery.data;
-  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   const sprints = useMemo(() => sprintsQuery.data ?? [], [sprintsQuery.data]);
   const views = useProjectViews(project, linkedViewId);
   const activeView = views.active;
   const layout = activeView?.layout ?? "table";
   const definition = views.definition ?? EMPTY_DEFINITION;
-  const viewTasksQuery = useViewTasks(id, definition, project?.fieldDefinitions);
   const { timeZone, weekStartsOn } = useDateTimePrefs();
   const today = zonedDayKey(new Date(), timeZone);
 
@@ -203,7 +203,7 @@ export function ProjectBoardScreen() {
   // Progress reads the whole project, not the open view - the header would
   // otherwise claim the project is complete the moment a view shows only Done.
   const stats = useMemo(() => computeProjectStats(tasks), [tasks]);
-  // Over every loaded task: a parent or blocker the view leaves out still counts.
+  // Over every task: a parent or blocker the view leaves out still counts.
   const relations = useMemo(() => buildTaskRelations(tasks), [tasks]);
   const expanded = expansion.projectId === id ? expansion.taskIds : [];
 
@@ -211,20 +211,32 @@ export function ProjectBoardScreen() {
   const filterCount = activeFacetCount(facetReading.facets) + facetReading.advancedCount;
   const sorted = definition.sort.length > 0;
   const displayCount = (sorted ? 1 : 0) + (layout === "table" && definition.groupBy ? 1 : 0);
-  const serverShaped = shapesResults(definition);
-  const awaitingView = serverShaped && !viewTasksQuery.data && !viewTasksQuery.isError;
 
+  const fields = useMemo(() => project?.fieldDefinitions ?? [], [project]);
+  const viewContext = useMemo<ViewContext>(
+    () => ({
+      relations,
+      fieldsById: new Map(fields.map((field) => [field.id, field])),
+      sprints,
+      taskTypes: TASK_TYPE_VALUES,
+      nameOf: (subjectId) => directory.get(subjectId)?.name,
+      currentUserId: user?.id ?? null,
+      activeSprintId: sprints.find((sprint) => sprint.status === "active")?.id ?? null,
+      today,
+      timeZone,
+      weekStartsOn,
+    }),
+    [relations, fields, sprints, directory, user?.id, today, timeZone, weekStartsOn],
+  );
+  const { filter, sort } = definition;
   const viewTasks = useMemo(
-    () => tasksForView(tasks, viewTasksQuery.data, definition),
-    [tasks, viewTasksQuery.data, definition],
+    () => tasksForView(tasks, { filter, sort }, viewContext),
+    [tasks, filter, sort, viewContext],
   );
 
   const narrowed = query.trim().length > 0 || (definition.filter?.nodes.length ?? 0) > 0;
   const outline = usesTaskOutline(definition, narrowed);
-  const visibleTasks = useMemo(
-    () => narrowTasks(viewTasks, query, facetReading.facets),
-    [viewTasks, query, facetReading.facets],
-  );
+  const visibleTasks = useMemo(() => searchTasks(viewTasks, query), [viewTasks, query]);
 
   const columns = useMemo(
     () => statusOptions.map((opt) => ({ key: opt.id, label: opt.label, color: opt.color })),
@@ -239,7 +251,6 @@ export function ProjectBoardScreen() {
     [statusColors, T.textDim],
   );
 
-  const fields = useMemo(() => project?.fieldDefinitions ?? [], [project]);
   const dimension = useMemo(
     () => dimensionOf(definition.groupBy, fields) ?? STATUS_DIMENSION,
     [definition.groupBy, fields],
@@ -484,7 +495,7 @@ export function ProjectBoardScreen() {
         title={project.name}
         color={projectColor}
         icon="projects"
-        subtitle={`${stats.progress}% complete`}
+        subtitle={complete ? `${stats.progress}% complete` : failed ? undefined : "Loading tasks"}
         rightActions={
           <>
             <CommentButton
@@ -634,28 +645,20 @@ export function ProjectBoardScreen() {
         </View>
       )}
 
-      {(narrowed || awaitingView || viewTasksQuery.isError) && layout !== "resources" && (
+      {(failed || (narrowed && complete)) && layout !== "resources" && (
         <View style={styles.narrowedBar}>
-          {viewTasksQuery.isError ? (
+          {failed ? (
             <Text style={[styles.narrowedText, { color: T.red }]}>
-              This view could not be loaded
+              {complete ? "Tasks may be out of date" : "Tasks could not be loaded"}
             </Text>
           ) : (
             <Text style={[styles.narrowedText, { color: T.textDim }]}>
-              {awaitingView
-                ? "Loading the view"
-                : `${visibleTasks.length} matching task${visibleTasks.length === 1 ? "" : "s"}`}
+              {`${visibleTasks.length} matching task${visibleTasks.length === 1 ? "" : "s"}`}
             </Text>
           )}
-          {viewTasksQuery.isFetching && serverShaped && (
-            <ActivityIndicator size="small" color={T.textDim} />
-          )}
           <View style={styles.fill} />
-          {viewTasksQuery.isError ? (
-            <TouchableOpacity
-              onPress={() => viewTasksQuery.refetch()}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
+          {failed ? (
+            <TouchableOpacity onPress={retry} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Text style={[styles.narrowedReset, { color: T.accent }]}>Retry</Text>
             </TouchableOpacity>
           ) : query.length > 0 ? (
@@ -669,9 +672,9 @@ export function ProjectBoardScreen() {
         </View>
       )}
 
-      {!activeView || (awaitingView && layout !== "resources") ? (
+      {!activeView || (!complete && layout !== "resources") ? (
         <View style={[styles.fill, styles.loadingContainer]}>
-          <ActivityIndicator size="large" color={T.accent} />
+          {!failed && <ActivityIndicator size="large" color={T.accent} />}
         </View>
       ) : layout === "resources" ? (
         <View style={[styles.fill, styles.placeholder]}>
@@ -702,7 +705,7 @@ export function ProjectBoardScreen() {
           bottomPad={bottomPad}
           narrowed={narrowed}
           outline={outline}
-          noMatches={narrowed && !awaitingView && visibleTasks.length === 0}
+          noMatches={narrowed && visibleTasks.length === 0}
           selecting={selecting}
           selectedIds={selectedIds}
           collapsed={collapsed}

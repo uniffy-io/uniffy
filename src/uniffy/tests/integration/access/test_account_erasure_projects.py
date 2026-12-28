@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -30,6 +31,7 @@ from uniffy.core.models.projects.worklog import Worklog
 from uniffy.core.models.realtime.yjs_snapshot import RealtimeYjsSnapshot
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType, generate_id
 from uniffy.core.users.erasure import ERASURE_AUDIT_REASON, ErasureScope, ErasureServices
+from uniffy.domains.projects import changes
 from uniffy.domains.projects.erasure import erase_projects_content
 from uniffy.domains.projects.projects import ProjectOperations
 from uniffy.domains.projects.tasks.reader import TaskReader
@@ -544,6 +546,18 @@ class TestAssignments:
         assert kept_task.assignee_ids == []
         assert world.engine.indexed(ContentType.TASK, world.shared_task) is not None
         assert world.engine.indexed(ContentType.TASK, world.kept_task) is not None
+
+    async def test_open_clients_of_both_projects_hear_about_it(
+        self, session, access, world, monkeypatch
+    ) -> None:
+        published = AsyncMock()
+        monkeypatch.setattr(changes, "publish_content_access_changed", published)
+        await _erase(session, access, world)
+
+        shared_task = await _task_row(session, world.shared_task)
+        kept_task = await _task_row(session, world.kept_task)
+        told = {call.kwargs["content_id"] for call in published.await_args_list}
+        assert {shared_task.project_id, kept_task.project_id} <= told
 
 
 class TestTrashedTasks:

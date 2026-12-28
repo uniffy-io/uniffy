@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Group, Panel } from "react-resizable-panels";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { useAppDispatch } from "@/app/hooks";
@@ -21,6 +21,7 @@ import { TaskPinnedFields } from "@/features/projects/components/detail/TaskPinn
 import { TaskSection } from "@/features/projects/components/detail/TaskSection";
 import { WorklogSection } from "@/features/projects/components/time/WorklogSection";
 import { useTaskFieldUpdate } from "@/features/projects/hooks/useTaskFieldUpdate";
+import { useSubtaskProgress } from "@/features/projects/hooks/useSubtaskProgress";
 import { useTaskSections } from "@/features/projects/hooks/useTaskSections";
 import { useAppearanceSettings } from "@/features/settings/hooks/useSettings";
 import { optimisticUpdateTask } from "@/features/projects/store/projectsSlice";
@@ -70,13 +71,7 @@ export function TaskDetailLayout({
   const { open, toggle } = useTaskSections();
   const { isDesktop, isWide } = useBreakpoint();
   const { taskPinnedFields: pinned } = useAppearanceSettings();
-  // Subtasks share their parent's project, so the list already in hand has them all.
-  const subtaskProgress = useMemo(() => {
-    const subtasks = allProjectTasks.filter((t) => t.parentId === task.id);
-    // A completed parent counts every subtask done, as the list shows them.
-    const done = task.completedAt ? subtasks.length : subtasks.filter((t) => t.completedAt).length;
-    return { total: subtasks.length, done };
-  }, [allProjectTasks, task.id, task.completedAt]);
+  const subtasks = useSubtaskProgress(task);
   // Wide hosts keep the description alone in the reading column and every section in a rail.
   const railed = mode === "page" ? isWide : mode === "modal" && (isDesktop || isWide);
   // The modal and the page keep their own rail width on this device.
@@ -133,8 +128,9 @@ export function TaskDetailLayout({
     <>
       <TaskSection
         title="Subtasks"
-        count={subtaskProgress.total}
-        done={subtaskProgress.done}
+        count={subtasks?.total}
+        // A completed parent counts every subtask done, as the list shows them.
+        done={task.completedAt ? subtasks?.total : subtasks?.completed}
         open={open.subtasks}
         onToggle={() => toggle("subtasks")}
         testId="task-section-subtasks"

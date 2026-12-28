@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { RelativeDateAnchor } from "@uniffy/proto/projects/v1/projects_pb";
 import type { ViewFilterDate } from "@/features/projects/types/views";
 import { makeTask } from "@/features/projects/utils/__tests__/taskFixtures";
-import { buildTaskHierarchyIndex, resolveFilterDate } from "@/features/projects/utils/filterTasks";
+import {
+  buildTaskHierarchyIndex,
+  hierarchyDepth,
+  resolveFilterDate,
+} from "@/features/projects/utils/filterTasks";
 
 // The filter semantics themselves are pinned by viewConformance.test.ts, shared with the server.
 
@@ -36,8 +40,8 @@ describe("buildTaskHierarchyIndex", () => {
       makeTask({ id: "task-a", parentId: "story" }),
       makeTask({ id: "loose" }),
     ]);
-    expect(index.depthById.get("epic")).toBe(0);
-    expect(index.depthById.get("task-a")).toBe(2);
+    expect(hierarchyDepth(index, "epic")).toBe(0);
+    expect(hierarchyDepth(index, "task-a")).toBe(2);
     expect([...(index.ancestorIdsById.get("task-a") ?? [])].sort()).toEqual(["epic", "story"]);
     expect(index.hasChildren.has("story")).toBe(true);
     expect(index.hasChildren.has("loose")).toBe(false);
@@ -46,7 +50,7 @@ describe("buildTaskHierarchyIndex", () => {
   it("tolerates a cyclic parent_id chain without spinning", () => {
     const tasks = [makeTask({ id: "a", parentId: "b" }), makeTask({ id: "b", parentId: "a" })];
     const index = buildTaskHierarchyIndex(tasks);
-    expect(index.depthById.get("a")).toBeLessThan(64);
-    expect(index.depthById.get("b")).toBeLessThan(64);
+    expect(hierarchyDepth(index, "a")).toBeLessThan(64);
+    expect(hierarchyDepth(index, "b")).toBeLessThan(64);
   });
 });

@@ -23,7 +23,6 @@ import {
   CaretRight,
   CaretDown,
   DotsSixVertical,
-  CheckCircle,
   ArrowBendDownRight,
   EyeSlash,
   Eye,
@@ -66,7 +65,6 @@ import {
   selectRedoStack,
   selectOutlineExpanded,
   toggleOutlineRow,
-  expandOutlineRow,
   setColumnWidth,
 } from "@/features/projects/store/projectsUiSlice";
 import {
@@ -99,6 +97,10 @@ import { useAssigneePinnedOptions } from "@/features/projects/hooks/useAssigneeP
 import { TagChip } from "@/features/tags";
 import { useTagsByIds } from "@/features/tags/store/selectors";
 import { EmptyState } from "./EmptyState";
+import { SubtaskCount } from "@/features/projects/components/SubtaskCount";
+import { TasksPending } from "@/features/projects/components/TaskLoadStatus";
+import { useSubtaskProgress } from "@/features/projects/hooks/useSubtaskProgress";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
 import { PublishTaskOrder } from "@/features/projects/components/views/PublishTaskOrder";
 import { TaskTitleLink } from "@/features/projects/components/TaskTitleLink";
@@ -192,6 +194,7 @@ export function TableView() {
   const redoStack = useAppSelector(selectRedoStack);
   const allTasks = useAppSelector(selectTasksMap);
   const subtasksByParent = useAppSelector(selectSubtasksByParent);
+  const tasksComplete = useTasksComplete();
   const outlineEnabled = definition.layout.type === "table" && !definition.layout.flat;
   const filteredTasks = useFilteredTasks(projectId, {
     includeSubtasks: !outlineEnabled,
@@ -207,38 +210,9 @@ export function TableView() {
     (taskId: string) => dispatch(toggleOutlineRow({ projectId, taskId })),
     [dispatch, projectId],
   );
-  const markParentExpanded = useCallback(
-    (taskId: string) => dispatch(expandOutlineRow({ projectId, taskId })),
-    [dispatch, projectId],
-  );
   // Track create field dialog
   const [isColumnsMenuOpen, setIsColumnsMenuOpen] = useState(false);
   const columnsButtonRef = useRef<HTMLButtonElement>(null);
-  // Track known task IDs so we can detect newly created subtasks
-  const knownTaskIdsRef = useRef<Set<string>>(new Set());
-  const hasSeededKnownTasksRef = useRef(false);
-
-  // Auto-expand a parent when the user creates a new subtask in this session.
-  // Bulk arrivals (initial fetch, project switch) bring many tasks at once;
-  // those are skipped so we don't clobber the persisted collapse state.
-  useEffect(() => {
-    const currentIds = new Set(Object.keys(allTasks));
-    if (!hasSeededKnownTasksRef.current) {
-      knownTaskIdsRef.current = currentIds;
-      hasSeededKnownTasksRef.current = true;
-      return;
-    }
-    const known = knownTaskIdsRef.current;
-    const newIds: string[] = [];
-    for (const id of currentIds) {
-      if (!known.has(id)) newIds.push(id);
-    }
-    if (newIds.length === 1) {
-      const task = allTasks[newIds[0]];
-      if (task?.parentId) markParentExpanded(task.parentId);
-    }
-    knownTaskIdsRef.current = currentIds;
-  }, [allTasks, markParentExpanded]);
 
   // All non-title fields for the column menu (including hidden ones).
   // The unified-tags Tags column is appended as a synthetic field so the
@@ -655,7 +629,11 @@ export function TableView() {
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const dropIndicatorRef = useRef<DropIndicator | null>(null);
   const pointerYRef = useRef<number | null>(null);
-  const allTasksList = useMemo(() => Object.values(allTasks), [allTasks]);
+  // Only a drag asks for the list, so a change to a large project does not build it for nothing.
+  const allTasksList = useMemo(
+    () => (activeTask ? Object.values(allTasks) : []),
+    [activeTask, allTasks],
+  );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor),
@@ -807,6 +785,7 @@ export function TableView() {
   }
 
   if (filteredTasks.length === 0 && !searchQuery) {
+    if (!tasksComplete) return <TasksPending projectId={projectId} />;
     return <EmptyState onCreateTask={canEdit ? handleAddTask : undefined} />;
   }
 
@@ -1240,7 +1219,8 @@ const TaskRowCells = memo(function TaskRowCells({
   isExpanded,
 }: Omit<TaskRowProps, "top" | "dropZone">) {
   const isSubtask = subtaskDepth > 0;
-  const hiddenSubtasks = expandable && !isExpanded && !isSubtask ? task.subtaskTotal : 0;
+  const subtaskTotal = useSubtaskProgress(task)?.total ?? 0;
+  const hiddenSubtasks = expandable && !isExpanded && !isSubtask ? subtaskTotal : 0;
   const onTitleClick = (e: React.MouseEvent) => actions.onTitleClick(task.id, e);
 
   return (
@@ -1294,15 +1274,7 @@ const TaskRowCells = memo(function TaskRowCells({
             {isExpanded ? <CaretDown size={12} /> : <CaretRight size={12} />}
           </button>
         )}
-        {task.subtaskTotal > 0 && (
-          <span className="mr-1.5 flex items-center gap-0.5 text-[10px] text-muted-foreground shrink-0">
-            <CheckCircle
-              size={10}
-              className={task.subtaskCompleted === task.subtaskTotal ? "text-green-500" : ""}
-            />
-            {task.subtaskCompleted}/{task.subtaskTotal}
-          </span>
-        )}
+        <SubtaskCount task={task} className="mr-1.5 gap-0.5" />
         {hiddenSubtasks > 0 && (
           <span
             className="mr-1.5 text-[10px] text-muted-foreground shrink-0"

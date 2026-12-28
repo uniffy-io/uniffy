@@ -839,8 +839,8 @@ export type ContentAccessChangedPayload = Message<"notifications.v1.ContentAcces
   contentId: string;
 
   /**
-   * What happened: "granted", "revoked", "access_mode_changed", "child_added"
-   * (a task was created in the project) or "views_changed" (a shared view changed)
+   * What happened: "granted", "revoked", "access_mode_changed", "views_changed" (a shared view
+   * changed) or "tasks_changed" (tasks of the project changed; SyncProjectTasks returns them)
    *
    * @generated from field: string action = 3;
    */

@@ -27,7 +27,11 @@ service ProjectsService {
   rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
   rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse);
   rpc DeleteTask(DeleteTaskRequest) returns (DeleteTaskResponse);
+  // One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+  // keeps a copy of it with SyncProjectTasks.
   rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  // Every live task of a project once, then only what changed since the caller's last call.
+  rpc SyncProjectTasks(SyncProjectTasksRequest) returns (SyncProjectTasksResponse);
   rpc MoveTask(MoveTaskRequest) returns (MoveTaskResponse);
   rpc BulkUpdateTasks(BulkUpdateTasksRequest) returns (BulkUpdateTasksResponse);
   rpc DeleteTasks(DeleteTasksRequest) returns (DeleteTasksResponse);
@@ -39,6 +43,8 @@ service ProjectsService {
   rpc UpdateField(UpdateFieldRequest) returns (UpdateFieldResponse);
   rpc DeleteField(DeleteFieldRequest) returns (DeleteFieldResponse);
   rpc ReorderFields(ReorderFieldsRequest) returns (ReorderFieldsResponse);
+  // Removes one option of the status field and moves its tasks in the same transaction.
+  rpc DeleteStatus(DeleteStatusRequest) returns (DeleteStatusResponse);
 
   // ----- View Configs -----
   rpc CreateView(CreateViewRequest) returns (CreateViewResponse);
@@ -718,11 +724,10 @@ message DeleteTasksRequest {
 }
 
 message ListTasksRequest {
-  reserved 6 to 14;
-  reserved "sprint_id", "backlog_only", "tag_ids", "tag_filter_mode", "in_epic_id", "root_only", "has_subtasks", "min_depth", "max_depth";
+  reserved 3, 6 to 14;
+  reserved "pagination", "sprint_id", "backlog_only", "tag_ids", "tag_filter_mode", "in_epic_id", "root_only", "has_subtasks", "min_depth", "max_depth";
   string organization_id = 1;
   string project_id = 2;
-  optional common.v1.PaginationRequest pagination = 3;
   optional bool include_deleted = 4;
   // Children of one task, for the subtask list; not a view dimension.
   optional string parent_id = 5;
@@ -733,6 +738,21 @@ message ListTasksRequest {
   // IANA zone of the caller's clock, for relative dates and timestamp days when the profile
   // names no zone.
   optional string time_zone = 17;
+  // Default 200, at most 500.
+  int32 limit = 18;
+  // `next_cursor` of the previous page. It belongs to the caller, project, parent, filter, sort
+  // and time zone it was issued for; with any other request it is INVALID_ARGUMENT.
+  optional string cursor = 19;
+}
+
+message SyncProjectTasksRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  // `next_cursor` of the previous response, kept together with the tasks it belongs to. Empty
+  // asks for the whole project.
+  string cursor = 3;
+  // Tasks and removed ids together. Default and maximum 500.
+  int32 limit = 4;
 }
 
 message ExportTasksRequest {
@@ -797,8 +817,36 @@ message BulkUpdateTasksResponse {
 }
 
 message ListTasksResponse {
+  reserved 2;
+  reserved "pagination";
   repeated Task tasks = 1;
-  common.v1.PaginationResponse pagination = 2;
+  // Absent on the last page.
+  optional string next_cursor = 3;
+  // Tasks the request matches, at most 10,000. Counted on the first page only; cursor pages
+  // leave it unset.
+  optional int32 total_count = 4;
+  // The count stopped at its cap: more than `total_count` tasks match.
+  bool total_count_capped = 5;
+}
+
+// Apply `tasks` as an upsert by id, then drop `removed_task_ids`. The order of rows means nothing,
+// and a row the client already holds can arrive again.
+message SyncProjectTasksResponse {
+  // Live tasks with their tags. `user_role`, `subtask_total` and `subtask_completed` stay unset:
+  // the role is on GetProject, and the counts follow from the tasks themselves.
+  repeated Task tasks = 1;
+  // Tasks to forget. A task moved to the trash and a permanently deleted one look the same here;
+  // a task that comes back arrives in `tasks`. An id the client never held can be listed.
+  repeated string removed_task_ids = 2;
+  // Send with the next call. Empty only with `reset`.
+  string next_cursor = 3;
+  // More is waiting: call again at once with `next_cursor`. When false, the client is up to date
+  // and keeps `next_cursor` until the next `tasks_changed` event, reconnect or reopen.
+  bool has_more = 4;
+  // The cursor cannot be continued: it is older than 7 days, malformed, or was issued to another
+  // user, project or database. The response carries nothing else. Drop the copy of the project and
+  // start again with an empty cursor.
+  bool reset = 5;
 }
 
 // ============================================================================
@@ -852,6 +900,22 @@ message ReorderFieldsRequest {
 
 message ReorderFieldsResponse {
   repeated FieldDefinition fields = 1;
+}
+
+message DeleteStatusRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  // Option id in the status field. A project keeps one to do, one in progress and one completed
+  // status, so those three are refused.
+  string status_id = 3;
+  // Where the tasks of the removed status go. Required while live tasks use it.
+  optional string move_to_status_id = 4;
+}
+
+message DeleteStatusResponse {
+  // The status field without the removed option.
+  FieldDefinition field = 1;
+  int32 moved_task_count = 2;
 }
 
 // ============================================================================

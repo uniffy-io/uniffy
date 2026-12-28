@@ -121,12 +121,9 @@ export interface SerializedTask {
   taskType: string;
   sprintId?: string;
   isMilestone: boolean;
-  subtaskTotal: number;
-  subtaskCompleted: number;
   estimatedMinutes?: number;
   timeSpentMinutes?: number;
   recurrenceRule?: string;
-  userRole: number;
   outgoingReferences: string[];
   fieldValues: { [key: string]: string };
   tags: SerializedTaskTag[];
@@ -174,9 +171,11 @@ export interface ProjectStats {
   progress: number;
 }
 
+export const TITLE_FIELD_ID = "field_title";
 export const STATUS_FIELD_ID = "field_status";
 export const PRIORITY_FIELD_ID = "field_priority";
 export const ASSIGNEE_FIELD_ID = "field_assignee";
+export const START_DATE_FIELD_ID = "field_start_date";
 export const DUE_DATE_FIELD_ID = "field_due_date";
 
 const DEFAULT_STATUS_OPTIONS: PlainSelectOption[] = [
@@ -330,12 +329,9 @@ export function taskToPlain(task: Task): SerializedTask {
     taskType: task.taskType,
     sprintId: task.sprintId,
     isMilestone: task.isMilestone,
-    subtaskTotal: task.subtaskTotal,
-    subtaskCompleted: task.subtaskCompleted,
     estimatedMinutes: task.estimatedMinutes,
     timeSpentMinutes: task.timeSpentMinutes,
     recurrenceRule: task.recurrenceRule,
-    userRole: task.userRole,
     outgoingReferences: task.outgoingReferences,
     fieldValues: task.fieldValues,
     tags: task.tags.map((t) => ({ id: t.id, name: t.name, color: t.color })),

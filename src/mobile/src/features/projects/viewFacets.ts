@@ -43,7 +43,7 @@ export type IdFlag = "me" | "empty" | "active";
 
 export interface IdChoice {
   ids: string[];
-  /** The caller, resolved by the server; person facets only. */
+  /** Whoever is looking; person facets only. */
   me: boolean;
   /** Unassigned, or no sprint. */
   empty: boolean;

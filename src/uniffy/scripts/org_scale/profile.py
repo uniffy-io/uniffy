@@ -286,19 +286,19 @@ def _cases(ids: dict[str, Any]) -> list[Case]:
             "projects 200", f"{projects}/ListProjects", {"pagination": {"page": 1, "pageSize": 200}}
         ),
         Case(
-            "tasks big 1000",
-            f"{projects}/ListTasks",
-            {"projectId": ids["platform"], "pagination": {"page": 1, "pageSize": 1000}},
+            "sync big 500",
+            f"{projects}/SyncProjectTasks",
+            {"projectId": ids["platform"], "limit": 500},
         ),
         Case(
             "tasks big 50",
             f"{projects}/ListTasks",
-            {"projectId": ids["platform"], "pagination": {"page": 1, "pageSize": 50}},
+            {"projectId": ids["platform"], "limit": 50},
         ),
         Case(
-            "tasks small 1000",
-            f"{projects}/ListTasks",
-            {"projectId": ids["small_project"], "pagination": {"page": 1, "pageSize": 1000}},
+            "sync small 500",
+            f"{projects}/SyncProjectTasks",
+            {"projectId": ids["small_project"], "limit": 500},
         ),
         *(
             Case(

@@ -25,8 +25,9 @@ class ContentAccessAction(StrEnum):
     GRANTED = "granted"
     REVOKED = "revoked"
     ACCESS_MODE_CHANGED = "access_mode_changed"
-    CHILD_ADDED = "child_added"
     VIEWS_CHANGED = "views_changed"
+    # Published org-wide for any project, so a stream forwards it only after its own view gate.
+    TASKS_CHANGED = "tasks_changed"
 
 
 def notification_channel(user_id: UUID) -> str:

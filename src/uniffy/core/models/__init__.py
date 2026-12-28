@@ -120,6 +120,7 @@ from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.search_acl_refresh import ProjectSearchAclRefresh
 from uniffy.core.models.projects.task import Task
 from uniffy.core.models.projects.task_reminder import TaskReminder
+from uniffy.core.models.projects.task_removal import TaskRemoval
 from uniffy.core.models.projects.view_config import ViewConfig
 from uniffy.core.models.realtime.yjs_snapshot import RealtimeYjsSnapshot
 from uniffy.core.models.settings.deployment_setting import DeploymentSetting
@@ -191,6 +192,7 @@ __all__ = [
     "ProjectSearchAclRefresh",
     "Task",
     "TaskReminder",
+    "TaskRemoval",
     "FieldDefinition",
     "ViewConfig",
     "TaskActivity",

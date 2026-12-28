@@ -303,6 +303,8 @@ class TestMergeTags:
         with (
             patch("uniffy.domains.tags.operations.publish_tag_event", AsyncMock()),
             patch("uniffy.domains.tags.operations.cache_delete", AsyncMock()),
+            patch("uniffy.domains.tags.operations.projects_using_tag", AsyncMock(return_value=[])),
+            patch.object(ops, "_lock_tags", AsyncMock()),
             patch.object(ops, "_remove_tag_entity", AsyncMock()),
             patch.object(ops, "_reindex_tag_docs", AsyncMock(return_value={})),
         ):

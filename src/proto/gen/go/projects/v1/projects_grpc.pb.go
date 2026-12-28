@@ -29,6 +29,7 @@ const (
 	ProjectsService_UpdateTask_FullMethodName                = "/projects.v1.ProjectsService/UpdateTask"
 	ProjectsService_DeleteTask_FullMethodName                = "/projects.v1.ProjectsService/DeleteTask"
 	ProjectsService_ListTasks_FullMethodName                 = "/projects.v1.ProjectsService/ListTasks"
+	ProjectsService_SyncProjectTasks_FullMethodName          = "/projects.v1.ProjectsService/SyncProjectTasks"
 	ProjectsService_MoveTask_FullMethodName                  = "/projects.v1.ProjectsService/MoveTask"
 	ProjectsService_BulkUpdateTasks_FullMethodName           = "/projects.v1.ProjectsService/BulkUpdateTasks"
 	ProjectsService_DeleteTasks_FullMethodName               = "/projects.v1.ProjectsService/DeleteTasks"
@@ -37,6 +38,7 @@ const (
 	ProjectsService_UpdateField_FullMethodName               = "/projects.v1.ProjectsService/UpdateField"
 	ProjectsService_DeleteField_FullMethodName               = "/projects.v1.ProjectsService/DeleteField"
 	ProjectsService_ReorderFields_FullMethodName             = "/projects.v1.ProjectsService/ReorderFields"
+	ProjectsService_DeleteStatus_FullMethodName              = "/projects.v1.ProjectsService/DeleteStatus"
 	ProjectsService_CreateView_FullMethodName                = "/projects.v1.ProjectsService/CreateView"
 	ProjectsService_UpdateView_FullMethodName                = "/projects.v1.ProjectsService/UpdateView"
 	ProjectsService_DeleteView_FullMethodName                = "/projects.v1.ProjectsService/DeleteView"
@@ -95,7 +97,11 @@ type ProjectsServiceClient interface {
 	GetTask(ctx context.Context, in *GetTaskRequest, opts ...grpc.CallOption) (*GetTaskResponse, error)
 	UpdateTask(ctx context.Context, in *UpdateTaskRequest, opts ...grpc.CallOption) (*UpdateTaskResponse, error)
 	DeleteTask(ctx context.Context, in *DeleteTaskRequest, opts ...grpc.CallOption) (*DeleteTaskResponse, error)
+	// One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+	// keeps a copy of it with SyncProjectTasks.
 	ListTasks(ctx context.Context, in *ListTasksRequest, opts ...grpc.CallOption) (*ListTasksResponse, error)
+	// Every live task of a project once, then only what changed since the caller's last call.
+	SyncProjectTasks(ctx context.Context, in *SyncProjectTasksRequest, opts ...grpc.CallOption) (*SyncProjectTasksResponse, error)
 	MoveTask(ctx context.Context, in *MoveTaskRequest, opts ...grpc.CallOption) (*MoveTaskResponse, error)
 	BulkUpdateTasks(ctx context.Context, in *BulkUpdateTasksRequest, opts ...grpc.CallOption) (*BulkUpdateTasksResponse, error)
 	DeleteTasks(ctx context.Context, in *DeleteTasksRequest, opts ...grpc.CallOption) (*DeleteTasksResponse, error)
@@ -106,6 +112,8 @@ type ProjectsServiceClient interface {
 	UpdateField(ctx context.Context, in *UpdateFieldRequest, opts ...grpc.CallOption) (*UpdateFieldResponse, error)
 	DeleteField(ctx context.Context, in *DeleteFieldRequest, opts ...grpc.CallOption) (*DeleteFieldResponse, error)
 	ReorderFields(ctx context.Context, in *ReorderFieldsRequest, opts ...grpc.CallOption) (*ReorderFieldsResponse, error)
+	// Removes one option of the status field and moves its tasks in the same transaction.
+	DeleteStatus(ctx context.Context, in *DeleteStatusRequest, opts ...grpc.CallOption) (*DeleteStatusResponse, error)
 	// ----- View Configs -----
 	CreateView(ctx context.Context, in *CreateViewRequest, opts ...grpc.CallOption) (*CreateViewResponse, error)
 	UpdateView(ctx context.Context, in *UpdateViewRequest, opts ...grpc.CallOption) (*UpdateViewResponse, error)
@@ -264,6 +272,16 @@ func (c *projectsServiceClient) ListTasks(ctx context.Context, in *ListTasksRequ
 	return out, nil
 }
 
+func (c *projectsServiceClient) SyncProjectTasks(ctx context.Context, in *SyncProjectTasksRequest, opts ...grpc.CallOption) (*SyncProjectTasksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SyncProjectTasksResponse)
+	err := c.cc.Invoke(ctx, ProjectsService_SyncProjectTasks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *projectsServiceClient) MoveTask(ctx context.Context, in *MoveTaskRequest, opts ...grpc.CallOption) (*MoveTaskResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(MoveTaskResponse)
@@ -347,6 +365,16 @@ func (c *projectsServiceClient) ReorderFields(ctx context.Context, in *ReorderFi
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ReorderFieldsResponse)
 	err := c.cc.Invoke(ctx, ProjectsService_ReorderFields_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *projectsServiceClient) DeleteStatus(ctx context.Context, in *DeleteStatusRequest, opts ...grpc.CallOption) (*DeleteStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteStatusResponse)
+	err := c.cc.Invoke(ctx, ProjectsService_DeleteStatus_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -778,7 +806,11 @@ type ProjectsServiceServer interface {
 	GetTask(context.Context, *GetTaskRequest) (*GetTaskResponse, error)
 	UpdateTask(context.Context, *UpdateTaskRequest) (*UpdateTaskResponse, error)
 	DeleteTask(context.Context, *DeleteTaskRequest) (*DeleteTaskResponse, error)
+	// One bounded page, for pickers, search and subtask lists. A client that shows a whole project
+	// keeps a copy of it with SyncProjectTasks.
 	ListTasks(context.Context, *ListTasksRequest) (*ListTasksResponse, error)
+	// Every live task of a project once, then only what changed since the caller's last call.
+	SyncProjectTasks(context.Context, *SyncProjectTasksRequest) (*SyncProjectTasksResponse, error)
 	MoveTask(context.Context, *MoveTaskRequest) (*MoveTaskResponse, error)
 	BulkUpdateTasks(context.Context, *BulkUpdateTasksRequest) (*BulkUpdateTasksResponse, error)
 	DeleteTasks(context.Context, *DeleteTasksRequest) (*DeleteTasksResponse, error)
@@ -789,6 +821,8 @@ type ProjectsServiceServer interface {
 	UpdateField(context.Context, *UpdateFieldRequest) (*UpdateFieldResponse, error)
 	DeleteField(context.Context, *DeleteFieldRequest) (*DeleteFieldResponse, error)
 	ReorderFields(context.Context, *ReorderFieldsRequest) (*ReorderFieldsResponse, error)
+	// Removes one option of the status field and moves its tasks in the same transaction.
+	DeleteStatus(context.Context, *DeleteStatusRequest) (*DeleteStatusResponse, error)
 	// ----- View Configs -----
 	CreateView(context.Context, *CreateViewRequest) (*CreateViewResponse, error)
 	UpdateView(context.Context, *UpdateViewRequest) (*UpdateViewResponse, error)
@@ -877,6 +911,9 @@ func (UnimplementedProjectsServiceServer) DeleteTask(context.Context, *DeleteTas
 func (UnimplementedProjectsServiceServer) ListTasks(context.Context, *ListTasksRequest) (*ListTasksResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTasks not implemented")
 }
+func (UnimplementedProjectsServiceServer) SyncProjectTasks(context.Context, *SyncProjectTasksRequest) (*SyncProjectTasksResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SyncProjectTasks not implemented")
+}
 func (UnimplementedProjectsServiceServer) MoveTask(context.Context, *MoveTaskRequest) (*MoveTaskResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method MoveTask not implemented")
 }
@@ -900,6 +937,9 @@ func (UnimplementedProjectsServiceServer) DeleteField(context.Context, *DeleteFi
 }
 func (UnimplementedProjectsServiceServer) ReorderFields(context.Context, *ReorderFieldsRequest) (*ReorderFieldsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReorderFields not implemented")
+}
+func (UnimplementedProjectsServiceServer) DeleteStatus(context.Context, *DeleteStatusRequest) (*DeleteStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteStatus not implemented")
 }
 func (UnimplementedProjectsServiceServer) CreateView(context.Context, *CreateViewRequest) (*CreateViewResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateView not implemented")
@@ -1225,6 +1265,24 @@ func _ProjectsService_ListTasks_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProjectsService_SyncProjectTasks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SyncProjectTasksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProjectsServiceServer).SyncProjectTasks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProjectsService_SyncProjectTasks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProjectsServiceServer).SyncProjectTasks(ctx, req.(*SyncProjectTasksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ProjectsService_MoveTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(MoveTaskRequest)
 	if err := dec(in); err != nil {
@@ -1358,6 +1416,24 @@ func _ProjectsService_ReorderFields_Handler(srv interface{}, ctx context.Context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ProjectsServiceServer).ReorderFields(ctx, req.(*ReorderFieldsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ProjectsService_DeleteStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProjectsServiceServer).DeleteStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProjectsService_DeleteStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProjectsServiceServer).DeleteStatus(ctx, req.(*DeleteStatusRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2148,6 +2224,10 @@ var ProjectsService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ProjectsService_ListTasks_Handler,
 		},
 		{
+			MethodName: "SyncProjectTasks",
+			Handler:    _ProjectsService_SyncProjectTasks_Handler,
+		},
+		{
 			MethodName: "MoveTask",
 			Handler:    _ProjectsService_MoveTask_Handler,
 		},
@@ -2174,6 +2254,10 @@ var ProjectsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReorderFields",
 			Handler:    _ProjectsService_ReorderFields_Handler,
+		},
+		{
+			MethodName: "DeleteStatus",
+			Handler:    _ProjectsService_DeleteStatus_Handler,
 		},
 		{
 			MethodName: "CreateView",

@@ -11,6 +11,7 @@ import {
   GroupHeaderLabel,
   GroupHeaderStats,
 } from "@/features/projects/components/views/GroupHeaderLabel";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import { BoardColumn } from "@/features/projects/components/views/board/BoardColumn";
 import { buildLaneDropId } from "@/features/projects/components/views/board/boardDropIds";
 
@@ -59,6 +60,7 @@ export const BoardSwimlane = memo(function BoardSwimlane({
   onToggleCollapse,
 }: BoardSwimlaneProps) {
   const { isMobile } = useBreakpoint();
+  const complete = useTasksComplete();
 
   const epicStatusOption = epic ? statusOptions.find((o) => o.id === epic.status) : undefined;
   const epicPaint = epicStatusOption ? statusPaint(statusOptions, epicStatusOption.id) : null;
@@ -96,12 +98,14 @@ export const BoardSwimlane = memo(function BoardSwimlane({
             Due {formatDateShort(epic.dueDate)}
           </span>
         )}
-        <span
-          className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0"
-          title={`${doneCount} of ${group.tasks.length} done`}
-        >
-          {doneCount}/{group.tasks.length}
-        </span>
+        {complete && (
+          <span
+            className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0"
+            title={`${doneCount} of ${group.tasks.length} done`}
+          >
+            {doneCount}/{group.tasks.length}
+          </span>
+        )}
         {/* Beside the label, not at the far edge: a wide board scrolls that edge out of view. */}
         <GroupHeaderStats sums={sums} className="shrink" />
       </button>

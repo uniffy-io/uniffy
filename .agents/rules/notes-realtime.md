@@ -608,7 +608,7 @@ watchdog.
 
 Fresh PostgreSQL authorization runs at inbound document handling, admission and outbound
 disclosure; a type 6 or 14 frame takes its inbound read from admission. Scalar statement structures are reused with bound actor, resource and check-time values.
-Outbound frames and notification stream events (content hints, mention state, tags) coalesce waiting
+Outbound frames and notification stream events (content hints, task changes, mention state, tags) coalesce waiting
 recipients into fresh batches of at most 256 requests, with eight concurrent batches and 4096 pending
 recipients per process and delivery class. Each batch seals before database I/O. Later requests start
 a separate read. For frames that read starts at once, even while an earlier read is running. For

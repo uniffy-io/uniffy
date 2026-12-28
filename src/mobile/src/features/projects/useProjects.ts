@@ -1,11 +1,13 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import type { ViewDefinition } from "@uniffy/proto/projects/v1/projects_pb";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  FilterLogic,
+  SortDirection,
+  TaskFilterOperator,
+  TaskPseudoField,
+} from "@uniffy/proto/projects/v1/projects_pb";
 import { useAuth } from "@core/providers/AuthContext";
 import { projectQueryKey } from "@features/projects/projectViewsCache";
-import { useDateTimePrefs } from "@core/datetimePrefs";
-import { sessionGeneration } from "@core/auth/sessionScope";
-import { zonedDayKey } from "@shared/lib/zonedTime";
 import { fetchAllPages } from "@shared/lib/fetchAllPages";
 import { useTheme } from "@shared/hooks/useTheme";
 import { projectsApi } from "@features/projects/projectsApi";
@@ -15,9 +17,12 @@ import {
   taskToPlain,
   activityToPlain,
   sprintToPlain,
-  type SerializedFieldDefinition,
+  STATUS_FIELD_ID,
+  type SerializedTask,
 } from "@features/projects/projectsSerializer";
-import { resultKey, shapesResults, viewQueryDefinition } from "@features/projects/viewDefinition";
+import { EMPTY_TASK_SET, shownTasks, type TaskSet } from "@features/projects/taskSet";
+import { taskSetKey, taskSyncOptions } from "@features/projects/taskSetSync";
+import { fieldRef, pseudoRef } from "@features/projects/viewDefinition";
 
 // The ListProjects handler clamps larger requests to this size.
 const PROJECT_PAGE_SIZE = 100;
@@ -80,91 +85,143 @@ export function useProject(projectId: string | undefined) {
 
 // Each page must finish inside the default interactive RPC deadline on a mobile network.
 const TASK_PAGE_SIZE = 500;
+const NO_TASKS: SerializedTask[] = [];
 
-export function useProjectTasks(projectId: string | undefined) {
+export interface ProjectTasks {
+  /** Empty until all of them are in, so no screen shows a count or a total that is not final. */
+  tasks: SerializedTask[];
+  complete: boolean;
+  /** The last read failed. Tasks that were complete before it stay. */
+  failed: boolean;
+  retry: () => void;
+}
+
+/** All tasks of a project, loaded once and kept current through its change feed. */
+export function useProjectTasks(projectId: string | undefined): ProjectTasks {
+  const { organizationId } = useAuth();
+  const queryClient = useQueryClient();
+
+  const { data: set } = useQuery<TaskSet>({
+    queryKey: taskSetKey(organizationId, projectId),
+    queryFn: skipToken,
+    // The set shares its rows between versions by itself; comparing 50,000 of them is slow.
+    structuralSharing: false,
+  });
+  const { isError, refetch } = useQuery(
+    taskSyncOptions(queryClient, organizationId, projectId, async (cursor, signal) => {
+      const page = await projectsApi.syncProjectTasks(
+        {
+          organizationId: organizationId!,
+          projectId: projectId!,
+          cursor,
+          limit: TASK_PAGE_SIZE,
+        },
+        { signal },
+      );
+      return {
+        tasks: page.tasks.map(taskToPlain),
+        removedTaskIds: page.removedTaskIds,
+        cursor: page.nextCursor,
+        hasMore: page.hasMore,
+        reset: page.reset,
+      };
+    }),
+  );
+
+  const { rows, edits, complete } = set ?? EMPTY_TASK_SET;
+  const tasks = useMemo(
+    () => (complete ? shownTasks({ rows, edits }) : NO_TASKS),
+    [rows, edits, complete],
+  );
+  return { tasks, complete, failed: isError, retry: () => void refetch() };
+}
+
+const OPEN_TASKS_LIMIT = 200;
+
+/** The first open tasks of a project by number, for a picker that offers them all at once. */
+export function useOpenTasks(projectId: string | undefined) {
   const { organizationId } = useAuth();
 
   return useQuery({
-    queryKey: ["tasks", organizationId, projectId],
+    queryKey: ["open-tasks", organizationId, projectId],
     queryFn: async ({ signal }) => {
-      const tasks = await fetchAllPages(
-        async (page) => {
-          const response = await projectsApi.listTasks(
-            {
-              organizationId: organizationId!,
-              projectId: projectId!,
-              pagination: { page, pageSize: TASK_PAGE_SIZE },
-            },
-            { signal },
-          );
-          return { items: response.tasks, totalPages: response.pagination?.totalPages ?? 1 };
+      const response = await projectsApi.listTasks(
+        {
+          organizationId: organizationId!,
+          projectId: projectId!,
+          limit: OPEN_TASKS_LIMIT,
+          filter: {
+            logic: FilterLogic.AND,
+            nodes: [
+              {
+                node: {
+                  case: "condition",
+                  value: {
+                    field: pseudoRef(TaskPseudoField.COMPLETED_AT),
+                    operator: TaskFilterOperator.IS_EMPTY,
+                  },
+                },
+              },
+            ],
+          },
+          sort: [{ field: pseudoRef(TaskPseudoField.NUMBER), direction: SortDirection.ASC }],
         },
-        { key: (task) => task.id },
+        { signal },
       );
-      return tasks.map(taskToPlain);
+      return response.tasks.map(taskToPlain);
     },
     enabled: !!organizationId && !!projectId,
   });
 }
 
-/** Unfiltered views reuse the project list; shaped views retain rows during filter changes. */
-export function useViewTasks(
-  projectId: string | undefined,
-  definition: ViewDefinition,
-  fields: SerializedFieldDefinition[] | undefined,
-) {
-  const { organizationId, user } = useAuth();
-  const { timeZone, weekStartsOn } = useDateTimePrefs();
-  const generation = sessionGeneration();
-  const today = zonedDayKey(new Date(), timeZone);
-  const active = shapesResults(definition);
-  const request = useMemo(
-    () => viewQueryDefinition(definition, fields ?? []),
-    [definition, fields],
-  );
+export interface StatusTaskCount {
+  count: number;
+  /** The server stopped counting; there are more. */
+  capped: boolean;
+}
+
+/** How many tasks use each status, without loading them. */
+export function useStatusTaskCounts(projectId: string | undefined, statusIds: string[]) {
+  const { organizationId } = useAuth();
 
   return useQuery({
-    // Under the project's task key, so every task mutation that refreshes the list refreshes this too.
-    queryKey: [
-      "tasks",
-      organizationId,
-      projectId,
-      "view",
-      user?.id,
-      generation,
-      timeZone,
-      weekStartsOn,
-      today,
-      resultKey(request),
-    ],
+    queryKey: ["status-task-counts", organizationId, projectId, statusIds],
     queryFn: async ({ signal }) => {
-      const tasks = await fetchAllPages(
-        async (page) => {
-          const response = await projectsApi.listTasks(
+      const answers = await Promise.all(
+        statusIds.map((statusId) =>
+          projectsApi.listTasks(
             {
               organizationId: organizationId!,
               projectId: projectId!,
-              pagination: { page, pageSize: TASK_PAGE_SIZE },
-              filter: request.filter,
-              sort: request.sort,
-              timeZone,
+              limit: 1,
+              filter: {
+                logic: FilterLogic.AND,
+                nodes: [
+                  {
+                    node: {
+                      case: "condition",
+                      value: {
+                        field: fieldRef(STATUS_FIELD_ID),
+                        operator: TaskFilterOperator.IS,
+                        value: { value: { case: "ids", value: { ids: [statusId] } } },
+                      },
+                    },
+                  },
+                ],
+              },
             },
             { signal },
-          );
-          return { items: response.tasks, totalPages: response.pagination?.totalPages ?? 1 };
-        },
-        { key: (task) => task.id },
+          ),
+        ),
       );
-      return tasks.map(taskToPlain);
+      return new Map<string, StatusTaskCount>(
+        answers.map(({ totalCount, totalCountCapped }, index) => [
+          statusIds[index],
+          { count: totalCount ?? 0, capped: totalCountCapped },
+        ]),
+      );
     },
-    enabled: !!organizationId && !!user && !!projectId && !!fields && active,
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === organizationId &&
-      query.queryKey[2] === projectId &&
-      query.queryKey[4] === user?.id &&
-      query.queryKey[5] === generation
-        ? previous
-        : undefined,
+    enabled: !!organizationId && !!projectId && statusIds.length > 0,
   });
 }
 

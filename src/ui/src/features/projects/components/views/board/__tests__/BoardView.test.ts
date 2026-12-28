@@ -67,6 +67,8 @@ vi.mock("@/features/projects/store/projectsUiSlice", () => ({
   openDetailPanel: vi.fn(),
   openCreateTaskModal: vi.fn(),
 }));
+vi.mock("@/features/projects/hooks/useTasksComplete", () => ({ useTasksComplete: () => true }));
+vi.mock("@/features/projects/components/TaskLoadStatus", () => ({ TasksPending: "tasks-pending" }));
 vi.mock("@/features/projects/hooks/useTasks", () => ({ useFilteredTasks: () => state.tasks }));
 vi.mock("@/features/projects/hooks/useTaskGroups", () => ({
   useTaskGroups: () => ({ groups: state.groups, ctx: { lookup: vi.fn() } }),

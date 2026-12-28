@@ -1,6 +1,7 @@
 """Orders a task list by a view's sort keys, the way the web's ``sortTasks`` does."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import ColumnElement, Integer, Select, String, case, cast, func, literal, select
 from uniffy_proto.projects.v1.projects_pb import SortDirection, TaskPseudoField, TaskSort
@@ -29,6 +30,21 @@ from uniffy.domains.projects.views.definition import RefCase
 _PSEUDO = TaskPseudoField
 _FIELD = SystemProjectFieldId
 _TASK_TYPE_RANK = {task_type.value: rank for rank, task_type in enumerate(TaskType)}
+
+
+@dataclass(frozen=True, slots=True)
+class SortKey:
+    """Empty values sort last in both directions."""
+
+    value: ColumnElement
+    descending: bool = False
+
+    def order(self) -> ColumnElement:
+        return (self.value.desc() if self.descending else self.value.asc()).nulls_last()
+
+
+# ``id`` makes the order total, so pages partition the set even when every other key ties.
+MANUAL_ORDER = (SortKey(Task.sort_order), SortKey(Task.number), SortKey(Task.id))
 
 
 def _as_rank(flag: ColumnElement[bool]) -> ColumnElement[int]:
@@ -140,15 +156,12 @@ class _SortCompiler:
         return columns[pseudo]
 
 
-def apply_task_sort(query: Select, keys: Sequence[TaskSort], filters: TaskFilterCompiler) -> Select:
-    """Empty values sort last in both directions; ties fall back to the manual order."""
+def compile_task_sort(
+    query: Select[tuple[Task]], keys: Sequence[TaskSort], filters: TaskFilterCompiler
+) -> tuple[Select[tuple[Task]], tuple[SortKey, ...]]:
+    """The query with the joins its keys need, and the keys that come before the manual order."""
     compiler = _SortCompiler(query, filters)
-    order = []
-    for key in keys:
-        value = compiler.value(key)
-        if value is None:
-            continue
-        ordered = value.desc() if key.direction == SortDirection.DESC else value.asc()
-        order.append(ordered.nulls_last())
-    # ``id`` makes the order total, so offset pages partition the set even when keys tie.
-    return compiler.query.order_by(*order, Task.sort_order.asc(), Task.number.asc(), Task.id.asc())
+    compiled = [(compiler.value(key), key.direction == SortDirection.DESC) for key in keys]
+    return compiler.query, tuple(
+        SortKey(value, descending) for value, descending in compiled if value is not None
+    )

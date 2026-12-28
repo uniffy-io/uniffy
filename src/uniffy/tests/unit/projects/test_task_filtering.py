@@ -35,8 +35,9 @@ from uniffy.domains.projects.tasks.filtering import (
     compile_task_filter,
     resolve_filter_date,
 )
+from uniffy.domains.projects.tasks.listing import TaskQuery
 from uniffy.domains.projects.tasks.reader import TaskReader
-from uniffy.domains.projects.tasks.sorting import apply_task_sort
+from uniffy.domains.projects.tasks.sorting import compile_task_sort
 from uniffy.domains.projects.views.catalog import (
     FIELD_TYPE_KINDS,
     PSEUDO_FIELD_KINDS,
@@ -76,6 +77,10 @@ _Anchor = RelativeDateAnchor
 
 def _compiles(statement) -> str:
     return str(statement.compile(dialect=postgresql.dialect()))
+
+
+def _ordered(query, keys, compiler):
+    return TaskQuery(*compile_task_sort(query, keys, compiler), user_role=None).ordered()
 
 
 def _kinds(group: TaskFilterGroup) -> set[FieldKind]:
@@ -119,9 +124,10 @@ def test_rejected_case_names_the_field(case: dict) -> None:
 def test_sort_case_validates_and_compiles(case: dict) -> None:
     keys = sort_keys(case, IDS)
     validate_task_sort(keys, FIELDS)
-    sql = _compiles(apply_task_sort(select(Task), keys, TaskFilterCompiler(CTX)))
+    sql = _compiles(_ordered(select(Task), keys, TaskFilterCompiler(CTX)))
     assert sql.rstrip().endswith(
-        "projects_tasks.sort_order ASC, projects_tasks.number ASC, projects_tasks.id ASC"
+        "projects_tasks.sort_order ASC NULLS LAST, projects_tasks.number ASC NULLS LAST, "
+        "projects_tasks.id ASC NULLS LAST"
     )
 
 
@@ -251,7 +257,7 @@ def test_a_depth_filter_and_a_depth_sort_share_one_ancestry() -> None:
     compiler = TaskFilterCompiler(CTX)
     query = select(Task).where(compiler.compile(_depth_is(1)))
     by_depth = [TaskSort(field=TaskFieldRef(ref=Oneof(field="pseudo", value=TaskPseudoField.DEPTH)))]
-    sql = _compiles(apply_task_sort(query, by_depth, compiler))
+    sql = _compiles(_ordered(query, by_depth, compiler))
     assert sql.count("RECURSIVE task_ancestry(") == 1
 
 

@@ -19,9 +19,10 @@ import {
   TaskUnavailable,
 } from "@/features/projects/components/detail/TaskUnavailable";
 import { TimerButton } from "@/features/projects/components/time/TimerButton";
+import { useProjectTaskSync } from "@/features/projects/hooks/useProjectTaskSync";
 import type { TaskDetail } from "@/features/projects/hooks/useTaskDetail";
 import { setCurrentProject } from "@/features/projects/store/projectsSlice";
-import { fetchProject, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { fetchProject } from "@/features/projects/store/projectsThunks";
 import { fetchSprints } from "@/features/projects/store/sprintsThunks";
 import { neighbours, readTaskPageState } from "@/features/projects/utils/taskNavigation";
 import {
@@ -59,9 +60,8 @@ export function TaskPageContent({ taskId, detail, view, projectView }: TaskPageC
     dispatch(setCurrentProject(projectId));
     void dispatch(fetchProject(projectId));
     void dispatch(fetchSprints(projectId));
-    const tasksLoad = dispatch(fetchProjectTasks(projectId));
-    return () => tasksLoad.abort();
   }, [dispatch, projectId, organizationId, view, loadFailed]);
+  useProjectTaskSync(loadFailed || view !== "page" ? null : projectId);
 
   const { order, from } = readTaskPageState(location.state);
   const { prev, next } = neighbours(order, taskId);

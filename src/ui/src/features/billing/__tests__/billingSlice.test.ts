@@ -39,7 +39,10 @@ import type { BillingAccountInfo, BillingOverview } from "@/features/billing/typ
 
 vi.mock("@connectrpc/connect-web", () => ({ createConnectTransport: () => ({}) }));
 vi.mock("@/config/env", () => ({ env: { apiBaseUrl: "http://test" } }));
-vi.mock("@/shared/crypto/storageEncryption", () => ({ initStorageEncryption: vi.fn() }));
+vi.mock("@/shared/crypto/storageEncryption", () => ({
+  initStorageEncryption: vi.fn(),
+  registerEncryptedDatabase: vi.fn(),
+}));
 vi.mock("@/features/auth/api/authApi", () => ({ authApi: { getAuthConfig: vi.fn() } }));
 vi.mock("@/features/billing/api/billingApi", () => ({
   billingApi: {

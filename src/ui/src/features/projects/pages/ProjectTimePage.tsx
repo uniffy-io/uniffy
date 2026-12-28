@@ -13,12 +13,9 @@ import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { roleCanView } from "@/shared/utils/contentRoles";
 import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import { TimeReport } from "@/features/projects/components/time/TimeReport";
-import {
-  selectProjectById,
-  selectTasksForProject,
-  setCurrentProject,
-} from "@/features/projects/store/projectsSlice";
-import { fetchProject, fetchProjectTasks } from "@/features/projects/store/projectsThunks";
+import { useProjectTaskSync } from "@/features/projects/hooks/useProjectTaskSync";
+import { selectProjectById, setCurrentProject } from "@/features/projects/store/projectsSlice";
+import { fetchProject } from "@/features/projects/store/projectsThunks";
 
 /** Logged time across one project; anyone who can open the project can read its totals. */
 export function ProjectTimePage() {
@@ -28,8 +25,6 @@ export function ProjectTimePage() {
   const { isWide } = useBreakpoint();
   const selectProject = useMemo(() => selectProjectById(projectId), [projectId]);
   const project = useAppSelector(selectProject);
-  const selectTasks = useMemo(() => selectTasksForProject(projectId), [projectId]);
-  const taskCount = useAppSelector(selectTasks).length;
   const loadedForRef = useRef<string | null>(null);
 
   useDocumentTitle(project ? `${project.name} time` : "Project time");
@@ -49,22 +44,17 @@ export function ProjectTimePage() {
     });
   }, [dispatch, navigate, project, projectId]);
 
-  // Estimates come from the task rows, fetched once the project itself is known to be readable.
-  const tasksForRef = useRef<string | null>(null);
+  const canView = Boolean(project && roleCanView(project.userRole ?? null));
+  const openedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!project) {
-      // It was open and has left the list: deleted, or access was taken away.
-      if (tasksForRef.current === projectId) navigate("/projects", { replace: true });
-      return;
-    }
-    if (tasksForRef.current === project.id) return;
-    tasksForRef.current = project.id;
-    if (!roleCanView(project.userRole ?? null)) {
-      navigate("/projects", { replace: true });
-      return;
-    }
-    if (taskCount === 0) void dispatch(fetchProjectTasks(project.id));
-  }, [dispatch, navigate, project, projectId, taskCount]);
+    if (project) openedRef.current = project.id;
+    // It was open and has left the list: deleted, or access was taken away.
+    const isLost = !project && openedRef.current === projectId;
+    if (isLost || (project && !canView)) navigate("/projects", { replace: true });
+  }, [navigate, project, projectId, canView]);
+
+  // Estimates come from the task rows.
+  useProjectTaskSync(canView ? project?.id : null);
 
   if (!project) {
     return (

@@ -1,5 +1,5 @@
 import { memo, useState, useRef, useMemo } from "react";
-import { ArrowRight, CalendarBlank, CheckCircle, ArrowsClockwise } from "@phosphor-icons/react";
+import { ArrowRight, CalendarBlank, ArrowsClockwise } from "@phosphor-icons/react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/action-menu";
 import { cn } from "@/shared/utils/cn";
@@ -8,6 +8,7 @@ import { updateTask } from "@/features/projects/store/projectsThunks";
 import { selectSprintsForProject } from "@/features/projects/store/sprintsSlice";
 import { selectCurrentProject } from "@/features/projects/store/projectsSlice";
 import { TaskTypeIcon } from "@/features/projects/components/TaskTypeIcon";
+import { SubtaskCount } from "@/features/projects/components/SubtaskCount";
 import { TaskParentChip } from "@/features/projects/components/TaskParentChip";
 import { BlockedBadge } from "@/features/projects/components/BlockedBadge";
 import { statusPaint } from "@/features/projects/utils/statusPaint";
@@ -153,16 +154,7 @@ export const BacklogTaskRow = memo(function BacklogTaskRow({
         </span>
       )}
 
-      {/* Subtask progress */}
-      {task.subtaskTotal > 0 && (
-        <span className="flex items-center gap-1 text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0">
-          <CheckCircle
-            size={10}
-            className={task.subtaskCompleted === task.subtaskTotal ? "text-green-500" : ""}
-          />
-          {task.subtaskCompleted}/{task.subtaskTotal}
-        </span>
-      )}
+      <SubtaskCount task={task} className="rounded bg-muted px-1.5 py-0.5" />
 
       {/* Recurrence indicator */}
       {task.recurrenceRule && (

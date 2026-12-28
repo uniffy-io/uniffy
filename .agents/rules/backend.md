@@ -430,6 +430,26 @@ transcode handlers each own a separate persisted status, and the producer plus r
 versioned `file-processing:` job id so queued work deduplicates across both paths. Thumbnail and
 extraction flows are `PENDING -> PROCESSING -> COMPLETED | FAILED (after 3 retries) | SKIPPED`.
 
+## Project task sync
+
+A client keeps a whole project and asks `SyncProjectTasks` for what changed (`domains/projects/tasks/sync.py`).
+`ListTasks` serves bounded pages for pickers, search and subtasks.
+
+- `projects_tasks.change_xid` holds the transaction that last changed what a client shows for the
+  task. Triggers set it, so no write path can miss it. Application code never writes it and never
+  orders changes by `updated_at`, which skips a transaction that commits late.
+- A value a client shows on the task but another table owns needs a trigger that marks the task, as
+  tag assignments and tag names have. Logged time lands in a task column and needs none.
+- Such a trigger locks task rows. Lock the row that owns the value first (`TagOperations._lock_tags`),
+  then the tasks.
+- Permanent deletes leave a `projects_task_removals` row by trigger. It must outlive every cursor, so
+  `REMOVAL_RETENTION` stays longer than `CURSOR_LIFETIME`.
+- Every page passes the project view gate before the cursor is read. A cursor is a position, never a
+  grant; one that cannot continue gets `reset` and no data.
+- A write that changes tasks calls `tasks_changed` (`domains/projects/changes.py`) after its commit.
+  An operation that commits more than once, or for many tasks, runs inside `one_change_event`, so
+  clients hear once per project. The event is a hint: a lost one delays a client, never misleads it.
+
 ## Shared systems (pointers)
 
 - **Bookmarks** (`domains/bookmarks/`, `bookmarks` table, unique `(user_id, organization_id, urn)`): no `is_pinned` / `is_starred` / `is_favorite` fields on content models.

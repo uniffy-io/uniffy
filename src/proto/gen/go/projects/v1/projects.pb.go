@@ -4881,7 +4881,6 @@ type ListTasksRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	ProjectId      string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	Pagination     *v1.PaginationRequest  `protobuf:"bytes,3,opt,name=pagination,proto3,oneof" json:"pagination,omitempty"`
 	IncludeDeleted *bool                  `protobuf:"varint,4,opt,name=include_deleted,json=includeDeleted,proto3,oneof" json:"include_deleted,omitempty"`
 	// Children of one task, for the subtask list; not a view dimension.
 	ParentId *string `protobuf:"bytes,5,opt,name=parent_id,json=parentId,proto3,oneof" json:"parent_id,omitempty"`
@@ -4891,7 +4890,12 @@ type ListTasksRequest struct {
 	Sort []*TaskSort `protobuf:"bytes,16,rep,name=sort,proto3" json:"sort,omitempty"`
 	// IANA zone of the caller's clock, for relative dates and timestamp days when the profile
 	// names no zone.
-	TimeZone      *string `protobuf:"bytes,17,opt,name=time_zone,json=timeZone,proto3,oneof" json:"time_zone,omitempty"`
+	TimeZone *string `protobuf:"bytes,17,opt,name=time_zone,json=timeZone,proto3,oneof" json:"time_zone,omitempty"`
+	// Default 200, at most 500.
+	Limit int32 `protobuf:"varint,18,opt,name=limit,proto3" json:"limit,omitempty"`
+	// `next_cursor` of the previous page. It belongs to the caller, project, parent, filter, sort
+	// and time zone it was issued for; with any other request it is INVALID_ARGUMENT.
+	Cursor        *string `protobuf:"bytes,19,opt,name=cursor,proto3,oneof" json:"cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4940,13 +4944,6 @@ func (x *ListTasksRequest) GetProjectId() string {
 	return ""
 }
 
-func (x *ListTasksRequest) GetPagination() *v1.PaginationRequest {
-	if x != nil {
-		return x.Pagination
-	}
-	return nil
-}
-
 func (x *ListTasksRequest) GetIncludeDeleted() bool {
 	if x != nil && x.IncludeDeleted != nil {
 		return *x.IncludeDeleted
@@ -4982,6 +4979,91 @@ func (x *ListTasksRequest) GetTimeZone() string {
 	return ""
 }
 
+func (x *ListTasksRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListTasksRequest) GetCursor() string {
+	if x != nil && x.Cursor != nil {
+		return *x.Cursor
+	}
+	return ""
+}
+
+type SyncProjectTasksRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	ProjectId      string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// `next_cursor` of the previous response, kept together with the tasks it belongs to. Empty
+	// asks for the whole project.
+	Cursor string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// Tasks and removed ids together. Default and maximum 500.
+	Limit         int32 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SyncProjectTasksRequest) Reset() {
+	*x = SyncProjectTasksRequest{}
+	mi := &file_projects_v1_projects_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SyncProjectTasksRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SyncProjectTasksRequest) ProtoMessage() {}
+
+func (x *SyncProjectTasksRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_projects_v1_projects_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SyncProjectTasksRequest.ProtoReflect.Descriptor instead.
+func (*SyncProjectTasksRequest) Descriptor() ([]byte, []int) {
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *SyncProjectTasksRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *SyncProjectTasksRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *SyncProjectTasksRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+func (x *SyncProjectTasksRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
 type ExportTasksRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
@@ -5004,7 +5086,7 @@ type ExportTasksRequest struct {
 
 func (x *ExportTasksRequest) Reset() {
 	*x = ExportTasksRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[49]
+	mi := &file_projects_v1_projects_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5016,7 +5098,7 @@ func (x *ExportTasksRequest) String() string {
 func (*ExportTasksRequest) ProtoMessage() {}
 
 func (x *ExportTasksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[49]
+	mi := &file_projects_v1_projects_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5029,7 +5111,7 @@ func (x *ExportTasksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportTasksRequest.ProtoReflect.Descriptor instead.
 func (*ExportTasksRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{49}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ExportTasksRequest) GetOrganizationId() string {
@@ -5105,7 +5187,7 @@ type ExportTasksResponse struct {
 
 func (x *ExportTasksResponse) Reset() {
 	*x = ExportTasksResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[50]
+	mi := &file_projects_v1_projects_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5117,7 +5199,7 @@ func (x *ExportTasksResponse) String() string {
 func (*ExportTasksResponse) ProtoMessage() {}
 
 func (x *ExportTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[50]
+	mi := &file_projects_v1_projects_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5130,7 +5212,7 @@ func (x *ExportTasksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportTasksResponse.ProtoReflect.Descriptor instead.
 func (*ExportTasksResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{50}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ExportTasksResponse) GetPayload() []byte {
@@ -5151,7 +5233,7 @@ type CreateTaskResponse struct {
 
 func (x *CreateTaskResponse) Reset() {
 	*x = CreateTaskResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[51]
+	mi := &file_projects_v1_projects_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5163,7 +5245,7 @@ func (x *CreateTaskResponse) String() string {
 func (*CreateTaskResponse) ProtoMessage() {}
 
 func (x *CreateTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[51]
+	mi := &file_projects_v1_projects_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5176,7 +5258,7 @@ func (x *CreateTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTaskResponse.ProtoReflect.Descriptor instead.
 func (*CreateTaskResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{51}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *CreateTaskResponse) GetTask() *Task {
@@ -5211,7 +5293,7 @@ type GetTaskResponse struct {
 
 func (x *GetTaskResponse) Reset() {
 	*x = GetTaskResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[52]
+	mi := &file_projects_v1_projects_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5223,7 +5305,7 @@ func (x *GetTaskResponse) String() string {
 func (*GetTaskResponse) ProtoMessage() {}
 
 func (x *GetTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[52]
+	mi := &file_projects_v1_projects_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5236,7 +5318,7 @@ func (x *GetTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{52}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetTaskResponse) GetTask() *Task {
@@ -5271,7 +5353,7 @@ type UpdateTaskResponse struct {
 
 func (x *UpdateTaskResponse) Reset() {
 	*x = UpdateTaskResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[53]
+	mi := &file_projects_v1_projects_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5283,7 +5365,7 @@ func (x *UpdateTaskResponse) String() string {
 func (*UpdateTaskResponse) ProtoMessage() {}
 
 func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[53]
+	mi := &file_projects_v1_projects_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5296,7 +5378,7 @@ func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTaskResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTaskResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{53}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *UpdateTaskResponse) GetTask() *Task {
@@ -5331,7 +5413,7 @@ type MoveTaskResponse struct {
 
 func (x *MoveTaskResponse) Reset() {
 	*x = MoveTaskResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[54]
+	mi := &file_projects_v1_projects_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5343,7 +5425,7 @@ func (x *MoveTaskResponse) String() string {
 func (*MoveTaskResponse) ProtoMessage() {}
 
 func (x *MoveTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[54]
+	mi := &file_projects_v1_projects_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5356,7 +5438,7 @@ func (x *MoveTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveTaskResponse.ProtoReflect.Descriptor instead.
 func (*MoveTaskResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{54}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *MoveTaskResponse) GetTask() *Task {
@@ -5390,7 +5472,7 @@ type DeleteTaskResponse struct {
 
 func (x *DeleteTaskResponse) Reset() {
 	*x = DeleteTaskResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[55]
+	mi := &file_projects_v1_projects_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5402,7 +5484,7 @@ func (x *DeleteTaskResponse) String() string {
 func (*DeleteTaskResponse) ProtoMessage() {}
 
 func (x *DeleteTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[55]
+	mi := &file_projects_v1_projects_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5415,7 +5497,7 @@ func (x *DeleteTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTaskResponse.ProtoReflect.Descriptor instead.
 func (*DeleteTaskResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{55}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *DeleteTaskResponse) GetSuccess() bool {
@@ -5442,7 +5524,7 @@ type DeleteTasksResponse struct {
 
 func (x *DeleteTasksResponse) Reset() {
 	*x = DeleteTasksResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[56]
+	mi := &file_projects_v1_projects_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5454,7 +5536,7 @@ func (x *DeleteTasksResponse) String() string {
 func (*DeleteTasksResponse) ProtoMessage() {}
 
 func (x *DeleteTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[56]
+	mi := &file_projects_v1_projects_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5467,7 +5549,7 @@ func (x *DeleteTasksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTasksResponse.ProtoReflect.Descriptor instead.
 func (*DeleteTasksResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{56}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *DeleteTasksResponse) GetSuccess() bool {
@@ -5494,7 +5576,7 @@ type BulkUpdateTasksResponse struct {
 
 func (x *BulkUpdateTasksResponse) Reset() {
 	*x = BulkUpdateTasksResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[57]
+	mi := &file_projects_v1_projects_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5506,7 +5588,7 @@ func (x *BulkUpdateTasksResponse) String() string {
 func (*BulkUpdateTasksResponse) ProtoMessage() {}
 
 func (x *BulkUpdateTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[57]
+	mi := &file_projects_v1_projects_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5519,7 +5601,7 @@ func (x *BulkUpdateTasksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BulkUpdateTasksResponse.ProtoReflect.Descriptor instead.
 func (*BulkUpdateTasksResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{57}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *BulkUpdateTasksResponse) GetTasks() []*Task {
@@ -5537,16 +5619,22 @@ func (x *BulkUpdateTasksResponse) GetUpdatedCount() int32 {
 }
 
 type ListTasksResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tasks         []*Task                `protobuf:"bytes,1,rep,name=tasks,proto3" json:"tasks,omitempty"`
-	Pagination    *v1.PaginationResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Tasks []*Task                `protobuf:"bytes,1,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	// Absent on the last page.
+	NextCursor *string `protobuf:"bytes,3,opt,name=next_cursor,json=nextCursor,proto3,oneof" json:"next_cursor,omitempty"`
+	// Tasks the request matches, at most 10,000. Counted on the first page only; cursor pages
+	// leave it unset.
+	TotalCount *int32 `protobuf:"varint,4,opt,name=total_count,json=totalCount,proto3,oneof" json:"total_count,omitempty"`
+	// The count stopped at its cap: more than `total_count` tasks match.
+	TotalCountCapped bool `protobuf:"varint,5,opt,name=total_count_capped,json=totalCountCapped,proto3" json:"total_count_capped,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ListTasksResponse) Reset() {
 	*x = ListTasksResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[58]
+	mi := &file_projects_v1_projects_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5558,7 +5646,7 @@ func (x *ListTasksResponse) String() string {
 func (*ListTasksResponse) ProtoMessage() {}
 
 func (x *ListTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[58]
+	mi := &file_projects_v1_projects_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5571,7 +5659,7 @@ func (x *ListTasksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTasksResponse.ProtoReflect.Descriptor instead.
 func (*ListTasksResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{58}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ListTasksResponse) GetTasks() []*Task {
@@ -5581,11 +5669,113 @@ func (x *ListTasksResponse) GetTasks() []*Task {
 	return nil
 }
 
-func (x *ListTasksResponse) GetPagination() *v1.PaginationResponse {
+func (x *ListTasksResponse) GetNextCursor() string {
+	if x != nil && x.NextCursor != nil {
+		return *x.NextCursor
+	}
+	return ""
+}
+
+func (x *ListTasksResponse) GetTotalCount() int32 {
+	if x != nil && x.TotalCount != nil {
+		return *x.TotalCount
+	}
+	return 0
+}
+
+func (x *ListTasksResponse) GetTotalCountCapped() bool {
 	if x != nil {
-		return x.Pagination
+		return x.TotalCountCapped
+	}
+	return false
+}
+
+// Apply `tasks` as an upsert by id, then drop `removed_task_ids`. The order of rows means nothing,
+// and a row the client already holds can arrive again.
+type SyncProjectTasksResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Live tasks with their tags. `user_role`, `subtask_total` and `subtask_completed` stay unset:
+	// the role is on GetProject, and the counts follow from the tasks themselves.
+	Tasks []*Task `protobuf:"bytes,1,rep,name=tasks,proto3" json:"tasks,omitempty"`
+	// Tasks to forget. A task moved to the trash and a permanently deleted one look the same here;
+	// a task that comes back arrives in `tasks`. An id the client never held can be listed.
+	RemovedTaskIds []string `protobuf:"bytes,2,rep,name=removed_task_ids,json=removedTaskIds,proto3" json:"removed_task_ids,omitempty"`
+	// Send with the next call. Empty only with `reset`.
+	NextCursor string `protobuf:"bytes,3,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	// More is waiting: call again at once with `next_cursor`. When false, the client is up to date
+	// and keeps `next_cursor` until the next `tasks_changed` event, reconnect or reopen.
+	HasMore bool `protobuf:"varint,4,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	// The cursor cannot be continued: it is older than 7 days, malformed, or was issued to another
+	// user, project or database. The response carries nothing else. Drop the copy of the project and
+	// start again with an empty cursor.
+	Reset_        bool `protobuf:"varint,5,opt,name=reset,proto3" json:"reset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SyncProjectTasksResponse) Reset() {
+	*x = SyncProjectTasksResponse{}
+	mi := &file_projects_v1_projects_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SyncProjectTasksResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SyncProjectTasksResponse) ProtoMessage() {}
+
+func (x *SyncProjectTasksResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_projects_v1_projects_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SyncProjectTasksResponse.ProtoReflect.Descriptor instead.
+func (*SyncProjectTasksResponse) Descriptor() ([]byte, []int) {
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *SyncProjectTasksResponse) GetTasks() []*Task {
+	if x != nil {
+		return x.Tasks
 	}
 	return nil
+}
+
+func (x *SyncProjectTasksResponse) GetRemovedTaskIds() []string {
+	if x != nil {
+		return x.RemovedTaskIds
+	}
+	return nil
+}
+
+func (x *SyncProjectTasksResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+func (x *SyncProjectTasksResponse) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+func (x *SyncProjectTasksResponse) GetReset_() bool {
+	if x != nil {
+		return x.Reset_
+	}
+	return false
 }
 
 type CreateFieldRequest struct {
@@ -5603,7 +5793,7 @@ type CreateFieldRequest struct {
 
 func (x *CreateFieldRequest) Reset() {
 	*x = CreateFieldRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[59]
+	mi := &file_projects_v1_projects_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5615,7 +5805,7 @@ func (x *CreateFieldRequest) String() string {
 func (*CreateFieldRequest) ProtoMessage() {}
 
 func (x *CreateFieldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[59]
+	mi := &file_projects_v1_projects_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5628,7 +5818,7 @@ func (x *CreateFieldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFieldRequest.ProtoReflect.Descriptor instead.
 func (*CreateFieldRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{59}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *CreateFieldRequest) GetOrganizationId() string {
@@ -5695,7 +5885,7 @@ type UpdateFieldRequest struct {
 
 func (x *UpdateFieldRequest) Reset() {
 	*x = UpdateFieldRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[60]
+	mi := &file_projects_v1_projects_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5707,7 +5897,7 @@ func (x *UpdateFieldRequest) String() string {
 func (*UpdateFieldRequest) ProtoMessage() {}
 
 func (x *UpdateFieldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[60]
+	mi := &file_projects_v1_projects_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5720,7 +5910,7 @@ func (x *UpdateFieldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateFieldRequest.ProtoReflect.Descriptor instead.
 func (*UpdateFieldRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{60}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *UpdateFieldRequest) GetOrganizationId() string {
@@ -5783,7 +5973,7 @@ type DeleteFieldRequest struct {
 
 func (x *DeleteFieldRequest) Reset() {
 	*x = DeleteFieldRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[61]
+	mi := &file_projects_v1_projects_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5795,7 +5985,7 @@ func (x *DeleteFieldRequest) String() string {
 func (*DeleteFieldRequest) ProtoMessage() {}
 
 func (x *DeleteFieldRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[61]
+	mi := &file_projects_v1_projects_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5808,7 +5998,7 @@ func (x *DeleteFieldRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFieldRequest.ProtoReflect.Descriptor instead.
 func (*DeleteFieldRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{61}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *DeleteFieldRequest) GetOrganizationId() string {
@@ -5841,7 +6031,7 @@ type CreateFieldResponse struct {
 
 func (x *CreateFieldResponse) Reset() {
 	*x = CreateFieldResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[62]
+	mi := &file_projects_v1_projects_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5853,7 +6043,7 @@ func (x *CreateFieldResponse) String() string {
 func (*CreateFieldResponse) ProtoMessage() {}
 
 func (x *CreateFieldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[62]
+	mi := &file_projects_v1_projects_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5866,7 +6056,7 @@ func (x *CreateFieldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFieldResponse.ProtoReflect.Descriptor instead.
 func (*CreateFieldResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{62}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *CreateFieldResponse) GetField() *FieldDefinition {
@@ -5885,7 +6075,7 @@ type UpdateFieldResponse struct {
 
 func (x *UpdateFieldResponse) Reset() {
 	*x = UpdateFieldResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[63]
+	mi := &file_projects_v1_projects_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5897,7 +6087,7 @@ func (x *UpdateFieldResponse) String() string {
 func (*UpdateFieldResponse) ProtoMessage() {}
 
 func (x *UpdateFieldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[63]
+	mi := &file_projects_v1_projects_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5910,7 +6100,7 @@ func (x *UpdateFieldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateFieldResponse.ProtoReflect.Descriptor instead.
 func (*UpdateFieldResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{63}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *UpdateFieldResponse) GetField() *FieldDefinition {
@@ -5929,7 +6119,7 @@ type DeleteFieldResponse struct {
 
 func (x *DeleteFieldResponse) Reset() {
 	*x = DeleteFieldResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[64]
+	mi := &file_projects_v1_projects_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5941,7 +6131,7 @@ func (x *DeleteFieldResponse) String() string {
 func (*DeleteFieldResponse) ProtoMessage() {}
 
 func (x *DeleteFieldResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[64]
+	mi := &file_projects_v1_projects_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5954,7 +6144,7 @@ func (x *DeleteFieldResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteFieldResponse.ProtoReflect.Descriptor instead.
 func (*DeleteFieldResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{64}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *DeleteFieldResponse) GetSuccess() bool {
@@ -5976,7 +6166,7 @@ type ReorderFieldsRequest struct {
 
 func (x *ReorderFieldsRequest) Reset() {
 	*x = ReorderFieldsRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[65]
+	mi := &file_projects_v1_projects_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5988,7 +6178,7 @@ func (x *ReorderFieldsRequest) String() string {
 func (*ReorderFieldsRequest) ProtoMessage() {}
 
 func (x *ReorderFieldsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[65]
+	mi := &file_projects_v1_projects_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6001,7 +6191,7 @@ func (x *ReorderFieldsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderFieldsRequest.ProtoReflect.Descriptor instead.
 func (*ReorderFieldsRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{65}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ReorderFieldsRequest) GetOrganizationId() string {
@@ -6034,7 +6224,7 @@ type ReorderFieldsResponse struct {
 
 func (x *ReorderFieldsResponse) Reset() {
 	*x = ReorderFieldsResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[66]
+	mi := &file_projects_v1_projects_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6046,7 +6236,7 @@ func (x *ReorderFieldsResponse) String() string {
 func (*ReorderFieldsResponse) ProtoMessage() {}
 
 func (x *ReorderFieldsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[66]
+	mi := &file_projects_v1_projects_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6059,7 +6249,7 @@ func (x *ReorderFieldsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderFieldsResponse.ProtoReflect.Descriptor instead.
 func (*ReorderFieldsResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{66}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ReorderFieldsResponse) GetFields() []*FieldDefinition {
@@ -6067,6 +6257,130 @@ func (x *ReorderFieldsResponse) GetFields() []*FieldDefinition {
 		return x.Fields
 	}
 	return nil
+}
+
+type DeleteStatusRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	ProjectId      string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// Option id in the status field. A project keeps one to do, one in progress and one completed
+	// status, so those three are refused.
+	StatusId string `protobuf:"bytes,3,opt,name=status_id,json=statusId,proto3" json:"status_id,omitempty"`
+	// Where the tasks of the removed status go. Required while live tasks use it.
+	MoveToStatusId *string `protobuf:"bytes,4,opt,name=move_to_status_id,json=moveToStatusId,proto3,oneof" json:"move_to_status_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DeleteStatusRequest) Reset() {
+	*x = DeleteStatusRequest{}
+	mi := &file_projects_v1_projects_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteStatusRequest) ProtoMessage() {}
+
+func (x *DeleteStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_projects_v1_projects_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteStatusRequest.ProtoReflect.Descriptor instead.
+func (*DeleteStatusRequest) Descriptor() ([]byte, []int) {
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *DeleteStatusRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *DeleteStatusRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *DeleteStatusRequest) GetStatusId() string {
+	if x != nil {
+		return x.StatusId
+	}
+	return ""
+}
+
+func (x *DeleteStatusRequest) GetMoveToStatusId() string {
+	if x != nil && x.MoveToStatusId != nil {
+		return *x.MoveToStatusId
+	}
+	return ""
+}
+
+type DeleteStatusResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The status field without the removed option.
+	Field          *FieldDefinition `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	MovedTaskCount int32            `protobuf:"varint,2,opt,name=moved_task_count,json=movedTaskCount,proto3" json:"moved_task_count,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DeleteStatusResponse) Reset() {
+	*x = DeleteStatusResponse{}
+	mi := &file_projects_v1_projects_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteStatusResponse) ProtoMessage() {}
+
+func (x *DeleteStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_projects_v1_projects_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteStatusResponse.ProtoReflect.Descriptor instead.
+func (*DeleteStatusResponse) Descriptor() ([]byte, []int) {
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *DeleteStatusResponse) GetField() *FieldDefinition {
+	if x != nil {
+		return x.Field
+	}
+	return nil
+}
+
+func (x *DeleteStatusResponse) GetMovedTaskCount() int32 {
+	if x != nil {
+		return x.MovedTaskCount
+	}
+	return 0
 }
 
 type CreateViewRequest struct {
@@ -6082,7 +6396,7 @@ type CreateViewRequest struct {
 
 func (x *CreateViewRequest) Reset() {
 	*x = CreateViewRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[67]
+	mi := &file_projects_v1_projects_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6094,7 +6408,7 @@ func (x *CreateViewRequest) String() string {
 func (*CreateViewRequest) ProtoMessage() {}
 
 func (x *CreateViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[67]
+	mi := &file_projects_v1_projects_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6107,7 +6421,7 @@ func (x *CreateViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateViewRequest.ProtoReflect.Descriptor instead.
 func (*CreateViewRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{67}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *CreateViewRequest) GetOrganizationId() string {
@@ -6159,7 +6473,7 @@ type UpdateViewRequest struct {
 
 func (x *UpdateViewRequest) Reset() {
 	*x = UpdateViewRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[68]
+	mi := &file_projects_v1_projects_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6171,7 +6485,7 @@ func (x *UpdateViewRequest) String() string {
 func (*UpdateViewRequest) ProtoMessage() {}
 
 func (x *UpdateViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[68]
+	mi := &file_projects_v1_projects_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6184,7 +6498,7 @@ func (x *UpdateViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateViewRequest.ProtoReflect.Descriptor instead.
 func (*UpdateViewRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{68}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *UpdateViewRequest) GetOrganizationId() string {
@@ -6240,7 +6554,7 @@ type DeleteViewRequest struct {
 
 func (x *DeleteViewRequest) Reset() {
 	*x = DeleteViewRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[69]
+	mi := &file_projects_v1_projects_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6252,7 +6566,7 @@ func (x *DeleteViewRequest) String() string {
 func (*DeleteViewRequest) ProtoMessage() {}
 
 func (x *DeleteViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[69]
+	mi := &file_projects_v1_projects_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6265,7 +6579,7 @@ func (x *DeleteViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteViewRequest.ProtoReflect.Descriptor instead.
 func (*DeleteViewRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{69}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *DeleteViewRequest) GetOrganizationId() string {
@@ -6298,7 +6612,7 @@ type CreateViewResponse struct {
 
 func (x *CreateViewResponse) Reset() {
 	*x = CreateViewResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[70]
+	mi := &file_projects_v1_projects_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6310,7 +6624,7 @@ func (x *CreateViewResponse) String() string {
 func (*CreateViewResponse) ProtoMessage() {}
 
 func (x *CreateViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[70]
+	mi := &file_projects_v1_projects_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6323,7 +6637,7 @@ func (x *CreateViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateViewResponse.ProtoReflect.Descriptor instead.
 func (*CreateViewResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{70}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *CreateViewResponse) GetView() *ViewConfig {
@@ -6342,7 +6656,7 @@ type UpdateViewResponse struct {
 
 func (x *UpdateViewResponse) Reset() {
 	*x = UpdateViewResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[71]
+	mi := &file_projects_v1_projects_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6354,7 +6668,7 @@ func (x *UpdateViewResponse) String() string {
 func (*UpdateViewResponse) ProtoMessage() {}
 
 func (x *UpdateViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[71]
+	mi := &file_projects_v1_projects_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6367,7 +6681,7 @@ func (x *UpdateViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateViewResponse.ProtoReflect.Descriptor instead.
 func (*UpdateViewResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{71}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *UpdateViewResponse) GetView() *ViewConfig {
@@ -6386,7 +6700,7 @@ type DeleteViewResponse struct {
 
 func (x *DeleteViewResponse) Reset() {
 	*x = DeleteViewResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[72]
+	mi := &file_projects_v1_projects_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6398,7 +6712,7 @@ func (x *DeleteViewResponse) String() string {
 func (*DeleteViewResponse) ProtoMessage() {}
 
 func (x *DeleteViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[72]
+	mi := &file_projects_v1_projects_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6411,7 +6725,7 @@ func (x *DeleteViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteViewResponse.ProtoReflect.Descriptor instead.
 func (*DeleteViewResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{72}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *DeleteViewResponse) GetSuccess() bool {
@@ -6435,7 +6749,7 @@ type ReorderViewsRequest struct {
 
 func (x *ReorderViewsRequest) Reset() {
 	*x = ReorderViewsRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[73]
+	mi := &file_projects_v1_projects_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6447,7 +6761,7 @@ func (x *ReorderViewsRequest) String() string {
 func (*ReorderViewsRequest) ProtoMessage() {}
 
 func (x *ReorderViewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[73]
+	mi := &file_projects_v1_projects_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6460,7 +6774,7 @@ func (x *ReorderViewsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderViewsRequest.ProtoReflect.Descriptor instead.
 func (*ReorderViewsRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{73}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ReorderViewsRequest) GetOrganizationId() string {
@@ -6500,7 +6814,7 @@ type ReorderViewsResponse struct {
 
 func (x *ReorderViewsResponse) Reset() {
 	*x = ReorderViewsResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[74]
+	mi := &file_projects_v1_projects_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6512,7 +6826,7 @@ func (x *ReorderViewsResponse) String() string {
 func (*ReorderViewsResponse) ProtoMessage() {}
 
 func (x *ReorderViewsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[74]
+	mi := &file_projects_v1_projects_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6525,7 +6839,7 @@ func (x *ReorderViewsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderViewsResponse.ProtoReflect.Descriptor instead.
 func (*ReorderViewsResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{74}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *ReorderViewsResponse) GetViews() []*ViewConfig {
@@ -6548,7 +6862,7 @@ type ViewFieldCapabilities struct {
 
 func (x *ViewFieldCapabilities) Reset() {
 	*x = ViewFieldCapabilities{}
-	mi := &file_projects_v1_projects_proto_msgTypes[75]
+	mi := &file_projects_v1_projects_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6560,7 +6874,7 @@ func (x *ViewFieldCapabilities) String() string {
 func (*ViewFieldCapabilities) ProtoMessage() {}
 
 func (x *ViewFieldCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[75]
+	mi := &file_projects_v1_projects_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6573,7 +6887,7 @@ func (x *ViewFieldCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewFieldCapabilities.ProtoReflect.Descriptor instead.
 func (*ViewFieldCapabilities) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{75}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ViewFieldCapabilities) GetOperators() []TaskFilterOperator {
@@ -6614,7 +6928,7 @@ type ViewCatalogFieldType struct {
 
 func (x *ViewCatalogFieldType) Reset() {
 	*x = ViewCatalogFieldType{}
-	mi := &file_projects_v1_projects_proto_msgTypes[76]
+	mi := &file_projects_v1_projects_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6626,7 +6940,7 @@ func (x *ViewCatalogFieldType) String() string {
 func (*ViewCatalogFieldType) ProtoMessage() {}
 
 func (x *ViewCatalogFieldType) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[76]
+	mi := &file_projects_v1_projects_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6639,7 +6953,7 @@ func (x *ViewCatalogFieldType) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewCatalogFieldType.ProtoReflect.Descriptor instead.
 func (*ViewCatalogFieldType) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{76}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ViewCatalogFieldType) GetType() FieldType {
@@ -6666,7 +6980,7 @@ type ViewCatalogPseudoField struct {
 
 func (x *ViewCatalogPseudoField) Reset() {
 	*x = ViewCatalogPseudoField{}
-	mi := &file_projects_v1_projects_proto_msgTypes[77]
+	mi := &file_projects_v1_projects_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6678,7 +6992,7 @@ func (x *ViewCatalogPseudoField) String() string {
 func (*ViewCatalogPseudoField) ProtoMessage() {}
 
 func (x *ViewCatalogPseudoField) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[77]
+	mi := &file_projects_v1_projects_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6691,7 +7005,7 @@ func (x *ViewCatalogPseudoField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewCatalogPseudoField.ProtoReflect.Descriptor instead.
 func (*ViewCatalogPseudoField) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{77}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *ViewCatalogPseudoField) GetPseudo() TaskPseudoField {
@@ -6722,7 +7036,7 @@ type ViewFilterLimits struct {
 
 func (x *ViewFilterLimits) Reset() {
 	*x = ViewFilterLimits{}
-	mi := &file_projects_v1_projects_proto_msgTypes[78]
+	mi := &file_projects_v1_projects_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6734,7 +7048,7 @@ func (x *ViewFilterLimits) String() string {
 func (*ViewFilterLimits) ProtoMessage() {}
 
 func (x *ViewFilterLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[78]
+	mi := &file_projects_v1_projects_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6747,7 +7061,7 @@ func (x *ViewFilterLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewFilterLimits.ProtoReflect.Descriptor instead.
 func (*ViewFilterLimits) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{78}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *ViewFilterLimits) GetMaxDepth() int32 {
@@ -6793,7 +7107,7 @@ type GetViewCatalogRequest struct {
 
 func (x *GetViewCatalogRequest) Reset() {
 	*x = GetViewCatalogRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[79]
+	mi := &file_projects_v1_projects_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6805,7 +7119,7 @@ func (x *GetViewCatalogRequest) String() string {
 func (*GetViewCatalogRequest) ProtoMessage() {}
 
 func (x *GetViewCatalogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[79]
+	mi := &file_projects_v1_projects_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6818,7 +7132,7 @@ func (x *GetViewCatalogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetViewCatalogRequest.ProtoReflect.Descriptor instead.
 func (*GetViewCatalogRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{79}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{83}
 }
 
 type GetViewCatalogResponse struct {
@@ -6832,7 +7146,7 @@ type GetViewCatalogResponse struct {
 
 func (x *GetViewCatalogResponse) Reset() {
 	*x = GetViewCatalogResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[80]
+	mi := &file_projects_v1_projects_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6844,7 +7158,7 @@ func (x *GetViewCatalogResponse) String() string {
 func (*GetViewCatalogResponse) ProtoMessage() {}
 
 func (x *GetViewCatalogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[80]
+	mi := &file_projects_v1_projects_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6857,7 +7171,7 @@ func (x *GetViewCatalogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetViewCatalogResponse.ProtoReflect.Descriptor instead.
 func (*GetViewCatalogResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{80}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *GetViewCatalogResponse) GetFieldTypes() []*ViewCatalogFieldType {
@@ -6895,7 +7209,7 @@ type CreateSprintRequest struct {
 
 func (x *CreateSprintRequest) Reset() {
 	*x = CreateSprintRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[81]
+	mi := &file_projects_v1_projects_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6907,7 +7221,7 @@ func (x *CreateSprintRequest) String() string {
 func (*CreateSprintRequest) ProtoMessage() {}
 
 func (x *CreateSprintRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[81]
+	mi := &file_projects_v1_projects_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6920,7 +7234,7 @@ func (x *CreateSprintRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSprintRequest.ProtoReflect.Descriptor instead.
 func (*CreateSprintRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{81}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *CreateSprintRequest) GetOrganizationId() string {
@@ -6979,7 +7293,7 @@ type UpdateSprintRequest struct {
 
 func (x *UpdateSprintRequest) Reset() {
 	*x = UpdateSprintRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[82]
+	mi := &file_projects_v1_projects_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6991,7 +7305,7 @@ func (x *UpdateSprintRequest) String() string {
 func (*UpdateSprintRequest) ProtoMessage() {}
 
 func (x *UpdateSprintRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[82]
+	mi := &file_projects_v1_projects_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7004,7 +7318,7 @@ func (x *UpdateSprintRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSprintRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSprintRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{82}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *UpdateSprintRequest) GetOrganizationId() string {
@@ -7061,7 +7375,7 @@ type StartSprintRequest struct {
 
 func (x *StartSprintRequest) Reset() {
 	*x = StartSprintRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[83]
+	mi := &file_projects_v1_projects_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7073,7 +7387,7 @@ func (x *StartSprintRequest) String() string {
 func (*StartSprintRequest) ProtoMessage() {}
 
 func (x *StartSprintRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[83]
+	mi := &file_projects_v1_projects_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7086,7 +7400,7 @@ func (x *StartSprintRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSprintRequest.ProtoReflect.Descriptor instead.
 func (*StartSprintRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{83}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *StartSprintRequest) GetOrganizationId() string {
@@ -7127,7 +7441,7 @@ type CompleteSprintRequest struct {
 
 func (x *CompleteSprintRequest) Reset() {
 	*x = CompleteSprintRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[84]
+	mi := &file_projects_v1_projects_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7139,7 +7453,7 @@ func (x *CompleteSprintRequest) String() string {
 func (*CompleteSprintRequest) ProtoMessage() {}
 
 func (x *CompleteSprintRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[84]
+	mi := &file_projects_v1_projects_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7152,7 +7466,7 @@ func (x *CompleteSprintRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteSprintRequest.ProtoReflect.Descriptor instead.
 func (*CompleteSprintRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{84}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *CompleteSprintRequest) GetOrganizationId() string {
@@ -7179,7 +7493,7 @@ type DeleteSprintRequest struct {
 
 func (x *DeleteSprintRequest) Reset() {
 	*x = DeleteSprintRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[85]
+	mi := &file_projects_v1_projects_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7191,7 +7505,7 @@ func (x *DeleteSprintRequest) String() string {
 func (*DeleteSprintRequest) ProtoMessage() {}
 
 func (x *DeleteSprintRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[85]
+	mi := &file_projects_v1_projects_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7204,7 +7518,7 @@ func (x *DeleteSprintRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSprintRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSprintRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{85}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *DeleteSprintRequest) GetOrganizationId() string {
@@ -7232,7 +7546,7 @@ type ListSprintsRequest struct {
 
 func (x *ListSprintsRequest) Reset() {
 	*x = ListSprintsRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[86]
+	mi := &file_projects_v1_projects_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7244,7 +7558,7 @@ func (x *ListSprintsRequest) String() string {
 func (*ListSprintsRequest) ProtoMessage() {}
 
 func (x *ListSprintsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[86]
+	mi := &file_projects_v1_projects_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7257,7 +7571,7 @@ func (x *ListSprintsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSprintsRequest.ProtoReflect.Descriptor instead.
 func (*ListSprintsRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{86}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ListSprintsRequest) GetOrganizationId() string {
@@ -7290,7 +7604,7 @@ type CreateSprintResponse struct {
 
 func (x *CreateSprintResponse) Reset() {
 	*x = CreateSprintResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[87]
+	mi := &file_projects_v1_projects_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7302,7 +7616,7 @@ func (x *CreateSprintResponse) String() string {
 func (*CreateSprintResponse) ProtoMessage() {}
 
 func (x *CreateSprintResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[87]
+	mi := &file_projects_v1_projects_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7315,7 +7629,7 @@ func (x *CreateSprintResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSprintResponse.ProtoReflect.Descriptor instead.
 func (*CreateSprintResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{87}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *CreateSprintResponse) GetSprint() *Sprint {
@@ -7334,7 +7648,7 @@ type UpdateSprintResponse struct {
 
 func (x *UpdateSprintResponse) Reset() {
 	*x = UpdateSprintResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[88]
+	mi := &file_projects_v1_projects_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7346,7 +7660,7 @@ func (x *UpdateSprintResponse) String() string {
 func (*UpdateSprintResponse) ProtoMessage() {}
 
 func (x *UpdateSprintResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[88]
+	mi := &file_projects_v1_projects_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7359,7 +7673,7 @@ func (x *UpdateSprintResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSprintResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSprintResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{88}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *UpdateSprintResponse) GetSprint() *Sprint {
@@ -7378,7 +7692,7 @@ type StartSprintResponse struct {
 
 func (x *StartSprintResponse) Reset() {
 	*x = StartSprintResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[89]
+	mi := &file_projects_v1_projects_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7390,7 +7704,7 @@ func (x *StartSprintResponse) String() string {
 func (*StartSprintResponse) ProtoMessage() {}
 
 func (x *StartSprintResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[89]
+	mi := &file_projects_v1_projects_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7403,7 +7717,7 @@ func (x *StartSprintResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSprintResponse.ProtoReflect.Descriptor instead.
 func (*StartSprintResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{89}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *StartSprintResponse) GetSprint() *Sprint {
@@ -7422,7 +7736,7 @@ type CompleteSprintResponse struct {
 
 func (x *CompleteSprintResponse) Reset() {
 	*x = CompleteSprintResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[90]
+	mi := &file_projects_v1_projects_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7434,7 +7748,7 @@ func (x *CompleteSprintResponse) String() string {
 func (*CompleteSprintResponse) ProtoMessage() {}
 
 func (x *CompleteSprintResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[90]
+	mi := &file_projects_v1_projects_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7447,7 +7761,7 @@ func (x *CompleteSprintResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteSprintResponse.ProtoReflect.Descriptor instead.
 func (*CompleteSprintResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{90}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *CompleteSprintResponse) GetSprint() *Sprint {
@@ -7466,7 +7780,7 @@ type DeleteSprintResponse struct {
 
 func (x *DeleteSprintResponse) Reset() {
 	*x = DeleteSprintResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[91]
+	mi := &file_projects_v1_projects_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7478,7 +7792,7 @@ func (x *DeleteSprintResponse) String() string {
 func (*DeleteSprintResponse) ProtoMessage() {}
 
 func (x *DeleteSprintResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[91]
+	mi := &file_projects_v1_projects_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7491,7 +7805,7 @@ func (x *DeleteSprintResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSprintResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSprintResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{91}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *DeleteSprintResponse) GetSuccess() bool {
@@ -7510,7 +7824,7 @@ type ListSprintsResponse struct {
 
 func (x *ListSprintsResponse) Reset() {
 	*x = ListSprintsResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[92]
+	mi := &file_projects_v1_projects_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7522,7 +7836,7 @@ func (x *ListSprintsResponse) String() string {
 func (*ListSprintsResponse) ProtoMessage() {}
 
 func (x *ListSprintsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[92]
+	mi := &file_projects_v1_projects_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7535,7 +7849,7 @@ func (x *ListSprintsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSprintsResponse.ProtoReflect.Descriptor instead.
 func (*ListSprintsResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{92}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *ListSprintsResponse) GetSprints() []*Sprint {
@@ -7556,7 +7870,7 @@ type ListActivitiesRequest struct {
 
 func (x *ListActivitiesRequest) Reset() {
 	*x = ListActivitiesRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[93]
+	mi := &file_projects_v1_projects_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7568,7 +7882,7 @@ func (x *ListActivitiesRequest) String() string {
 func (*ListActivitiesRequest) ProtoMessage() {}
 
 func (x *ListActivitiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[93]
+	mi := &file_projects_v1_projects_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7581,7 +7895,7 @@ func (x *ListActivitiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListActivitiesRequest.ProtoReflect.Descriptor instead.
 func (*ListActivitiesRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{93}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ListActivitiesRequest) GetOrganizationId() string {
@@ -7615,7 +7929,7 @@ type ListActivitiesResponse struct {
 
 func (x *ListActivitiesResponse) Reset() {
 	*x = ListActivitiesResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[94]
+	mi := &file_projects_v1_projects_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7627,7 +7941,7 @@ func (x *ListActivitiesResponse) String() string {
 func (*ListActivitiesResponse) ProtoMessage() {}
 
 func (x *ListActivitiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[94]
+	mi := &file_projects_v1_projects_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7640,7 +7954,7 @@ func (x *ListActivitiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListActivitiesResponse.ProtoReflect.Descriptor instead.
 func (*ListActivitiesResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{94}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ListActivitiesResponse) GetActivities() []*TaskActivity {
@@ -7667,7 +7981,7 @@ type ToggleTaskWatcherRequest struct {
 
 func (x *ToggleTaskWatcherRequest) Reset() {
 	*x = ToggleTaskWatcherRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[95]
+	mi := &file_projects_v1_projects_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7679,7 +7993,7 @@ func (x *ToggleTaskWatcherRequest) String() string {
 func (*ToggleTaskWatcherRequest) ProtoMessage() {}
 
 func (x *ToggleTaskWatcherRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[95]
+	mi := &file_projects_v1_projects_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7692,7 +8006,7 @@ func (x *ToggleTaskWatcherRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToggleTaskWatcherRequest.ProtoReflect.Descriptor instead.
 func (*ToggleTaskWatcherRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{95}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ToggleTaskWatcherRequest) GetOrganizationId() string {
@@ -7718,7 +8032,7 @@ type ToggleTaskWatcherResponse struct {
 
 func (x *ToggleTaskWatcherResponse) Reset() {
 	*x = ToggleTaskWatcherResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[96]
+	mi := &file_projects_v1_projects_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7730,7 +8044,7 @@ func (x *ToggleTaskWatcherResponse) String() string {
 func (*ToggleTaskWatcherResponse) ProtoMessage() {}
 
 func (x *ToggleTaskWatcherResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[96]
+	mi := &file_projects_v1_projects_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7743,7 +8057,7 @@ func (x *ToggleTaskWatcherResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToggleTaskWatcherResponse.ProtoReflect.Descriptor instead.
 func (*ToggleTaskWatcherResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{96}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ToggleTaskWatcherResponse) GetIsWatching() bool {
@@ -7763,7 +8077,7 @@ type ListTaskWatchersRequest struct {
 
 func (x *ListTaskWatchersRequest) Reset() {
 	*x = ListTaskWatchersRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[97]
+	mi := &file_projects_v1_projects_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7775,7 +8089,7 @@ func (x *ListTaskWatchersRequest) String() string {
 func (*ListTaskWatchersRequest) ProtoMessage() {}
 
 func (x *ListTaskWatchersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[97]
+	mi := &file_projects_v1_projects_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7788,7 +8102,7 @@ func (x *ListTaskWatchersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskWatchersRequest.ProtoReflect.Descriptor instead.
 func (*ListTaskWatchersRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{97}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ListTaskWatchersRequest) GetOrganizationId() string {
@@ -7815,7 +8129,7 @@ type ListTaskWatchersResponse struct {
 
 func (x *ListTaskWatchersResponse) Reset() {
 	*x = ListTaskWatchersResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[98]
+	mi := &file_projects_v1_projects_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7827,7 +8141,7 @@ func (x *ListTaskWatchersResponse) String() string {
 func (*ListTaskWatchersResponse) ProtoMessage() {}
 
 func (x *ListTaskWatchersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[98]
+	mi := &file_projects_v1_projects_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7840,7 +8154,7 @@ func (x *ListTaskWatchersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTaskWatchersResponse.ProtoReflect.Descriptor instead.
 func (*ListTaskWatchersResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{98}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ListTaskWatchersResponse) GetWatcherUserIds() []string {
@@ -7867,7 +8181,7 @@ type BulkCheckTaskWatchersRequest struct {
 
 func (x *BulkCheckTaskWatchersRequest) Reset() {
 	*x = BulkCheckTaskWatchersRequest{}
-	mi := &file_projects_v1_projects_proto_msgTypes[99]
+	mi := &file_projects_v1_projects_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7879,7 +8193,7 @@ func (x *BulkCheckTaskWatchersRequest) String() string {
 func (*BulkCheckTaskWatchersRequest) ProtoMessage() {}
 
 func (x *BulkCheckTaskWatchersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[99]
+	mi := &file_projects_v1_projects_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7892,7 +8206,7 @@ func (x *BulkCheckTaskWatchersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BulkCheckTaskWatchersRequest.ProtoReflect.Descriptor instead.
 func (*BulkCheckTaskWatchersRequest) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{99}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *BulkCheckTaskWatchersRequest) GetOrganizationId() string {
@@ -7918,7 +8232,7 @@ type BulkCheckTaskWatchersResponse struct {
 
 func (x *BulkCheckTaskWatchersResponse) Reset() {
 	*x = BulkCheckTaskWatchersResponse{}
-	mi := &file_projects_v1_projects_proto_msgTypes[100]
+	mi := &file_projects_v1_projects_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7930,7 +8244,7 @@ func (x *BulkCheckTaskWatchersResponse) String() string {
 func (*BulkCheckTaskWatchersResponse) ProtoMessage() {}
 
 func (x *BulkCheckTaskWatchersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_projects_v1_projects_proto_msgTypes[100]
+	mi := &file_projects_v1_projects_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7943,7 +8257,7 @@ func (x *BulkCheckTaskWatchersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BulkCheckTaskWatchersResponse.ProtoReflect.Descriptor instead.
 func (*BulkCheckTaskWatchersResponse) Descriptor() ([]byte, []int) {
-	return file_projects_v1_projects_proto_rawDescGZIP(), []int{100}
+	return file_projects_v1_projects_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *BulkCheckTaskWatchersResponse) GetWatchedTasks() map[string]bool {
@@ -8426,26 +8740,32 @@ const file_projects_v1_projects_proto_rawDesc = "" +
 	"\x12DeleteTasksRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x19\n" +
 	"\btask_ids\x18\x02 \x03(\tR\ataskIds\x12\x1c\n" +
-	"\tpermanent\x18\x03 \x01(\bR\tpermanent\"\xa3\x04\n" +
+	"\tpermanent\x18\x03 \x01(\bR\tpermanent\"\xa1\x04\n" +
 	"\x10ListTasksRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x02 \x01(\tR\tprojectId\x12A\n" +
-	"\n" +
-	"pagination\x18\x03 \x01(\v2\x1c.common.v1.PaginationRequestH\x00R\n" +
-	"pagination\x88\x01\x01\x12,\n" +
-	"\x0finclude_deleted\x18\x04 \x01(\bH\x01R\x0eincludeDeleted\x88\x01\x01\x12 \n" +
-	"\tparent_id\x18\x05 \x01(\tH\x02R\bparentId\x88\x01\x01\x124\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12,\n" +
+	"\x0finclude_deleted\x18\x04 \x01(\bH\x00R\x0eincludeDeleted\x88\x01\x01\x12 \n" +
+	"\tparent_id\x18\x05 \x01(\tH\x01R\bparentId\x88\x01\x01\x124\n" +
 	"\x06filter\x18\x0f \x01(\v2\x1c.projects.v1.TaskFilterGroupR\x06filter\x12)\n" +
 	"\x04sort\x18\x10 \x03(\v2\x15.projects.v1.TaskSortR\x04sort\x12 \n" +
-	"\ttime_zone\x18\x11 \x01(\tH\x03R\btimeZone\x88\x01\x01B\r\n" +
-	"\v_paginationB\x12\n" +
+	"\ttime_zone\x18\x11 \x01(\tH\x02R\btimeZone\x88\x01\x01\x12\x14\n" +
+	"\x05limit\x18\x12 \x01(\x05R\x05limit\x12\x1b\n" +
+	"\x06cursor\x18\x13 \x01(\tH\x03R\x06cursor\x88\x01\x01B\x12\n" +
 	"\x10_include_deletedB\f\n" +
 	"\n" +
 	"_parent_idB\f\n" +
 	"\n" +
-	"_time_zoneJ\x04\b\x06\x10\x0fR\tsprint_idR\fbacklog_onlyR\atag_idsR\x0ftag_filter_modeR\n" +
-	"in_epic_idR\troot_onlyR\fhas_subtasksR\tmin_depthR\tmax_depth\"\xae\x03\n" +
+	"_time_zoneB\t\n" +
+	"\a_cursorJ\x04\b\x03\x10\x04J\x04\b\x06\x10\x0fR\n" +
+	"paginationR\tsprint_idR\fbacklog_onlyR\atag_idsR\x0ftag_filter_modeR\n" +
+	"in_epic_idR\troot_onlyR\fhas_subtasksR\tmin_depthR\tmax_depth\"\x8f\x01\n" +
+	"\x17SyncProjectTasksRequest\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\x12\x14\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\xae\x03\n" +
 	"\x12ExportTasksRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1f\n" +
 	"\vproject_ids\x18\x02 \x03(\tR\n" +
@@ -8495,12 +8815,24 @@ const file_projects_v1_projects_proto_rawDesc = "" +
 	"\rdeleted_count\x18\x02 \x01(\x05R\fdeletedCount\"g\n" +
 	"\x17BulkUpdateTasksResponse\x12'\n" +
 	"\x05tasks\x18\x01 \x03(\v2\x11.projects.v1.TaskR\x05tasks\x12#\n" +
-	"\rupdated_count\x18\x02 \x01(\x05R\fupdatedCount\"{\n" +
+	"\rupdated_count\x18\x02 \x01(\x05R\fupdatedCount\"\xe8\x01\n" +
 	"\x11ListTasksResponse\x12'\n" +
-	"\x05tasks\x18\x01 \x03(\v2\x11.projects.v1.TaskR\x05tasks\x12=\n" +
-	"\n" +
-	"pagination\x18\x02 \x01(\v2\x1d.common.v1.PaginationResponseR\n" +
-	"pagination\"\xbb\x02\n" +
+	"\x05tasks\x18\x01 \x03(\v2\x11.projects.v1.TaskR\x05tasks\x12$\n" +
+	"\vnext_cursor\x18\x03 \x01(\tH\x00R\n" +
+	"nextCursor\x88\x01\x01\x12$\n" +
+	"\vtotal_count\x18\x04 \x01(\x05H\x01R\n" +
+	"totalCount\x88\x01\x01\x12,\n" +
+	"\x12total_count_capped\x18\x05 \x01(\bR\x10totalCountCappedB\x0e\n" +
+	"\f_next_cursorB\x0e\n" +
+	"\f_total_countJ\x04\b\x02\x10\x03R\n" +
+	"pagination\"\xbf\x01\n" +
+	"\x18SyncProjectTasksResponse\x12'\n" +
+	"\x05tasks\x18\x01 \x03(\v2\x11.projects.v1.TaskR\x05tasks\x12(\n" +
+	"\x10removed_task_ids\x18\x02 \x03(\tR\x0eremovedTaskIds\x12\x1f\n" +
+	"\vnext_cursor\x18\x03 \x01(\tR\n" +
+	"nextCursor\x12\x19\n" +
+	"\bhas_more\x18\x04 \x01(\bR\ahasMore\x12\x14\n" +
+	"\x05reset\x18\x05 \x01(\bR\x05reset\"\xbb\x02\n" +
 	"\x12CreateFieldRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
 	"\n" +
@@ -8549,7 +8881,17 @@ const file_projects_v1_projects_proto_rawDesc = "" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1b\n" +
 	"\tfield_ids\x18\x03 \x03(\tR\bfieldIds\"M\n" +
 	"\x15ReorderFieldsResponse\x124\n" +
-	"\x06fields\x18\x01 \x03(\v2\x1c.projects.v1.FieldDefinitionR\x06fields\"\x9a\x02\n" +
+	"\x06fields\x18\x01 \x03(\v2\x1c.projects.v1.FieldDefinitionR\x06fields\"\xc0\x01\n" +
+	"\x13DeleteStatusRequest\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1b\n" +
+	"\tstatus_id\x18\x03 \x01(\tR\bstatusId\x12.\n" +
+	"\x11move_to_status_id\x18\x04 \x01(\tH\x00R\x0emoveToStatusId\x88\x01\x01B\x14\n" +
+	"\x12_move_to_status_id\"t\n" +
+	"\x14DeleteStatusResponse\x122\n" +
+	"\x05field\x18\x01 \x01(\v2\x1c.projects.v1.FieldDefinitionR\x05field\x12(\n" +
+	"\x10moved_task_count\x18\x02 \x01(\x05R\x0emovedTaskCount\"\x9a\x02\n" +
 	"\x11CreateViewRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
 	"\n" +
@@ -8830,7 +9172,7 @@ const file_projects_v1_projects_proto_rawDesc = "" +
 	"!ACTIVITY_ACTION_MILESTONE_CHANGED\x10\x14\x12 \n" +
 	"\x1cACTIVITY_ACTION_TAGS_CHANGED\x10\x15\x12\"\n" +
 	"\x1eACTIVITY_ACTION_BLOCKING_ADDED\x10\x16\x12$\n" +
-	" ACTIVITY_ACTION_BLOCKING_REMOVED\x10\x172\xc0(\n" +
+	" ACTIVITY_ACTION_BLOCKING_REMOVED\x10\x172\xf6)\n" +
 	"\x0fProjectsService\x12V\n" +
 	"\rCreateProject\x12!.projects.v1.CreateProjectRequest\x1a\".projects.v1.CreateProjectResponse\x12M\n" +
 	"\n" +
@@ -8845,7 +9187,8 @@ const file_projects_v1_projects_proto_rawDesc = "" +
 	"UpdateTask\x12\x1e.projects.v1.UpdateTaskRequest\x1a\x1f.projects.v1.UpdateTaskResponse\x12M\n" +
 	"\n" +
 	"DeleteTask\x12\x1e.projects.v1.DeleteTaskRequest\x1a\x1f.projects.v1.DeleteTaskResponse\x12J\n" +
-	"\tListTasks\x12\x1d.projects.v1.ListTasksRequest\x1a\x1e.projects.v1.ListTasksResponse\x12G\n" +
+	"\tListTasks\x12\x1d.projects.v1.ListTasksRequest\x1a\x1e.projects.v1.ListTasksResponse\x12_\n" +
+	"\x10SyncProjectTasks\x12$.projects.v1.SyncProjectTasksRequest\x1a%.projects.v1.SyncProjectTasksResponse\x12G\n" +
 	"\bMoveTask\x12\x1c.projects.v1.MoveTaskRequest\x1a\x1d.projects.v1.MoveTaskResponse\x12\\\n" +
 	"\x0fBulkUpdateTasks\x12#.projects.v1.BulkUpdateTasksRequest\x1a$.projects.v1.BulkUpdateTasksResponse\x12P\n" +
 	"\vDeleteTasks\x12\x1f.projects.v1.DeleteTasksRequest\x1a .projects.v1.DeleteTasksResponse\x12R\n" +
@@ -8853,7 +9196,8 @@ const file_projects_v1_projects_proto_rawDesc = "" +
 	"\vCreateField\x12\x1f.projects.v1.CreateFieldRequest\x1a .projects.v1.CreateFieldResponse\x12P\n" +
 	"\vUpdateField\x12\x1f.projects.v1.UpdateFieldRequest\x1a .projects.v1.UpdateFieldResponse\x12P\n" +
 	"\vDeleteField\x12\x1f.projects.v1.DeleteFieldRequest\x1a .projects.v1.DeleteFieldResponse\x12V\n" +
-	"\rReorderFields\x12!.projects.v1.ReorderFieldsRequest\x1a\".projects.v1.ReorderFieldsResponse\x12M\n" +
+	"\rReorderFields\x12!.projects.v1.ReorderFieldsRequest\x1a\".projects.v1.ReorderFieldsResponse\x12S\n" +
+	"\fDeleteStatus\x12 .projects.v1.DeleteStatusRequest\x1a!.projects.v1.DeleteStatusResponse\x12M\n" +
 	"\n" +
 	"CreateView\x12\x1e.projects.v1.CreateViewRequest\x1a\x1f.projects.v1.CreateViewResponse\x12M\n" +
 	"\n" +
@@ -8915,7 +9259,7 @@ func file_projects_v1_projects_proto_rawDescGZIP() []byte {
 }
 
 var file_projects_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
-var file_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 107)
+var file_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 111)
 var file_projects_v1_projects_proto_goTypes = []any{
 	(FieldType)(0),                            // 0: projects.v1.FieldType
 	(ViewType)(0),                             // 1: projects.v1.ViewType
@@ -8979,144 +9323,148 @@ var file_projects_v1_projects_proto_goTypes = []any{
 	(*DeleteTaskRequest)(nil),                 // 59: projects.v1.DeleteTaskRequest
 	(*DeleteTasksRequest)(nil),                // 60: projects.v1.DeleteTasksRequest
 	(*ListTasksRequest)(nil),                  // 61: projects.v1.ListTasksRequest
-	(*ExportTasksRequest)(nil),                // 62: projects.v1.ExportTasksRequest
-	(*ExportTasksResponse)(nil),               // 63: projects.v1.ExportTasksResponse
-	(*CreateTaskResponse)(nil),                // 64: projects.v1.CreateTaskResponse
-	(*GetTaskResponse)(nil),                   // 65: projects.v1.GetTaskResponse
-	(*UpdateTaskResponse)(nil),                // 66: projects.v1.UpdateTaskResponse
-	(*MoveTaskResponse)(nil),                  // 67: projects.v1.MoveTaskResponse
-	(*DeleteTaskResponse)(nil),                // 68: projects.v1.DeleteTaskResponse
-	(*DeleteTasksResponse)(nil),               // 69: projects.v1.DeleteTasksResponse
-	(*BulkUpdateTasksResponse)(nil),           // 70: projects.v1.BulkUpdateTasksResponse
-	(*ListTasksResponse)(nil),                 // 71: projects.v1.ListTasksResponse
-	(*CreateFieldRequest)(nil),                // 72: projects.v1.CreateFieldRequest
-	(*UpdateFieldRequest)(nil),                // 73: projects.v1.UpdateFieldRequest
-	(*DeleteFieldRequest)(nil),                // 74: projects.v1.DeleteFieldRequest
-	(*CreateFieldResponse)(nil),               // 75: projects.v1.CreateFieldResponse
-	(*UpdateFieldResponse)(nil),               // 76: projects.v1.UpdateFieldResponse
-	(*DeleteFieldResponse)(nil),               // 77: projects.v1.DeleteFieldResponse
-	(*ReorderFieldsRequest)(nil),              // 78: projects.v1.ReorderFieldsRequest
-	(*ReorderFieldsResponse)(nil),             // 79: projects.v1.ReorderFieldsResponse
-	(*CreateViewRequest)(nil),                 // 80: projects.v1.CreateViewRequest
-	(*UpdateViewRequest)(nil),                 // 81: projects.v1.UpdateViewRequest
-	(*DeleteViewRequest)(nil),                 // 82: projects.v1.DeleteViewRequest
-	(*CreateViewResponse)(nil),                // 83: projects.v1.CreateViewResponse
-	(*UpdateViewResponse)(nil),                // 84: projects.v1.UpdateViewResponse
-	(*DeleteViewResponse)(nil),                // 85: projects.v1.DeleteViewResponse
-	(*ReorderViewsRequest)(nil),               // 86: projects.v1.ReorderViewsRequest
-	(*ReorderViewsResponse)(nil),              // 87: projects.v1.ReorderViewsResponse
-	(*ViewFieldCapabilities)(nil),             // 88: projects.v1.ViewFieldCapabilities
-	(*ViewCatalogFieldType)(nil),              // 89: projects.v1.ViewCatalogFieldType
-	(*ViewCatalogPseudoField)(nil),            // 90: projects.v1.ViewCatalogPseudoField
-	(*ViewFilterLimits)(nil),                  // 91: projects.v1.ViewFilterLimits
-	(*GetViewCatalogRequest)(nil),             // 92: projects.v1.GetViewCatalogRequest
-	(*GetViewCatalogResponse)(nil),            // 93: projects.v1.GetViewCatalogResponse
-	(*CreateSprintRequest)(nil),               // 94: projects.v1.CreateSprintRequest
-	(*UpdateSprintRequest)(nil),               // 95: projects.v1.UpdateSprintRequest
-	(*StartSprintRequest)(nil),                // 96: projects.v1.StartSprintRequest
-	(*CompleteSprintRequest)(nil),             // 97: projects.v1.CompleteSprintRequest
-	(*DeleteSprintRequest)(nil),               // 98: projects.v1.DeleteSprintRequest
-	(*ListSprintsRequest)(nil),                // 99: projects.v1.ListSprintsRequest
-	(*CreateSprintResponse)(nil),              // 100: projects.v1.CreateSprintResponse
-	(*UpdateSprintResponse)(nil),              // 101: projects.v1.UpdateSprintResponse
-	(*StartSprintResponse)(nil),               // 102: projects.v1.StartSprintResponse
-	(*CompleteSprintResponse)(nil),            // 103: projects.v1.CompleteSprintResponse
-	(*DeleteSprintResponse)(nil),              // 104: projects.v1.DeleteSprintResponse
-	(*ListSprintsResponse)(nil),               // 105: projects.v1.ListSprintsResponse
-	(*ListActivitiesRequest)(nil),             // 106: projects.v1.ListActivitiesRequest
-	(*ListActivitiesResponse)(nil),            // 107: projects.v1.ListActivitiesResponse
-	(*ToggleTaskWatcherRequest)(nil),          // 108: projects.v1.ToggleTaskWatcherRequest
-	(*ToggleTaskWatcherResponse)(nil),         // 109: projects.v1.ToggleTaskWatcherResponse
-	(*ListTaskWatchersRequest)(nil),           // 110: projects.v1.ListTaskWatchersRequest
-	(*ListTaskWatchersResponse)(nil),          // 111: projects.v1.ListTaskWatchersResponse
-	(*BulkCheckTaskWatchersRequest)(nil),      // 112: projects.v1.BulkCheckTaskWatchersRequest
-	(*BulkCheckTaskWatchersResponse)(nil),     // 113: projects.v1.BulkCheckTaskWatchersResponse
-	nil,                                       // 114: projects.v1.Project.TypeFieldSchemasEntry
-	nil,                                       // 115: projects.v1.Task.FieldValuesEntry
-	nil,                                       // 116: projects.v1.UpdateProjectRequest.TypeFieldSchemasEntry
-	nil,                                       // 117: projects.v1.CreateTaskRequest.FieldValuesEntry
-	nil,                                       // 118: projects.v1.UpdateTaskRequest.FieldValuesEntry
-	nil,                                       // 119: projects.v1.BulkCheckTaskWatchersResponse.WatchedTasksEntry
-	(v1.AccessMode)(0),                        // 120: common.v1.AccessMode
-	(*timestamppb.Timestamp)(nil),             // 121: google.protobuf.Timestamp
-	(v1.ContentRole)(0),                       // 122: common.v1.ContentRole
-	(*v11.Tag)(nil),                           // 123: tags.v1.Tag
-	(*v1.PaginationRequest)(nil),              // 124: common.v1.PaginationRequest
-	(*v1.PaginationResponse)(nil),             // 125: common.v1.PaginationResponse
-	(*CreateWorklogRequest)(nil),              // 126: projects.v1.CreateWorklogRequest
-	(*UpdateWorklogRequest)(nil),              // 127: projects.v1.UpdateWorklogRequest
-	(*DeleteWorklogRequest)(nil),              // 128: projects.v1.DeleteWorklogRequest
-	(*ListTaskWorklogsRequest)(nil),           // 129: projects.v1.ListTaskWorklogsRequest
-	(*ListUserWorklogsRequest)(nil),           // 130: projects.v1.ListUserWorklogsRequest
-	(*StartTimerRequest)(nil),                 // 131: projects.v1.StartTimerRequest
-	(*PauseTimerRequest)(nil),                 // 132: projects.v1.PauseTimerRequest
-	(*ResumeTimerRequest)(nil),                // 133: projects.v1.ResumeTimerRequest
-	(*StopTimerRequest)(nil),                  // 134: projects.v1.StopTimerRequest
-	(*GetActiveTimerRequest)(nil),             // 135: projects.v1.GetActiveTimerRequest
-	(*GetTimePolicyRequest)(nil),              // 136: projects.v1.GetTimePolicyRequest
-	(*UpdateTimePolicyRequest)(nil),           // 137: projects.v1.UpdateTimePolicyRequest
-	(*AggregateWorklogsRequest)(nil),          // 138: projects.v1.AggregateWorklogsRequest
-	(*GetTimesheetRequest)(nil),               // 139: projects.v1.GetTimesheetRequest
-	(*SubmitTimesheetRequest)(nil),            // 140: projects.v1.SubmitTimesheetRequest
-	(*RecallTimesheetRequest)(nil),            // 141: projects.v1.RecallTimesheetRequest
-	(*ListReviewTimesheetsRequest)(nil),       // 142: projects.v1.ListReviewTimesheetsRequest
-	(*ApproveTimesheetRequest)(nil),           // 143: projects.v1.ApproveTimesheetRequest
-	(*RejectTimesheetRequest)(nil),            // 144: projects.v1.RejectTimesheetRequest
-	(*GrantGraceRequest)(nil),                 // 145: projects.v1.GrantGraceRequest
-	(*ClosePeriodRequest)(nil),                // 146: projects.v1.ClosePeriodRequest
-	(*ReopenPeriodRequest)(nil),               // 147: projects.v1.ReopenPeriodRequest
-	(*ListPeriodsRequest)(nil),                // 148: projects.v1.ListPeriodsRequest
-	(*CreateInternalTimeProjectRequest)(nil),  // 149: projects.v1.CreateInternalTimeProjectRequest
-	(*GetSprintCapacityRequest)(nil),          // 150: projects.v1.GetSprintCapacityRequest
-	(*GetTaskMetricsRequest)(nil),             // 151: projects.v1.GetTaskMetricsRequest
-	(*CreateWorklogResponse)(nil),             // 152: projects.v1.CreateWorklogResponse
-	(*UpdateWorklogResponse)(nil),             // 153: projects.v1.UpdateWorklogResponse
-	(*DeleteWorklogResponse)(nil),             // 154: projects.v1.DeleteWorklogResponse
-	(*ListTaskWorklogsResponse)(nil),          // 155: projects.v1.ListTaskWorklogsResponse
-	(*ListUserWorklogsResponse)(nil),          // 156: projects.v1.ListUserWorklogsResponse
-	(*StartTimerResponse)(nil),                // 157: projects.v1.StartTimerResponse
-	(*PauseTimerResponse)(nil),                // 158: projects.v1.PauseTimerResponse
-	(*ResumeTimerResponse)(nil),               // 159: projects.v1.ResumeTimerResponse
-	(*StopTimerResponse)(nil),                 // 160: projects.v1.StopTimerResponse
-	(*GetActiveTimerResponse)(nil),            // 161: projects.v1.GetActiveTimerResponse
-	(*GetTimePolicyResponse)(nil),             // 162: projects.v1.GetTimePolicyResponse
-	(*UpdateTimePolicyResponse)(nil),          // 163: projects.v1.UpdateTimePolicyResponse
-	(*AggregateWorklogsResponse)(nil),         // 164: projects.v1.AggregateWorklogsResponse
-	(*GetTimesheetResponse)(nil),              // 165: projects.v1.GetTimesheetResponse
-	(*SubmitTimesheetResponse)(nil),           // 166: projects.v1.SubmitTimesheetResponse
-	(*RecallTimesheetResponse)(nil),           // 167: projects.v1.RecallTimesheetResponse
-	(*ListReviewTimesheetsResponse)(nil),      // 168: projects.v1.ListReviewTimesheetsResponse
-	(*ApproveTimesheetResponse)(nil),          // 169: projects.v1.ApproveTimesheetResponse
-	(*RejectTimesheetResponse)(nil),           // 170: projects.v1.RejectTimesheetResponse
-	(*GrantGraceResponse)(nil),                // 171: projects.v1.GrantGraceResponse
-	(*ClosePeriodResponse)(nil),               // 172: projects.v1.ClosePeriodResponse
-	(*ReopenPeriodResponse)(nil),              // 173: projects.v1.ReopenPeriodResponse
-	(*ListPeriodsResponse)(nil),               // 174: projects.v1.ListPeriodsResponse
-	(*CreateInternalTimeProjectResponse)(nil), // 175: projects.v1.CreateInternalTimeProjectResponse
-	(*GetSprintCapacityResponse)(nil),         // 176: projects.v1.GetSprintCapacityResponse
-	(*GetTaskMetricsResponse)(nil),            // 177: projects.v1.GetTaskMetricsResponse
+	(*SyncProjectTasksRequest)(nil),           // 62: projects.v1.SyncProjectTasksRequest
+	(*ExportTasksRequest)(nil),                // 63: projects.v1.ExportTasksRequest
+	(*ExportTasksResponse)(nil),               // 64: projects.v1.ExportTasksResponse
+	(*CreateTaskResponse)(nil),                // 65: projects.v1.CreateTaskResponse
+	(*GetTaskResponse)(nil),                   // 66: projects.v1.GetTaskResponse
+	(*UpdateTaskResponse)(nil),                // 67: projects.v1.UpdateTaskResponse
+	(*MoveTaskResponse)(nil),                  // 68: projects.v1.MoveTaskResponse
+	(*DeleteTaskResponse)(nil),                // 69: projects.v1.DeleteTaskResponse
+	(*DeleteTasksResponse)(nil),               // 70: projects.v1.DeleteTasksResponse
+	(*BulkUpdateTasksResponse)(nil),           // 71: projects.v1.BulkUpdateTasksResponse
+	(*ListTasksResponse)(nil),                 // 72: projects.v1.ListTasksResponse
+	(*SyncProjectTasksResponse)(nil),          // 73: projects.v1.SyncProjectTasksResponse
+	(*CreateFieldRequest)(nil),                // 74: projects.v1.CreateFieldRequest
+	(*UpdateFieldRequest)(nil),                // 75: projects.v1.UpdateFieldRequest
+	(*DeleteFieldRequest)(nil),                // 76: projects.v1.DeleteFieldRequest
+	(*CreateFieldResponse)(nil),               // 77: projects.v1.CreateFieldResponse
+	(*UpdateFieldResponse)(nil),               // 78: projects.v1.UpdateFieldResponse
+	(*DeleteFieldResponse)(nil),               // 79: projects.v1.DeleteFieldResponse
+	(*ReorderFieldsRequest)(nil),              // 80: projects.v1.ReorderFieldsRequest
+	(*ReorderFieldsResponse)(nil),             // 81: projects.v1.ReorderFieldsResponse
+	(*DeleteStatusRequest)(nil),               // 82: projects.v1.DeleteStatusRequest
+	(*DeleteStatusResponse)(nil),              // 83: projects.v1.DeleteStatusResponse
+	(*CreateViewRequest)(nil),                 // 84: projects.v1.CreateViewRequest
+	(*UpdateViewRequest)(nil),                 // 85: projects.v1.UpdateViewRequest
+	(*DeleteViewRequest)(nil),                 // 86: projects.v1.DeleteViewRequest
+	(*CreateViewResponse)(nil),                // 87: projects.v1.CreateViewResponse
+	(*UpdateViewResponse)(nil),                // 88: projects.v1.UpdateViewResponse
+	(*DeleteViewResponse)(nil),                // 89: projects.v1.DeleteViewResponse
+	(*ReorderViewsRequest)(nil),               // 90: projects.v1.ReorderViewsRequest
+	(*ReorderViewsResponse)(nil),              // 91: projects.v1.ReorderViewsResponse
+	(*ViewFieldCapabilities)(nil),             // 92: projects.v1.ViewFieldCapabilities
+	(*ViewCatalogFieldType)(nil),              // 93: projects.v1.ViewCatalogFieldType
+	(*ViewCatalogPseudoField)(nil),            // 94: projects.v1.ViewCatalogPseudoField
+	(*ViewFilterLimits)(nil),                  // 95: projects.v1.ViewFilterLimits
+	(*GetViewCatalogRequest)(nil),             // 96: projects.v1.GetViewCatalogRequest
+	(*GetViewCatalogResponse)(nil),            // 97: projects.v1.GetViewCatalogResponse
+	(*CreateSprintRequest)(nil),               // 98: projects.v1.CreateSprintRequest
+	(*UpdateSprintRequest)(nil),               // 99: projects.v1.UpdateSprintRequest
+	(*StartSprintRequest)(nil),                // 100: projects.v1.StartSprintRequest
+	(*CompleteSprintRequest)(nil),             // 101: projects.v1.CompleteSprintRequest
+	(*DeleteSprintRequest)(nil),               // 102: projects.v1.DeleteSprintRequest
+	(*ListSprintsRequest)(nil),                // 103: projects.v1.ListSprintsRequest
+	(*CreateSprintResponse)(nil),              // 104: projects.v1.CreateSprintResponse
+	(*UpdateSprintResponse)(nil),              // 105: projects.v1.UpdateSprintResponse
+	(*StartSprintResponse)(nil),               // 106: projects.v1.StartSprintResponse
+	(*CompleteSprintResponse)(nil),            // 107: projects.v1.CompleteSprintResponse
+	(*DeleteSprintResponse)(nil),              // 108: projects.v1.DeleteSprintResponse
+	(*ListSprintsResponse)(nil),               // 109: projects.v1.ListSprintsResponse
+	(*ListActivitiesRequest)(nil),             // 110: projects.v1.ListActivitiesRequest
+	(*ListActivitiesResponse)(nil),            // 111: projects.v1.ListActivitiesResponse
+	(*ToggleTaskWatcherRequest)(nil),          // 112: projects.v1.ToggleTaskWatcherRequest
+	(*ToggleTaskWatcherResponse)(nil),         // 113: projects.v1.ToggleTaskWatcherResponse
+	(*ListTaskWatchersRequest)(nil),           // 114: projects.v1.ListTaskWatchersRequest
+	(*ListTaskWatchersResponse)(nil),          // 115: projects.v1.ListTaskWatchersResponse
+	(*BulkCheckTaskWatchersRequest)(nil),      // 116: projects.v1.BulkCheckTaskWatchersRequest
+	(*BulkCheckTaskWatchersResponse)(nil),     // 117: projects.v1.BulkCheckTaskWatchersResponse
+	nil,                                       // 118: projects.v1.Project.TypeFieldSchemasEntry
+	nil,                                       // 119: projects.v1.Task.FieldValuesEntry
+	nil,                                       // 120: projects.v1.UpdateProjectRequest.TypeFieldSchemasEntry
+	nil,                                       // 121: projects.v1.CreateTaskRequest.FieldValuesEntry
+	nil,                                       // 122: projects.v1.UpdateTaskRequest.FieldValuesEntry
+	nil,                                       // 123: projects.v1.BulkCheckTaskWatchersResponse.WatchedTasksEntry
+	(v1.AccessMode)(0),                        // 124: common.v1.AccessMode
+	(*timestamppb.Timestamp)(nil),             // 125: google.protobuf.Timestamp
+	(v1.ContentRole)(0),                       // 126: common.v1.ContentRole
+	(*v11.Tag)(nil),                           // 127: tags.v1.Tag
+	(*v1.PaginationRequest)(nil),              // 128: common.v1.PaginationRequest
+	(*v1.PaginationResponse)(nil),             // 129: common.v1.PaginationResponse
+	(*CreateWorklogRequest)(nil),              // 130: projects.v1.CreateWorklogRequest
+	(*UpdateWorklogRequest)(nil),              // 131: projects.v1.UpdateWorklogRequest
+	(*DeleteWorklogRequest)(nil),              // 132: projects.v1.DeleteWorklogRequest
+	(*ListTaskWorklogsRequest)(nil),           // 133: projects.v1.ListTaskWorklogsRequest
+	(*ListUserWorklogsRequest)(nil),           // 134: projects.v1.ListUserWorklogsRequest
+	(*StartTimerRequest)(nil),                 // 135: projects.v1.StartTimerRequest
+	(*PauseTimerRequest)(nil),                 // 136: projects.v1.PauseTimerRequest
+	(*ResumeTimerRequest)(nil),                // 137: projects.v1.ResumeTimerRequest
+	(*StopTimerRequest)(nil),                  // 138: projects.v1.StopTimerRequest
+	(*GetActiveTimerRequest)(nil),             // 139: projects.v1.GetActiveTimerRequest
+	(*GetTimePolicyRequest)(nil),              // 140: projects.v1.GetTimePolicyRequest
+	(*UpdateTimePolicyRequest)(nil),           // 141: projects.v1.UpdateTimePolicyRequest
+	(*AggregateWorklogsRequest)(nil),          // 142: projects.v1.AggregateWorklogsRequest
+	(*GetTimesheetRequest)(nil),               // 143: projects.v1.GetTimesheetRequest
+	(*SubmitTimesheetRequest)(nil),            // 144: projects.v1.SubmitTimesheetRequest
+	(*RecallTimesheetRequest)(nil),            // 145: projects.v1.RecallTimesheetRequest
+	(*ListReviewTimesheetsRequest)(nil),       // 146: projects.v1.ListReviewTimesheetsRequest
+	(*ApproveTimesheetRequest)(nil),           // 147: projects.v1.ApproveTimesheetRequest
+	(*RejectTimesheetRequest)(nil),            // 148: projects.v1.RejectTimesheetRequest
+	(*GrantGraceRequest)(nil),                 // 149: projects.v1.GrantGraceRequest
+	(*ClosePeriodRequest)(nil),                // 150: projects.v1.ClosePeriodRequest
+	(*ReopenPeriodRequest)(nil),               // 151: projects.v1.ReopenPeriodRequest
+	(*ListPeriodsRequest)(nil),                // 152: projects.v1.ListPeriodsRequest
+	(*CreateInternalTimeProjectRequest)(nil),  // 153: projects.v1.CreateInternalTimeProjectRequest
+	(*GetSprintCapacityRequest)(nil),          // 154: projects.v1.GetSprintCapacityRequest
+	(*GetTaskMetricsRequest)(nil),             // 155: projects.v1.GetTaskMetricsRequest
+	(*CreateWorklogResponse)(nil),             // 156: projects.v1.CreateWorklogResponse
+	(*UpdateWorklogResponse)(nil),             // 157: projects.v1.UpdateWorklogResponse
+	(*DeleteWorklogResponse)(nil),             // 158: projects.v1.DeleteWorklogResponse
+	(*ListTaskWorklogsResponse)(nil),          // 159: projects.v1.ListTaskWorklogsResponse
+	(*ListUserWorklogsResponse)(nil),          // 160: projects.v1.ListUserWorklogsResponse
+	(*StartTimerResponse)(nil),                // 161: projects.v1.StartTimerResponse
+	(*PauseTimerResponse)(nil),                // 162: projects.v1.PauseTimerResponse
+	(*ResumeTimerResponse)(nil),               // 163: projects.v1.ResumeTimerResponse
+	(*StopTimerResponse)(nil),                 // 164: projects.v1.StopTimerResponse
+	(*GetActiveTimerResponse)(nil),            // 165: projects.v1.GetActiveTimerResponse
+	(*GetTimePolicyResponse)(nil),             // 166: projects.v1.GetTimePolicyResponse
+	(*UpdateTimePolicyResponse)(nil),          // 167: projects.v1.UpdateTimePolicyResponse
+	(*AggregateWorklogsResponse)(nil),         // 168: projects.v1.AggregateWorklogsResponse
+	(*GetTimesheetResponse)(nil),              // 169: projects.v1.GetTimesheetResponse
+	(*SubmitTimesheetResponse)(nil),           // 170: projects.v1.SubmitTimesheetResponse
+	(*RecallTimesheetResponse)(nil),           // 171: projects.v1.RecallTimesheetResponse
+	(*ListReviewTimesheetsResponse)(nil),      // 172: projects.v1.ListReviewTimesheetsResponse
+	(*ApproveTimesheetResponse)(nil),          // 173: projects.v1.ApproveTimesheetResponse
+	(*RejectTimesheetResponse)(nil),           // 174: projects.v1.RejectTimesheetResponse
+	(*GrantGraceResponse)(nil),                // 175: projects.v1.GrantGraceResponse
+	(*ClosePeriodResponse)(nil),               // 176: projects.v1.ClosePeriodResponse
+	(*ReopenPeriodResponse)(nil),              // 177: projects.v1.ReopenPeriodResponse
+	(*ListPeriodsResponse)(nil),               // 178: projects.v1.ListPeriodsResponse
+	(*CreateInternalTimeProjectResponse)(nil), // 179: projects.v1.CreateInternalTimeProjectResponse
+	(*GetSprintCapacityResponse)(nil),         // 180: projects.v1.GetSprintCapacityResponse
+	(*GetTaskMetricsResponse)(nil),            // 181: projects.v1.GetTaskMetricsResponse
 }
 var file_projects_v1_projects_proto_depIdxs = []int32{
-	120, // 0: projects.v1.Project.access_mode:type_name -> common.v1.AccessMode
+	124, // 0: projects.v1.Project.access_mode:type_name -> common.v1.AccessMode
 	15,  // 1: projects.v1.Project.field_definitions:type_name -> projects.v1.FieldDefinition
 	36,  // 2: projects.v1.Project.views:type_name -> projects.v1.ViewConfig
-	121, // 3: projects.v1.Project.created_at:type_name -> google.protobuf.Timestamp
-	121, // 4: projects.v1.Project.updated_at:type_name -> google.protobuf.Timestamp
-	121, // 5: projects.v1.Project.deleted_at:type_name -> google.protobuf.Timestamp
-	122, // 6: projects.v1.Project.user_role:type_name -> common.v1.ContentRole
-	114, // 7: projects.v1.Project.type_field_schemas:type_name -> projects.v1.Project.TypeFieldSchemasEntry
-	122, // 8: projects.v1.Project.baseline_role:type_name -> common.v1.ContentRole
-	123, // 9: projects.v1.Project.tags:type_name -> tags.v1.Tag
-	121, // 10: projects.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
-	115, // 11: projects.v1.Task.field_values:type_name -> projects.v1.Task.FieldValuesEntry
-	121, // 12: projects.v1.Task.created_at:type_name -> google.protobuf.Timestamp
-	121, // 13: projects.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
-	121, // 14: projects.v1.Task.deleted_at:type_name -> google.protobuf.Timestamp
-	122, // 15: projects.v1.Task.user_role:type_name -> common.v1.ContentRole
-	123, // 16: projects.v1.Task.tags:type_name -> tags.v1.Tag
+	125, // 3: projects.v1.Project.created_at:type_name -> google.protobuf.Timestamp
+	125, // 4: projects.v1.Project.updated_at:type_name -> google.protobuf.Timestamp
+	125, // 5: projects.v1.Project.deleted_at:type_name -> google.protobuf.Timestamp
+	126, // 6: projects.v1.Project.user_role:type_name -> common.v1.ContentRole
+	118, // 7: projects.v1.Project.type_field_schemas:type_name -> projects.v1.Project.TypeFieldSchemasEntry
+	126, // 8: projects.v1.Project.baseline_role:type_name -> common.v1.ContentRole
+	127, // 9: projects.v1.Project.tags:type_name -> tags.v1.Tag
+	125, // 10: projects.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
+	119, // 11: projects.v1.Task.field_values:type_name -> projects.v1.Task.FieldValuesEntry
+	125, // 12: projects.v1.Task.created_at:type_name -> google.protobuf.Timestamp
+	125, // 13: projects.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
+	125, // 14: projects.v1.Task.deleted_at:type_name -> google.protobuf.Timestamp
+	126, // 15: projects.v1.Task.user_role:type_name -> common.v1.ContentRole
+	127, // 16: projects.v1.Task.tags:type_name -> tags.v1.Tag
 	0,   // 17: projects.v1.FieldDefinition.type:type_name -> projects.v1.FieldType
-	121, // 18: projects.v1.FieldDefinition.created_at:type_name -> google.protobuf.Timestamp
-	121, // 19: projects.v1.FieldDefinition.updated_at:type_name -> google.protobuf.Timestamp
+	125, // 18: projects.v1.FieldDefinition.created_at:type_name -> google.protobuf.Timestamp
+	125, // 19: projects.v1.FieldDefinition.updated_at:type_name -> google.protobuf.Timestamp
 	3,   // 20: projects.v1.TaskFieldRef.pseudo:type_name -> projects.v1.TaskPseudoField
 	7,   // 21: projects.v1.RelativeDate.anchor:type_name -> projects.v1.RelativeDateAnchor
 	19,  // 22: projects.v1.TaskFilterDate.relative:type_name -> projects.v1.RelativeDate
@@ -9149,58 +9497,58 @@ var file_projects_v1_projects_proto_depIdxs = []int32{
 	28,  // 49: projects.v1.ViewDefinition.group_by:type_name -> projects.v1.TaskGroupBy
 	17,  // 50: projects.v1.ViewDefinition.visible_fields:type_name -> projects.v1.TaskFieldRef
 	1,   // 51: projects.v1.ViewConfig.type:type_name -> projects.v1.ViewType
-	121, // 52: projects.v1.ViewConfig.created_at:type_name -> google.protobuf.Timestamp
-	121, // 53: projects.v1.ViewConfig.updated_at:type_name -> google.protobuf.Timestamp
+	125, // 52: projects.v1.ViewConfig.created_at:type_name -> google.protobuf.Timestamp
+	125, // 53: projects.v1.ViewConfig.updated_at:type_name -> google.protobuf.Timestamp
 	35,  // 54: projects.v1.ViewConfig.definition:type_name -> projects.v1.ViewDefinition
 	2,   // 55: projects.v1.ViewConfig.visibility:type_name -> projects.v1.ViewVisibility
 	12,  // 56: projects.v1.TaskActivity.action:type_name -> projects.v1.ActivityAction
-	121, // 57: projects.v1.TaskActivity.timestamp:type_name -> google.protobuf.Timestamp
-	121, // 58: projects.v1.Sprint.created_at:type_name -> google.protobuf.Timestamp
-	121, // 59: projects.v1.Sprint.updated_at:type_name -> google.protobuf.Timestamp
-	120, // 60: projects.v1.CreateProjectRequest.access_mode:type_name -> common.v1.AccessMode
-	122, // 61: projects.v1.CreateProjectRequest.baseline_role:type_name -> common.v1.ContentRole
-	120, // 62: projects.v1.UpdateProjectRequest.access_mode:type_name -> common.v1.AccessMode
-	116, // 63: projects.v1.UpdateProjectRequest.type_field_schemas:type_name -> projects.v1.UpdateProjectRequest.TypeFieldSchemasEntry
-	122, // 64: projects.v1.UpdateProjectRequest.baseline_role:type_name -> common.v1.ContentRole
+	125, // 57: projects.v1.TaskActivity.timestamp:type_name -> google.protobuf.Timestamp
+	125, // 58: projects.v1.Sprint.created_at:type_name -> google.protobuf.Timestamp
+	125, // 59: projects.v1.Sprint.updated_at:type_name -> google.protobuf.Timestamp
+	124, // 60: projects.v1.CreateProjectRequest.access_mode:type_name -> common.v1.AccessMode
+	126, // 61: projects.v1.CreateProjectRequest.baseline_role:type_name -> common.v1.ContentRole
+	124, // 62: projects.v1.UpdateProjectRequest.access_mode:type_name -> common.v1.AccessMode
+	120, // 63: projects.v1.UpdateProjectRequest.type_field_schemas:type_name -> projects.v1.UpdateProjectRequest.TypeFieldSchemasEntry
+	126, // 64: projects.v1.UpdateProjectRequest.baseline_role:type_name -> common.v1.ContentRole
 	43,  // 65: projects.v1.UpdateProjectRequest.tag_ids:type_name -> projects.v1.ProjectTagIds
-	124, // 66: projects.v1.ListProjectsRequest.pagination:type_name -> common.v1.PaginationRequest
-	120, // 67: projects.v1.ListProjectsRequest.access_mode:type_name -> common.v1.AccessMode
+	128, // 66: projects.v1.ListProjectsRequest.pagination:type_name -> common.v1.PaginationRequest
+	124, // 67: projects.v1.ListProjectsRequest.access_mode:type_name -> common.v1.AccessMode
 	13,  // 68: projects.v1.CreateProjectResponse.project:type_name -> projects.v1.Project
 	13,  // 69: projects.v1.GetProjectResponse.project:type_name -> projects.v1.Project
 	13,  // 70: projects.v1.UpdateProjectResponse.project:type_name -> projects.v1.Project
 	13,  // 71: projects.v1.ListProjectsResponse.projects:type_name -> projects.v1.Project
-	125, // 72: projects.v1.ListProjectsResponse.pagination:type_name -> common.v1.PaginationResponse
-	117, // 73: projects.v1.CreateTaskRequest.field_values:type_name -> projects.v1.CreateTaskRequest.FieldValuesEntry
+	129, // 72: projects.v1.ListProjectsResponse.pagination:type_name -> common.v1.PaginationResponse
+	121, // 73: projects.v1.CreateTaskRequest.field_values:type_name -> projects.v1.CreateTaskRequest.FieldValuesEntry
 	56,  // 74: projects.v1.UpdateTaskRequest.assignee_ids:type_name -> projects.v1.TaskAssigneeIds
-	118, // 75: projects.v1.UpdateTaskRequest.field_values:type_name -> projects.v1.UpdateTaskRequest.FieldValuesEntry
+	122, // 75: projects.v1.UpdateTaskRequest.field_values:type_name -> projects.v1.UpdateTaskRequest.FieldValuesEntry
 	54,  // 76: projects.v1.UpdateTaskRequest.tag_ids:type_name -> projects.v1.TaskTagIds
 	55,  // 77: projects.v1.UpdateTaskRequest.blocked_by:type_name -> projects.v1.TaskBlockerIds
-	124, // 78: projects.v1.ListTasksRequest.pagination:type_name -> common.v1.PaginationRequest
-	26,  // 79: projects.v1.ListTasksRequest.filter:type_name -> projects.v1.TaskFilterGroup
-	27,  // 80: projects.v1.ListTasksRequest.sort:type_name -> projects.v1.TaskSort
-	26,  // 81: projects.v1.ExportTasksRequest.filter:type_name -> projects.v1.TaskFilterGroup
-	27,  // 82: projects.v1.ExportTasksRequest.sort:type_name -> projects.v1.TaskSort
-	9,   // 83: projects.v1.ExportTasksRequest.format:type_name -> projects.v1.TaskExportFormat
-	10,  // 84: projects.v1.ExportTasksRequest.layout:type_name -> projects.v1.TaskExportLayout
-	14,  // 85: projects.v1.CreateTaskResponse.task:type_name -> projects.v1.Task
-	14,  // 86: projects.v1.CreateTaskResponse.updated_parent:type_name -> projects.v1.Task
-	14,  // 87: projects.v1.CreateTaskResponse.spawned_task:type_name -> projects.v1.Task
-	14,  // 88: projects.v1.GetTaskResponse.task:type_name -> projects.v1.Task
-	14,  // 89: projects.v1.GetTaskResponse.updated_parent:type_name -> projects.v1.Task
-	14,  // 90: projects.v1.GetTaskResponse.spawned_task:type_name -> projects.v1.Task
-	14,  // 91: projects.v1.UpdateTaskResponse.task:type_name -> projects.v1.Task
-	14,  // 92: projects.v1.UpdateTaskResponse.updated_parent:type_name -> projects.v1.Task
-	14,  // 93: projects.v1.UpdateTaskResponse.spawned_task:type_name -> projects.v1.Task
-	14,  // 94: projects.v1.MoveTaskResponse.task:type_name -> projects.v1.Task
-	14,  // 95: projects.v1.MoveTaskResponse.updated_parent:type_name -> projects.v1.Task
-	14,  // 96: projects.v1.MoveTaskResponse.spawned_task:type_name -> projects.v1.Task
-	14,  // 97: projects.v1.BulkUpdateTasksResponse.tasks:type_name -> projects.v1.Task
-	14,  // 98: projects.v1.ListTasksResponse.tasks:type_name -> projects.v1.Task
-	125, // 99: projects.v1.ListTasksResponse.pagination:type_name -> common.v1.PaginationResponse
-	0,   // 100: projects.v1.CreateFieldRequest.type:type_name -> projects.v1.FieldType
-	15,  // 101: projects.v1.CreateFieldResponse.field:type_name -> projects.v1.FieldDefinition
-	15,  // 102: projects.v1.UpdateFieldResponse.field:type_name -> projects.v1.FieldDefinition
-	15,  // 103: projects.v1.ReorderFieldsResponse.fields:type_name -> projects.v1.FieldDefinition
+	26,  // 78: projects.v1.ListTasksRequest.filter:type_name -> projects.v1.TaskFilterGroup
+	27,  // 79: projects.v1.ListTasksRequest.sort:type_name -> projects.v1.TaskSort
+	26,  // 80: projects.v1.ExportTasksRequest.filter:type_name -> projects.v1.TaskFilterGroup
+	27,  // 81: projects.v1.ExportTasksRequest.sort:type_name -> projects.v1.TaskSort
+	9,   // 82: projects.v1.ExportTasksRequest.format:type_name -> projects.v1.TaskExportFormat
+	10,  // 83: projects.v1.ExportTasksRequest.layout:type_name -> projects.v1.TaskExportLayout
+	14,  // 84: projects.v1.CreateTaskResponse.task:type_name -> projects.v1.Task
+	14,  // 85: projects.v1.CreateTaskResponse.updated_parent:type_name -> projects.v1.Task
+	14,  // 86: projects.v1.CreateTaskResponse.spawned_task:type_name -> projects.v1.Task
+	14,  // 87: projects.v1.GetTaskResponse.task:type_name -> projects.v1.Task
+	14,  // 88: projects.v1.GetTaskResponse.updated_parent:type_name -> projects.v1.Task
+	14,  // 89: projects.v1.GetTaskResponse.spawned_task:type_name -> projects.v1.Task
+	14,  // 90: projects.v1.UpdateTaskResponse.task:type_name -> projects.v1.Task
+	14,  // 91: projects.v1.UpdateTaskResponse.updated_parent:type_name -> projects.v1.Task
+	14,  // 92: projects.v1.UpdateTaskResponse.spawned_task:type_name -> projects.v1.Task
+	14,  // 93: projects.v1.MoveTaskResponse.task:type_name -> projects.v1.Task
+	14,  // 94: projects.v1.MoveTaskResponse.updated_parent:type_name -> projects.v1.Task
+	14,  // 95: projects.v1.MoveTaskResponse.spawned_task:type_name -> projects.v1.Task
+	14,  // 96: projects.v1.BulkUpdateTasksResponse.tasks:type_name -> projects.v1.Task
+	14,  // 97: projects.v1.ListTasksResponse.tasks:type_name -> projects.v1.Task
+	14,  // 98: projects.v1.SyncProjectTasksResponse.tasks:type_name -> projects.v1.Task
+	0,   // 99: projects.v1.CreateFieldRequest.type:type_name -> projects.v1.FieldType
+	15,  // 100: projects.v1.CreateFieldResponse.field:type_name -> projects.v1.FieldDefinition
+	15,  // 101: projects.v1.UpdateFieldResponse.field:type_name -> projects.v1.FieldDefinition
+	15,  // 102: projects.v1.ReorderFieldsResponse.fields:type_name -> projects.v1.FieldDefinition
+	15,  // 103: projects.v1.DeleteStatusResponse.field:type_name -> projects.v1.FieldDefinition
 	35,  // 104: projects.v1.CreateViewRequest.definition:type_name -> projects.v1.ViewDefinition
 	2,   // 105: projects.v1.CreateViewRequest.visibility:type_name -> projects.v1.ViewVisibility
 	35,  // 106: projects.v1.UpdateViewRequest.definition:type_name -> projects.v1.ViewDefinition
@@ -9212,21 +9560,21 @@ var file_projects_v1_projects_proto_depIdxs = []int32{
 	4,   // 112: projects.v1.ViewFieldCapabilities.operators:type_name -> projects.v1.TaskFilterOperator
 	8,   // 113: projects.v1.ViewFieldCapabilities.id_flags:type_name -> projects.v1.ViewIdFlag
 	0,   // 114: projects.v1.ViewCatalogFieldType.type:type_name -> projects.v1.FieldType
-	88,  // 115: projects.v1.ViewCatalogFieldType.capabilities:type_name -> projects.v1.ViewFieldCapabilities
+	92,  // 115: projects.v1.ViewCatalogFieldType.capabilities:type_name -> projects.v1.ViewFieldCapabilities
 	3,   // 116: projects.v1.ViewCatalogPseudoField.pseudo:type_name -> projects.v1.TaskPseudoField
-	88,  // 117: projects.v1.ViewCatalogPseudoField.capabilities:type_name -> projects.v1.ViewFieldCapabilities
-	89,  // 118: projects.v1.GetViewCatalogResponse.field_types:type_name -> projects.v1.ViewCatalogFieldType
-	90,  // 119: projects.v1.GetViewCatalogResponse.pseudo_fields:type_name -> projects.v1.ViewCatalogPseudoField
-	91,  // 120: projects.v1.GetViewCatalogResponse.filter_limits:type_name -> projects.v1.ViewFilterLimits
+	92,  // 117: projects.v1.ViewCatalogPseudoField.capabilities:type_name -> projects.v1.ViewFieldCapabilities
+	93,  // 118: projects.v1.GetViewCatalogResponse.field_types:type_name -> projects.v1.ViewCatalogFieldType
+	94,  // 119: projects.v1.GetViewCatalogResponse.pseudo_fields:type_name -> projects.v1.ViewCatalogPseudoField
+	95,  // 120: projects.v1.GetViewCatalogResponse.filter_limits:type_name -> projects.v1.ViewFilterLimits
 	39,  // 121: projects.v1.CreateSprintResponse.sprint:type_name -> projects.v1.Sprint
 	39,  // 122: projects.v1.UpdateSprintResponse.sprint:type_name -> projects.v1.Sprint
 	39,  // 123: projects.v1.StartSprintResponse.sprint:type_name -> projects.v1.Sprint
 	39,  // 124: projects.v1.CompleteSprintResponse.sprint:type_name -> projects.v1.Sprint
 	39,  // 125: projects.v1.ListSprintsResponse.sprints:type_name -> projects.v1.Sprint
-	124, // 126: projects.v1.ListActivitiesRequest.pagination:type_name -> common.v1.PaginationRequest
+	128, // 126: projects.v1.ListActivitiesRequest.pagination:type_name -> common.v1.PaginationRequest
 	37,  // 127: projects.v1.ListActivitiesResponse.activities:type_name -> projects.v1.TaskActivity
-	125, // 128: projects.v1.ListActivitiesResponse.pagination:type_name -> common.v1.PaginationResponse
-	119, // 129: projects.v1.BulkCheckTaskWatchersResponse.watched_tasks:type_name -> projects.v1.BulkCheckTaskWatchersResponse.WatchedTasksEntry
+	129, // 128: projects.v1.ListActivitiesResponse.pagination:type_name -> common.v1.PaginationResponse
+	123, // 129: projects.v1.BulkCheckTaskWatchersResponse.watched_tasks:type_name -> projects.v1.BulkCheckTaskWatchersResponse.WatchedTasksEntry
 	16,  // 130: projects.v1.Project.TypeFieldSchemasEntry.value:type_name -> projects.v1.TypeFieldSchema
 	16,  // 131: projects.v1.UpdateProjectRequest.TypeFieldSchemasEntry.value:type_name -> projects.v1.TypeFieldSchema
 	40,  // 132: projects.v1.ProjectsService.CreateProject:input_type -> projects.v1.CreateProjectRequest
@@ -9239,116 +9587,120 @@ var file_projects_v1_projects_proto_depIdxs = []int32{
 	53,  // 139: projects.v1.ProjectsService.UpdateTask:input_type -> projects.v1.UpdateTaskRequest
 	59,  // 140: projects.v1.ProjectsService.DeleteTask:input_type -> projects.v1.DeleteTaskRequest
 	61,  // 141: projects.v1.ProjectsService.ListTasks:input_type -> projects.v1.ListTasksRequest
-	57,  // 142: projects.v1.ProjectsService.MoveTask:input_type -> projects.v1.MoveTaskRequest
-	58,  // 143: projects.v1.ProjectsService.BulkUpdateTasks:input_type -> projects.v1.BulkUpdateTasksRequest
-	60,  // 144: projects.v1.ProjectsService.DeleteTasks:input_type -> projects.v1.DeleteTasksRequest
-	62,  // 145: projects.v1.ProjectsService.ExportTasks:input_type -> projects.v1.ExportTasksRequest
-	72,  // 146: projects.v1.ProjectsService.CreateField:input_type -> projects.v1.CreateFieldRequest
-	73,  // 147: projects.v1.ProjectsService.UpdateField:input_type -> projects.v1.UpdateFieldRequest
-	74,  // 148: projects.v1.ProjectsService.DeleteField:input_type -> projects.v1.DeleteFieldRequest
-	78,  // 149: projects.v1.ProjectsService.ReorderFields:input_type -> projects.v1.ReorderFieldsRequest
-	80,  // 150: projects.v1.ProjectsService.CreateView:input_type -> projects.v1.CreateViewRequest
-	81,  // 151: projects.v1.ProjectsService.UpdateView:input_type -> projects.v1.UpdateViewRequest
-	82,  // 152: projects.v1.ProjectsService.DeleteView:input_type -> projects.v1.DeleteViewRequest
-	86,  // 153: projects.v1.ProjectsService.ReorderViews:input_type -> projects.v1.ReorderViewsRequest
-	92,  // 154: projects.v1.ProjectsService.GetViewCatalog:input_type -> projects.v1.GetViewCatalogRequest
-	106, // 155: projects.v1.ProjectsService.ListActivities:input_type -> projects.v1.ListActivitiesRequest
-	94,  // 156: projects.v1.ProjectsService.CreateSprint:input_type -> projects.v1.CreateSprintRequest
-	95,  // 157: projects.v1.ProjectsService.UpdateSprint:input_type -> projects.v1.UpdateSprintRequest
-	96,  // 158: projects.v1.ProjectsService.StartSprint:input_type -> projects.v1.StartSprintRequest
-	97,  // 159: projects.v1.ProjectsService.CompleteSprint:input_type -> projects.v1.CompleteSprintRequest
-	98,  // 160: projects.v1.ProjectsService.DeleteSprint:input_type -> projects.v1.DeleteSprintRequest
-	99,  // 161: projects.v1.ProjectsService.ListSprints:input_type -> projects.v1.ListSprintsRequest
-	108, // 162: projects.v1.ProjectsService.ToggleTaskWatcher:input_type -> projects.v1.ToggleTaskWatcherRequest
-	110, // 163: projects.v1.ProjectsService.ListTaskWatchers:input_type -> projects.v1.ListTaskWatchersRequest
-	112, // 164: projects.v1.ProjectsService.BulkCheckTaskWatchers:input_type -> projects.v1.BulkCheckTaskWatchersRequest
-	126, // 165: projects.v1.ProjectsService.CreateWorklog:input_type -> projects.v1.CreateWorklogRequest
-	127, // 166: projects.v1.ProjectsService.UpdateWorklog:input_type -> projects.v1.UpdateWorklogRequest
-	128, // 167: projects.v1.ProjectsService.DeleteWorklog:input_type -> projects.v1.DeleteWorklogRequest
-	129, // 168: projects.v1.ProjectsService.ListTaskWorklogs:input_type -> projects.v1.ListTaskWorklogsRequest
-	130, // 169: projects.v1.ProjectsService.ListUserWorklogs:input_type -> projects.v1.ListUserWorklogsRequest
-	131, // 170: projects.v1.ProjectsService.StartTimer:input_type -> projects.v1.StartTimerRequest
-	132, // 171: projects.v1.ProjectsService.PauseTimer:input_type -> projects.v1.PauseTimerRequest
-	133, // 172: projects.v1.ProjectsService.ResumeTimer:input_type -> projects.v1.ResumeTimerRequest
-	134, // 173: projects.v1.ProjectsService.StopTimer:input_type -> projects.v1.StopTimerRequest
-	135, // 174: projects.v1.ProjectsService.GetActiveTimer:input_type -> projects.v1.GetActiveTimerRequest
-	136, // 175: projects.v1.ProjectsService.GetTimePolicy:input_type -> projects.v1.GetTimePolicyRequest
-	137, // 176: projects.v1.ProjectsService.UpdateTimePolicy:input_type -> projects.v1.UpdateTimePolicyRequest
-	138, // 177: projects.v1.ProjectsService.AggregateWorklogs:input_type -> projects.v1.AggregateWorklogsRequest
-	139, // 178: projects.v1.ProjectsService.GetTimesheet:input_type -> projects.v1.GetTimesheetRequest
-	140, // 179: projects.v1.ProjectsService.SubmitTimesheet:input_type -> projects.v1.SubmitTimesheetRequest
-	141, // 180: projects.v1.ProjectsService.RecallTimesheet:input_type -> projects.v1.RecallTimesheetRequest
-	142, // 181: projects.v1.ProjectsService.ListReviewTimesheets:input_type -> projects.v1.ListReviewTimesheetsRequest
-	143, // 182: projects.v1.ProjectsService.ApproveTimesheet:input_type -> projects.v1.ApproveTimesheetRequest
-	144, // 183: projects.v1.ProjectsService.RejectTimesheet:input_type -> projects.v1.RejectTimesheetRequest
-	145, // 184: projects.v1.ProjectsService.GrantGrace:input_type -> projects.v1.GrantGraceRequest
-	146, // 185: projects.v1.ProjectsService.ClosePeriod:input_type -> projects.v1.ClosePeriodRequest
-	147, // 186: projects.v1.ProjectsService.ReopenPeriod:input_type -> projects.v1.ReopenPeriodRequest
-	148, // 187: projects.v1.ProjectsService.ListPeriods:input_type -> projects.v1.ListPeriodsRequest
-	149, // 188: projects.v1.ProjectsService.CreateInternalTimeProject:input_type -> projects.v1.CreateInternalTimeProjectRequest
-	150, // 189: projects.v1.ProjectsService.GetSprintCapacity:input_type -> projects.v1.GetSprintCapacityRequest
-	151, // 190: projects.v1.ProjectsService.GetTaskMetrics:input_type -> projects.v1.GetTaskMetricsRequest
-	46,  // 191: projects.v1.ProjectsService.CreateProject:output_type -> projects.v1.CreateProjectResponse
-	47,  // 192: projects.v1.ProjectsService.GetProject:output_type -> projects.v1.GetProjectResponse
-	48,  // 193: projects.v1.ProjectsService.UpdateProject:output_type -> projects.v1.UpdateProjectResponse
-	49,  // 194: projects.v1.ProjectsService.DeleteProject:output_type -> projects.v1.DeleteProjectResponse
-	50,  // 195: projects.v1.ProjectsService.ListProjects:output_type -> projects.v1.ListProjectsResponse
-	64,  // 196: projects.v1.ProjectsService.CreateTask:output_type -> projects.v1.CreateTaskResponse
-	65,  // 197: projects.v1.ProjectsService.GetTask:output_type -> projects.v1.GetTaskResponse
-	66,  // 198: projects.v1.ProjectsService.UpdateTask:output_type -> projects.v1.UpdateTaskResponse
-	68,  // 199: projects.v1.ProjectsService.DeleteTask:output_type -> projects.v1.DeleteTaskResponse
-	71,  // 200: projects.v1.ProjectsService.ListTasks:output_type -> projects.v1.ListTasksResponse
-	67,  // 201: projects.v1.ProjectsService.MoveTask:output_type -> projects.v1.MoveTaskResponse
-	70,  // 202: projects.v1.ProjectsService.BulkUpdateTasks:output_type -> projects.v1.BulkUpdateTasksResponse
-	69,  // 203: projects.v1.ProjectsService.DeleteTasks:output_type -> projects.v1.DeleteTasksResponse
-	63,  // 204: projects.v1.ProjectsService.ExportTasks:output_type -> projects.v1.ExportTasksResponse
-	75,  // 205: projects.v1.ProjectsService.CreateField:output_type -> projects.v1.CreateFieldResponse
-	76,  // 206: projects.v1.ProjectsService.UpdateField:output_type -> projects.v1.UpdateFieldResponse
-	77,  // 207: projects.v1.ProjectsService.DeleteField:output_type -> projects.v1.DeleteFieldResponse
-	79,  // 208: projects.v1.ProjectsService.ReorderFields:output_type -> projects.v1.ReorderFieldsResponse
-	83,  // 209: projects.v1.ProjectsService.CreateView:output_type -> projects.v1.CreateViewResponse
-	84,  // 210: projects.v1.ProjectsService.UpdateView:output_type -> projects.v1.UpdateViewResponse
-	85,  // 211: projects.v1.ProjectsService.DeleteView:output_type -> projects.v1.DeleteViewResponse
-	87,  // 212: projects.v1.ProjectsService.ReorderViews:output_type -> projects.v1.ReorderViewsResponse
-	93,  // 213: projects.v1.ProjectsService.GetViewCatalog:output_type -> projects.v1.GetViewCatalogResponse
-	107, // 214: projects.v1.ProjectsService.ListActivities:output_type -> projects.v1.ListActivitiesResponse
-	100, // 215: projects.v1.ProjectsService.CreateSprint:output_type -> projects.v1.CreateSprintResponse
-	101, // 216: projects.v1.ProjectsService.UpdateSprint:output_type -> projects.v1.UpdateSprintResponse
-	102, // 217: projects.v1.ProjectsService.StartSprint:output_type -> projects.v1.StartSprintResponse
-	103, // 218: projects.v1.ProjectsService.CompleteSprint:output_type -> projects.v1.CompleteSprintResponse
-	104, // 219: projects.v1.ProjectsService.DeleteSprint:output_type -> projects.v1.DeleteSprintResponse
-	105, // 220: projects.v1.ProjectsService.ListSprints:output_type -> projects.v1.ListSprintsResponse
-	109, // 221: projects.v1.ProjectsService.ToggleTaskWatcher:output_type -> projects.v1.ToggleTaskWatcherResponse
-	111, // 222: projects.v1.ProjectsService.ListTaskWatchers:output_type -> projects.v1.ListTaskWatchersResponse
-	113, // 223: projects.v1.ProjectsService.BulkCheckTaskWatchers:output_type -> projects.v1.BulkCheckTaskWatchersResponse
-	152, // 224: projects.v1.ProjectsService.CreateWorklog:output_type -> projects.v1.CreateWorklogResponse
-	153, // 225: projects.v1.ProjectsService.UpdateWorklog:output_type -> projects.v1.UpdateWorklogResponse
-	154, // 226: projects.v1.ProjectsService.DeleteWorklog:output_type -> projects.v1.DeleteWorklogResponse
-	155, // 227: projects.v1.ProjectsService.ListTaskWorklogs:output_type -> projects.v1.ListTaskWorklogsResponse
-	156, // 228: projects.v1.ProjectsService.ListUserWorklogs:output_type -> projects.v1.ListUserWorklogsResponse
-	157, // 229: projects.v1.ProjectsService.StartTimer:output_type -> projects.v1.StartTimerResponse
-	158, // 230: projects.v1.ProjectsService.PauseTimer:output_type -> projects.v1.PauseTimerResponse
-	159, // 231: projects.v1.ProjectsService.ResumeTimer:output_type -> projects.v1.ResumeTimerResponse
-	160, // 232: projects.v1.ProjectsService.StopTimer:output_type -> projects.v1.StopTimerResponse
-	161, // 233: projects.v1.ProjectsService.GetActiveTimer:output_type -> projects.v1.GetActiveTimerResponse
-	162, // 234: projects.v1.ProjectsService.GetTimePolicy:output_type -> projects.v1.GetTimePolicyResponse
-	163, // 235: projects.v1.ProjectsService.UpdateTimePolicy:output_type -> projects.v1.UpdateTimePolicyResponse
-	164, // 236: projects.v1.ProjectsService.AggregateWorklogs:output_type -> projects.v1.AggregateWorklogsResponse
-	165, // 237: projects.v1.ProjectsService.GetTimesheet:output_type -> projects.v1.GetTimesheetResponse
-	166, // 238: projects.v1.ProjectsService.SubmitTimesheet:output_type -> projects.v1.SubmitTimesheetResponse
-	167, // 239: projects.v1.ProjectsService.RecallTimesheet:output_type -> projects.v1.RecallTimesheetResponse
-	168, // 240: projects.v1.ProjectsService.ListReviewTimesheets:output_type -> projects.v1.ListReviewTimesheetsResponse
-	169, // 241: projects.v1.ProjectsService.ApproveTimesheet:output_type -> projects.v1.ApproveTimesheetResponse
-	170, // 242: projects.v1.ProjectsService.RejectTimesheet:output_type -> projects.v1.RejectTimesheetResponse
-	171, // 243: projects.v1.ProjectsService.GrantGrace:output_type -> projects.v1.GrantGraceResponse
-	172, // 244: projects.v1.ProjectsService.ClosePeriod:output_type -> projects.v1.ClosePeriodResponse
-	173, // 245: projects.v1.ProjectsService.ReopenPeriod:output_type -> projects.v1.ReopenPeriodResponse
-	174, // 246: projects.v1.ProjectsService.ListPeriods:output_type -> projects.v1.ListPeriodsResponse
-	175, // 247: projects.v1.ProjectsService.CreateInternalTimeProject:output_type -> projects.v1.CreateInternalTimeProjectResponse
-	176, // 248: projects.v1.ProjectsService.GetSprintCapacity:output_type -> projects.v1.GetSprintCapacityResponse
-	177, // 249: projects.v1.ProjectsService.GetTaskMetrics:output_type -> projects.v1.GetTaskMetricsResponse
-	191, // [191:250] is the sub-list for method output_type
-	132, // [132:191] is the sub-list for method input_type
+	62,  // 142: projects.v1.ProjectsService.SyncProjectTasks:input_type -> projects.v1.SyncProjectTasksRequest
+	57,  // 143: projects.v1.ProjectsService.MoveTask:input_type -> projects.v1.MoveTaskRequest
+	58,  // 144: projects.v1.ProjectsService.BulkUpdateTasks:input_type -> projects.v1.BulkUpdateTasksRequest
+	60,  // 145: projects.v1.ProjectsService.DeleteTasks:input_type -> projects.v1.DeleteTasksRequest
+	63,  // 146: projects.v1.ProjectsService.ExportTasks:input_type -> projects.v1.ExportTasksRequest
+	74,  // 147: projects.v1.ProjectsService.CreateField:input_type -> projects.v1.CreateFieldRequest
+	75,  // 148: projects.v1.ProjectsService.UpdateField:input_type -> projects.v1.UpdateFieldRequest
+	76,  // 149: projects.v1.ProjectsService.DeleteField:input_type -> projects.v1.DeleteFieldRequest
+	80,  // 150: projects.v1.ProjectsService.ReorderFields:input_type -> projects.v1.ReorderFieldsRequest
+	82,  // 151: projects.v1.ProjectsService.DeleteStatus:input_type -> projects.v1.DeleteStatusRequest
+	84,  // 152: projects.v1.ProjectsService.CreateView:input_type -> projects.v1.CreateViewRequest
+	85,  // 153: projects.v1.ProjectsService.UpdateView:input_type -> projects.v1.UpdateViewRequest
+	86,  // 154: projects.v1.ProjectsService.DeleteView:input_type -> projects.v1.DeleteViewRequest
+	90,  // 155: projects.v1.ProjectsService.ReorderViews:input_type -> projects.v1.ReorderViewsRequest
+	96,  // 156: projects.v1.ProjectsService.GetViewCatalog:input_type -> projects.v1.GetViewCatalogRequest
+	110, // 157: projects.v1.ProjectsService.ListActivities:input_type -> projects.v1.ListActivitiesRequest
+	98,  // 158: projects.v1.ProjectsService.CreateSprint:input_type -> projects.v1.CreateSprintRequest
+	99,  // 159: projects.v1.ProjectsService.UpdateSprint:input_type -> projects.v1.UpdateSprintRequest
+	100, // 160: projects.v1.ProjectsService.StartSprint:input_type -> projects.v1.StartSprintRequest
+	101, // 161: projects.v1.ProjectsService.CompleteSprint:input_type -> projects.v1.CompleteSprintRequest
+	102, // 162: projects.v1.ProjectsService.DeleteSprint:input_type -> projects.v1.DeleteSprintRequest
+	103, // 163: projects.v1.ProjectsService.ListSprints:input_type -> projects.v1.ListSprintsRequest
+	112, // 164: projects.v1.ProjectsService.ToggleTaskWatcher:input_type -> projects.v1.ToggleTaskWatcherRequest
+	114, // 165: projects.v1.ProjectsService.ListTaskWatchers:input_type -> projects.v1.ListTaskWatchersRequest
+	116, // 166: projects.v1.ProjectsService.BulkCheckTaskWatchers:input_type -> projects.v1.BulkCheckTaskWatchersRequest
+	130, // 167: projects.v1.ProjectsService.CreateWorklog:input_type -> projects.v1.CreateWorklogRequest
+	131, // 168: projects.v1.ProjectsService.UpdateWorklog:input_type -> projects.v1.UpdateWorklogRequest
+	132, // 169: projects.v1.ProjectsService.DeleteWorklog:input_type -> projects.v1.DeleteWorklogRequest
+	133, // 170: projects.v1.ProjectsService.ListTaskWorklogs:input_type -> projects.v1.ListTaskWorklogsRequest
+	134, // 171: projects.v1.ProjectsService.ListUserWorklogs:input_type -> projects.v1.ListUserWorklogsRequest
+	135, // 172: projects.v1.ProjectsService.StartTimer:input_type -> projects.v1.StartTimerRequest
+	136, // 173: projects.v1.ProjectsService.PauseTimer:input_type -> projects.v1.PauseTimerRequest
+	137, // 174: projects.v1.ProjectsService.ResumeTimer:input_type -> projects.v1.ResumeTimerRequest
+	138, // 175: projects.v1.ProjectsService.StopTimer:input_type -> projects.v1.StopTimerRequest
+	139, // 176: projects.v1.ProjectsService.GetActiveTimer:input_type -> projects.v1.GetActiveTimerRequest
+	140, // 177: projects.v1.ProjectsService.GetTimePolicy:input_type -> projects.v1.GetTimePolicyRequest
+	141, // 178: projects.v1.ProjectsService.UpdateTimePolicy:input_type -> projects.v1.UpdateTimePolicyRequest
+	142, // 179: projects.v1.ProjectsService.AggregateWorklogs:input_type -> projects.v1.AggregateWorklogsRequest
+	143, // 180: projects.v1.ProjectsService.GetTimesheet:input_type -> projects.v1.GetTimesheetRequest
+	144, // 181: projects.v1.ProjectsService.SubmitTimesheet:input_type -> projects.v1.SubmitTimesheetRequest
+	145, // 182: projects.v1.ProjectsService.RecallTimesheet:input_type -> projects.v1.RecallTimesheetRequest
+	146, // 183: projects.v1.ProjectsService.ListReviewTimesheets:input_type -> projects.v1.ListReviewTimesheetsRequest
+	147, // 184: projects.v1.ProjectsService.ApproveTimesheet:input_type -> projects.v1.ApproveTimesheetRequest
+	148, // 185: projects.v1.ProjectsService.RejectTimesheet:input_type -> projects.v1.RejectTimesheetRequest
+	149, // 186: projects.v1.ProjectsService.GrantGrace:input_type -> projects.v1.GrantGraceRequest
+	150, // 187: projects.v1.ProjectsService.ClosePeriod:input_type -> projects.v1.ClosePeriodRequest
+	151, // 188: projects.v1.ProjectsService.ReopenPeriod:input_type -> projects.v1.ReopenPeriodRequest
+	152, // 189: projects.v1.ProjectsService.ListPeriods:input_type -> projects.v1.ListPeriodsRequest
+	153, // 190: projects.v1.ProjectsService.CreateInternalTimeProject:input_type -> projects.v1.CreateInternalTimeProjectRequest
+	154, // 191: projects.v1.ProjectsService.GetSprintCapacity:input_type -> projects.v1.GetSprintCapacityRequest
+	155, // 192: projects.v1.ProjectsService.GetTaskMetrics:input_type -> projects.v1.GetTaskMetricsRequest
+	46,  // 193: projects.v1.ProjectsService.CreateProject:output_type -> projects.v1.CreateProjectResponse
+	47,  // 194: projects.v1.ProjectsService.GetProject:output_type -> projects.v1.GetProjectResponse
+	48,  // 195: projects.v1.ProjectsService.UpdateProject:output_type -> projects.v1.UpdateProjectResponse
+	49,  // 196: projects.v1.ProjectsService.DeleteProject:output_type -> projects.v1.DeleteProjectResponse
+	50,  // 197: projects.v1.ProjectsService.ListProjects:output_type -> projects.v1.ListProjectsResponse
+	65,  // 198: projects.v1.ProjectsService.CreateTask:output_type -> projects.v1.CreateTaskResponse
+	66,  // 199: projects.v1.ProjectsService.GetTask:output_type -> projects.v1.GetTaskResponse
+	67,  // 200: projects.v1.ProjectsService.UpdateTask:output_type -> projects.v1.UpdateTaskResponse
+	69,  // 201: projects.v1.ProjectsService.DeleteTask:output_type -> projects.v1.DeleteTaskResponse
+	72,  // 202: projects.v1.ProjectsService.ListTasks:output_type -> projects.v1.ListTasksResponse
+	73,  // 203: projects.v1.ProjectsService.SyncProjectTasks:output_type -> projects.v1.SyncProjectTasksResponse
+	68,  // 204: projects.v1.ProjectsService.MoveTask:output_type -> projects.v1.MoveTaskResponse
+	71,  // 205: projects.v1.ProjectsService.BulkUpdateTasks:output_type -> projects.v1.BulkUpdateTasksResponse
+	70,  // 206: projects.v1.ProjectsService.DeleteTasks:output_type -> projects.v1.DeleteTasksResponse
+	64,  // 207: projects.v1.ProjectsService.ExportTasks:output_type -> projects.v1.ExportTasksResponse
+	77,  // 208: projects.v1.ProjectsService.CreateField:output_type -> projects.v1.CreateFieldResponse
+	78,  // 209: projects.v1.ProjectsService.UpdateField:output_type -> projects.v1.UpdateFieldResponse
+	79,  // 210: projects.v1.ProjectsService.DeleteField:output_type -> projects.v1.DeleteFieldResponse
+	81,  // 211: projects.v1.ProjectsService.ReorderFields:output_type -> projects.v1.ReorderFieldsResponse
+	83,  // 212: projects.v1.ProjectsService.DeleteStatus:output_type -> projects.v1.DeleteStatusResponse
+	87,  // 213: projects.v1.ProjectsService.CreateView:output_type -> projects.v1.CreateViewResponse
+	88,  // 214: projects.v1.ProjectsService.UpdateView:output_type -> projects.v1.UpdateViewResponse
+	89,  // 215: projects.v1.ProjectsService.DeleteView:output_type -> projects.v1.DeleteViewResponse
+	91,  // 216: projects.v1.ProjectsService.ReorderViews:output_type -> projects.v1.ReorderViewsResponse
+	97,  // 217: projects.v1.ProjectsService.GetViewCatalog:output_type -> projects.v1.GetViewCatalogResponse
+	111, // 218: projects.v1.ProjectsService.ListActivities:output_type -> projects.v1.ListActivitiesResponse
+	104, // 219: projects.v1.ProjectsService.CreateSprint:output_type -> projects.v1.CreateSprintResponse
+	105, // 220: projects.v1.ProjectsService.UpdateSprint:output_type -> projects.v1.UpdateSprintResponse
+	106, // 221: projects.v1.ProjectsService.StartSprint:output_type -> projects.v1.StartSprintResponse
+	107, // 222: projects.v1.ProjectsService.CompleteSprint:output_type -> projects.v1.CompleteSprintResponse
+	108, // 223: projects.v1.ProjectsService.DeleteSprint:output_type -> projects.v1.DeleteSprintResponse
+	109, // 224: projects.v1.ProjectsService.ListSprints:output_type -> projects.v1.ListSprintsResponse
+	113, // 225: projects.v1.ProjectsService.ToggleTaskWatcher:output_type -> projects.v1.ToggleTaskWatcherResponse
+	115, // 226: projects.v1.ProjectsService.ListTaskWatchers:output_type -> projects.v1.ListTaskWatchersResponse
+	117, // 227: projects.v1.ProjectsService.BulkCheckTaskWatchers:output_type -> projects.v1.BulkCheckTaskWatchersResponse
+	156, // 228: projects.v1.ProjectsService.CreateWorklog:output_type -> projects.v1.CreateWorklogResponse
+	157, // 229: projects.v1.ProjectsService.UpdateWorklog:output_type -> projects.v1.UpdateWorklogResponse
+	158, // 230: projects.v1.ProjectsService.DeleteWorklog:output_type -> projects.v1.DeleteWorklogResponse
+	159, // 231: projects.v1.ProjectsService.ListTaskWorklogs:output_type -> projects.v1.ListTaskWorklogsResponse
+	160, // 232: projects.v1.ProjectsService.ListUserWorklogs:output_type -> projects.v1.ListUserWorklogsResponse
+	161, // 233: projects.v1.ProjectsService.StartTimer:output_type -> projects.v1.StartTimerResponse
+	162, // 234: projects.v1.ProjectsService.PauseTimer:output_type -> projects.v1.PauseTimerResponse
+	163, // 235: projects.v1.ProjectsService.ResumeTimer:output_type -> projects.v1.ResumeTimerResponse
+	164, // 236: projects.v1.ProjectsService.StopTimer:output_type -> projects.v1.StopTimerResponse
+	165, // 237: projects.v1.ProjectsService.GetActiveTimer:output_type -> projects.v1.GetActiveTimerResponse
+	166, // 238: projects.v1.ProjectsService.GetTimePolicy:output_type -> projects.v1.GetTimePolicyResponse
+	167, // 239: projects.v1.ProjectsService.UpdateTimePolicy:output_type -> projects.v1.UpdateTimePolicyResponse
+	168, // 240: projects.v1.ProjectsService.AggregateWorklogs:output_type -> projects.v1.AggregateWorklogsResponse
+	169, // 241: projects.v1.ProjectsService.GetTimesheet:output_type -> projects.v1.GetTimesheetResponse
+	170, // 242: projects.v1.ProjectsService.SubmitTimesheet:output_type -> projects.v1.SubmitTimesheetResponse
+	171, // 243: projects.v1.ProjectsService.RecallTimesheet:output_type -> projects.v1.RecallTimesheetResponse
+	172, // 244: projects.v1.ProjectsService.ListReviewTimesheets:output_type -> projects.v1.ListReviewTimesheetsResponse
+	173, // 245: projects.v1.ProjectsService.ApproveTimesheet:output_type -> projects.v1.ApproveTimesheetResponse
+	174, // 246: projects.v1.ProjectsService.RejectTimesheet:output_type -> projects.v1.RejectTimesheetResponse
+	175, // 247: projects.v1.ProjectsService.GrantGrace:output_type -> projects.v1.GrantGraceResponse
+	176, // 248: projects.v1.ProjectsService.ClosePeriod:output_type -> projects.v1.ClosePeriodResponse
+	177, // 249: projects.v1.ProjectsService.ReopenPeriod:output_type -> projects.v1.ReopenPeriodResponse
+	178, // 250: projects.v1.ProjectsService.ListPeriods:output_type -> projects.v1.ListPeriodsResponse
+	179, // 251: projects.v1.ProjectsService.CreateInternalTimeProject:output_type -> projects.v1.CreateInternalTimeProjectResponse
+	180, // 252: projects.v1.ProjectsService.GetSprintCapacity:output_type -> projects.v1.GetSprintCapacityResponse
+	181, // 253: projects.v1.ProjectsService.GetTaskMetrics:output_type -> projects.v1.GetTaskMetricsResponse
+	193, // [193:254] is the sub-list for method output_type
+	132, // [132:193] is the sub-list for method input_type
 	132, // [132:132] is the sub-list for extension type_name
 	132, // [132:132] is the sub-list for extension extendee
 	0,   // [0:132] is the sub-list for field type_name
@@ -9402,26 +9754,28 @@ func file_projects_v1_projects_proto_init() {
 	file_projects_v1_projects_proto_msgTypes[40].OneofWrappers = []any{}
 	file_projects_v1_projects_proto_msgTypes[45].OneofWrappers = []any{}
 	file_projects_v1_projects_proto_msgTypes[48].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[49].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[51].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[50].OneofWrappers = []any{}
 	file_projects_v1_projects_proto_msgTypes[52].OneofWrappers = []any{}
 	file_projects_v1_projects_proto_msgTypes[53].OneofWrappers = []any{}
 	file_projects_v1_projects_proto_msgTypes[54].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[55].OneofWrappers = []any{}
 	file_projects_v1_projects_proto_msgTypes[59].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[60].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[68].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[81].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[82].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[83].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[61].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[62].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[69].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[72].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[85].OneofWrappers = []any{}
 	file_projects_v1_projects_proto_msgTypes[86].OneofWrappers = []any{}
-	file_projects_v1_projects_proto_msgTypes[93].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[87].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[90].OneofWrappers = []any{}
+	file_projects_v1_projects_proto_msgTypes[97].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_projects_v1_projects_proto_rawDesc), len(file_projects_v1_projects_proto_rawDesc)),
 			NumEnums:      13,
-			NumMessages:   107,
+			NumMessages:   111,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

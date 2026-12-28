@@ -14,6 +14,8 @@ import { cn } from "@/shared/utils/cn";
 import { formatDateShort } from "@/shared/utils/dateFormatting";
 import { SubjectAvatarStack } from "@/components/subject";
 import { selectCurrentProject, selectTasksMap } from "@/features/projects/store/projectsSlice";
+import { TasksPending } from "@/features/projects/components/TaskLoadStatus";
+import { useTasksComplete } from "@/features/projects/hooks/useTasksComplete";
 import { useFilteredTasks } from "@/features/projects/hooks/useTasks";
 import {
   selectTask,
@@ -418,9 +420,11 @@ export function DependencyGraphView() {
   }, [currentProject?.fieldDefinitions]);
 
   const allTasks = useAppSelector(selectTasksMap);
+  const tasksComplete = useTasksComplete();
   const layout = useMemo(
-    () => buildGraphLayout(tasks, sprints, (id) => allTasks[id]),
-    [tasks, sprints, allTasks],
+    // Every task moves the whole graph and its critical path, so it is laid out once they are in.
+    () => (tasksComplete ? buildGraphLayout(tasks, sprints, (id) => allTasks[id]) : null),
+    [tasks, sprints, allTasks, tasksComplete],
   );
 
   // Critical path toggle
@@ -603,6 +607,7 @@ export function DependencyGraphView() {
 
   // Empty state
   if (!layout) {
+    if (!tasksComplete) return <TasksPending projectId={projectId ?? ""} />;
     return (
       <div className="h-full flex flex-col items-center justify-center p-8">
         <ShareNetwork size={48} weight="duotone" className="text-muted-foreground mb-4" />

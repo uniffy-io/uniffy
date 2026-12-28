@@ -9,6 +9,7 @@ from sqlalchemy import Column, DateTime, Index, Integer, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
+from uniffy.core.models.xid import Xid8
 from uniffy.core.types import generate_id
 
 
@@ -53,6 +54,7 @@ class Task(SQLModel, table=True):
                 "completed_at IS NULL AND is_deleted = false AND due_date IS NOT NULL"
             ),
         ),
+        Index("ix_projects_tasks_project_change", "project_id", "change_xid", "id"),
     )
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)
@@ -90,6 +92,12 @@ class Task(SQLModel, table=True):
         sa_column=Column(DateTime(timezone=True), onupdate=lambda: datetime.now(UTC)),
     )
     deleted_at: datetime | None = Field(default=None, sa_column=Column(DateTime(timezone=True)))
+    # The transaction that last changed what a client shows for the task, tags included. Triggers
+    # set it on every write path, so application code never does.
+    change_xid: int | None = Field(
+        default=None,
+        sa_column=Column(Xid8, nullable=False, server_default=text("pg_current_xact_id()")),
+    )
 
     @property
     def urn(self) -> str:

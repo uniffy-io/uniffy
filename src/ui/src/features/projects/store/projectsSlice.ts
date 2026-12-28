@@ -1,16 +1,44 @@
-import { createSlice, createSelector, type PayloadAction } from "@reduxjs/toolkit";
+import {
+  createSlice,
+  createSelector,
+  isPending,
+  isRejected,
+  type PayloadAction,
+} from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store";
 import { ViewVisibility } from "@uniffy/proto/projects/v1/projects_pb";
 import type { Project, Task } from "../types/project";
 import type { FieldDefinition } from "../types/fields";
 import type { ViewCatalog, ViewConfig } from "../types/views";
-import type { TaskActivity } from "../types/activity";
+import {
+  changeTaskRows,
+  closeRequest,
+  dropProjectTasks,
+  dropTask,
+  heldTask,
+  initialTaskRows,
+  keepProjects,
+  mergeTaskPages,
+  openRequest,
+  openTaskSet,
+  patchServerRow,
+  sendEdits,
+  settleEdits,
+  showEdit,
+  takeServerRows,
+  taskRecordKey,
+  taskSetKey,
+  type ProjectTaskSet,
+  type TaskRowState,
+  type TaskSetPages,
+} from "@/features/projects/store/taskRows";
+import { buildTaskHierarchyIndex } from "@/features/projects/utils/filterTasks";
 import { isCompletedStatus, statusOptionsOf } from "@/features/projects/utils/statusSemantics";
 import type { LoadingState, ErrorState } from "../types/ui";
 import {
   fetchProjects,
   fetchProject,
-  fetchProjectTasks,
+  fetchOpenTasks,
   searchProjectTasks,
   fetchTask,
   createProject,
@@ -24,6 +52,7 @@ import {
   createFieldThunk,
   updateFieldThunk,
   deleteFieldThunk,
+  deleteStatusThunk,
   reorderFieldsThunk,
   createViewThunk,
   updateViewThunk,
@@ -33,17 +62,9 @@ import {
   fetchActivities,
 } from "./projectsThunks";
 
-/**
- * A live editing session owns the description until the server render lands, so a
- * server row from an unrelated write must not roll the text back in the meantime.
- */
-function acceptServerTask(state: ProjectsState, task: Task, descriptionRequested = false): void {
-  const superseded = state.liveDescriptionIds[task.id];
-  const live = state.tasks[task.id]?.description;
-  const preserve =
-    !descriptionRequested && superseded?.includes(task.description) && live !== task.description;
-  if (!preserve) delete state.liveDescriptionIds[task.id];
-  state.tasks[task.id] = preserve ? { ...task, description: live ?? "" } : task;
+/** Until the project list is known, a task may still belong to it; after, it was lost meanwhile. */
+function mayHold(state: ProjectsState, projectId: string): boolean {
+  return !state.projectsListed || Boolean(state.projects[projectId]);
 }
 
 /** Shared views first, each group in its stored order: the order the server lists them in. */
@@ -64,13 +85,22 @@ function compareFields(a: FieldDefinition, b: FieldDefinition): number {
   );
 }
 
-export interface ProjectsState {
+/** Every task a write answers with: its own, the parent it completed, the next one of a series. */
+function writtenRows(written: { task: Task; updatedParent?: Task; spawnedTask?: Task }): Task[] {
+  return [written.task, written.updatedParent, written.spawnedTask].filter(
+    (task) => task !== undefined,
+  );
+}
+
+function replaceField(state: ProjectsState, field: FieldDefinition): void {
+  const fields = state.projects[field.projectId]?.fieldDefinitions;
+  const index = fields?.findIndex((held) => held.id === field.id) ?? -1;
+  if (fields && index !== -1) fields[index] = field;
+}
+
+export interface ProjectsState extends TaskRowState {
   projects: Record<string, Project>;
-  tasks: Record<string, Task>;
   currentProjectId: string | null;
-  activities: Record<string, TaskActivity[]>;
-  /** Projects whose task list was fetched this session; single-task reads do not count. */
-  taskListLoadedIds: Record<string, true>;
   /** The project list has loaded this session, so a project missing from it is one the user cannot open. */
   projectsListed: boolean;
   /** What views may filter, sort and group by; loaded once per session. */
@@ -78,34 +108,23 @@ export interface ProjectsState {
   viewCatalogLoading: boolean;
   loading: LoadingState;
   errors: ErrorState;
-  /** Snapshot for reverting failed optimistic task updates. */
-  _pendingTaskSnapshot?: Task;
-  /** Snapshots of parents whose subtask counts were optimistically adjusted. */
-  _pendingParentSnapshots?: Record<string, Task>;
-  /** Tasks whose description a live editing session wrote; server rows keep the local text until a refetch. */
-  liveDescriptionIds: Record<string, string[]>;
 }
 
 const initialState: ProjectsState = {
+  ...initialTaskRows,
   projects: {},
-  tasks: {},
   currentProjectId: null,
-  activities: {},
-  taskListLoadedIds: {},
   projectsListed: false,
-  liveDescriptionIds: {},
   viewCatalog: null,
   viewCatalogLoading: false,
   loading: {
     projects: false,
-    tasks: false,
     creating: false,
     updating: null,
     deleting: null,
   },
   errors: {
     projects: null,
-    tasks: null,
     general: null,
   },
 };
@@ -119,87 +138,81 @@ export const projectsSlice = createSlice({
     },
 
     clearErrors: (state) => {
-      state.errors = { projects: null, tasks: null, general: null };
+      state.errors = { projects: null, general: null };
     },
 
+    /** The edit stays on the task until the update or move dispatched right after it is answered. */
     optimisticUpdateTask: (state, action: PayloadAction<Partial<Task> & { id: string }>) => {
-      const { id, ...updates } = action.payload;
-      const task = state.tasks[id];
-      if (task) {
-        state._pendingTaskSnapshot = { ...task };
-        state._pendingParentSnapshots = {};
-        if (updates.status && updates.status !== task.status) {
-          // Mirrors the server: completion follows the status semantic, and completedAt moves
-          // only when the status crosses into or out of the completed stage.
-          const options = statusOptionsOf(state.projects[task.projectId]?.fieldDefinitions);
-          const wasDone = isCompletedStatus(options, task.status);
-          const nowDone = isCompletedStatus(options, updates.status);
-          if (wasDone !== nowDone && !("completedAt" in updates)) {
-            updates.completedAt = nowDone ? new Date().toISOString() : null;
-          }
-          if (wasDone !== nowDone && task.parentId && state.tasks[task.parentId]) {
-            const parent = state.tasks[task.parentId];
-            state._pendingParentSnapshots[parent.id] = { ...parent };
-            parent.subtaskCompleted = nowDone
-              ? parent.subtaskCompleted + 1
-              : Math.max(0, parent.subtaskCompleted - 1);
-          }
-        }
-        if ("parentId" in updates && updates.parentId !== task.parentId) {
-          const wasDone = !!task.completedAt;
-          if (task.parentId && state.tasks[task.parentId]) {
-            const oldParent = state.tasks[task.parentId];
-            if (!state._pendingParentSnapshots[oldParent.id]) {
-              state._pendingParentSnapshots[oldParent.id] = { ...oldParent };
-            }
-            oldParent.subtaskTotal = Math.max(0, oldParent.subtaskTotal - 1);
-            if (wasDone) {
-              oldParent.subtaskCompleted = Math.max(0, oldParent.subtaskCompleted - 1);
-            }
-          }
-          if (updates.parentId && state.tasks[updates.parentId]) {
-            const newParent = state.tasks[updates.parentId];
-            if (!state._pendingParentSnapshots[newParent.id]) {
-              state._pendingParentSnapshots[newParent.id] = { ...newParent };
-            }
-            newParent.subtaskTotal = newParent.subtaskTotal + 1;
-            if (wasDone) {
-              newParent.subtaskCompleted = newParent.subtaskCompleted + 1;
-            }
-          }
-        }
-        if (updates.fieldValues) {
-          updates.fieldValues = { ...task.fieldValues, ...updates.fieldValues };
-        }
-        state.tasks[id] = { ...task, ...updates };
-      }
-    },
-
-    /** Description persisted by the realtime session; no RPC and no rollback snapshot follow. */
-    applyLiveDescription: (state, action: PayloadAction<{ id: string; description: string }>) => {
-      const task = state.tasks[action.payload.id];
+      const { id, ...changes } = action.payload;
+      const task = heldTask(state, id);
       if (!task) return;
-      const superseded = state.liveDescriptionIds[task.id] ?? [];
-      if (!superseded.includes(task.description)) superseded.push(task.description);
-      state.liveDescriptionIds[task.id] = superseded;
-      task.description = action.payload.description;
+      if (changes.status && changes.status !== task.status && !("completedAt" in changes)) {
+        // Mirrors the server: completion follows the status semantic, and completedAt moves
+        // only when the status crosses into or out of the completed stage.
+        const options = statusOptionsOf(state.projects[task.projectId]?.fieldDefinitions);
+        const nowDone = isCompletedStatus(options, changes.status);
+        if (isCompletedStatus(options, task.status) !== nowDone) {
+          changes.completedAt = nowDone ? new Date().toISOString() : null;
+        }
+      }
+      return changeTaskRows(state, (rows) => showEdit(rows, id, changes));
     },
 
-    /** The server's rollup after a worklog write; confirmed, so no snapshot is taken. */
+    /** Description persisted by the realtime session; no RPC follows. */
+    applyLiveDescription: (state, action: PayloadAction<{ id: string; description: string }>) => {
+      const { id, description } = action.payload;
+      const task = heldTask(state, id);
+      if (!task) return;
+      const superseded = (state.liveDescriptionIds[taskRecordKey(id)] ??= []);
+      if (!superseded.includes(task.description)) superseded.push(task.description);
+      patchServerRow(state, id, { description });
+    },
+
+    /** The server's rollup after a worklog write. */
     applyTaskTimeSpent: (
       state,
       action: PayloadAction<{ id: string; timeSpentMinutes: number | null }>,
     ) => {
-      const task = state.tasks[action.payload.id];
-      if (task) task.timeSpentMinutes = action.payload.timeSpentMinutes;
+      const { id, timeSpentMinutes } = action.payload;
+      patchServerRow(state, id, { timeSpentMinutes });
     },
 
-    bulkUpdateTasks: (state, action: PayloadAction<{ ids: string[]; changes: Partial<Task> }>) => {
-      action.payload.ids.forEach((id) => {
-        if (state.tasks[id]) {
-          state.tasks[id] = { ...state.tasks[id], ...action.payload.changes };
-        }
-      });
+    /** A project starts loading, from its stored copy when there is one. */
+    taskSetOpened: (
+      state,
+      action: PayloadAction<{
+        projectId: string;
+        stored: { tasks: Task[]; cursor: string; complete: boolean } | null;
+      }>,
+    ) => {
+      const { projectId, stored } = action.payload;
+      return changeTaskRows(state, (rows) => openTaskSet(rows, projectId, stored));
+    },
+
+    taskPagesRequested: (state, action: PayloadAction<{ requestId: string }>) => {
+      openRequest(state, action.payload.requestId);
+    },
+
+    taskPageReceived: (state, action: PayloadAction<{ projectId: string; received: number }>) => {
+      const set = state.taskSets[taskSetKey(action.payload.projectId)];
+      if (set) set.received = action.payload.received;
+    },
+
+    taskPagesMerged: (state, action: PayloadAction<TaskSetPages & { projectId: string }>) => {
+      const { projectId, ...pages } = action.payload;
+      return changeTaskRows(state, (rows) => mergeTaskPages(rows, projectId, pages));
+    },
+
+    taskSyncFailed: (state, action: PayloadAction<{ projectId: string; requestId: string }>) => {
+      const { projectId, requestId } = action.payload;
+      closeRequest(state, requestId);
+      const set = state.taskSets[taskSetKey(projectId)];
+      if (set) set.failed = true;
+    },
+
+    /** Access to the project ended. */
+    projectTasksDropped: (state, action: PayloadAction<string>) => {
+      dropProjectTasks(state, action.payload);
     },
 
     addFieldDefinition: (
@@ -260,18 +273,9 @@ export const projectsSlice = createSlice({
           },
           {} as Record<string, Project>,
         );
-        for (const [id, task] of Object.entries(state.tasks)) {
-          if (!state.projects[task.projectId]) {
-            delete state.tasks[id];
-            delete state.activities[id];
-          }
-        }
+        keepProjects(state, (projectId) => Boolean(state.projects[projectId]));
         if (!state.currentProjectId || !state.projects[state.currentProjectId]) {
           state.currentProjectId = action.payload[0]?.id ?? null;
-        }
-        if (state._pendingTaskSnapshot && !state.projects[state._pendingTaskSnapshot.projectId]) {
-          delete state._pendingTaskSnapshot;
-          delete state._pendingParentSnapshots;
         }
       })
       .addCase(fetchProjects.rejected, (state, action) => {
@@ -288,36 +292,18 @@ export const projectsSlice = createSlice({
 
     builder
       .addCase(fetchTask.fulfilled, (state, action) => {
-        if (action.payload) acceptServerTask(state, action.payload);
-      })
-      .addCase(fetchProjectTasks.pending, (state) => {
-        state.loading.tasks = true;
-        state.errors.tasks = null;
-      })
-      .addCase(fetchProjectTasks.fulfilled, (state, action) => {
-        state.loading.tasks = false;
-        // A task list that lands before the project list is kept; the project list prunes
-        // tasks of projects it leaves out. Once that list is known, a project missing from it
-        // was lost to the user while its tasks were in flight, and they stay dropped.
-        action.payload.forEach((task) => {
-          if (!state.projects[task.projectId] && state.projectsListed) return;
-          acceptServerTask(state, task);
-        });
-        const { arg } = action.meta;
-        state.taskListLoadedIds[typeof arg === "string" ? arg : arg.projectId] = true;
+        const raced = closeRequest(state, action.meta.requestId);
+        if (action.payload) takeServerRows(state, [action.payload], { raced });
       })
       .addCase(searchProjectTasks.fulfilled, (state, action) => {
-        action.payload.forEach((task) => {
-          if (!state.projects[task.projectId] && state.projectsListed) return;
-          acceptServerTask(state, task);
-        });
+        const raced = closeRequest(state, action.meta.requestId);
+        if (mayHold(state, action.meta.arg.projectId)) {
+          takeServerRows(state, action.payload, { raced });
+        }
       })
-      .addCase(fetchProjectTasks.rejected, (state, action) => {
-        // A superseded load settles after its replacement started; its outcome is not this state's.
-        if (action.meta.aborted) return;
-        state.loading.tasks = false;
-        state.errors.tasks =
-          (action.payload as string) || action.error.message || "Failed to fetch tasks";
+      .addCase(fetchOpenTasks.fulfilled, (state, action) => {
+        const raced = closeRequest(state, action.meta.requestId);
+        if (mayHold(state, action.meta.arg)) takeServerRows(state, action.payload, { raced });
       });
 
     builder
@@ -356,16 +342,11 @@ export const projectsSlice = createSlice({
       .addCase(deleteProject.fulfilled, (state, action) => {
         state.loading.deleting = null;
         delete state.projects[action.meta.arg];
-        delete state.taskListLoadedIds[action.meta.arg];
+        dropProjectTasks(state, action.meta.arg);
         if (state.currentProjectId === action.meta.arg) {
           const remaining = Object.keys(state.projects);
           state.currentProjectId = remaining.length > 0 ? remaining[0] : null;
         }
-        Object.keys(state.tasks).forEach((taskId) => {
-          if (state.tasks[taskId].projectId === action.meta.arg) {
-            delete state.tasks[taskId];
-          }
-        });
       })
       .addCase(deleteProject.rejected, (state, action) => {
         state.loading.deleting = null;
@@ -379,11 +360,8 @@ export const projectsSlice = createSlice({
       })
       .addCase(createTask.fulfilled, (state, action) => {
         state.loading.creating = false;
-        const { task, updatedParent } = action.payload;
-        state.tasks[task.id] = task;
-        if (updatedParent) {
-          state.tasks[updatedParent.id] = updatedParent;
-        }
+        const raced = closeRequest(state, action.meta.requestId);
+        takeServerRows(state, writtenRows(action.payload), { raced });
       })
       .addCase(createTask.rejected, (state, action) => {
         state.loading.creating = false;
@@ -394,64 +372,42 @@ export const projectsSlice = createSlice({
     builder
       .addCase(updateTask.pending, (state, action) => {
         state.loading.updating = action.meta.arg.id;
+        sendEdits(state, action.meta.arg.id, action.meta.requestId);
       })
       .addCase(updateTask.fulfilled, (state, action) => {
-        state.loading.updating = null;
-        const { task, updatedParent, spawnedTask } = action.payload;
-        acceptServerTask(state, task, action.meta.arg.description !== undefined);
-        if (updatedParent) {
-          acceptServerTask(state, updatedParent);
-        }
-        if (spawnedTask) {
-          state.tasks[spawnedTask.id] = spawnedTask;
-        }
-        state._pendingTaskSnapshot = undefined;
-        state._pendingParentSnapshots = undefined;
+        const { id, description } = action.meta.arg;
+        const next = changeTaskRows(state, (rows) => {
+          const raced = closeRequest(rows, action.meta.requestId);
+          settleEdits(rows, id, action.meta.requestId);
+          takeServerRows(rows, writtenRows(action.payload), {
+            raced,
+            describedTaskId: description === undefined ? undefined : id,
+          });
+        });
+        return { ...next, loading: { ...next.loading, updating: null } };
       })
       .addCase(updateTask.rejected, (state, action) => {
         state.loading.updating = null;
         state.errors.general =
           (action.payload as string) || action.error.message || "Failed to update task";
-        if (state._pendingTaskSnapshot) {
-          const snapshot = state._pendingTaskSnapshot;
-          state.tasks[snapshot.id] = snapshot;
-          state._pendingTaskSnapshot = undefined;
-        }
-        if (state._pendingParentSnapshots) {
-          for (const snapshot of Object.values(state._pendingParentSnapshots)) {
-            state.tasks[snapshot.id] = snapshot;
-          }
-          state._pendingParentSnapshots = undefined;
-        }
+        settleEdits(state, action.meta.arg.id, action.meta.requestId);
       });
 
     builder
-      .addCase(moveTask.fulfilled, (state, action) => {
-        const { task, updatedParent, spawnedTask } = action.payload;
-        acceptServerTask(state, task);
-        if (updatedParent) {
-          acceptServerTask(state, updatedParent);
-        }
-        if (spawnedTask) {
-          state.tasks[spawnedTask.id] = spawnedTask;
-        }
-        state._pendingTaskSnapshot = undefined;
-        state._pendingParentSnapshots = undefined;
+      .addCase(moveTask.pending, (state, action) => {
+        sendEdits(state, action.meta.arg.id, action.meta.requestId);
       })
+      .addCase(moveTask.fulfilled, (state, action) =>
+        changeTaskRows(state, (rows) => {
+          const raced = closeRequest(rows, action.meta.requestId);
+          settleEdits(rows, action.meta.arg.id, action.meta.requestId);
+          takeServerRows(rows, writtenRows(action.payload), { raced });
+        }),
+      )
       .addCase(moveTask.rejected, (state, action) => {
         state.errors.general =
           (action.payload as string) || action.error.message || "Failed to move task";
-        if (state._pendingTaskSnapshot) {
-          const snapshot = state._pendingTaskSnapshot;
-          state.tasks[snapshot.id] = snapshot;
-          state._pendingTaskSnapshot = undefined;
-        }
-        if (state._pendingParentSnapshots) {
-          for (const snapshot of Object.values(state._pendingParentSnapshots)) {
-            state.tasks[snapshot.id] = snapshot;
-          }
-          state._pendingParentSnapshots = undefined;
-        }
+        settleEdits(state, action.meta.arg.id, action.meta.requestId);
       });
 
     builder
@@ -460,16 +416,7 @@ export const projectsSlice = createSlice({
       })
       .addCase(deleteTask.fulfilled, (state, action) => {
         state.loading.deleting = null;
-        const taskId = action.meta.arg;
-        const task = state.tasks[taskId];
-        if (task?.parentId && state.tasks[task.parentId]) {
-          const parent = state.tasks[task.parentId];
-          parent.subtaskTotal = Math.max(0, parent.subtaskTotal - 1);
-          if (task.completedAt) {
-            parent.subtaskCompleted = Math.max(0, parent.subtaskCompleted - 1);
-          }
-        }
-        delete state.tasks[taskId];
+        dropTask(state, action.meta.arg);
       })
       .addCase(deleteTask.rejected, (state, action) => {
         state.loading.deleting = null;
@@ -483,17 +430,7 @@ export const projectsSlice = createSlice({
       })
       .addCase(deleteTasks.fulfilled, (state, action) => {
         state.loading.deleting = null;
-        action.payload.forEach((taskId) => {
-          const task = state.tasks[taskId];
-          if (task?.parentId && state.tasks[task.parentId]) {
-            const parent = state.tasks[task.parentId];
-            parent.subtaskTotal = Math.max(0, parent.subtaskTotal - 1);
-            if (task.completedAt) {
-              parent.subtaskCompleted = Math.max(0, parent.subtaskCompleted - 1);
-            }
-          }
-          delete state.tasks[taskId];
-        });
+        for (const taskId of action.payload) dropTask(state, taskId);
       })
       .addCase(deleteTasks.rejected, (state, action) => {
         state.loading.deleting = null;
@@ -514,16 +451,13 @@ export const projectsSlice = createSlice({
       }
     });
 
-    builder.addCase(updateFieldThunk.fulfilled, (state, action) => {
-      const field = action.payload;
-      const project = state.projects[field.projectId];
-      if (project) {
-        const idx = project.fieldDefinitions.findIndex((f) => f.id === field.id);
-        if (idx !== -1) {
-          project.fieldDefinitions[idx] = field;
-        }
-      }
-    });
+    builder
+      .addCase(updateFieldThunk.fulfilled, (state, action) => {
+        replaceField(state, action.payload);
+      })
+      .addCase(deleteStatusThunk.fulfilled, (state, action) => {
+        replaceField(state, action.payload);
+      });
 
     builder.addCase(reorderFieldsThunk.pending, (state, action) => {
       const { projectId, fieldIds } = action.meta.arg;
@@ -588,14 +522,31 @@ export const projectsSlice = createSlice({
     });
 
     builder.addCase(bulkUpdateTasksThunk.fulfilled, (state, action) => {
-      action.payload.forEach((task) => {
-        acceptServerTask(state, task);
-      });
+      const raced = closeRequest(state, action.meta.requestId);
+      takeServerRows(state, action.payload, { raced });
     });
 
     builder.addCase(fetchActivities.fulfilled, (state, action) => {
-      state.activities[action.payload.taskId] = action.payload.activities;
+      state.activities[taskRecordKey(action.payload.taskId)] = action.payload.activities;
     });
+
+    // Answers that carry task rows can cross each other and the project sync on the wire.
+    const rowRequests = [
+      fetchTask,
+      fetchOpenTasks,
+      searchProjectTasks,
+      createTask,
+      updateTask,
+      moveTask,
+      bulkUpdateTasksThunk,
+    ] as const;
+    builder
+      .addMatcher(isPending(...rowRequests), (state, action) => {
+        openRequest(state, action.meta.requestId);
+      })
+      .addMatcher(isRejected(...rowRequests), (state, action) => {
+        closeRequest(state, action.meta.requestId);
+      });
   },
 });
 
@@ -605,7 +556,12 @@ export const {
   optimisticUpdateTask,
   applyLiveDescription,
   applyTaskTimeSpent,
-  bulkUpdateTasks,
+  taskSetOpened,
+  taskPagesRequested,
+  taskPageReceived,
+  taskPagesMerged,
+  taskSyncFailed,
+  projectTasksDropped,
   addFieldDefinition,
   removeFieldDefinition,
   updateFieldDefinition,
@@ -648,34 +604,59 @@ export const selectSubtasksByParent = createSelector([selectAllTasks], (tasks) =
   return byParent;
 });
 
-export const selectTaskListLoadedIds = (state: RootState) => state.projects.taskListLoadedIds;
+export interface SubtaskProgress {
+  total: number;
+  completed: number;
+}
+
+/** Counted from the held tasks, so it holds only for a project whose set is complete. */
+export const selectSubtaskProgress = createSelector([selectAllTasks], (tasks) => {
+  const byParent = new Map<string, SubtaskProgress>();
+  for (const task of tasks) {
+    if (!task.parentId || task.deletedAt) continue;
+    let progress = byParent.get(task.parentId);
+    if (!progress) byParent.set(task.parentId, (progress = { total: 0, completed: 0 }));
+    progress.total += 1;
+    if (task.completedAt) progress.completed += 1;
+  }
+  return byParent;
+});
+
+/** The synced copy of a project; undefined until its first load begins. */
+export const selectTaskSet =
+  (projectId: string) =>
+  (state: RootState): ProjectTaskSet | undefined =>
+    state.projects.taskSets[taskSetKey(projectId)];
+
+/** Whether every task of the project is held. Until then no count or empty state is final. */
+export const selectTasksComplete =
+  (projectId: string) =>
+  (state: RootState): boolean =>
+    selectTaskSet(projectId)(state)?.complete ?? false;
 
 export const selectTaskById = (id: string) =>
-  createSelector([selectProjectsState], (state) => state.tasks[id]);
+  createSelector([selectProjectsState], (state) => heldTask(state, id));
 
 export const selectSubtasksByParentId = (parentId: string) =>
   createSelector([selectAllTasks], (tasks) => tasks.filter((t) => t.parentId === parentId));
 
-export const selectTasksForProject = (projectId: string) =>
-  createSelector([selectAllTasks], (tasks) => tasks.filter((t) => t.projectId === projectId));
+const selectProjectTasks = createSelector(
+  [selectAllTasks, (_state: RootState, projectId: string) => projectId],
+  (tasks, projectId) => tasks.filter((t) => t.projectId === projectId),
+);
 
-export const selectTasksByStatus = (projectId: string) =>
-  createSelector([selectTasksForProject(projectId)], (tasks) => {
-    return tasks.reduce(
-      (acc, task) => {
-        if (!acc[task.status]) {
-          acc[task.status] = [];
-        }
-        acc[task.status].push(task);
-        acc[task.status].sort((a, b) => a.sortOrder - b.sortOrder);
-        return acc;
-      },
-      {} as Record<string, Task[]>,
-    );
-  });
+const selectProjectHierarchy = createSelector([selectProjectTasks], buildTaskHierarchyIndex);
+
+/** Every reader of a project gets the same array, so what one derives from it holds for all. */
+export const selectTasksForProject = (projectId: string) => (state: RootState) =>
+  selectProjectTasks(state, projectId);
+
+/** Built from the whole project, so ancestry stays right when a filter hides a parent. */
+export const selectTaskHierarchy = (projectId: string) => (state: RootState) =>
+  selectProjectHierarchy(state, projectId);
 
 export const selectActivitiesForTask = (taskId: string) =>
-  createSelector([selectProjectsState], (state) => state.activities[taskId] ?? []);
+  createSelector([selectProjectsState], (state) => state.activities[taskRecordKey(taskId)] ?? []);
 
 export const selectViewCatalog = (state: RootState) => state.projects.viewCatalog;
 

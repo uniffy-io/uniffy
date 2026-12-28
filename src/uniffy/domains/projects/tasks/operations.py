@@ -8,6 +8,7 @@ from uniffy.core.models.projects.task import Task
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.search.indexer import SearchIndexer
 from uniffy.core.storage import ObjectStorage
+from uniffy.domains.projects.changes import one_change_event
 from uniffy.domains.projects.tasks.creation import TaskCreateOperations
 from uniffy.domains.projects.tasks.mutations import TaskMutationOperations
 from uniffy.domains.projects.tasks.reader import TaskReader
@@ -35,15 +36,16 @@ class TaskOperations(TaskReader):
         tag_ids: list[UUID] | None = None,
         **kwargs,
     ) -> Task:
-        return await TaskCreateOperations(self.session, self).create(
-            user_id,
-            organization_id,
-            project_id,
-            title,
-            task_type,
-            tag_ids,
-            **kwargs,
-        )
+        async with one_change_event():
+            return await TaskCreateOperations(self.session, self).create(
+                user_id,
+                organization_id,
+                project_id,
+                title,
+                task_type,
+                tag_ids,
+                **kwargs,
+            )
 
     async def update(
         self,
@@ -52,12 +54,13 @@ class TaskOperations(TaskReader):
         task_id: UUID,
         **kwargs,
     ) -> tuple[Task, Task | None]:
-        return await TaskMutationOperations(self.session, self, self.buffer).update(
-            user_id,
-            organization_id,
-            task_id,
-            **kwargs,
-        )
+        async with one_change_event():
+            return await TaskMutationOperations(self.session, self, self.buffer).update(
+                user_id,
+                organization_id,
+                task_id,
+                **kwargs,
+            )
 
     async def move(
         self,
@@ -83,9 +86,10 @@ class TaskOperations(TaskReader):
         **changes,
     ) -> list[Task]:
         updated: list[Task] = []
-        for task_id in task_ids:
-            task, _ = await self.update(user_id, organization_id, UUID(task_id), **changes)
-            updated.append(task)
+        async with one_change_event():
+            for task_id in task_ids:
+                task, _ = await self.update(user_id, organization_id, UUID(task_id), **changes)
+                updated.append(task)
         return updated
 
     async def delete(
@@ -95,9 +99,10 @@ class TaskOperations(TaskReader):
         task_id: UUID,
         permanent: bool = False,
     ) -> bool:
-        return await TaskMutationOperations(self.session, self, self.buffer).delete(
-            user_id,
-            organization_id,
-            task_id,
-            permanent,
-        )
+        async with one_change_event():
+            return await TaskMutationOperations(self.session, self, self.buffer).delete(
+                user_id,
+                organization_id,
+                task_id,
+                permanent,
+            )

@@ -22,7 +22,7 @@ _LEGACY_SEMANTICS = {
     DefaultTaskStatusId.REVIEW: TaskStatusSemantic.REVIEW,
     DefaultTaskStatusId.COMPLETED: TaskStatusSemantic.COMPLETED,
 }
-_REQUIRED_SEMANTICS = (
+REQUIRED_SEMANTICS = (
     TaskStatusSemantic.TODO,
     TaskStatusSemantic.IN_PROGRESS,
     TaskStatusSemantic.COMPLETED,
@@ -81,7 +81,7 @@ def parse_task_status_semantics(
         else:
             ids[semantic] = option_id
 
-    missing = [semantic.value for semantic in _REQUIRED_SEMANTICS if semantic not in ids]
+    missing = [semantic.value for semantic in REQUIRED_SEMANTICS if semantic not in ids]
     if missing or duplicates:
         details: list[str] = []
         if missing:
