@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Date, Select, and_, case, cast, func, literal, select, true, tuple_
+from sqlalchemy import Date, Select, and_, any_, case, cast, func, literal, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +17,6 @@ from uniffy.core.models.projects.field_definition import (
     SystemProjectFieldId,
     TaskStatusSemantic,
 )
-from uniffy.core.models.projects.project import Project
 from uniffy.core.models.projects.sprint import Sprint, SprintStatus
 from uniffy.core.models.projects.task import Task, TaskType
 from uniffy.domains.projects.metrics.results import (
@@ -27,13 +26,12 @@ from uniffy.domains.projects.metrics.results import (
     DueGroupList,
     HealthSums,
     MetricItem,
-    ProjectRef,
     ProjectStatusCounts,
     SprintSummary,
     TaskList,
     WorkloadEntry,
 )
-from uniffy.domains.projects.metrics.scope import ResolvedScope
+from uniffy.domains.projects.metrics.scope import UUIDS, ResolvedScope
 from uniffy.domains.projects.statuses import parse_task_status_semantics
 
 _JSON_ARRAY = "array"
@@ -41,19 +39,34 @@ _JSON_ARRAY = "array"
 _MAX_BURNDOWN_DAYS = 366
 
 
-def _item(task: Task) -> MetricItem:
+_ITEM_COLUMNS = (
+    Task.id,
+    Task.project_id,
+    Task.number,
+    Task.title,
+    Task.due_date,
+    Task.assignee_ids,
+    Task.status,
+    Task.priority,
+    Task.task_type,
+    Task.updated_at,
+    Task.completed_at,
+)
+
+
+def _item(row: Any) -> MetricItem:
     return MetricItem(
-        task_id=task.id,
-        project_id=task.project_id,
-        number=task.number,
-        title=task.title,
-        due_date=task.due_date,
-        assignee_ids=list(task.assignee_ids or []),
-        status=task.status,
-        priority=task.priority,
-        task_type=task.task_type,
-        updated_at=task.updated_at,
-        completed_at=task.completed_at,
+        task_id=row.id,
+        project_id=row.project_id,
+        number=row.number,
+        title=row.title,
+        due_date=row.due_date,
+        assignee_ids=list(row.assignee_ids or []),
+        status=row.status,
+        priority=row.priority,
+        task_type=row.task_type,
+        updated_at=row.updated_at,
+        completed_at=row.completed_at,
     )
 
 
@@ -86,13 +99,17 @@ class TaskMetricsReader:
         )
 
     async def _task_list(self, condition: Any, order: list[Any], limit: int) -> TaskList:
-        total = (await self.session.execute(self._tasks(func.count()).where(condition))).scalar_one()
-        if total == 0:
-            return TaskList(0, [])
-        rows = await self.session.execute(
-            self._tasks(Task).where(condition).order_by(*order, Task.id).limit(limit)
+        # The window count shares the rows' scan. A separate LIMIT query makes the planner walk an
+        # index in sort order, which reads most of the organization when few tasks match.
+        result = await self.session.execute(
+            self
+            ._tasks(*_ITEM_COLUMNS, func.count().over().label("matching"))
+            .where(condition)
+            .order_by(*order, Task.id)
+            .limit(limit)
         )
-        return TaskList(total, [_item(task) for task in rows.scalars().all()])
+        rows = result.all()
+        return TaskList(rows[0].matching if rows else 0, [_item(row) for row in rows])
 
     async def overdue(self, limit: int) -> TaskList:
         return await self._task_list(
@@ -128,19 +145,19 @@ class TaskMetricsReader:
                 continue
             rows = await self.session.execute(
                 self
-                ._tasks(Task)
+                ._tasks(*_ITEM_COLUMNS)
                 .where(self._open(), condition)
                 .order_by(*order, Task.id)
                 .limit(limit)
             )
-            items.extend(_item(task) for task in rows.scalars().all())
+            items.extend(_item(row) for row in rows.all())
         return DueGroupList(counts, items)
 
     async def recently_updated(self, limit: int) -> TaskList:
         rows = await self.session.execute(
-            self._tasks(Task).order_by(Task.updated_at.desc(), Task.id).limit(limit)
+            self._tasks(*_ITEM_COLUMNS).order_by(Task.updated_at.desc(), Task.id).limit(limit)
         )
-        items = [_item(task) for task in rows.scalars().all()]
+        items = [_item(row) for row in rows.all()]
         return TaskList(len(items), items)
 
     def _blocked(self) -> Any:
@@ -187,16 +204,6 @@ class TaskMetricsReader:
             limit,
         )
 
-    async def project_refs(self, project_ids: set[UUID]) -> list[ProjectRef]:
-        """Names for projects a result references, limited to the projects the scope can read."""
-        readable = list(project_ids & set(self.scope.project_ids))
-        if not readable:
-            return []
-        result = await self.session.execute(
-            select(Project.id, Project.name, Project.slug).where(Project.id.in_(readable))
-        )
-        return [ProjectRef(pid, name, slug) for pid, name, slug in result.all()]
-
     async def _semantics(self, project_ids: list[UUID]) -> dict[UUID, dict[str, TaskStatusSemantic]]:
         """Per project, status option id -> semantic; a project with a broken config maps nothing."""
         if not project_ids:
@@ -218,15 +225,20 @@ class TaskMetricsReader:
 
     async def review_queue(self, limit: int) -> TaskList:
         semantics = await self._semantics(list(self.scope.project_ids))
-        review_pairs = [
-            (project_id, option)
-            for project_id, options in semantics.items()
-            for option, semantic in options.items()
-            if semantic is TaskStatusSemantic.REVIEW
-        ]
-        if not review_pairs:
+        # Projects mostly share option ids, so this is a few hashed lookups, not a pair per project.
+        projects_by_option: dict[str, list[UUID]] = defaultdict(list)
+        for project_id, options in semantics.items():
+            for option, semantic in options.items():
+                if semantic is TaskStatusSemantic.REVIEW:
+                    projects_by_option[option].append(project_id)
+        if not projects_by_option:
             return TaskList(0, [])
-        condition = self._open() & tuple_(Task.project_id, Task.status).in_(review_pairs)
+        condition = self._open() & or_(
+            *(
+                and_(Task.status == option, Task.project_id == any_(cast(project_ids, UUIDS)))
+                for option, project_ids in projects_by_option.items()
+            )
+        )
         return await self._task_list(condition, [Task.updated_at.asc()], limit)
 
     async def status_by_project(self, limit: int) -> list[ProjectStatusCounts]:
@@ -289,85 +301,70 @@ class TaskMetricsReader:
         )
         assignee = func.jsonb_array_elements_text(listed).table_valued("value").lateral("assignee")
         overdue = case((self._overdue(), 1))
-        per_person = await self.session.execute(
+        open_tasks, overdue_tasks = func.count(), func.count(overdue)
+        per_person = (
             self
-            ._tasks(assignee.c.value, func.count(), func.count(overdue))
+            ._tasks(assignee.c.value, open_tasks, overdue_tasks)
             .join(assignee, true())
             .where(self._open())
             .group_by(assignee.c.value)
+            .order_by(open_tasks.desc(), overdue_tasks.desc(), assignee.c.value.collate("C"))
+            .limit(limit)
         )
+        if self.scope.people is not None:
+            per_person = per_person.where(assignee.c.value.in_(sorted(self.scope.people)))
         entries = [
             WorkloadEntry(user_id, open_count, overdue_count)
-            for user_id, open_count, overdue_count in per_person.all()
-            if self.scope.people is None or user_id in self.scope.people
+            for user_id, open_count, overdue_count in await self.session.execute(per_person)
         ]
-        total = (
-            await self.session.execute(self._tasks(func.count()).where(self._open()))
-        ).scalar_one()
-        if self.scope.people is None:
-            unassigned = await self.session.execute(
-                self._tasks(func.count(), func.count(overdue)).where(
-                    self._open(), func.jsonb_array_length(listed) == 0
-                )
-            )
-            open_count, overdue_count = unassigned.one()
-            if open_count:
-                entries.append(WorkloadEntry(None, open_count, overdue_count))
+        unassigned = func.jsonb_array_length(listed) == 0
+        totals = await self.session.execute(
+            self._tasks(
+                func.count(),
+                func.count().filter(unassigned),
+                func.count(overdue).filter(unassigned),
+            ).where(self._open())
+        )
+        total, open_count, overdue_count = totals.one()
+        if self.scope.people is None and open_count:
+            entries.append(WorkloadEntry(None, open_count, overdue_count))
         entries.sort(key=lambda e: (-e.open, -e.overdue, e.user_id or "~"))
         return total, entries[:limit]
 
     def _local_day(self, column: Any) -> Any:
         return cast(func.timezone(self.scope.zone.key, column), Date)
 
-    async def bug_trend(self, days: int) -> list[BugDay]:
+    async def _per_day(
+        self, days: int, changed_at: Any, *conditions: Any
+    ) -> list[tuple[date, int, int]]:
+        """Per local day, oldest first: tasks whose `changed_at` fell on it, and tasks completed."""
         first = self.scope.today - timedelta(days=days - 1)
         since = datetime.combine(first, time.min, tzinfo=self.scope.zone)
-        is_bug = Task.task_type == TaskType.BUG.value
-        opened_day = self._local_day(Task.created_at)
+        changed_day = self._local_day(changed_at)
         closed_day = self._local_day(Task.completed_at)
-        opened = await self.session.execute(
+        result = await self.session.execute(
             self
-            ._tasks(opened_day, func.count())
-            .where(is_bug, Task.created_at >= since)
-            .group_by(opened_day)
+            ._tasks(changed_day, closed_day, func.count())
+            .where(*conditions, or_(changed_at >= since, Task.completed_at >= since))
+            .group_by(changed_day, closed_day)
         )
-        closed = await self.session.execute(
-            self
-            ._tasks(closed_day, func.count())
-            .where(is_bug, Task.completed_at >= since)
-            .group_by(closed_day)
-        )
-        opened_by_day = dict(opened.all())
-        closed_by_day = dict(closed.all())
+        changed: dict[date, int] = defaultdict(int)
+        closed: dict[date, int] = defaultdict(int)
+        for on_change, on_close, count in result.all():
+            changed[on_change] += count
+            closed[on_close] += count
         return [
-            BugDay(day, opened_by_day.get(day, 0), closed_by_day.get(day, 0))
+            (day, changed.get(day, 0), closed.get(day, 0))
             for day in (first + timedelta(days=offset) for offset in range(days))
         ]
 
+    async def bug_trend(self, days: int) -> list[BugDay]:
+        is_bug = Task.task_type == TaskType.BUG.value
+        return [BugDay(*day) for day in await self._per_day(days, Task.created_at, is_bug)]
+
     async def activity(self, days: int) -> list[ActivityDay]:
         """Tasks updated and tasks completed per local day, oldest day first."""
-        first = self.scope.today - timedelta(days=days - 1)
-        since = datetime.combine(first, time.min, tzinfo=self.scope.zone)
-        updated_day = self._local_day(Task.updated_at)
-        closed_day = self._local_day(Task.completed_at)
-        updated = await self.session.execute(
-            self
-            ._tasks(updated_day, func.count())
-            .where(Task.updated_at >= since)
-            .group_by(updated_day)
-        )
-        closed = await self.session.execute(
-            self
-            ._tasks(closed_day, func.count())
-            .where(Task.completed_at >= since)
-            .group_by(closed_day)
-        )
-        updated_by_day = dict(updated.all())
-        closed_by_day = dict(closed.all())
-        return [
-            ActivityDay(day, updated_by_day.get(day, 0), closed_by_day.get(day, 0))
-            for day in (first + timedelta(days=offset) for offset in range(days))
-        ]
+        return [ActivityDay(*day) for day in await self._per_day(days, Task.updated_at)]
 
     async def sprints(self, limit: int) -> list[SprintSummary]:
         if not self.scope.project_ids:

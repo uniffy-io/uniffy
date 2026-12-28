@@ -61,16 +61,25 @@ message TaskMetricsScope {
   MetricSprintScope sprint = 4;
 }
 
-message GetTaskMetricsRequest {
-  string organization_id = 1;
-  TaskMetric metric = 2;
-  TaskMetricsScope scope = 3;
+// One widget's question. Queries of one request share the viewer's access resolution.
+message TaskMetricQuery {
+  TaskMetric metric = 1;
+  TaskMetricsScope scope = 2;
   // Rows in task lists, 1 to 50 (default 8). Due groups return up to this many per group.
-  int32 limit = 4;
+  int32 limit = 3;
   // Days covered by the bug trend and the activity, 7 to 180 (default 30).
-  int32 days = 5;
+  int32 days = 4;
+}
+
+message GetTaskMetricsRequest {
+  reserved 2 to 5;
+  reserved "metric", "scope", "limit", "days";
+
+  string organization_id = 1;
   // IANA zone that decides what "today" and "overdue" mean; UTC when empty.
   string time_zone = 6;
+  // 1 to 20 queries, answered in order.
+  repeated TaskMetricQuery queries = 7;
 }
 
 message TaskMetricItem {
@@ -154,7 +163,7 @@ message MetricProject {
   string slug = 3;
 }
 
-message GetTaskMetricsResponse {
+message TaskMetricResult {
   // The headline count: overdue, blocked or in-review tasks, open tasks for workload and due
   // groups, or the rows returned for recently updated tasks.
   int32 total = 1;
@@ -165,9 +174,19 @@ message GetTaskMetricsResponse {
   repeated ProjectStatusRow status_by_project = 4;
   repeated BugTrendPoint bug_trend = 5;
   repeated SprintProgress sprints = 6;
+  DueGroups due_groups = 7;
+  // One entry per day of the requested range, oldest first.
+  repeated TaskActivityDay activity = 8;
+  // This query could not be answered; the other results stand.
+  bool failed = 9;
+}
+
+message GetTaskMetricsResponse {
+  reserved 1 to 6, 8, 9;
+  reserved "total", "items", "workload", "status_by_project", "bug_trend", "sprints", "due_groups", "activity";
+
   // Names for the projects the rows reference, so a client needs no project list of its own.
   repeated MetricProject projects = 7;
-  DueGroups due_groups = 8;
-  // One entry per day of the requested range, oldest first.
-  repeated TaskActivityDay activity = 9;
+  // One result per query, in request order.
+  repeated TaskMetricResult results = 10;
 }

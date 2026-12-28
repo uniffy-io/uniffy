@@ -29,6 +29,18 @@ _RUNS = 3
 _SETTINGS = "settings"
 _RESPONSE_START = "http.response.start"
 _RESPONSE_BODY = "http.response.body"
+DASHBOARD_METRICS = (
+    "TASK_METRIC_OVERDUE",
+    "TASK_METRIC_BLOCKED",
+    "TASK_METRIC_REVIEW_QUEUE",
+    "TASK_METRIC_WORKLOAD",
+    "TASK_METRIC_STATUS_BY_PROJECT",
+    "TASK_METRIC_BUG_TREND",
+    "TASK_METRIC_SPRINT_PROGRESS",
+    "TASK_METRIC_DUE_GROUPS",
+    "TASK_METRIC_RECENTLY_UPDATED",
+    "TASK_METRIC_ACTIVITY",
+)
 
 
 @dataclass
@@ -292,13 +304,18 @@ def _cases(ids: dict[str, Any]) -> list[Case]:
             Case(
                 f"metric {metric[12:].lower()}",
                 f"{projects}/GetTaskMetrics",
-                {"metric": metric, "scope": scope, "limit": 10},
+                {"queries": [{"metric": metric, "scope": scope, "limit": 10}]},
             )
-            for metric in (
-                "TASK_METRIC_OVERDUE",
-                "TASK_METRIC_WORKLOAD",
-                "TASK_METRIC_STATUS_BY_PROJECT",
-            )
+            for metric in DASHBOARD_METRICS
+        ),
+        Case(
+            "metrics of one dashboard",
+            f"{projects}/GetTaskMetrics",
+            {
+                "queries": [
+                    {"metric": metric, "scope": scope, "limit": 10} for metric in DASHBOARD_METRICS
+                ]
+            },
         ),
         *(
             Case(
