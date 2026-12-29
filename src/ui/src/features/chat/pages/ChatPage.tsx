@@ -51,6 +51,7 @@ import { chooseChatLanding } from "@/features/chat/utils/landing";
 import { WrongOrganizationNotice } from "@/features/auth/components/WrongOrganizationNotice";
 import { useContentOrganizationResolver } from "@/features/auth/hooks/useContentOrganizationResolver";
 import { buildUrn, UrnType } from "@/shared/utils/urn";
+import { parseUuid } from "@/shared/utils/uuid";
 import "@/features/chat/styles/chat.css";
 
 const ThreadPanel = lazyImport(
@@ -85,7 +86,8 @@ function routeSnapshotIsCurrent(pathname: string): boolean {
 
 export function ChatPage() {
   const dispatch = useAppDispatch();
-  const { channelId } = useParams<{ channelId: string }>();
+  const { channelId: channelSegment } = useParams<{ channelId: string }>();
+  const channelId = parseUuid(channelSegment);
   const location = useLocation();
   const navigate = useNavigate();
   // Keyed by organization, so a switch made on this route from a link into another one starts over.
@@ -172,6 +174,10 @@ export function ChatPage() {
     if (organizationId && userId) clearLastOpenedChannel(organizationId, userId);
     navigate("/chat", { replace: true });
   }, [organizationId, userId, navigate]);
+
+  useEffect(() => {
+    if (channelSegment && !channelId) navigate("/chat", { replace: true });
+  }, [channelSegment, channelId, navigate]);
 
   // No other organization holds the channel, so the route goes as it always did.
   useEffect(() => {

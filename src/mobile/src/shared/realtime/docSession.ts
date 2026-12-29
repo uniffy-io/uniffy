@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
 import {
@@ -74,11 +75,6 @@ export interface DocSessionHandle {
   close(): Promise<void>;
 }
 
-// Uniqueness per mount is all an origin tag needs; Hermes lacks crypto.randomUUID.
-function createSessionId(): string {
-  return `rt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 /** Attaches one document with local recovery; null when the multiplexer refuses the attach. */
 export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle | null {
   const { contentType, contentId, organizationId, userId, readOnly = false } = options;
@@ -86,7 +82,7 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
   abortMobileDrain(docName);
   const ydoc = new Y.Doc();
   const awareness = new Awareness(ydoc);
-  const sessionId = createSessionId();
+  const sessionId = randomUUID();
   const storageKey = `realtime.${userId}.${organizationId}.${contentType}.${contentId}`;
   const listeners = new Set<() => void>();
   let snapshot = DETACHED_SESSION_SNAPSHOT;

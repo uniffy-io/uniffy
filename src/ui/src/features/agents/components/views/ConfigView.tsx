@@ -26,6 +26,7 @@ import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
 import { loadPanelLayout, savePanelLayout } from "@/shared/utils/panelStorage";
 import { formatRelativeTime } from "@/shared/utils/dateFormatting";
+import { parseUuid } from "@/shared/utils/uuid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -342,13 +343,13 @@ interface ConfigViewProps {
 export function ConfigView({ embedded = false }: ConfigViewProps = {}) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { subId } = useParams<{ subId?: string }>();
+  const routeKeyId = parseUuid(useParams<{ subId?: string }>().subId);
   const providerKeysMap = useAppSelector(selectProviderKeys);
   const availableModels = useAppSelector(selectAvailableModels);
   const loading = useAppSelector(selectProvidersLoading);
 
   const [localKeyId, setLocalKeyId] = useState<string | null>(null);
-  const selectedKeyId = embedded ? localKeyId : (subId ?? null);
+  const selectedKeyId = embedded ? localKeyId : (routeKeyId ?? null);
   const selectKey = useCallback(
     (keyId: string | null) => {
       if (embedded) {

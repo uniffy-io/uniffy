@@ -590,7 +590,7 @@ const messagesSelectorByChannel = new Map<string, (state: RootState) => ChatMess
 
 export const selectMessagesForChannel = (state: RootState, channelId: string): ChatMessage[] => {
   let selector = messagesSelectorByChannel.get(channelId);
-  if (!selector) {
+  if (typeof selector !== "function") {
     selector = createSelector(
       [
         (s: RootState) => s.chatMessages.idsByChannel[channelId],
@@ -630,7 +630,7 @@ export const selectInFlightToolsForChannel = (
   channelId: string,
 ): InFlightTool[] => {
   let selector = inFlightToolsSelectorByChannel.get(channelId);
-  if (!selector) {
+  if (typeof selector !== "function") {
     selector = createSelector(
       [
         (s: RootState) => s.chatMessages.idsByChannel[channelId],
@@ -710,7 +710,7 @@ const typingThreadSelectorByKey = new Map<string, (state: RootState) => TypingUs
 
 export const selectTypingUsers = (state: RootState, channelId: string): TypingUser[] => {
   let selector = typingChannelSelectorByKey.get(channelId);
-  if (!selector) {
+  if (typeof selector !== "function") {
     selector = createSelector(
       [(s: RootState) => s.chatMessages.typingByChannel[channelId]],
       (entries): TypingUser[] => (entries ? stripExpiry(entries) : (EMPTY_TYPING as TypingUser[])),
@@ -722,7 +722,7 @@ export const selectTypingUsers = (state: RootState, channelId: string): TypingUs
 
 export const selectTypingInThread = (state: RootState, rootId: string): TypingUser[] => {
   let selector = typingThreadSelectorByKey.get(rootId);
-  if (!selector) {
+  if (typeof selector !== "function") {
     selector = createSelector(
       [(s: RootState) => s.chatMessages.typingByThread[rootId]],
       (entries): TypingUser[] => (entries ? stripExpiry(entries) : (EMPTY_TYPING as TypingUser[])),

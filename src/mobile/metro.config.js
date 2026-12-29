@@ -12,12 +12,12 @@ const config = getDefaultConfig(projectRoot);
 config.watchFolders = [monorepoRoot];
 
 // Keep Metro's crawler and file watcher out of heavy non-JS trees at the workspace root
-const escapedRoot = monorepoRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const nonJsDirs = [".git", ".venv", ".pnpm-store", ".pytest_cache", ".ruff_cache", ".benchmarks", ".external", ".docker"];
 const priorBlockList = config.resolver.blockList;
 config.resolver.blockList = [
   ...(Array.isArray(priorBlockList) ? priorBlockList : priorBlockList ? [priorBlockList] : []),
-  ...nonJsDirs.map((dir) => new RegExp(`^${escapedRoot}/${dir.replace(/\./g, "\\.")}/.*$`)),
+  ...nonJsDirs.map((dir) => new RegExp(`^${escapeRegExp(`${monorepoRoot}/${dir}`)}/.*$`)),
 ];
 
 // Resolve packages from both project and monorepo root

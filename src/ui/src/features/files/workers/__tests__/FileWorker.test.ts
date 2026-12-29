@@ -12,6 +12,7 @@ import type {
 
 const worker = {
   importScripts: vi.fn(),
+  location: { origin: "https://example.test" },
   setTimeout,
   clearTimeout,
   onmessage: undefined as ((event: MessageEvent<WorkerRequest>) => Promise<void>) | undefined,
@@ -105,6 +106,16 @@ afterEach(() => {
 });
 
 describe("FileWorker uploads", () => {
+  it.each([
+    ["", 1],
+    ["https://example.test", 1],
+    ["https://other.test", 0],
+  ])("answers a message from origin %j with %i completions", async (origin, completions) => {
+    await worker.onmessage!({ data: upload(), origin } as MessageEvent<WorkerRequest>);
+    expect(messages().filter((m) => m.type === "UPLOAD_COMPLETE")).toHaveLength(completions);
+    expect(requests.length > 0).toBe(completions > 0);
+  });
+
   it("uploads two chunks at once and reports completed bytes in completion order", async () => {
     const held = holdRequests();
     const done = send(upload());

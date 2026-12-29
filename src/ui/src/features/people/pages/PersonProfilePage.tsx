@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CaretRight, UserCircle } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
+import { parseUuid } from "@/shared/utils/uuid";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { AppHeader } from "@/components/layout/AppHeader";
@@ -20,7 +21,7 @@ import {
 } from "@/features/people/store/peopleThunks";
 
 export function PersonProfilePage() {
-  const { userId = "" } = useParams<{ userId: string }>();
+  const userId = parseUuid(useParams<{ userId: string }>().userId) ?? "";
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const isZenMode = useAppSelector((s) => s.zenMode.isActive);
@@ -59,8 +60,8 @@ export function PersonProfilePage() {
     }
   };
 
-  const isLoading = !person && (status === "idle" || status === "loading");
-  const notFound = !person && status === "failed";
+  const notFound = !person && (!userId || status === "failed");
+  const isLoading = !person && !notFound && (status === "idle" || status === "loading");
 
   return (
     <>

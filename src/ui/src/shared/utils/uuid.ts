@@ -5,6 +5,16 @@ export function isUuid(value: string): boolean {
   return UUID_RE.test(value);
 }
 
+const UUID_GROUPS_RE = /^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})$/i;
+
+/** Reads an id from a URL segment, in the lowercase form the server uses and the store is keyed by. */
+export function parseUuid(segment: string | undefined): string | undefined {
+  const groups = UUID_GROUPS_RE.exec(segment ?? "");
+  if (!groups) return undefined;
+  const [, timeLow, timeMid, timeHigh, clock, node] = groups;
+  return `${timeLow}-${timeMid}-${timeHigh}-${clock}-${node}`.toLowerCase();
+}
+
 /** `crypto.randomUUID()` is secure-context-only; this falls back to `getRandomValues` so plain-HTTP dev origins (raw IPs, `host.docker.internal`) keep working. */
 export function randomUUID(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
