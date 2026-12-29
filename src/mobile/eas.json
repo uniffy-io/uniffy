@@ -9,6 +9,9 @@
       "pnpm": "11.20.0",
       "env": {
         "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+      },
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
       }
     },
     "preview": {

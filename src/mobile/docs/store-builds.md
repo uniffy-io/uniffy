@@ -207,6 +207,10 @@ is inaccurate for this project and harmless. Use `preview` for an installable in
 - **`SHARP_IGNORE_GLOBAL_LIBVIPS` in `eas.json` is required.** The whole-workspace install includes
   `sharp`, a landing-site dependency. When sharp finds a system libvips on the builder it compiles
   from source and fails without `node-gyp`; the variable makes it use its prebuilt binary.
+- **The Xcode 27 image and scene support go together.** `build.base.ios.image` in `eas.json` pins an
+  Xcode 27 image because Apple requires the iOS 27 SDK from April 2027. Apps built with it launch on
+  iOS 27 only with `ios.enableSceneSupport` (`expo-build-properties` in `app.json`), which needs
+  `expo` 57.0.23 or newer. SDK 58 includes scene support, so drop the property on that upgrade.
 - **Native changes need a new build.** `app.json`, `modules/`, `targets/`, or any dependency with
   native code means the store build must be rebuilt. There is no over-the-air path: `expo-updates`
   is deliberately not installed.
