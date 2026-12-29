@@ -14,7 +14,6 @@ import {
   type StoredRowOwner,
 } from "@/features/files/upload/uploadStore";
 import {
-  generateUploadId,
   getUploadScope,
   sameUploadScope,
   setUploadScope,
@@ -30,6 +29,7 @@ import type {
   UploadScope,
 } from "@/features/files/upload/uploadTypes";
 import { isStorageEncryptionReady } from "@/shared/crypto/storageEncryption";
+import { randomUUID } from "@/shared/utils/uuid";
 
 export const UPLOAD_MAX_CONCURRENT = 4;
 const PROGRESS_FLUSH_MS = 200;
@@ -111,7 +111,7 @@ class UploadService {
     const userId = getUploadScope()?.userId ?? "";
 
     const handles = inputs.map((input) => {
-      const id = generateUploadId();
+      const id = randomUUID();
       this.blobs.set(id, input.file);
       const record: UploadRecord = {
         id,
