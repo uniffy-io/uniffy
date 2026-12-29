@@ -8,11 +8,6 @@
       "node": "24.22.2",
       "corepack": true
     },
-    "development": {
-      "extends": "base",
-      "developmentClient": true,
-      "distribution": "internal"
-    },
     "preview": {
       "extends": "base",
       "distribution": "internal",
@@ -35,7 +30,10 @@
         "track": "alpha",
         "releaseStatus": "completed"
       },
-      "ios": {}
+      "ios": {
+        "ascAppId": "6853679324",
+        "appleTeamId": "B7KL92U9ZG"
+      }
     }
   }
 }

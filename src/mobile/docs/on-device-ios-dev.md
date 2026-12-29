@@ -10,7 +10,7 @@ what the calls feature needs from the native side. Follow **Each session** every
 |---|---|
 | App bundle id | `com.uniffy.app` |
 | Broadcast extension bundle id | `com.uniffy.app.broadcast` |
-| App Group | `group.com.uniffy.app` |
+| App Group | `group.io.uniffy.app` |
 | App URL scheme | `uniffy` |
 | Metro port | `8081` |
 | Default server | `https://cloud.uniffy.io` (the login screen's preset); type `staging.uniffy.io` to test against staging |

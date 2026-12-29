@@ -12,6 +12,6 @@ module.exports = {
   deploymentTarget: "15.1",
   frameworks: ["ReplayKit"],
   entitlements: {
-    "com.apple.security.application-groups": ["group.com.uniffy.app"],
+    "com.apple.security.application-groups": ["group.io.uniffy.app"],
   },
 };

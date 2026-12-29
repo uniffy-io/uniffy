@@ -15,8 +15,8 @@ is left as a manual step in App Store Connect and the Play Console, by design.
 |---|---|
 | App bundle id / package | `com.uniffy.app` |
 | Broadcast extension bundle id | `com.uniffy.app.broadcast` |
-| App Group | `group.com.uniffy.app` |
-| EAS build profiles | `development`, `preview`, `production` (`eas.json`) |
+| App Group | `group.io.uniffy.app` |
+| EAS build profiles | `preview` (internal), `production` (store) (`eas.json`) |
 | Play track for closed testing | `alpha` (`submit.production.android.track`) |
 | Node / pnpm on the builder | `24.22.2` / `11.20.0` via corepack |
 
@@ -55,7 +55,7 @@ Run `./manage.py gitleaks` before pushing if you have handled key files in the w
    npx expo config --type introspect | grep -A 12 appExtensions
    ```
 
-   You should see `com.uniffy.app.broadcast` with the `group.com.uniffy.app` App Group. If that
+   You should see `com.uniffy.app.broadcast` with the `group.io.uniffy.app` App Group. If that
    block is missing, EAS will not provision the extension and the iOS build fails at signing.
 
 ## One-time: Apple
@@ -186,12 +186,11 @@ submission additionally needs `ascAppId` in `eas.json`.
 
 Unchanged by any of this, and still the fastest loop: `docs/on-device-ios-dev.md` and
 `docs/on-device-android-dev.md` build on your own machine with `expo run:ios` / `expo run:android`.
-The `development` profile here is the cloud equivalent when you want a dev client without a local
-toolchain:
 
-```bash
-eas build --platform ios --profile development
-```
+There is deliberately no `development` profile here. A cloud dev build is only useful with
+`expo-dev-client`, which this project does not depend on - local `expo run:*` debug builds connect
+to Metro directly instead. That absence is also why `eas build` prints a warning about Expo Go; it
+is inaccurate for this project and harmless. Use `preview` for an installable internal build.
 
 ## Gotchas
 
