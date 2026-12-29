@@ -41,6 +41,7 @@ Chat uses **channel membership**, not `access_mode`. `ChatAccessChecker` (`domai
 
 ## Frontend
 
+- A web stream reader calls `watchStream` (`@/shared/utils/streamWatchdog`), because a connection can die without an error.
 - `ChatStreamProvider` owns the user-stream connection; indicator/roster state resyncs from snapshot RPCs on reconnect.
 - Chat messages store Markdown with `[[[label|urn]]]` mentions like all user-editable text; chip behavior is owned by `mentions.md`.
 

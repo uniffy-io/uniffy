@@ -59,6 +59,7 @@ import {
   invalidateChannel,
 } from "@/features/chat/store/chatChannelsSlice";
 import { isDocumentVisible } from "@/shared/utils/documentVisibility";
+import { watchStream, type StreamWatchdog } from "@/shared/utils/streamWatchdog";
 import { ChatEventType, UserChatEventType } from "@uniffy/proto/chat/v1/chat_stream_pb";
 import { ChannelRole } from "@uniffy/proto/chat/v1/chat_pb";
 import { handleCallStreamEvent } from "@/features/calls/streamHandlers";
@@ -569,9 +570,9 @@ function usePersistentChatStream() {
     let mounted = true;
     let controller: AbortController;
     let wakeRetry: (() => void) | undefined;
-    let lastEventAt = Date.now();
+    let watchdog: StreamWatchdog | undefined;
     const onForeground = () => {
-      if (document.visibilityState === "visible" && Date.now() - lastEventAt > 35000) onOnline();
+      if (document.visibilityState === "visible" && watchdog?.missedHeartbeat()) onOnline();
     };
 
     const onOnline = () => {
@@ -586,12 +587,10 @@ function usePersistentChatStream() {
         _activeController = controller;
 
         let sawEvent = false;
-        lastEventAt = Date.now();
+        const attemptWatchdog = watchStream(controller);
+        watchdog = attemptWatchdog;
         const position = new StreamPosition();
         const recovery = createChatRecovery(() => store.getState(), dispatch);
-        const watchdog = setInterval(() => {
-          if (Date.now() - lastEventAt > 75000) controller.abort();
-        }, 15000);
         try {
           const stream = chatStreamApi.streamUserChatEvents(
             { organizationId: organizationId! },
@@ -600,7 +599,7 @@ function usePersistentChatStream() {
 
           for await (const event of stream) {
             if (!mounted || controller.signal.aborted) break;
-            lastEventAt = Date.now();
+            attemptWatchdog.heard();
             const movement = position.observe(event.streamId, event.sequence);
             if (movement === "duplicate") continue;
             if (
@@ -745,7 +744,7 @@ function usePersistentChatStream() {
         } catch {
           // Connection failed, dropped, or aborted.
         } finally {
-          clearInterval(watchdog);
+          attemptWatchdog.stop();
           recovery.stop();
         }
 

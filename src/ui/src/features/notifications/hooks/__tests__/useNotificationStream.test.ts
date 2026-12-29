@@ -31,7 +31,10 @@ vi.mock("@/features/notifications/store/streamRecovery", () => ({
   refreshLoadedFiles: () => "files",
 }));
 vi.mock("@/features/notifications/api/notificationsApi", () => ({
-  notificationsApi: { streamNotifications: () => openStream() },
+  notificationsApi: {
+    streamNotifications: (_: unknown, options: { signal: AbortSignal }) =>
+      openStream(options.signal),
+  },
 }));
 
 type Step = { eventType: EventType } | Error | "end";
@@ -41,6 +44,10 @@ class Attempt {
   private steps: Step[] = [];
   private wake: (() => void) | null = null;
 
+  constructor(readonly signal: AbortSignal) {
+    signal.addEventListener("abort", () => this.wake?.());
+  }
+
   async play(...steps: Step[]) {
     this.steps.push(...steps);
     this.wake?.();
@@ -49,6 +56,7 @@ class Attempt {
 
   async *events() {
     while (true) {
+      this.signal.throwIfAborted();
       const step = this.steps.shift();
       if (step === undefined) {
         await new Promise<void>((resolve) => (this.wake = resolve));
@@ -67,8 +75,8 @@ let attempts: Attempt[] = [];
 let cleanups: Array<() => void> = [];
 const listeners = new Map<string, Set<() => void>>();
 
-function openStream() {
-  attempts.push(new Attempt());
+function openStream(signal: AbortSignal) {
+  attempts.push(new Attempt(signal));
   return attempts[attempts.length - 1].events();
 }
 
@@ -207,6 +215,47 @@ describe("useNotificationStream", () => {
     expect(attempts).toHaveLength(5);
   });
 
+  it("replaces a stream that went silent and recovers what it missed", async () => {
+    await attempts[0].play(ready);
+    for (let sent = 0; sent < 4; sent++) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      await attempts[0].play(heartbeat);
+    }
+    expect(attempts).toHaveLength(1);
+    takeDispatched();
+
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(attempts[0].signal.aborted).toBe(true);
+    expect(attempts).toHaveLength(2);
+
+    await attempts[1].play(ready);
+    expect(takeDispatched()).toEqual(["timer", "notifications", "content"]);
+  });
+
+  it("replaces a stream on return only when it missed a heartbeat", async () => {
+    await attempts[0].play(ready);
+    await vi.advanceTimersByTimeAsync(30_000);
+    fire("focus");
+    expect(attempts[0].signal.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    fire("focus");
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(attempts[0].signal.aborted).toBe(true);
+    expect(attempts).toHaveLength(2);
+  });
+
+  it("does not trust an open stream after the network was gone", async () => {
+    await attempts[0].play(ready);
+
+    fire("online");
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(attempts[0].signal.aborted).toBe(true);
+    expect(attempts).toHaveLength(2);
+  });
+
   it("opens no stream after it is gone", async () => {
     await attempts[0].play(new Error("unavailable"));
     cleanups.splice(0).forEach((cleanup) => cleanup());
@@ -214,5 +263,6 @@ describe("useNotificationStream", () => {
 
     expect(attempts).toHaveLength(1);
     expect([...listeners.values()].every((held) => held.size === 0)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

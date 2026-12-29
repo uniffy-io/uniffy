@@ -35,6 +35,7 @@ import {
   shouldPlayNotificationSound,
 } from "@/features/notifications/utils/notificationSound";
 import { isDocumentVisible } from "@/shared/utils/documentVisibility";
+import { watchStream, type StreamWatchdog } from "@/shared/utils/streamWatchdog";
 import { listenForReturn } from "@/shared/hooks/useRefreshOnReturn";
 import type { SerializedNotification } from "@/features/notifications/store/notificationsSlice";
 import { updatePresenceWithCustomStatus } from "@/features/presence/store/presenceSlice";
@@ -78,6 +79,7 @@ export function useNotificationStream() {
     let mayHaveMissedEvents = false;
     let contentToRecover = false;
     let endWait: (() => void) | null = null;
+    let watchdog: StreamWatchdog | null = null;
     const pendingFileUpdates = new Map<string, ReturnType<typeof setTimeout>>();
     const pendingAccessRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
     let pendingTreeRefresh: ReturnType<typeof setTimeout> | null = null;
@@ -133,9 +135,14 @@ export function useNotificationStream() {
       backoff = INITIAL_BACKOFF_MS;
       endWait?.();
     };
-    window.addEventListener("online", reconnectNow);
-    const stopListeningForReturn = listenForReturn(() => {
+    const reopen = () => {
+      abortRef.current?.abort();
       reconnectNow();
+    };
+    window.addEventListener("online", reopen);
+    const stopListeningForReturn = listenForReturn(() => {
+      if (watchdog?.missedHeartbeat()) reopen();
+      else reconnectNow();
       if (!contentToRecover) return;
       contentToRecover = false;
       dispatch(recoverStreamedContent());
@@ -146,6 +153,8 @@ export function useNotificationStream() {
         abortRef.current?.abort();
         abortRef.current = new AbortController();
         _activeController = abortRef.current;
+        const attemptWatchdog = watchStream(abortRef.current);
+        watchdog = attemptWatchdog;
 
         try {
           const stream = notificationsApi.streamNotifications(
@@ -155,6 +164,7 @@ export function useNotificationStream() {
 
           for await (const event of stream) {
             if (!mounted) break;
+            attemptWatchdog.heard();
             // Only an event proves that the stream works; an open connection does not.
             backoff = INITIAL_BACKOFF_MS;
             if (event.eventType === StreamNotificationsResponse_EventType.READY) {
@@ -448,6 +458,8 @@ export function useNotificationStream() {
           }
         } catch {
           // A dropped stream and one the server ended are both opened again below.
+        } finally {
+          attemptWatchdog.stop();
         }
         if (!mounted) break;
         mayHaveMissedEvents = true;
@@ -459,7 +471,7 @@ export function useNotificationStream() {
 
     return () => {
       mounted = false;
-      window.removeEventListener("online", reconnectNow);
+      window.removeEventListener("online", reopen);
       stopListeningForReturn();
       endWait?.();
       abortRef.current?.abort();
