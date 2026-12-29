@@ -2,7 +2,9 @@
 
 import asyncio
 import os
+import signal
 import time
+from typing import Any
 
 from loguru import logger
 from valkey.exceptions import ConnectionError as ValkeyConnectionError
@@ -10,11 +12,13 @@ from valkey.exceptions import TimeoutError as ValkeyTimeoutError
 from valkey.exceptions import ValkeyError
 
 from uniffy.core.jobs import QueueName
+from uniffy.core.jobs.shutdown import WORKER_STOPPING_CTX_KEY
 from uniffy.domains.billing.config import load_billing_config
 from uniffy.infrastructure.observability.config import LoggingConfig
 from uniffy.infrastructure.observability.logger import configure_logging
 from uniffy.infrastructure.observability.prometheus import start_worker_metrics_server
-from uniffy.vendor.arq import run_worker
+from uniffy.vendor.arq import Worker
+from uniffy.vendor.arq.worker import get_kwargs
 from uniffy.workers.metrics import (
     WORKER_READY,
     WORKER_RESTARTS_TOTAL,
@@ -35,6 +39,22 @@ def _restart_reason(exc: BaseException) -> WorkerRestartReason:
     if isinstance(exc, OSError):
         return WorkerRestartReason.OS_ERROR
     return WorkerRestartReason.RUNTIME_ERROR
+
+
+class FleetWorker(Worker):
+    """A worker that starts no job once it has been told to stop, and tells running jobs so."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.ctx[WORKER_STOPPING_CTX_KEY] = lambda: not self.allow_pick_jobs
+
+    async def start_jobs(self, job_ids: list[bytes]) -> None:
+        # The signal can arrive between two jobs of a batch read before it. The rest of that batch
+        # belongs to the next worker, which has the time to finish it.
+        for job_id in job_ids:
+            if not self.allow_pick_jobs or self.job_counter >= self.max_jobs:
+                return
+            await super().start_jobs([job_id])
 
 
 def run_worker_with_restart(
@@ -61,17 +81,28 @@ def run_worker_with_restart(
     backoff = 1.0
     while True:
         started_at = time.monotonic()
+        worker: Worker | None = None
         try:
             # The worker binds to the current loop. Closing it after each run cancels what the run
             # left behind, so a restart opens its clients on a fresh loop.
             with asyncio.Runner() as runner:
                 runner.get_loop()
-                run_worker(settings_cls)
+                worker = FleetWorker(**get_kwargs(settings_cls))
+                # Only SIGTERM waits for running jobs. SIGINT comes from Ctrl+C and from the dev
+                # reloader, which kills the process a few seconds later, so jobs are cancelled at
+                # once and still get to clean up.
+                worker.loop.add_signal_handler(signal.SIGINT, worker.handle_sig, signal.SIGINT)
+                worker.run()
             break
         # A Valkey stall surfaces as a timeout, which is a ValkeyError but no ConnectionError.
         except (ValkeyError, ConnectionError, OSError, RuntimeError) as exc:
             uptime = time.monotonic() - started_at
             WORKER_READY.labels(queue=queue).set(0)
+            if worker is not None and not worker.allow_pick_jobs:
+                logger.opt(exception=True).warning(
+                    "Worker lost a connection while it was stopping (app={app})", app=app_name
+                )
+                break
             reason = _restart_reason(exc)
             WORKER_RESTARTS_TOTAL.labels(queue=queue, reason=reason).inc()
             logger.opt(exception=True).warning(

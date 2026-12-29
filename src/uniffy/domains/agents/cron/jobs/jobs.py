@@ -4,14 +4,17 @@ The agent runs on a session of its own. A failed write tool rolls that session b
 every row loaded through it, so task and run-log bookkeeping stays on the job's session.
 """
 
+import asyncio
+import time
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, Self, cast
 from uuid import UUID
 
 from loguru import logger
 
 from uniffy.core.database import SESSION_FACTORY_CTX_KEY, SessionFactory
+from uniffy.core.jobs.shutdown import worker_is_stopping
 from uniffy.core.models.agents.cron_task import AgentCronRunStatus
 from uniffy.core.models.agents.run_log import AgentRunKind, AgentRunStatus
 from uniffy.core.models.agents.session import AgentSessionKind
@@ -23,7 +26,13 @@ from uniffy.domains.chat.lifecycle import ChannelCallLifecycle
 
 logger = logger.bind(component="agents.cron.jobs.jobs")
 
-STALE_PENDING_CUTOFF = timedelta(minutes=30)
+# A tick starts runs only this long. The rest goes to the tick a minute later, so no run starts so
+# late that the job timeout cuts it off.
+CLAIM_SECONDS = 300
+RUN_INTERRUPTED = (
+    "Interrupted before it finished. It was not started again, because it may already have made "
+    "changes."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,14 +111,14 @@ async def _sweep_stale_pending_runs(session) -> int:
 
     A placeholder stays ``pending`` only while its queued job is alive; if the
     worker dies mid-flight the row would render as a never-finishing run and
-    keep counting into usage totals. The cutoff sits well past the egress job
-    timeout, so a live execution can never be swept.
+    keep counting into usage totals.
     """
     from sqlalchemy import update
 
     from uniffy.core.models.agents.run_log import AgentRunLog
+    from uniffy.domains.agents.cron.claims import RUN_LOST, RUN_LOST_AFTER
 
-    cutoff = datetime.now(UTC) - STALE_PENDING_CUTOFF
+    cutoff = datetime.now(UTC) - RUN_LOST_AFTER
     result = await session.execute(
         update(AgentRunLog)
         .where(
@@ -117,7 +126,7 @@ async def _sweep_stale_pending_runs(session) -> int:
             AgentRunLog.status == AgentRunStatus.PENDING,
             AgentRunLog.created_at < cutoff,
         )
-        .values(status=AgentRunStatus.ERROR, error="Execution was lost before completing")
+        .values(status=AgentRunStatus.ERROR, error=RUN_LOST)
     )
     await session.commit()
     return int(result.rowcount or 0)
@@ -177,6 +186,30 @@ async def _resolve_pending_log(
     await session.commit()
 
 
+async def _close_interrupted(
+    ctx: dict[str, Any], run: CronRun, since: datetime, run_log_id: UUID | None = None
+) -> None:
+    """Settle a run whose job was cancelled, on a session the cancellation did not touch."""
+    from uniffy.core.models.agents.cron_task import AgentCronTask
+    from uniffy.domains.agents.cron.operations import CronTaskOperations
+
+    logger.warning("Cron task {} was interrupted", run.task_id)
+    try:
+        async with cast(SessionFactory, ctx[SESSION_FACTORY_CTX_KEY])() as session:
+            task = await session.get(AgentCronTask, run.task_id)
+            session_id = task.session_id if task else None
+            stamped = await _stamp_run_logs(session, run, session_id, since) if session_id else 0
+            if run_log_id is not None:
+                await _resolve_pending_log(
+                    session, run, run_log_id, session_id, stamped=stamped, error=RUN_INTERRUPTED
+                )
+            elif not stamped:
+                await _write_error_log(session, run, session_id, RUN_INTERRUPTED)
+            await CronTaskOperations(session).mark_interrupted(run.task_id, RUN_INTERRUPTED)
+    except Exception:
+        logger.exception("Could not close the interrupted cron task {}", run.task_id)
+
+
 async def _ensure_cron_session(session, run: CronRun) -> UUID:
     """The task's agent session, created on its first run."""
     from uniffy.core.models.agents.cron_task import AgentCronTask
@@ -208,11 +241,12 @@ async def execute_agent_cron_tasks(ctx: dict[str, Any]) -> dict[str, Any]:
 
     try:
         async with session_factory() as session:
+            from uniffy.domains.agents.cron.claims import claim_due_task, close_lost_runs
             from uniffy.domains.agents.cron.operations import CronTaskOperations
             from uniffy.domains.agents.cron.schedule import postpone_blocked_tasks
 
             ops = CronTaskOperations(session, ctx[SEARCH_INDEXER_CTX_KEY])
-            swept = await _sweep_stale_pending_runs(session)
+            swept = await _sweep_stale_pending_runs(session) + await close_lost_runs(session)
             if swept:
                 logger.warning(f"Marked {swept} stale pending cron run(s) as error")
             await postpone_blocked_tasks(session)
@@ -224,11 +258,22 @@ async def execute_agent_cron_tasks(ctx: dict[str, Any]) -> dict[str, Any]:
 
             logger.info(f"Found {len(due_tasks)} due cron task(s)")
 
-            for run in [CronRun.of(task) for task in due_tasks]:
+            claim_until = time.monotonic() + CLAIM_SECONDS
+            for task_id in [task.id for task in due_tasks]:
+                if worker_is_stopping(ctx) or time.monotonic() >= claim_until:
+                    break
+                task = await claim_due_task(session, task_id)
+                if task is None:
+                    continue
+                run = CronRun.of(task)
+                started_at = datetime.now(UTC)
                 try:
                     await _execute_single_cron_task(ctx, session, run)
                     await ops.mark_completed(run.task_id, status=AgentCronRunStatus.SUCCESS)
                     executed += 1
+                except asyncio.CancelledError:
+                    await _close_interrupted(ctx, run, started_at)
+                    raise
                 except Exception as exc:
                     logger.exception(f"Cron task {run.task_id} ({run.name!r}) failed: {exc}")
                     await session.rollback()
@@ -268,6 +313,9 @@ async def execute_single_agent_cron_task(
     task_uuid = UUID(task_id)
     log_uuid = UUID(run_log_id)
     session_factory = cast(SessionFactory, ctx[SESSION_FACTORY_CTX_KEY])
+    run: CronRun | None = None
+    has_placeholder = False
+    started_at = datetime.now(UTC)
 
     try:
         async with session_factory() as session:
@@ -328,6 +376,10 @@ async def execute_single_agent_cron_task(
             logger.info(f"On-demand cron task {task_id} ({run.name!r}) completed successfully")
             return {"status": "success", "task_id": task_id}
 
+    except asyncio.CancelledError:
+        if run is not None:
+            await _close_interrupted(ctx, run, started_at, log_uuid if has_placeholder else None)
+        raise
     except Exception:
         logger.exception(f"Error in on-demand cron task executor for {task_id}")
         return {"status": "error", "task_id": task_id}

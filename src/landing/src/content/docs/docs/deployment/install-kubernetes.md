@@ -261,6 +261,22 @@ config:
   AUDIT_EVENTS_FILE_UPLOADED: "true"
 ```
 
+An upgrade replaces the egress pods while agents are still writing. Each pod gives its running jobs `EGRESS_WORKER_DRAIN_SECONDS` to finish, 20 by default, which fits the 30 seconds Kubernetes waits before it kills a pod. For longer replies raise both. The wait goes under `config:`, the grace period onto the pod template of the egress Deployment:
+
+```yaml
+config:
+  EGRESS_WORKER_DRAIN_SECONDS: "300"
+```
+
+```yaml
+spec:
+  template:
+    spec:
+      terminationGracePeriodSeconds: 315
+```
+
+Look for the grace period in the manifests your chart version renders before you raise the wait. A wait longer than the grace period is worse than none, because the killed pod cannot mark the replies it cut off. [Stopping an egress worker](/docs/deployment/configure/#stopping-an-egress-worker) explains what people see.
+
 Be careful with `DB_POOL_SIZE` and `DB_MAX_OVERFLOW`. They multiply across every backend and worker pod into your Postgres connection budget. The formula and the defaults are in [System Architecture](/docs/deployment/system-architecture/); raise replicas or pool sizes with the formula open, not from memory.
 
 ## Verify

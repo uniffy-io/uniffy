@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -23,19 +22,13 @@ from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.search import SearchIndexer
 from uniffy.core.storage import ObjectStorage
 from uniffy.core.types import ContentType, SubjectType, generate_id
+from uniffy.domains.agents.bridge.runs import ChatRun, ChatTurn, RunEnd
 from uniffy.domains.agents.invocation import parse_invoked_skill_id
 from uniffy.domains.agents.runtime.approvals import get_approval_store
 from uniffy.domains.agents.runtime.destinations import ChatDestination
 from uniffy.domains.agents.runtime.files import FileContext, _safe_load_files
 from uniffy.domains.agents.runtime.operations import RuntimeOperations
 from uniffy.domains.agents.runtime.publishers import ChatStreamPublisher
-from uniffy.domains.agents.runtime.streams import (
-    clear_chat_active_run,
-    is_cancel_requested,
-    set_chat_active_run,
-    set_run_state,
-    touch_run_state,
-)
 from uniffy.domains.chat import agents as chat_evt
 from uniffy.domains.chat.agents import (
     bump_channel_message_stats,
@@ -52,15 +45,6 @@ if TYPE_CHECKING:
 
 
 APPROVAL_TTL_SECONDS = 24 * 60 * 60
-
-# The client expires an agent-typing entry after a short TTL. A turn that runs
-# silently (image generation, a long tool, slow reasoning) would otherwise let
-# the working indicator vanish mid-run, so re-assert typing on this interval.
-TYPING_HEARTBEAT_SECONDS = 8
-
-# How often the egress task polls the run-state cancel flag so a user "stop"
-# interrupts an in-flight tool (e.g. image generation) within ~this window.
-CANCEL_POLL_SECONDS = 1.5
 
 
 class AgentChatBridge:
@@ -94,91 +78,27 @@ class AgentChatBridge:
         :class:`ChatStreamPublisher` bound to the trigger's channel +
         member set.
         """
-        trigger = await self._session.get(ChatMessage, trigger_message_id)
-        if trigger is None or trigger.channel_id != channel_id:
-            logger.warning("Agent invocation skipped: trigger message missing or channel mismatch")
-            return
-        if trigger.sender_type != SenderType.USER:
-            return
-
-        channel = await self._session.get(ChatChannel, channel_id)
-        if channel is None:
-            logger.warning(f"Agent invocation skipped: channel {channel_id} not found")
-            return
-        organization_id = channel.organization_id
-
-        agent = await self._session.get(Agent, agent_id)
-        if agent is None or agent.organization_id != organization_id:
-            logger.warning("Agent invocation skipped: agent missing or wrong org")
-            return
-        # A deleted agent keeps its row so its past messages still render, but it
-        # must never answer again - including via an explicit invoke.
-        if agent.is_deleted:
-            logger.info(f"Agent invocation skipped: agent {agent_id} is deleted")
-            return
-
-        member_ids = await self._load_user_member_ids(channel_id)
-        user_id = trigger.sender_id
-        thread_root_id = trigger.root_id
-        trigger_metadata = dict(trigger.message_metadata or {})
-        # Snapshot ORM-backed values now. A mid-run cancel rolls the session back,
-        # which expires every attribute; the cleanup path can't drive an async
-        # lazy-load (it raises MissingGreenlet), so the cleanup must read locals only.
-        agent_name = agent.name or ""
-
-        files = await self._load_trigger_attachments(
-            user_id=user_id,
-            organization_id=organization_id,
-            trigger_message_id=trigger_message_id,
-        )
-
-        # Chat triggers carry no request timezone; fall back to the stored preference.
-        user_timezone = await get_user_timezone(self._session, user_id)
-
-        publisher = ChatStreamPublisher(
-            session=self._session,
-            channel_id=channel_id,
-            agent_id=agent_id,
-            member_ids=member_ids,
-            actor_user_id=user_id,
-            trigger_message_id=trigger_message_id,
-            thread_root_id=thread_root_id,
-        )
-
-        async def _emit_agent_typing(*, started: bool) -> None:
-            await publish_channel_event_to_members(
-                member_ids,
-                chat_evt.AGENT_TYPING,
-                chat_evt.build_agent_typing_payload(
-                    agent_id=agent_id,
-                    display_name=agent_name,
-                    started=started,
-                    root_id=thread_root_id,
-                ),
-                channel_id=channel_id,
-            )
-
         run_id = run_id or generate_id()
-        await set_run_state(
-            run_id=run_id,
-            user_id=user_id,
-            organization_id=organization_id,
-            session_id=channel_id,
-            status="running",
-        )
-        await set_chat_active_run(channel_id, agent_id, run_id)
+        try:
+            turn = await self._load_turn(channel_id, trigger_message_id, agent_id)
+        except asyncio.CancelledError:
+            # Cut off before the agent showed up. The question still says that no answer comes.
+            await self._session.rollback()
+            turn = await self._load_turn(channel_id, trigger_message_id, agent_id)
+            if turn is not None:
+                await ChatRun(
+                    self._session, turn, run_id=run_id, search_indexer=search_indexer
+                ).mark_ended(RunEnd.INTERRUPTED)
+            raise
+        if turn is None:
+            return
 
-        async def _typing_heartbeat() -> None:
-            while True:
-                await asyncio.sleep(TYPING_HEARTBEAT_SECONDS)
-                await _emit_agent_typing(started=True)
-                # Keep run-state + active-run alive for long turns. touch_run_state
-                # only bumps the TTL, so a pending cancel flag is never clobbered.
-                await touch_run_state(run_id)
-                await set_chat_active_run(channel_id, agent_id, run_id)
-
-        async def _drive_stream() -> None:
-            invoked_skill_id = parse_invoked_skill_id(trigger_metadata)
+        async def _stream(publisher: ChatStreamPublisher) -> None:
+            files = await self._load_trigger_attachments(
+                user_id=turn.user_id,
+                organization_id=turn.organization_id,
+                trigger_message_id=trigger_message_id,
+            )
             runtime_ops = RuntimeOperations(
                 self._session,
                 storage,
@@ -191,97 +111,66 @@ class AgentChatBridge:
                 channel_id=channel_id,
                 agent_id=agent_id,
                 trigger_message_id=trigger_message_id,
-                thread_root_id=thread_root_id,
+                thread_root_id=turn.thread_root_id,
                 trigger_rule=trigger_rule,
             )
             async with aclosing(
                 runtime_ops.stream_send_message(
                     destination=destination,
-                    user_id=user_id,
-                    organization_id=organization_id,
-                    content=trigger.content,
+                    user_id=turn.user_id,
+                    organization_id=turn.organization_id,
+                    content=turn.content,
                     files=files,
-                    invoked_skill_id=invoked_skill_id,
+                    invoked_skill_id=parse_invoked_skill_id(turn.metadata),
                     run_id=run_id,
-                    user_timezone=user_timezone,
+                    # Chat triggers carry no request timezone, so the stored preference stands in.
+                    user_timezone=await get_user_timezone(self._session, turn.user_id),
                 )
             ) as events:
                 async for event in events:
                     await publisher.publish(event)
 
-        async def _cancel_watcher(task: asyncio.Task[None]) -> None:
-            while not task.done():
-                await asyncio.sleep(CANCEL_POLL_SECONDS)
-                if await is_cancel_requested(run_id):
-                    task.cancel()
-                    return
+        run = ChatRun(self._session, turn, run_id=run_id, search_indexer=search_indexer)
+        await run.drive(_stream)
 
-        await _emit_agent_typing(started=True)
-        heartbeat = asyncio.create_task(_typing_heartbeat())
-        stream_task = asyncio.create_task(_drive_stream())
-        watcher = asyncio.create_task(_cancel_watcher(stream_task))
+    async def _load_turn(
+        self, channel_id: UUID, trigger_message_id: UUID, agent_id: UUID
+    ) -> ChatTurn | None:
+        """The turn this message asks for, or None when no agent may answer it."""
+        trigger = await self._session.get(ChatMessage, trigger_message_id)
+        if trigger is None or trigger.channel_id != channel_id:
+            logger.warning("Agent invocation skipped: trigger message missing or channel mismatch")
+            return None
+        if trigger.sender_type != SenderType.USER:
+            return None
 
-        cancelled = False
-        try:
-            await stream_task
-        except asyncio.CancelledError:
-            # Watcher cancelled the run on a user "stop" (interrupting the
-            # in-flight tool / generation mid-await).
-            cancelled = True
-            current = asyncio.current_task()
-            if current is not None and current.cancelling():
-                raise
-        except Exception as exc:
-            logger.exception("Agent chat invocation failed")
-            try:
-                await publisher.write_agent_error_message(
-                    str(exc) if isinstance(exc, ValidationError) else "Internal server error"
-                )
-            except Exception:
-                logger.exception("Failed to write agent error message to chat")
-            raise
-        finally:
-            heartbeat.cancel()
-            watcher.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await heartbeat
-            with contextlib.suppress(asyncio.CancelledError):
-                await watcher
-            # A stop clicked just as the stream finishes never raises
-            # CancelledError - the watcher's poll loses the race - but the cancel
-            # flag is still set. Honor it so the marker reflects the user's intent.
-            stop_requested = cancelled
-            if not stop_requested:
-                with contextlib.suppress(Exception):
-                    stop_requested = await is_cancel_requested(run_id)
+        channel = await self._session.get(ChatChannel, channel_id)
+        if channel is None:
+            logger.warning(f"Agent invocation skipped: channel {channel_id} not found")
+            return None
 
-            if cancelled:
-                # The run task was interrupted mid-await; reset the session
-                # before the cleanup writes and drop any empty placeholder so
-                # no blank bubble is left behind (partial text is kept).
-                with contextlib.suppress(Exception):
-                    await self._session.rollback()
-                    await publisher.discard_empty_placeholders()
-                    await self._session.commit()
+        agent = await self._session.get(Agent, agent_id)
+        if agent is None or agent.organization_id != channel.organization_id:
+            logger.warning("Agent invocation skipped: agent missing or wrong org")
+            return None
+        # A deleted agent keeps its row so its past messages still render, but it
+        # must never answer again - including via an explicit invoke.
+        if agent.is_deleted:
+            logger.info(f"Agent invocation skipped: agent {agent_id} is deleted")
+            return None
 
-            if stop_requested:
-                try:
-                    await publisher.mark_run_stopped()
-                except Exception:
-                    logger.exception("Failed to mark trigger message as stopped")
-
-            await publisher.close()
-            with contextlib.suppress(Exception):
-                await set_run_state(
-                    run_id=run_id,
-                    user_id=user_id,
-                    organization_id=organization_id,
-                    session_id=channel_id,
-                    status="cancelled" if stop_requested else "completed",
-                )
-            with contextlib.suppress(Exception):
-                await clear_chat_active_run(channel_id, agent_id)
-            await _emit_agent_typing(started=False)
+        return ChatTurn(
+            organization_id=channel.organization_id,
+            channel_id=channel_id,
+            member_ids=await self._load_user_member_ids(channel_id),
+            agent_id=agent_id,
+            agent_name=agent.name or "",
+            user_id=trigger.sender_id,
+            trigger_message_id=trigger_message_id,
+            thread_root_id=trigger.root_id,
+            content=trigger.content,
+            metadata=dict(trigger.message_metadata or {}),
+        )
 
     async def _load_user_member_ids(self, channel_id: UUID) -> list[UUID]:
         """Return the user-subject member ids for fan-out."""

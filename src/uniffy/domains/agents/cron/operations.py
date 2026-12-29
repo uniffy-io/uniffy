@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.content.base_operations import BaseContentOperations
@@ -21,10 +21,10 @@ from uniffy.core.search.indexer import SearchIndexer, build_content_urn
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType
 from uniffy.domains.agents.access import require_agents_builder
 from uniffy.domains.agents.agents.operations import AgentOperations
+from uniffy.domains.agents.cron.claims import due_tasks
 from uniffy.domains.agents.cron.jobs.contracts import EXECUTE_SINGLE_AGENT_CRON_TASK
 from uniffy.domains.agents.cron.schedule import (
     compute_next_run,
-    identity_can_run,
     validate_cron_expression,
     validate_minimum_interval,
     validate_timezone,
@@ -353,27 +353,9 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
         return tasks, total
 
     async def get_due_tasks(self) -> list[AgentCronTask]:
-        """Return all enabled, non-deleted tasks with `next_run_at <= now`.
-
-        A deleted agent cannot answer, so its tasks are skipped here as well as
-        disabled on delete: without the join, a schedule whose agent went away
-        would burn one failed run per tick. A task whose execution user cannot
-        act right now is skipped too, so a grace period or a deactivation costs
-        it no failures and it is still enabled when the person comes back.
-        """
-        now = datetime.now(UTC)
+        """The longest waiting tasks that may start now. Only a claim entitles to a run."""
         result = await self.session.execute(
-            select(AgentCronTask)
-            .join(Agent, Agent.id == AgentCronTask.agent_id)
-            .where(
-                AgentCronTask.is_enabled == True,  # noqa: E712
-                AgentCronTask.is_deleted == False,  # noqa: E712
-                AgentCronTask.next_run_at <= now,
-                Agent.is_deleted == False,  # noqa: E712
-                identity_can_run(),
-            )
-            .order_by(AgentCronTask.next_run_at.asc())
-            .limit(100)
+            due_tasks().order_by(AgentCronTask.next_run_at.asc()).limit(100)
         )
         return list(result.scalars().all())
 
@@ -384,7 +366,12 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
         error: str | None = None,
     ) -> None:
         """Update task state after execution (system-level, no access check)."""
-        result = await self.session.execute(select(AgentCronTask).where(AgentCronTask.id == task_id))
+        # Read again: the person may have edited the task while it ran.
+        result = await self.session.execute(
+            select(AgentCronTask)
+            .where(AgentCronTask.id == task_id)
+            .execution_options(populate_existing=True)
+        )
         task = result.scalar_one_or_none()
         if not task:
             return
@@ -409,6 +396,21 @@ class CronTaskOperations(BaseContentOperations[AgentCronTask]):
         else:
             task.next_run_at = None
 
+        await self.session.commit()
+
+    async def mark_interrupted(self, task_id: UUID, error: str) -> None:
+        """Close a run the worker cut off. That says nothing about the task, so unlike a failure
+        it does not count toward the automatic switch-off.
+        """
+        await self.session.execute(
+            update(AgentCronTask)
+            .where(AgentCronTask.id == task_id)
+            .values(
+                last_run_at=datetime.now(UTC),
+                last_run_status=AgentCronRunStatus.ERROR,
+                last_run_error=error,
+            )
+        )
         await self.session.commit()
 
     async def get_run_logs(

@@ -1,5 +1,5 @@
 import { memo, useState, useCallback, useRef, useMemo } from "react";
-import { ArrowBendUpLeft, Lightning, PushPin, Robot, Stop } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, Lightning, PushPin, Robot } from "@phosphor-icons/react";
 
 import { type ChatMessage } from "@/features/chat/types";
 import { HoverActionsToolbar } from "@/features/chat/components/channel/HoverActionsToolbar";
@@ -12,6 +12,7 @@ import {
   AgentMessageBody,
   AgentToolActivityPane,
 } from "@/features/chat/components/channel/AgentMessageBody";
+import { AgentRunEndMarker } from "@/features/chat/components/channel/AgentRunEndMarker";
 import { ReactionBar } from "@/features/chat/components/reactions/ReactionBar";
 import { EmojiPicker } from "@/features/chat/components/compose/EmojiPicker";
 import { SubjectAvatarById, PersonHoverCard } from "@/components/subject";
@@ -38,6 +39,7 @@ import { ChannelType } from "@uniffy/proto/chat/v1/chat_pb";
 import { navigateTo } from "@/shared/utils/navigation";
 import { setReplyToMessage, setEditingMessage } from "@/features/chat/store/chatUiSlice";
 import { stripMarkdown } from "@/features/search/utils/stripMarkdown";
+import { agentRunEnd } from "@/features/chat/utils/agentRunEnd";
 import { formatMessageTime, formatMessageTimestamp } from "@/features/chat/utils/messageTime";
 import { ForwardedMessageCard } from "@/features/chat/components/channel/ForwardedMessageCard";
 import { ForwardMessageDialog } from "@/features/chat/components/modals/ForwardMessageDialog";
@@ -55,7 +57,7 @@ interface MessageItemProps {
 function messageRev(m: ChatMessage): string {
   const meta = m.metadata as Record<string, unknown> | undefined;
   const seq = typeof meta?.streaming_sequence === "number" ? meta.streaming_sequence : 0;
-  const stopped = meta?.agent_run_stopped === "true" || meta?.agent_run_stopped === true ? 1 : 0;
+  const runEnd = agentRunEnd(m) ?? "";
   const reactionsHash = m.reactions
     ? m.reactions.map((r) => `${r.emoji}:${r.count}:${r.currentUserReacted ? 1 : 0}`).join(",")
     : "";
@@ -66,7 +68,7 @@ function messageRev(m: ChatMessage): string {
     : "";
   const forwardRev = m.forwardContext ? 2 : m.isForwarded ? 1 : 0;
   const threadReplyRev = m.threadReplyContext ? 1 : 0;
-  return `${m.id}|${m.updatedAt ?? ""}|${m.editedAt ?? ""}|${m.isDeleted ? 1 : 0}|${m.isPinned ? 1 : 0}|${contentLen}|${seq}|${stopped}|${reactionsHash}|${attachmentCount}|${threadRev}|${forwardRev}|${threadReplyRev}`;
+  return `${m.id}|${m.updatedAt ?? ""}|${m.editedAt ?? ""}|${m.isDeleted ? 1 : 0}|${m.isPinned ? 1 : 0}|${contentLen}|${seq}|${runEnd}|${reactionsHash}|${attachmentCount}|${threadRev}|${forwardRev}|${threadReplyRev}`;
 }
 
 function messageItemPropsAreEqual(prev: MessageItemProps, next: MessageItemProps): boolean {
@@ -118,10 +120,8 @@ function MessageItemInner({
       ),
     [message.attachments, message.content],
   );
-  // Set on the trigger message when the user stops the agent's reply mid-run.
-  const agentRunStopped =
-    message.metadata?.["agent_run_stopped"] === "true" ||
-    message.metadata?.["agent_run_stopped"] === true;
+  // Set on the message that asked, not on the agent's reply.
+  const runEnd = agentRunEnd(message);
   const invokedSkillName =
     !isAgent &&
     typeof message.metadata?.["invoked_skill_name"] === "string" &&
@@ -677,15 +677,7 @@ function MessageItemInner({
             )}
           </div>
 
-          {agentRunStopped && (
-            <div
-              className="mt-1 inline-flex items-center gap-1 rounded-full bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground"
-              data-testid={`chat-message-stopped-${message.id}`}
-            >
-              <Stop size={10} weight="fill" />
-              Response stopped
-            </div>
-          )}
+          {runEnd && <AgentRunEndMarker end={runEnd} messageId={message.id} />}
 
           {visibleAttachments.length > 0 && organizationId && (
             <MessageAttachments attachments={visibleAttachments} organizationId={organizationId} />

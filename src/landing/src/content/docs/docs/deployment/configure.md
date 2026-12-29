@@ -149,6 +149,7 @@ Valkey backs the ARQ job queue, pub/sub channels, the operational cache, and the
 | `VALKEY_PORT` | `6380` | TCP port. The local compose maps Valkey to 6380 to avoid collision with a host Redis on 6379. |
 | `VALKEY_PASSWORD` | `uniffy-valkey-dev` | Auth password. |
 | `VALKEY_DATABASE` | `0` | Logical DB used by app code. |
+| `VALKEY_PUBSUB_CONNECTIONS` | `4` | Connections per process that carry the live event streams of everyone signed in. All streams share them, so the number of connections does not grow with the number of people online. They open on demand. When one drops it reconnects, and clients reload what they may have missed. |
 | `VALKEY_BINARY_MAX_CONNECTIONS` | `10` | Connection cap per process for the pool that stores live edits not yet saved. Connections open on demand, and a call that finds them all busy waits up to 50 ms for one. |
 | `REALTIME_VALKEY_PREFLIGHT` | `strict` | Startup check of the eviction policy. `strict` stops accepting live edits into Valkey when the policy is `allkeys-*`. `warn` only logs. |
 | `REALTIME_PENDING_BUDGET_BYTES` | empty | Stored bytes of unsaved live edits Valkey may hold across all documents. Each edit counts its bytes, twice its id and 256 bytes of entry overhead, which is close to the memory Valkey spends on it. Empty means a quarter of `maxmemory` capped at 512 MiB, or 256 MiB when `maxmemory` is 0 or unreadable. |
@@ -208,6 +209,7 @@ The **media worker** handles video conversion, thumbnails, metadata and document
 | `MEDIA_WORKER_JOB_TIMEOUT` | `300` | Default media job timeout in seconds. Video conversions have a longer duration based limit. |
 | `WORKER_JOB_TIMEOUT` | `300` | Timeout per core job, in seconds. |
 | `EGRESS_WORKER_JOB_TIMEOUT` | `900` | Timeout per job for the egress fleet. Agent runtime jobs may legitimately run up to `MAX_TOOL_ITERATIONS * 60s` when slow tools fan out. |
+| `EGRESS_WORKER_DRAIN_SECONDS` | `20` | Seconds an egress worker lets running jobs finish after it is told to stop. The stop grace of your platform must be longer. See [Stopping an egress worker](#stopping-an-egress-worker). |
 | `WORKER_KEEP_RESULT` | `3600` | Seconds to retain completed job results in Valkey. |
 | `WORKER_MAX_TRIES` | `3` | Retry attempts before a job is marked failed. |
 | `WORKER_HEALTH_CHECK_INTERVAL` | `30` | Seconds between worker health pings. |
@@ -226,6 +228,21 @@ python -m uniffy --worker-media
 Set CPU and memory requests and limits in the Kubernetes Deployment. Size media resources for accepted inputs and concurrency, and provide disk backed scratch space. Development limits live in the Compose service definition.
 
 When upgrading from a release that runs media jobs on core, pause new uploads and recordings, then let existing core media jobs finish before replacing workers. Start all fleets at the same release version. Pending durable file work is also recovered from PostgreSQL onto the media queue. See [Upgrades](/docs/deployment/upgrades/#moving-media-work-off-core).
+
+### Stopping an egress worker
+
+On `SIGTERM` an egress worker takes no new job and lets the running ones finish, for up to `EGRESS_WORKER_DRAIN_SECONDS`. Whatever still runs after that is cancelled and gets a few seconds to clean up.
+
+An agent reply that is cut off keeps the text written so far, and the message that asked for it shows **Response interrupted**. Uniffy never starts that run again on its own, because its tools may already have changed something. Ask again if you still need the answer. An automation that is cut off shows the interruption as its last error and runs again at its next scheduled time.
+
+Your platform has to wait longer than the worker does. If its own limit runs out first, it kills the process and nothing is cleaned up. Leave about ten seconds between the two:
+
+| Platform | Setting | Default | With the default wait of 20 |
+|---|---|---|---|
+| Kubernetes | `terminationGracePeriodSeconds` on the pod | 30 seconds | Fits. |
+| Docker Compose | `stop_grace_period` on the service | 10 seconds | Set it to `30s`. |
+
+An agent run may take up to 15 minutes, so some replies outlast any wait you would accept. Raise both values together if your team loses too many of them during upgrades. The price is a slower rollout.
 
 ## Object storage (S3 compatible)
 

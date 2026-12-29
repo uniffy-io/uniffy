@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DomainHeader } from "@shared/components/DomainHeader";
 import { bottomBarBlockHeight } from "@shared/components/BottomNav";
 import { Avatar } from "@shared/components/Avatar";
+import { AgentRunEndMarker } from "@features/chat/components/AgentRunEndMarker";
 import { ChatComposer } from "@features/chat/components/ChatComposer";
 import { EmojiPickerSheet } from "@features/chat/components/EmojiPickerSheet";
 import { MarkdownRenderer } from "@shared/components/MarkdownRenderer";
@@ -476,6 +477,7 @@ function ThreadMessageRow({
             T={T}
           />
         ) : null}
+        <AgentRunEndMarker message={message} T={T} />
       </View>
     </TouchableOpacity>
   );
