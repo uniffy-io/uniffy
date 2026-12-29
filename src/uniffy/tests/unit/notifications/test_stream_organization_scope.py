@@ -133,7 +133,9 @@ async def test_stream_drops_payloads_of_other_organizations(principal_org: UUID)
         },
     ]
 
-    async def subscribe(*_channels: str) -> AsyncIterator[dict[str, Any]]:
+    async def subscribe(
+        *_channels: str, notify_subscriptions: bool = False
+    ) -> AsyncIterator[dict[str, Any]]:
         for payload in payloads:
             yield payload
 
@@ -160,7 +162,9 @@ async def test_stream_heartbeats_during_foreign_organization_traffic(principal_o
     other_org = generate_id()
     elapsed = 0.0
 
-    async def subscribe(*_channels: str) -> AsyncIterator[dict[str, Any]]:
+    async def subscribe(
+        *_channels: str, notify_subscriptions: bool = False
+    ) -> AsyncIterator[dict[str, Any]]:
         nonlocal elapsed
         for tick in range(1, 181):
             elapsed = tick * 0.5

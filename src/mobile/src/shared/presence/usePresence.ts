@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PresenceStatus } from "@uniffy/proto/presence/v1/presence_pb";
 import { presenceApi } from "@shared/presence/presenceApi";
 import { useAuth } from "@core/providers/AuthContext";
+import { isUuid } from "@shared/lib/uuid";
 
 // Matches the web heartbeat cadence so the backend stale-presence GC keeps
 // both clients on the same offline threshold.
@@ -16,8 +17,6 @@ const STATUS_LABELS: Record<number, string> = {
   [PresenceStatus.DND]: "dnd",
   [PresenceStatus.OFFLINE]: "offline",
 };
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Reports this device's presence while the app is foregrounded and marks the
@@ -73,10 +72,7 @@ export function usePresences(userIds: string[]): Record<string, string> {
   const { organizationId } = useAuth();
   // Non-UUID subjects (agents, placeholders) make the backend reject the
   // whole bulk request with INVALID_ARGUMENT.
-  const ids = useMemo(
-    () => [...new Set(userIds.filter((id) => UUID_RE.test(id)))].sort(),
-    [userIds],
-  );
+  const ids = useMemo(() => [...new Set(userIds.filter(isUuid))].sort(), [userIds]);
 
   const query = useQuery({
     queryKey: ["presence", organizationId ?? "", ids.join(",")],

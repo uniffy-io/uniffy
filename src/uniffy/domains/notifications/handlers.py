@@ -56,7 +56,7 @@ from uniffy.core.auth.membership import is_active_member
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
 from uniffy.core.config.push import get_vapid_config
 from uniffy.core.converters.proto import datetime_to_timestamp, timestamp_to_datetime
-from uniffy.core.errors import MembershipRequiredError
+from uniffy.core.errors import MembershipRequiredError, UnavailableError
 from uniffy.core.events.realtime import NotificationPayloadType
 from uniffy.core.models.login.user import User
 from uniffy.core.realtime.reauth import REAUTH_INTERVAL_SECONDS
@@ -558,6 +558,7 @@ class NotificationsHandlers:
                     f"mentions:{organization_id}",
                     f"tags:{organization_id}",
                     f"content:{organization_id}",
+                    notify_subscriptions=True,
                 )
             ) as subscriber:
                 last_send = time.monotonic()
@@ -589,6 +590,14 @@ class NotificationsHandlers:
                         last_send = now
 
                     if payload is None:
+                        continue
+
+                    if payload.get("_subscription_ready"):
+                        yield StreamNotificationsResponse(
+                            event_type=StreamNotificationsResponse.EventType.READY,
+                            timestamp=datetime_to_timestamp(datetime.now(UTC)),
+                        )
+                        last_send = now
                         continue
 
                     if not organization_scope.admits(payload):
@@ -758,7 +767,7 @@ class NotificationsHandlers:
             logger.info(
                 f"cancelled for user {user_id} (client disconnect)",
             )
-        except ConnectError, MembershipRequiredError:
+        except ConnectError, MembershipRequiredError, UnavailableError:
             raise
         except Exception as e:
             if not isinstance(e, StopAsyncIteration):

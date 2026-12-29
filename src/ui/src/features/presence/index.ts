@@ -13,6 +13,7 @@ export type { CustomStatus } from "@/features/presence/store/presenceSlice";
 
 export {
   fetchBulkPresence,
+  refreshPresence,
   setCustomStatus,
   clearCustomStatusThunk,
 } from "@/features/presence/store/presenceThunks";

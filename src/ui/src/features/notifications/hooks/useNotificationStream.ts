@@ -6,8 +6,7 @@ import { createElement } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import { fetchAgents } from "@/features/agents/store/agentsThunks";
-import { fetchFile, invalidateFileLists, removeFile } from "@/features/files/store/filesSlice";
-import { fetchFilesTree } from "@/features/files/store/filesTreeSlice";
+import { fetchFile, removeFile } from "@/features/files/store/filesSlice";
 import { fetchActiveTimer } from "@/features/projects/store/timeThunks";
 import { syncNotesAccess } from "@/features/notes/store/notesThunks";
 import { removeNote } from "@/features/notes/store/notesSlice";
@@ -26,15 +25,20 @@ import {
   markNotificationsReadBySource,
 } from "@/features/notifications/store/notificationsSlice";
 import {
+  recoverNotifications,
+  recoverStreamedContent,
+  refreshDomainAdminDomains,
+  refreshLoadedFiles,
+} from "@/features/notifications/store/streamRecovery";
+import {
   playNotificationSound,
   shouldPlayNotificationSound,
 } from "@/features/notifications/utils/notificationSound";
 import { isDocumentVisible } from "@/shared/utils/documentVisibility";
+import { listenForReturn } from "@/shared/hooks/useRefreshOnReturn";
 import type { SerializedNotification } from "@/features/notifications/store/notificationsSlice";
 import { updatePresenceWithCustomStatus } from "@/features/presence/store/presenceSlice";
 import { usePresence } from "@/features/presence/hooks/usePresence";
-import { setDomainAdminDomains } from "@/features/auth/store/authSlice";
-import { adminApi } from "@/features/admin/api/adminApi";
 import { emitMentionStateChange, mergeMentionState } from "@/components/mention";
 import { invalidateMentionState } from "@/components/mention/mentionStateEmitter";
 import { invalidateUrnMetadataCache } from "@/features/search/utils/urnMetadataCache";
@@ -70,6 +74,10 @@ export function useNotificationStream() {
 
     let backoff = INITIAL_BACKOFF_MS;
     let mounted = true;
+    // The first READY opens the stream. Every later one follows a gap.
+    let mayHaveMissedEvents = false;
+    let contentToRecover = false;
+    let endWait: (() => void) | null = null;
     const pendingFileUpdates = new Map<string, ReturnType<typeof setTimeout>>();
     const pendingAccessRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
     let pendingTreeRefresh: ReturnType<typeof setTimeout> | null = null;
@@ -99,6 +107,40 @@ export function useNotificationStream() {
       pendingAccessRefreshes.set(urn, timer);
     }
 
+    function reconcile(): void {
+      emitContentChanged(null);
+      void dispatch(fetchActiveTimer());
+      if (!mayHaveMissedEvents) return;
+      dispatch(recoverNotifications());
+      // A tab nobody looks at loads its content when they come back to it.
+      contentToRecover = !isDocumentVisible();
+      if (!contentToRecover) dispatch(recoverStreamedContent());
+    }
+
+    function waitToReconnect(): Promise<void> {
+      const delay = backoff + Math.random() * 1000;
+      backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+      return new Promise((resolve) => {
+        const timer = setTimeout(resolve, delay);
+        endWait = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    }
+
+    const reconnectNow = () => {
+      backoff = INITIAL_BACKOFF_MS;
+      endWait?.();
+    };
+    window.addEventListener("online", reconnectNow);
+    const stopListeningForReturn = listenForReturn(() => {
+      reconnectNow();
+      if (!contentToRecover) return;
+      contentToRecover = false;
+      dispatch(recoverStreamedContent());
+    });
+
     async function connect() {
       while (mounted) {
         abortRef.current?.abort();
@@ -111,16 +153,13 @@ export function useNotificationStream() {
             { signal: abortRef.current.signal },
           );
 
-          backoff = INITIAL_BACKOFF_MS;
-
-          let received = false;
           for await (const event of stream) {
             if (!mounted) break;
-            if (!received) {
-              received = true;
-              emitContentChanged(null);
-              // A timer change missed while disconnected is reconciled on every (re)connect.
-              dispatch(fetchActiveTimer());
+            // Only an event proves that the stream works; an open connection does not.
+            backoff = INITIAL_BACKOFF_MS;
+            if (event.eventType === StreamNotificationsResponse_EventType.READY) {
+              reconcile();
+              mayHaveMissedEvents = true;
             }
             if (
               event.eventType === StreamNotificationsResponse_EventType.CONTENT_CHANGED &&
@@ -379,20 +418,11 @@ export function useNotificationStream() {
                 if (contentType === ContentType.FILE && action === "revoked") {
                   dispatch(removeFile(contentId));
                 }
-                const filesState = getState();
-                const filesLoaded =
-                  Object.keys(filesState?.files.lists ?? {}).length > 0 ||
-                  Object.keys(filesState?.filesTree.folders ?? {}).length > 0;
-                if (filesLoaded) {
-                  if (pendingFilesRefresh) clearTimeout(pendingFilesRefresh);
-                  pendingFilesRefresh = setTimeout(() => {
-                    pendingFilesRefresh = null;
-                    // Which lists a grant or a folder change reaches is unknown here, so each
-                    // refetches its first page on next use; the Files page refreshes its own now.
-                    dispatch(invalidateFileLists());
-                    dispatch(fetchFilesTree());
-                  }, 500);
-                }
+                if (pendingFilesRefresh) clearTimeout(pendingFilesRefresh);
+                pendingFilesRefresh = setTimeout(() => {
+                  pendingFilesRefresh = null;
+                  dispatch(refreshLoadedFiles());
+                }, 500);
               }
               if (contentType === ContentType.AGENT) {
                 if (Object.keys(getState()?.agents.agents ?? {}).length > 0) {
@@ -413,24 +443,15 @@ export function useNotificationStream() {
               event.eventType === StreamNotificationsResponse_EventType.PERMISSIONS_CHANGED &&
               userId
             ) {
-              try {
-                const response = await adminApi.getUserDomainAdmins({
-                  organizationId: organizationId!,
-                  userId,
-                });
-                dispatch(setDomainAdminDomains(Array.from(response.domains)));
-              } catch {
-                // Non-fatal; updates on next login.
-              }
+              void dispatch(refreshDomainAdminDomains(organizationId!, userId));
             }
           }
         } catch {
-          if (!mounted) break;
-
-          const jitter = Math.random() * 1000;
-          await new Promise((resolve) => setTimeout(resolve, backoff + jitter));
-          backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+          // A dropped stream and one the server ended are both opened again below.
         }
+        if (!mounted) break;
+        mayHaveMissedEvents = true;
+        await waitToReconnect();
       }
     }
 
@@ -438,6 +459,9 @@ export function useNotificationStream() {
 
     return () => {
       mounted = false;
+      window.removeEventListener("online", reconnectNow);
+      stopListeningForReturn();
+      endWait?.();
       abortRef.current?.abort();
       if (_activeController === abortRef.current) {
         _activeController = null;

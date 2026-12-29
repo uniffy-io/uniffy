@@ -143,7 +143,7 @@ class TestMarkChannelUnread:
             cursor_id, cursor_at = await ops.mark_channel_unread(USER, channel, target)
 
         assert (cursor_id, cursor_at) == (predecessor_id, predecessor_at)
-        value = client.eval.call_args.args[5]
+        value = client.eval.call_args.args[6]
         cursor = ChannelCursor.decode(value)
         assert (cursor.message_id, cursor.read_at) == (predecessor_id, predecessor_at)
 
@@ -156,7 +156,7 @@ class TestMarkChannelUnread:
             cursor_id, cursor_at = await ops.mark_channel_unread(USER, channel, target)
 
         assert (cursor_id, cursor_at) == (None, _EPOCH)
-        cursor = ChannelCursor.decode(client.eval.call_args.args[5])
+        cursor = ChannelCursor.decode(client.eval.call_args.args[6])
         assert (cursor.message_id, cursor.read_at) == (None, _EPOCH)
 
     async def test_target_outside_the_channel_is_rejected(self) -> None:

@@ -11,10 +11,13 @@ from loguru import logger
 from uniffy.core.json_codec import JSONDecodeError, dumps_bytes, loads
 from uniffy.infrastructure.valkey.config import ValkeyConfig
 from uniffy.infrastructure.valkey.metrics import PUBSUB_ACTIVE_SUBSCRIBERS
+from uniffy.infrastructure.valkey.subscribers import close_subscriber_pool, subscriber_pool
+from uniffy.infrastructure.valkey.subscription import SubscriptionSignal
 
 logger = logger.bind(component="infrastructure.valkey.pubsub")
 
 _CLEANUP_TIMEOUT = 3.0
+_POLL_SECONDS = 1.0
 
 _pubsub_client: aioredis.Redis | None = None
 # A lock binds to the loop that first waits on it and keeps that loop alive. A restarted worker
@@ -51,6 +54,7 @@ async def close_pubsub() -> None:
 
     if PUBSUB_ACTIVE_SUBSCRIBERS._value.get() > 0:
         await asyncio.sleep(0.1)
+    await close_subscriber_pool()
 
     if _pubsub_client:
         with contextlib.suppress(BaseException):
@@ -64,6 +68,10 @@ def signal_pubsub_shutdown() -> None:
     if _shutdown_event is not None:
         _shutdown_event.set()
         logger.info("Pub/Sub shutdown signalled")
+
+
+def _shutting_down() -> bool:
+    return _shutdown_event is not None and _shutdown_event.is_set()
 
 
 def _publisher_lock() -> asyncio.Lock:
@@ -152,49 +160,34 @@ async def publish_many(messages: list[tuple[str, bytes]]) -> None:
 async def subscribe_channels(
     *channels: str, notify_subscriptions: bool = False
 ) -> AsyncGenerator[dict[str, Any] | None]:
-    """Subscribe to multiple channels; yields payloads, or ``None`` on each poll tick."""
-    PUBSUB_ACTIVE_SUBSCRIBERS.inc()
+    """Subscribe to multiple channels; yields payloads, or ``None`` on each poll tick.
 
-    url = ValkeyConfig.from_env().to_url()
-    subscriber = _build_client(url)
+    Payloads are shared with every other stream on the channel, so a consumer never changes one.
+    With ``notify_subscriptions`` a ready payload comes first and again after every gap; without it
+    a gap raises ``SubscriptionLostError``.
+    """
+    if not channels:
+        raise ValueError("A subscription needs at least one channel")
     channel_label = ",".join(channels)
-    pubsub = subscriber.pubsub()
+    if _shutting_down():
+        return
 
+    PUBSUB_ACTIVE_SUBSCRIBERS.inc()
     try:
-        await pubsub.subscribe(*channels)
-        logger.info(f"subscribed to {channel_label}")
-
-        while True:
-            if _shutdown_event is not None and _shutdown_event.is_set():
-                logger.info(f"shutdown, closing {channel_label}")
-                break
-
-            message = await pubsub.get_message(
-                ignore_subscribe_messages=False,
-                timeout=1.0,
-            )
-            if message is not None and message["type"] == "subscribe":  # noqa: PLR2004
-                if notify_subscriptions:
-                    yield {"_subscription_ready": True}
-                continue
-            if message is not None and message["type"] == "message":  # noqa: PLR2004
-                try:
-                    data = loads(message["data"])
-                    yield data
-                except JSONDecodeError, TypeError:
-                    logger.warning(f"Invalid message on channels {channel_label}")
-            else:
-                yield None
+        with subscriber_pool().subscription(channels, takes_ready=notify_subscriptions) as stream:
+            logger.debug("listening on {}", channel_label)
+            while not _shutting_down():
+                event = await stream.receive(_POLL_SECONDS)
+                if event is SubscriptionSignal.CLOSED:
+                    break
+                if event is SubscriptionSignal.READY:
+                    if notify_subscriptions:
+                        yield {"_subscription_ready": True}
+                    continue
+                yield event
     finally:
         PUBSUB_ACTIVE_SUBSCRIBERS.dec()
-        try:
-            await asyncio.wait_for(
-                _close_subscriber_channels(pubsub, subscriber, channels),
-                timeout=_CLEANUP_TIMEOUT,
-            )
-        except TimeoutError, BaseException:
-            logger.warning(f"cleanup timed out for {channel_label}")
-        logger.info(f"unsubscribed from {channel_label}")
+        logger.debug("stopped listening on {}", channel_label)
 
 
 async def subscribe_patterns(
@@ -260,20 +253,6 @@ async def _close_psubscriber(
     for p in patterns:
         with contextlib.suppress(BaseException):
             await pubsub.punsubscribe(p)
-    with contextlib.suppress(BaseException):
-        await pubsub.aclose()
-    with contextlib.suppress(BaseException):
-        await subscriber.aclose()
-
-
-async def _close_subscriber_channels(
-    pubsub: aioredis.client.PubSub,
-    subscriber: aioredis.Redis,
-    channels: tuple[str, ...],
-) -> None:
-    for ch in channels:
-        with contextlib.suppress(BaseException):
-            await pubsub.unsubscribe(ch)
     with contextlib.suppress(BaseException):
         await pubsub.aclose()
     with contextlib.suppress(BaseException):

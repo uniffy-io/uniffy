@@ -210,6 +210,9 @@ const (
 	StreamNotificationsResponse_EVENT_TYPE_CONTENT_CHANGED        StreamNotificationsResponse_EventType = 9
 	// The user's own timer started, paused, resumed or stopped in another session
 	StreamNotificationsResponse_EVENT_TYPE_TIMER_CHANGED StreamNotificationsResponse_EventType = 10
+	// The subscription is live. Sent first, and again after a gap in which events may be
+	// lost: the client reloads the state the other events carry.
+	StreamNotificationsResponse_EVENT_TYPE_READY StreamNotificationsResponse_EventType = 11
 )
 
 // Enum value maps for StreamNotificationsResponse_EventType.
@@ -226,6 +229,7 @@ var (
 		8:  "EVENT_TYPE_ACCESS_REQUEST_CHANGED",
 		9:  "EVENT_TYPE_CONTENT_CHANGED",
 		10: "EVENT_TYPE_TIMER_CHANGED",
+		11: "EVENT_TYPE_READY",
 	}
 	StreamNotificationsResponse_EventType_value = map[string]int32{
 		"EVENT_TYPE_UNSPECIFIED":            0,
@@ -239,6 +243,7 @@ var (
 		"EVENT_TYPE_ACCESS_REQUEST_CHANGED": 8,
 		"EVENT_TYPE_CONTENT_CHANGED":        9,
 		"EVENT_TYPE_TIMER_CHANGED":          10,
+		"EVENT_TYPE_READY":                  11,
 	}
 )
 
@@ -1275,7 +1280,7 @@ type StreamNotificationsResponse struct {
 	EventType StreamNotificationsResponse_EventType `protobuf:"varint,1,opt,name=event_type,json=eventType,proto3,enum=notifications.v1.StreamNotificationsResponse_EventType" json:"event_type,omitempty"`
 	// The notification (present for NEW_NOTIFICATION events)
 	Notification *Notification `protobuf:"bytes,2,opt,name=notification,proto3" json:"notification,omitempty"`
-	// Server timestamp (present for HEARTBEAT events)
+	// Server timestamp (present for HEARTBEAT and READY events)
 	Timestamp *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	// File update payload (present for FILE_UPDATED events)
 	FileUpdate *FileUpdatePayload `protobuf:"bytes,4,opt,name=file_update,json=fileUpdate,proto3" json:"file_update,omitempty"`
@@ -2559,7 +2564,7 @@ const file_notifications_v1_notifications_proto_rawDesc = "" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"U\n" +
 	"\x11FileUpdatePayload\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12'\n" +
-	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\xd1\t\n" +
+	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\xe7\t\n" +
 	"\x1bStreamNotificationsResponse\x12V\n" +
 	"\n" +
 	"event_type\x18\x01 \x01(\x0e27.notifications.v1.StreamNotificationsResponse.EventTypeR\teventType\x12B\n" +
@@ -2573,7 +2578,7 @@ const file_notifications_v1_notifications_proto_rawDesc = "" +
 	"\x16access_request_changed\x18\b \x01(\v2-.notifications.v1.AccessRequestChangedPayloadR\x14accessRequestChanged\x12P\n" +
 	"\x0fcontent_changed\x18\t \x01(\v2'.notifications.v1.ContentChangedPayloadR\x0econtentChanged\x12J\n" +
 	"\rtimer_changed\x18\n" +
-	" \x01(\v2%.notifications.v1.TimerChangedPayloadR\ftimerChanged\"\xf6\x02\n" +
+	" \x01(\v2%.notifications.v1.TimerChangedPayloadR\ftimerChanged\"\x8c\x03\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bEVENT_TYPE_NEW_NOTIFICATION\x10\x01\x12\x18\n" +
@@ -2586,7 +2591,8 @@ const file_notifications_v1_notifications_proto_rawDesc = "" +
 	"!EVENT_TYPE_ACCESS_REQUEST_CHANGED\x10\b\x12\x1e\n" +
 	"\x1aEVENT_TYPE_CONTENT_CHANGED\x10\t\x12\x1c\n" +
 	"\x18EVENT_TYPE_TIMER_CHANGED\x10\n" +
-	"\">\n" +
+	"\x12\x14\n" +
+	"\x10EVENT_TYPE_READY\x10\v\">\n" +
 	"\x13TimerChangedPayload\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\"\x92\x02\n" +
 	"\x16PresenceChangedPayload\x12\x17\n" +

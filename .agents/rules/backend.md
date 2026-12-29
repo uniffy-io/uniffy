@@ -311,6 +311,16 @@ Five physical clients per process; importing the right tier matters (mismatches 
 | Streams | `infrastructure/valkey/streams.py` | Blocking XREAD for agent-run replay | 30s socket timeout, zero retries |
 | Queue | `infrastructure/valkey/queue.py` | ARQ pools | 10s timeout, 5 retries |
 
+Channel subscriptions of all streams in a process share a few connections (`subscribers.py`,
+`VALKEY_PUBSUB_CONNECTIONS`), so connections do not grow with people online:
+
+- Subscribe through `subscribe_channels`, never with a client per stream or a wildcard over users.
+- A payload is decoded once and shared by every stream on the channel. A consumer copies before it
+  changes one.
+- Events can be lost when a connection drops or a stream falls behind. A caller passes
+  `notify_subscriptions=True` and reloads its state on every ready, or handles
+  `SubscriptionLostError`.
+
 Conventions:
 
 - Key naming `{namespace}:{scope}:{id}[:subkind]`; first segment is the metrics namespace.

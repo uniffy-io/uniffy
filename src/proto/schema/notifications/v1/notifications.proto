@@ -274,13 +274,16 @@ message StreamNotificationsResponse {
     EVENT_TYPE_CONTENT_CHANGED = 9;
     // The user's own timer started, paused, resumed or stopped in another session
     EVENT_TYPE_TIMER_CHANGED = 10;
+    // The subscription is live. Sent first, and again after a gap in which events may be
+    // lost: the client reloads the state the other events carry.
+    EVENT_TYPE_READY = 11;
   }
 
   // Type of this event
   EventType event_type = 1;
   // The notification (present for NEW_NOTIFICATION events)
   Notification notification = 2;
-  // Server timestamp (present for HEARTBEAT events)
+  // Server timestamp (present for HEARTBEAT and READY events)
   google.protobuf.Timestamp timestamp = 3;
   // File update payload (present for FILE_UPDATED events)
   FileUpdatePayload file_update = 4;

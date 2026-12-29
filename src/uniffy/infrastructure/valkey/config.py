@@ -21,6 +21,11 @@ _PUBSUB_RETRY_ERRORS = (
     ConnectionResetError,
 )
 
+# Channel subscriptions of all streams in a process share this many connections.
+PUBSUB_CONNECTIONS = max(1, int(os.getenv("VALKEY_PUBSUB_CONNECTIONS", "4")))
+# Short enough for a second attempt before the streams of a dropped connection are ended.
+_SUBSCRIBER_SOCKET_CONNECT_TIMEOUT = 2
+
 _OPS_SOCKET_CONNECT_TIMEOUT = 0.2
 _OPS_SOCKET_TIMEOUT = 0.1
 _OPS_MAX_CONNECTIONS = int(os.getenv("VALKEY_OPS_MAX_CONNECTIONS", "10"))
@@ -75,7 +80,7 @@ class ValkeyConfig:
         )
 
     def to_pubsub_kwargs(self) -> dict[str, Any]:
-        """``aioredis.from_url`` kwargs for the pubsub publisher / subscribers."""
+        """``aioredis.from_url`` kwargs for the publisher and the pattern subscribers."""
         return {
             "decode_responses": True,
             "socket_connect_timeout": _PUBSUB_SOCKET_CONNECT_TIMEOUT,
@@ -85,6 +90,23 @@ class ValkeyConfig:
             "retry_on_error": list(_PUBSUB_RETRY_ERRORS),
             "retry_on_timeout": True,
             "health_check_interval": _PUBSUB_HEALTH_CHECK_INTERVAL,
+        }
+
+    def to_subscriber_kwargs(self) -> dict[str, Any]:
+        """Kwargs for the shared subscriber connections.
+
+        No retries and no health check: the pool must see every drop to tell its streams.
+        """
+        return {
+            "decode_responses": False,
+            "socket_connect_timeout": _SUBSCRIBER_SOCKET_CONNECT_TIMEOUT,
+            "socket_timeout": _PUBSUB_SOCKET_TIMEOUT,
+            "socket_keepalive": True,
+            "socket_keepalive_options": {},
+            "retry_on_error": [],
+            "retry_on_timeout": False,
+            "health_check_interval": 0,
+            "client_name": "uniffy-subscriber",
         }
 
     def to_ops_kwargs(self) -> dict[str, Any]:

@@ -73,7 +73,7 @@ def _fake_subscription(events):
 
     calls: dict[str, tuple[str, ...]] = {}
 
-    def fake(*channels: str):
+    def fake(*channels: str, notify_subscriptions: bool = False):
         calls["channels"] = channels
         return _events()
 
