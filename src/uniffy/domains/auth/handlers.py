@@ -25,6 +25,8 @@ from uniffy_proto.auth.v1.auth_pb import (
     LoginResponse,
     LogoutRequest,
     LogoutResponse,
+    OrganizationCacheKey,
+    OrganizationCacheKeys,
     RefreshTokenRequest,
     RefreshTokenResponse,
     RegisterRequest,
@@ -62,8 +64,12 @@ from uniffy_proto.auth.v1.auth_pb import (
 from uniffy.core.audit import audit_ip_var
 from uniffy.core.auth.cookies import attach_asset_cookie, clear_browser_credentials
 from uniffy.core.auth.devices import request_user_agent
-from uniffy.core.auth.identity import get_user_by_id, require_system_admin
-from uniffy.core.auth.principal import current_session_id, current_user_id
+from uniffy.core.auth.identity import get_user_by_id
+from uniffy.core.auth.principal import (
+    current_session_id,
+    current_user_id,
+    resolve_organization_id,
+)
 from uniffy.core.auth.setup_state import setup_required
 from uniffy.core.auth.tokens import decode_refresh_token
 from uniffy.core.config.registration import public_registration_enabled
@@ -74,6 +80,7 @@ from uniffy.core.converters import (
 )
 from uniffy.core.errors import (
     InvitationSignInRequiredError,
+    NotFoundError,
     PermissionDeniedError,
     RateLimitExceededError,
     SetupAlreadyCompletedError,
@@ -96,6 +103,7 @@ from uniffy.domains.auth.passwords.reset import (
     PasswordResetTokenUsedError,
 )
 from uniffy.domains.auth.restore import decode_account_restore_token
+from uniffy.domains.auth.storage_key import StorageKeyOperations
 from uniffy.domains.auth.types import (
     AccountDeletionPending,
     AuthOutcome,
@@ -461,8 +469,11 @@ class AuthHandlers:
         try:
             async with open_session() as session:
                 auth_ops = AuthOperations(session, self.call_lifecycle)
-                revoked_count = await auth_ops.revoke_other_sessions(user_id, session_id)
-                return RevokeOtherSessionsResponse(revoked_count=revoked_count)
+                revoked = await auth_ops.revoke_other_sessions(user_id, session_id)
+                return RevokeOtherSessionsResponse(
+                    revoked_count=revoked.count,
+                    new_cache_key_seed=revoked.cache_key_seed,
+                )
         except Exception as e:
             logger.exception(f"Error revoking other sessions: {e}")
             raise ConnectError(Code.INTERNAL, "Internal server error")
@@ -477,10 +488,24 @@ class AuthHandlers:
 
         try:
             async with open_session() as session:
-                auth_ops = AuthOperations(session, self.call_lifecycle)
-                seed = await auth_ops.get_cache_key_seed(user_id)
-                return GetCacheKeySeedResponse(cache_key_seed=seed)
-        except AuthenticationError as e:
+                seeds = await StorageKeyOperations(session).get_device_seeds(
+                    user_id, current_session_id()
+                )
+                return GetCacheKeySeedResponse(
+                    cache_key_seed=seeds.current,
+                    replaced_cache_key_seed=seeds.replaced or b"",
+                    organizations=OrganizationCacheKeys(
+                        keys=[
+                            OrganizationCacheKey(
+                                organization_id=str(organization.organization_id),
+                                seed=organization.seed,
+                                version=organization.version,
+                            )
+                            for organization in seeds.organizations
+                        ]
+                    ),
+                )
+        except NotFoundError as e:
             raise ConnectError(Code.NOT_FOUND, str(e))
         except Exception as e:
             logger.exception(f"Error fetching cache key seed: {e}")
@@ -491,32 +516,28 @@ class AuthHandlers:
         request: RotateCacheKeySeedRequest,
         ctx: RequestContext,
     ) -> RotateCacheKeySeedResponse:
-        """Rotate cache key seed, invalidating all device caches."""
+        """Rotate a cache key seed, which makes stored device data of that account unreadable."""
         user_id = current_user_id()
-
-        target_user_id = None
-        if request.has_field("target_user_id") and request.target_user_id:
-            try:
-                target_user_id = UUID(request.target_user_id)
-            except ValueError:
-                raise ConnectError(Code.INVALID_ARGUMENT, "Invalid target_user_id")
-
-            # Admin action: verify caller is system admin
-            if target_user_id != user_id:
-                try:
-                    async with open_session() as session:
-                        await require_system_admin(session, user_id)
-                except Exception:
-                    raise ConnectError(
-                        Code.PERMISSION_DENIED,
-                        "Only system admins can rotate another user's cache key seed",
-                    )
+        try:
+            target_user_id = UUID(request.target_user_id) if request.target_user_id else user_id
+        except ValueError:
+            raise ConnectError(Code.INVALID_ARGUMENT, "Invalid target_user_id")
+        organization_id = (
+            resolve_organization_id(request.organization_id) if request.organization_id else None
+        )
 
         try:
             async with open_session() as session:
-                auth_ops = AuthOperations(session, self.call_lifecycle)
-                new_seed = await auth_ops.rotate_cache_key_seed(user_id, target_user_id)
-                return RotateCacheKeySeedResponse(new_cache_key_seed=new_seed)
+                new_seed = await StorageKeyOperations(session).rotate_cache_key_seed(
+                    user_id,
+                    target_user_id=target_user_id,
+                    organization_id=organization_id,
+                )
+                return RotateCacheKeySeedResponse(new_cache_key_seed=new_seed or b"")
+        except PermissionDeniedError as e:
+            raise ConnectError(Code.PERMISSION_DENIED, str(e))
+        except NotFoundError as e:
+            raise ConnectError(Code.NOT_FOUND, str(e))
         except Exception as e:
             logger.exception(f"Error rotating cache key seed: {e}")
             raise ConnectError(Code.INTERNAL, "Internal server error")

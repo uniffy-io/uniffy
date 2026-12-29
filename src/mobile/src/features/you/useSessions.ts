@@ -1,14 +1,17 @@
+import { Alert } from "react-native";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@core/auth/authApi";
+import { keepStorageKeys } from "@core/auth/storageKey";
 import { useAuth } from "@core/providers/AuthContext";
 import { formatRelativeTime } from "@shared/lib/dateFormatting";
+import { userFacingError } from "@shared/lib/userFacingError";
 import type { SessionInfo } from "@uniffy/proto/auth/v1/auth_pb";
 
 export type SerializedSession = Omit<SessionInfo, "$typeName">;
 
 export function useSessions() {
   const queryClient = useQueryClient();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
   const query = useQuery({
     queryKey: ["sessions"],
@@ -30,8 +33,17 @@ export function useSessions() {
   });
 
   const revokeOthersMutation = useMutation({
-    mutationFn: () => authApi.revokeOtherSessions(),
-    onSuccess: () => {
+    // The server replaces the storage seed with it, so this phone takes the new one over.
+    mutationFn: async () => {
+      if (!user) throw new Error("Sign in to end other sessions");
+      await keepStorageKeys(
+        user.id,
+        async () => (await authApi.revokeOtherSessions()).newCacheKeySeed,
+      );
+    },
+    onError: (error) =>
+      Alert.alert("Could not sign out your other sessions", userFacingError(error, "Try again.")),
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
     },
   });

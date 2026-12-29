@@ -8,6 +8,10 @@ const sessionExpiredListeners = new Set<Listener>();
 const organizationLostListeners = new Set<Listener>();
 const authBoundaryListeners = new Set<(organizationId: string | null) => void>();
 const signOutHandlers = new Set<(userId: string) => Promise<void>>();
+const deviceWriteSettlers = new Set<() => Promise<void>>();
+const organizationDropHandlers = new Set<
+  (userId: string, organizationId: string) => Promise<void>
+>();
 const unsyncedEditChecks = new Set<(userId: string) => Promise<readonly string[]>>();
 
 export function onUserSignOut(handler: (userId: string) => Promise<void>): () => void {
@@ -17,8 +21,40 @@ export function onUserSignOut(handler: (userId: string) => Promise<void>): () =>
   };
 }
 
+/** A store that fails to clear is reported, not thrown: signing out must not stop half way. */
 export async function clearUserSessionData(userId: string): Promise<void> {
-  await Promise.all([...signOutHandlers].map((handler) => handler(userId)));
+  const results = await Promise.allSettled([...signOutHandlers].map((handler) => handler(userId)));
+  for (const result of results)
+    if (result.status === "rejected")
+      console.warn("[auth] device data could not be cleared", result.reason);
+}
+
+/** Registers work that must reach the device before the keys to it are forgotten. */
+export function onSettleDeviceWrites(settle: () => Promise<void>): () => void {
+  deviceWriteSettlers.add(settle);
+  return () => {
+    deviceWriteSettlers.delete(settle);
+  };
+}
+
+export async function settleDeviceWrites(): Promise<void> {
+  await Promise.allSettled([...deviceWriteSettlers].map((settle) => settle()));
+}
+
+/** Registers a cleanup for an organization whose loss a cold start noticed. */
+export function onOrganizationDataDropped(
+  handler: (userId: string, organizationId: string) => Promise<void>,
+): () => void {
+  organizationDropHandlers.add(handler);
+  return () => {
+    organizationDropHandlers.delete(handler);
+  };
+}
+
+export async function dropOrganizationData(userId: string, organizationId: string): Promise<void> {
+  await Promise.allSettled(
+    [...organizationDropHandlers].map((handler) => handler(userId, organizationId)),
+  );
 }
 
 /** Registers a check that names the organizations whose edits sign-out would delete before the

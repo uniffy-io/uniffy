@@ -66,7 +66,10 @@ function previewKind(mimeType: string, ext: string): PreviewKind {
   if (mimeType.startsWith("image/")) return "image";
   if (mimeType.startsWith("audio/")) return "audio";
   if (mimeType.startsWith("video/")) return "video";
-  if (mimeType.includes("pdf") || ext === "pdf") return "pdf";
+  if (mimeType.includes("pdf") || ext === "pdf") {
+    // Android's WebView cannot show a PDF.
+    return Platform.OS === "android" ? "other" : "pdf";
+  }
   if (
     mimeType.startsWith("text/") ||
     mimeType.includes("json") ||
@@ -107,6 +110,7 @@ export function FilePreview({
         >
           <Image
             source={{ uri, headers }}
+            cachePolicy="memory"
             style={styles.image}
             contentFit="contain"
             transition={150}
@@ -186,7 +190,11 @@ function TextPreview({ uri }: { uri: string }) {
         // Not an RPC: asset read from the login server, authenticated by
         // assetAuthHeaders instead of the Connect transport.
         // eslint-disable-next-line no-restricted-globals
-        const res = await fetch(uri, { headers: assetAuthHeaders() });
+        const res = await fetch(uri, {
+          headers: assetAuthHeaders(),
+          credentials: "omit",
+          cache: "no-store",
+        });
         if (!res.ok) throw new Error(String(res.status));
         const body = await res.text();
         if (!cancelled) setText(body.slice(0, 100_000));

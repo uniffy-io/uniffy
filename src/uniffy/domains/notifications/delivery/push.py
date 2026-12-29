@@ -9,9 +9,11 @@ from pywebpush import WebPushException, webpush
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core.auth.sessions import session_is_live
 from uniffy.core.config.push import get_vapid_config
 from uniffy.core.events.types import NotificationEvent
 from uniffy.core.json_codec import dumps_str
+from uniffy.core.models.login.user_session import UserSession
 from uniffy.core.models.notifications.push_subscription import PushSubscription
 from uniffy.domains.notifications.converters import notification_type_to_proto
 from uniffy.domains.notifications.delivery.base import DeliveryAdapter, NotificationChannel
@@ -21,6 +23,8 @@ from uniffy.domains.notifications.delivery.suppression import (
 )
 
 logger = logger.bind(component="notifications.delivery.push")
+
+_GONE = 410
 
 
 class PushAdapter(DeliveryAdapter):
@@ -48,7 +52,7 @@ class PushAdapter(DeliveryAdapter):
         notification_overrides: dict[str, Any] | None = None,
         suppression_context: InterruptiveDeliveryContext | None = None,
     ) -> bool:
-        """Send push to every registered endpoint and prune stale (410) rows."""
+        """Send to the endpoints of live sessions, and prune the ones the push service dropped."""
         if suppression_context is not None and should_suppress_interruptive_delivery(
             notification_overrides,
             suppression_context,
@@ -62,12 +66,14 @@ class PushAdapter(DeliveryAdapter):
             return False
 
         result = await session.execute(
-            select(PushSubscription).where(PushSubscription.user_id == user_id)
+            select(PushSubscription)
+            .join(UserSession, UserSession.id == PushSubscription.session_id)
+            .where(PushSubscription.user_id == user_id, session_is_live())
         )
         subscriptions = list(result.scalars().all())
 
         if not subscriptions:
-            logger.debug(f"Push skipped: no subscriptions for user {user_id}")
+            logger.debug(f"Push skipped: no live subscriptions for user {user_id}")
             return False
 
         # The worker resolves the click target from these; it cannot map a URN to a
@@ -101,11 +107,12 @@ class PushAdapter(DeliveryAdapter):
                 delivered += 1
                 sub.last_used_at = datetime.now(UTC)
             except WebPushException as e:
-                if e.response and e.response.status_code == 410:
+                # A response object is falsy for every 4xx and 5xx status.
+                status = e.response.status_code if e.response is not None else None
+                if status == _GONE:
                     logger.info(f"Push subscription expired (410), removing: {sub.endpoint[:60]}")
                     stale.append(sub)
                 else:
-                    status = e.response.status_code if e.response else "N/A"
                     logger.warning(
                         f"Push delivery failed for {sub.endpoint[:60]}: status={status} {e}"
                     )

@@ -1073,7 +1073,7 @@ class RevokeSessionResponse(Message[_RevokeSessionResponseFields]):
 
         success: bool
 
-_RevokeOtherSessionsResponseFields: TypeAlias = Literal["revoked_count"]
+_RevokeOtherSessionsResponseFields: TypeAlias = Literal["revoked_count", "new_cache_key_seed"]
 
 class RevokeOtherSessionsResponse(Message[_RevokeOtherSessionsResponseFields]):
     """
@@ -1088,9 +1088,15 @@ class RevokeOtherSessionsResponse(Message[_RevokeOtherSessionsResponseFields]):
             ```proto
             int32 revoked_count = 1;
             ```
+        new_cache_key_seed:
+            The revoke also rotates the cache key seed; the kept device rewraps its key with this one.
+
+            ```proto
+            bytes new_cache_key_seed = 2;
+            ```
     """
 
-    __slots__ = ("revoked_count",)
+    __slots__ = ("revoked_count", "new_cache_key_seed")
 
     if TYPE_CHECKING:
 
@@ -1098,10 +1104,12 @@ class RevokeOtherSessionsResponse(Message[_RevokeOtherSessionsResponseFields]):
             self,
             *,
             revoked_count: int = 0,
+            new_cache_key_seed: bytes = b"",
         ) -> None:
             pass
 
         revoked_count: int
+        new_cache_key_seed: bytes
 
 _GetCacheKeySeedRequestFields: TypeAlias = NoReturn
 
@@ -1123,7 +1131,7 @@ class GetCacheKeySeedRequest(Message[_GetCacheKeySeedRequestFields]):
         ) -> None:
             pass
 
-_GetCacheKeySeedResponseFields: TypeAlias = Literal["cache_key_seed"]
+_GetCacheKeySeedResponseFields: TypeAlias = Literal["cache_key_seed", "replaced_cache_key_seed", "organizations"]
 
 class GetCacheKeySeedResponse(Message[_GetCacheKeySeedResponseFields]):
     """
@@ -1140,9 +1148,22 @@ class GetCacheKeySeedResponse(Message[_GetCacheKeySeedResponseFields]):
             ```proto
             bytes cache_key_seed = 1;
             ```
+        replaced_cache_key_seed:
+            The seed this session itself replaced with RevokeOtherSessions. A device that never got that
+            answer opens its key with this one and keeps its data. Empty after any other rotation.
+
+            ```proto
+            bytes replaced_cache_key_seed = 2;
+            ```
+        organizations:
+            Unset from a server that has no seeds per organization, which says nothing about them.
+
+            ```proto
+            optional auth.v1.OrganizationCacheKeys organizations = 3;
+            ```
     """
 
-    __slots__ = ("cache_key_seed",)
+    __slots__ = ("cache_key_seed", "replaced_cache_key_seed", "organizations")
 
     if TYPE_CHECKING:
 
@@ -1150,12 +1171,90 @@ class GetCacheKeySeedResponse(Message[_GetCacheKeySeedResponseFields]):
             self,
             *,
             cache_key_seed: bytes = b"",
+            replaced_cache_key_seed: bytes = b"",
+            organizations: OrganizationCacheKeys | None = None,
         ) -> None:
             pass
 
         cache_key_seed: bytes
+        replaced_cache_key_seed: bytes
+        organizations: OrganizationCacheKeys | None
 
-_RotateCacheKeySeedRequestFields: TypeAlias = Literal["target_user_id"]
+_OrganizationCacheKeysFields: TypeAlias = Literal["keys"]
+
+class OrganizationCacheKeys(Message[_OrganizationCacheKeysFields]):
+    """
+    One for every membership of the caller, past ones included. It is part of the key for what a
+    device stores of that organization, so a device deletes the data of any it does not find here.
+
+    ```proto
+    message auth.v1.OrganizationCacheKeys
+    ```
+
+    Attributes:
+        keys:
+            ```proto
+            repeated auth.v1.OrganizationCacheKey keys = 1;
+            ```
+    """
+
+    __slots__ = ("keys",)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            keys: list[OrganizationCacheKey] | None = None,
+        ) -> None:
+            pass
+
+        keys: list[OrganizationCacheKey]
+
+_OrganizationCacheKeyFields: TypeAlias = Literal["organization_id", "seed", "version"]
+
+class OrganizationCacheKey(Message[_OrganizationCacheKeyFields]):
+    """
+    ```proto
+    message auth.v1.OrganizationCacheKey
+    ```
+
+    Attributes:
+        organization_id:
+            ```proto
+            string organization_id = 1;
+            ```
+        seed:
+            ```proto
+            bytes seed = 2;
+            ```
+        version:
+            How often the seed was replaced. A device compares the seed itself, and this one only for data
+            it stored before it knew of any seed.
+
+            ```proto
+            int32 version = 3;
+            ```
+    """
+
+    __slots__ = ("organization_id", "seed", "version")
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            *,
+            organization_id: str = "",
+            seed: bytes = b"",
+            version: int = 0,
+        ) -> None:
+            pass
+
+        organization_id: str
+        seed: bytes
+        version: int
+
+_RotateCacheKeySeedRequestFields: TypeAlias = Literal["target_user_id", "organization_id"]
 
 class RotateCacheKeySeedRequest(Message[_RotateCacheKeySeedRequestFields]):
     """
@@ -1168,14 +1267,21 @@ class RotateCacheKeySeedRequest(Message[_RotateCacheKeySeedRequestFields]):
     Attributes:
         target_user_id:
             Empty for self-rotation.
-            Admin can set target_user_id to rotate another user's seed.
 
             ```proto
             optional string target_user_id = 1;
             ```
+        organization_id:
+            Limits the rotation to the data of this organization, for its owners and admins and for
+            platform admins. Without it all data of the account goes, which only the person and platform
+            admins may ask for.
+
+            ```proto
+            optional string organization_id = 2;
+            ```
     """
 
-    __slots__ = ("target_user_id",)
+    __slots__ = ("target_user_id", "organization_id")
 
     if TYPE_CHECKING:
 
@@ -1183,16 +1289,18 @@ class RotateCacheKeySeedRequest(Message[_RotateCacheKeySeedRequestFields]):
             self,
             *,
             target_user_id: str | None = None,
+            organization_id: str | None = None,
         ) -> None:
             pass
 
         target_user_id: str
+        organization_id: str
 
 _RotateCacheKeySeedResponseFields: TypeAlias = Literal["new_cache_key_seed"]
 
 class RotateCacheKeySeedResponse(Message[_RotateCacheKeySeedResponseFields]):
     """
-    Response containing the new cache key seed after rotation
+    Response after rotating a cache key seed
 
     ```proto
     message auth.v1.RotateCacheKeySeedResponse
@@ -1200,7 +1308,7 @@ class RotateCacheKeySeedResponse(Message[_RotateCacheKeySeedResponseFields]):
 
     Attributes:
         new_cache_key_seed:
-            New 32-byte seed
+            The caller's own new 32-byte seed; empty when the seed belongs to another user
 
             ```proto
             bytes new_cache_key_seed = 1;
@@ -1732,7 +1840,7 @@ class ResetPasswordResponse(Message[_ResetPasswordResponseFields]):
 
 
 _DESC = file_desc(
-    b'\n\x12auth/v1/auth.proto\x12\x07auth.v1\x1a\x16common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto"\xd7\x01\n\x0fRegisterRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x02 \x01(\tR\x08username\x12\x1a\n\x08password\x18\x03 \x01(\tR\x08password\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01\x120\n\x11organization_slug\x18\x05 \x01(\tH\x01R\x10organizationSlug\x88\x01\x01B\x0c\n\n_full_nameB\x14\n\x12_organization_slug"\x88\x01\n\x0cLoginRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08password\x18\x02 \x01(\tR\x08password\x120\n\x11organization_slug\x18\x03 \x01(\tH\x00R\x10organizationSlug\x88\x01\x01B\x14\n\x12_organization_slug"\xc4\x01\n\x13RefreshTokenRequest\x12#\n\rrefresh_token\x18\x01 \x01(\tR\x0crefreshToken\x120\n\x11organization_slug\x18\x02 \x01(\tH\x00R\x10organizationSlug\x88\x01\x01\x12,\n\x0forganization_id\x18\x03 \x01(\tH\x01R\x0eorganizationId\x88\x01\x01B\x14\n\x12_organization_slugB\x12\n\x10_organization_id"\x17\n\x15GetCurrentUserRequest"K\n\rLogoutRequest\x12(\n\rrefresh_token\x18\x01 \x01(\tH\x00R\x0crefreshToken\x88\x01\x01B\x10\n\x0e_refresh_token"\x15\n\x13ListSessionsRequest"5\n\x14RevokeSessionRequest\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId"\x1c\n\x1aRevokeOtherSessionsRequest"\x83\x04\n\x10RegisterResponse\x12!\n\x0caccess_token\x18\x01 \x01(\tR\x0baccessToken\x12#\n\rrefresh_token\x18\x02 \x01(\tR\x0crefreshToken\x12\x1d\n\ntoken_type\x18\x03 \x01(\tR\ttokenType\x12\x17\n\x07user_id\x18\x04 \x01(\tR\x06userId\x12,\n\x0forganization_id\x18\x05 \x01(\tH\x00R\x0eorganizationId\x88\x01\x01\x120\n\x11organization_role\x18\x06 \x01(\tH\x01R\x10organizationRole\x88\x01\x01\x12"\n\nsession_id\x18\x07 \x01(\tH\x02R\tsessionId\x88\x01\x01\x12G\n\x14domain_admin_domains\x18\x08 \x03(\x0e2\x15.common.v1.DomainTypeR\x12domainAdminDomains\x120\n\x11organization_slug\x18\t \x01(\tH\x03R\x10organizationSlug\x88\x01\x01\x12!\n\x0casset_cookie\x18\n \x01(\tR\x0bassetCookieB\x12\n\x10_organization_idB\x14\n\x12_organization_roleB\r\n\x0b_session_idB\x14\n\x12_organization_slug"\xad\x02\n\rLoginResponse\x126\n\x0bauth_result\x18\x01 \x01(\x0b2\x13.auth.v1.AuthResultH\x00R\nauthResult\x12<\n\rmfa_challenge\x18\x02 \x01(\x0b2\x15.auth.v1.MfaChallengeH\x00R\x0cmfaChallenge\x12N\n\x13enrollment_required\x18\x03 \x01(\x0b2\x1b.auth.v1.EnrollmentRequiredH\x00R\x12enrollmentRequired\x12L\n\x10pending_deletion\x18\x04 \x01(\x0b2\x1f.auth.v1.PendingAccountDeletionH\x00R\x0fpendingDeletionB\x08\n\x06result"\xdc\x01\n\x16PendingAccountDeletion\x12#\n\rrestore_token\x18\x01 \x01(\tR\x0crestoreToken\x12?\n\rscheduled_for\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampR\x0cscheduledFor\x124\n\x16second_factor_required\x18\x03 \x01(\x08R\x14secondFactorRequired\x12&\n\x0fpaid_plan_ended\x18\x04 \x01(\x08R\rpaidPlanEnded"\xd6\x01\n\x15RestoreAccountRequest\x12#\n\rrestore_token\x18\x01 \x01(\tR\x0crestoreToken\x121\n\x12second_factor_code\x18\x02 \x01(\tH\x00R\x10secondFactorCode\x88\x01\x01\x125\n\x14second_factor_method\x18\x03 \x01(\tH\x01R\x12secondFactorMethod\x88\x01\x01B\x15\n\x13_second_factor_codeB\x17\n\x15_second_factor_method"\x18\n\x16RestoreAccountResponse"\xfd\x03\n\nAuthResult\x12!\n\x0caccess_token\x18\x01 \x01(\tR\x0baccessToken\x12#\n\rrefresh_token\x18\x02 \x01(\tR\x0crefreshToken\x12\x1d\n\ntoken_type\x18\x03 \x01(\tR\ttokenType\x12\x17\n\x07user_id\x18\x04 \x01(\tR\x06userId\x12,\n\x0forganization_id\x18\x05 \x01(\tH\x00R\x0eorganizationId\x88\x01\x01\x120\n\x11organization_role\x18\x06 \x01(\tH\x01R\x10organizationRole\x88\x01\x01\x12"\n\nsession_id\x18\x07 \x01(\tH\x02R\tsessionId\x88\x01\x01\x12G\n\x14domain_admin_domains\x18\x08 \x03(\x0e2\x15.common.v1.DomainTypeR\x12domainAdminDomains\x120\n\x11organization_slug\x18\t \x01(\tH\x03R\x10organizationSlug\x88\x01\x01\x12!\n\x0casset_cookie\x18\n \x01(\tR\x0bassetCookieB\x12\n\x10_organization_idB\x14\n\x12_organization_roleB\r\n\x0b_session_idB\x14\n\x12_organization_slug"Q\n\x0cMfaChallenge\x12\'\n\x0fchallenge_token\x18\x01 \x01(\tR\x0echallengeToken\x12\x18\n\x07methods\x18\x02 \x03(\tR\x07methods"\x9f\x01\n\x12EnrollmentRequired\x12)\n\x10enrollment_token\x18\x01 \x01(\tR\x0fenrollmentToken\x12I\n\x10grace_expires_at\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampH\x00R\x0egraceExpiresAt\x88\x01\x01B\x13\n\x11_grace_expires_at"\x87\x04\n\x14RefreshTokenResponse\x12!\n\x0caccess_token\x18\x01 \x01(\tR\x0baccessToken\x12#\n\rrefresh_token\x18\x02 \x01(\tR\x0crefreshToken\x12\x1d\n\ntoken_type\x18\x03 \x01(\tR\ttokenType\x12\x17\n\x07user_id\x18\x04 \x01(\tR\x06userId\x12,\n\x0forganization_id\x18\x05 \x01(\tH\x00R\x0eorganizationId\x88\x01\x01\x120\n\x11organization_role\x18\x06 \x01(\tH\x01R\x10organizationRole\x88\x01\x01\x12"\n\nsession_id\x18\x07 \x01(\tH\x02R\tsessionId\x88\x01\x01\x12G\n\x14domain_admin_domains\x18\x08 \x03(\x0e2\x15.common.v1.DomainTypeR\x12domainAdminDomains\x120\n\x11organization_slug\x18\t \x01(\tH\x03R\x10organizationSlug\x88\x01\x01\x12!\n\x0casset_cookie\x18\n \x01(\tR\x0bassetCookieB\x12\n\x10_organization_idB\x14\n\x12_organization_roleB\r\n\x0b_session_idB\x14\n\x12_organization_slug"\xe5\x03\n\x16GetCurrentUserResponse\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x03 \x01(\tR\x08username\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12\x1b\n\tis_active\x18\x05 \x01(\x08R\x08isActive\x12&\n\x0fis_system_admin\x18\x06 \x01(\x08R\risSystemAdmin\x12%\n\x0eemail_verified\x18\x07 \x01(\x08R\remailVerified\x12&\n\x0caccent_color\x18\x08 \x01(\tH\x01R\x0baccentColor\x88\x01\x01\x12$\n\x0bfont_family\x18\t \x01(\tH\x02R\nfontFamily\x88\x01\x01\x12"\n\navatar_url\x18\n \x01(\tH\x03R\tavatarUrl\x88\x01\x01\x12\x1d\n\nhas_avatar\x18\x0b \x01(\x08R\thasAvatar\x12\x1f\n\x08pronouns\x18\x0c \x01(\tH\x04R\x08pronouns\x88\x01\x01B\x0c\n\n_full_nameB\x0f\n\r_accent_colorB\x0e\n\x0c_font_familyB\r\n\x0b_avatar_urlB\x0b\n\t_pronouns"*\n\x0eLogoutResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success"\xc2\x01\n\x0bSessionInfo\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n\nuser_agent\x18\x02 \x01(\tR\tuserAgent\x12!\n\x0cdevice_label\x18\x03 \x01(\tR\x0bdeviceLabel\x12\x1d\n\ncreated_at\x18\x04 \x01(\tR\tcreatedAt\x12#\n\rlast_activity\x18\x05 \x01(\tR\x0clastActivity\x12\x1d\n\nis_current\x18\x06 \x01(\x08R\tisCurrent"H\n\x14ListSessionsResponse\x120\n\x08sessions\x18\x01 \x03(\x0b2\x14.auth.v1.SessionInfoR\x08sessions"1\n\x15RevokeSessionResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success"B\n\x1bRevokeOtherSessionsResponse\x12#\n\rrevoked_count\x18\x01 \x01(\x05R\x0crevokedCount"\x18\n\x16GetCacheKeySeedRequest"?\n\x17GetCacheKeySeedResponse\x12$\n\x0ecache_key_seed\x18\x01 \x01(\x0cR\x0ccacheKeySeed"Y\n\x19RotateCacheKeySeedRequest\x12)\n\x0etarget_user_id\x18\x01 \x01(\tH\x00R\x0ctargetUserId\x88\x01\x01B\x11\n\x0f_target_user_id"I\n\x1aRotateCacheKeySeedResponse\x12+\n\x12new_cache_key_seed\x18\x01 \x01(\x0cR\x0fnewCacheKeySeed"\x16\n\x14GetAuthConfigRequest"\xa7\x01\n\x15GetAuthConfigResponse\x12>\n\x1bpublic_registration_enabled\x18\x01 \x01(\x08R\x19publicRegistrationEnabled\x12%\n\x0esetup_required\x18\x02 \x01(\x08R\rsetupRequired\x12\'\n\x0fbilling_enabled\x18\x03 \x01(\x08R\x0ebillingEnabled"\xef\x01\n\x16SetupDeploymentRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08password\x18\x02 \x01(\tR\x08password\x12 \n\tfull_name\x18\x03 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12+\n\x11organization_name\x18\x04 \x01(\tR\x10organizationName\x120\n\x11organization_slug\x18\x05 \x01(\tH\x01R\x10organizationSlug\x88\x01\x01B\x0c\n\n_full_nameB\x14\n\x12_organization_slug"O\n\x17SetupDeploymentResponse\x124\n\x0bauth_result\x18\x01 \x01(\x0b2\x13.auth.v1.AuthResultR\nauthResult",\n\x14GetInvitationRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token"\x93\x03\n\x15GetInvitationResponse\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12+\n\x11organization_name\x18\x03 \x01(\tR\x10organizationName\x12+\n\x11organization_slug\x18\x04 \x01(\tR\x10organizationSlug\x125\n\x14inviter_display_name\x18\x05 \x01(\tH\x00R\x12inviterDisplayName\x88\x01\x01\x12/\n\x04role\x18\x06 \x01(\x0e2\x1b.common.v1.OrganizationRoleR\x04role\x129\n\nexpires_at\x18\x07 \x01(\x0b2\x1a.google.protobuf.TimestampR\texpiresAt\x12%\n\x0eaccount_exists\x18\x08 \x01(\x08R\raccountExistsB\x17\n\x15_inviter_display_name"\x97\x01\n\x17AcceptInvitationRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n\x08username\x18\x02 \x01(\tR\x08username\x12\x1a\n\x08password\x18\x03 \x01(\tR\x08password\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01B\x0c\n\n_full_name"\xac\x01\n\x18AcceptInvitationResponse\x126\n\x0bauth_result\x18\x01 \x01(\x0b2\x13.auth.v1.AuthResultH\x00R\nauthResult\x12N\n\x13enrollment_required\x18\x02 \x01(\x0b2\x1b.auth.v1.EnrollmentRequiredH\x00R\x12enrollmentRequiredB\x08\n\x06result"0\n\x18SendPasswordResetRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email"\x1b\n\x19SendPasswordResetResponse"7\n\x1fVerifyPasswordResetTokenRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token"s\n VerifyPasswordResetTokenResponse\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x129\n\nexpires_at\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampR\texpiresAt"O\n\x14ResetPasswordRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token\x12!\n\x0cnew_password\x18\x02 \x01(\tR\x0bnewPassword"1\n\x15ResetPasswordResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success2\xd4\x0b\n\x0bAuthService\x12?\n\x08Register\x12\x18.auth.v1.RegisterRequest\x1a\x19.auth.v1.RegisterResponse\x126\n\x05Login\x12\x15.auth.v1.LoginRequest\x1a\x16.auth.v1.LoginResponse\x12K\n\x0cRefreshToken\x12\x1c.auth.v1.RefreshTokenRequest\x1a\x1d.auth.v1.RefreshTokenResponse\x12Q\n\x0eGetCurrentUser\x12\x1e.auth.v1.GetCurrentUserRequest\x1a\x1f.auth.v1.GetCurrentUserResponse\x129\n\x06Logout\x12\x16.auth.v1.LogoutRequest\x1a\x17.auth.v1.LogoutResponse\x12K\n\x0cListSessions\x12\x1c.auth.v1.ListSessionsRequest\x1a\x1d.auth.v1.ListSessionsResponse\x12N\n\rRevokeSession\x12\x1d.auth.v1.RevokeSessionRequest\x1a\x1e.auth.v1.RevokeSessionResponse\x12`\n\x13RevokeOtherSessions\x12#.auth.v1.RevokeOtherSessionsRequest\x1a$.auth.v1.RevokeOtherSessionsResponse\x12T\n\x0fGetCacheKeySeed\x12\x1f.auth.v1.GetCacheKeySeedRequest\x1a .auth.v1.GetCacheKeySeedResponse\x12]\n\x12RotateCacheKeySeed\x12".auth.v1.RotateCacheKeySeedRequest\x1a#.auth.v1.RotateCacheKeySeedResponse\x12N\n\rGetAuthConfig\x12\x1d.auth.v1.GetAuthConfigRequest\x1a\x1e.auth.v1.GetAuthConfigResponse\x12T\n\x0fSetupDeployment\x12\x1f.auth.v1.SetupDeploymentRequest\x1a .auth.v1.SetupDeploymentResponse\x12N\n\rGetInvitation\x12\x1d.auth.v1.GetInvitationRequest\x1a\x1e.auth.v1.GetInvitationResponse\x12W\n\x10AcceptInvitation\x12 .auth.v1.AcceptInvitationRequest\x1a!.auth.v1.AcceptInvitationResponse\x12Z\n\x11SendPasswordReset\x12!.auth.v1.SendPasswordResetRequest\x1a".auth.v1.SendPasswordResetResponse\x12o\n\x18VerifyPasswordResetToken\x12(.auth.v1.VerifyPasswordResetTokenRequest\x1a).auth.v1.VerifyPasswordResetTokenResponse\x12N\n\rResetPassword\x12\x1d.auth.v1.ResetPasswordRequest\x1a\x1e.auth.v1.ResetPasswordResponse\x12Q\n\x0eRestoreAccount\x12\x1e.auth.v1.RestoreAccountRequest\x1a\x1f.auth.v1.RestoreAccountResponseB5Z3github.com/uniffy-io/uniffy-proto-go/auth/v1;authv1b\x06proto3',
+    b'\n\x12auth/v1/auth.proto\x12\x07auth.v1\x1a\x16common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto"\xd7\x01\n\x0fRegisterRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x02 \x01(\tR\x08username\x12\x1a\n\x08password\x18\x03 \x01(\tR\x08password\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01\x120\n\x11organization_slug\x18\x05 \x01(\tH\x01R\x10organizationSlug\x88\x01\x01B\x0c\n\n_full_nameB\x14\n\x12_organization_slug"\x88\x01\n\x0cLoginRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08password\x18\x02 \x01(\tR\x08password\x120\n\x11organization_slug\x18\x03 \x01(\tH\x00R\x10organizationSlug\x88\x01\x01B\x14\n\x12_organization_slug"\xc4\x01\n\x13RefreshTokenRequest\x12#\n\rrefresh_token\x18\x01 \x01(\tR\x0crefreshToken\x120\n\x11organization_slug\x18\x02 \x01(\tH\x00R\x10organizationSlug\x88\x01\x01\x12,\n\x0forganization_id\x18\x03 \x01(\tH\x01R\x0eorganizationId\x88\x01\x01B\x14\n\x12_organization_slugB\x12\n\x10_organization_id"\x17\n\x15GetCurrentUserRequest"K\n\rLogoutRequest\x12(\n\rrefresh_token\x18\x01 \x01(\tH\x00R\x0crefreshToken\x88\x01\x01B\x10\n\x0e_refresh_token"\x15\n\x13ListSessionsRequest"5\n\x14RevokeSessionRequest\x12\x1d\n\nsession_id\x18\x01 \x01(\tR\tsessionId"\x1c\n\x1aRevokeOtherSessionsRequest"\x83\x04\n\x10RegisterResponse\x12!\n\x0caccess_token\x18\x01 \x01(\tR\x0baccessToken\x12#\n\rrefresh_token\x18\x02 \x01(\tR\x0crefreshToken\x12\x1d\n\ntoken_type\x18\x03 \x01(\tR\ttokenType\x12\x17\n\x07user_id\x18\x04 \x01(\tR\x06userId\x12,\n\x0forganization_id\x18\x05 \x01(\tH\x00R\x0eorganizationId\x88\x01\x01\x120\n\x11organization_role\x18\x06 \x01(\tH\x01R\x10organizationRole\x88\x01\x01\x12"\n\nsession_id\x18\x07 \x01(\tH\x02R\tsessionId\x88\x01\x01\x12G\n\x14domain_admin_domains\x18\x08 \x03(\x0e2\x15.common.v1.DomainTypeR\x12domainAdminDomains\x120\n\x11organization_slug\x18\t \x01(\tH\x03R\x10organizationSlug\x88\x01\x01\x12!\n\x0casset_cookie\x18\n \x01(\tR\x0bassetCookieB\x12\n\x10_organization_idB\x14\n\x12_organization_roleB\r\n\x0b_session_idB\x14\n\x12_organization_slug"\xad\x02\n\rLoginResponse\x126\n\x0bauth_result\x18\x01 \x01(\x0b2\x13.auth.v1.AuthResultH\x00R\nauthResult\x12<\n\rmfa_challenge\x18\x02 \x01(\x0b2\x15.auth.v1.MfaChallengeH\x00R\x0cmfaChallenge\x12N\n\x13enrollment_required\x18\x03 \x01(\x0b2\x1b.auth.v1.EnrollmentRequiredH\x00R\x12enrollmentRequired\x12L\n\x10pending_deletion\x18\x04 \x01(\x0b2\x1f.auth.v1.PendingAccountDeletionH\x00R\x0fpendingDeletionB\x08\n\x06result"\xdc\x01\n\x16PendingAccountDeletion\x12#\n\rrestore_token\x18\x01 \x01(\tR\x0crestoreToken\x12?\n\rscheduled_for\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampR\x0cscheduledFor\x124\n\x16second_factor_required\x18\x03 \x01(\x08R\x14secondFactorRequired\x12&\n\x0fpaid_plan_ended\x18\x04 \x01(\x08R\rpaidPlanEnded"\xd6\x01\n\x15RestoreAccountRequest\x12#\n\rrestore_token\x18\x01 \x01(\tR\x0crestoreToken\x121\n\x12second_factor_code\x18\x02 \x01(\tH\x00R\x10secondFactorCode\x88\x01\x01\x125\n\x14second_factor_method\x18\x03 \x01(\tH\x01R\x12secondFactorMethod\x88\x01\x01B\x15\n\x13_second_factor_codeB\x17\n\x15_second_factor_method"\x18\n\x16RestoreAccountResponse"\xfd\x03\n\nAuthResult\x12!\n\x0caccess_token\x18\x01 \x01(\tR\x0baccessToken\x12#\n\rrefresh_token\x18\x02 \x01(\tR\x0crefreshToken\x12\x1d\n\ntoken_type\x18\x03 \x01(\tR\ttokenType\x12\x17\n\x07user_id\x18\x04 \x01(\tR\x06userId\x12,\n\x0forganization_id\x18\x05 \x01(\tH\x00R\x0eorganizationId\x88\x01\x01\x120\n\x11organization_role\x18\x06 \x01(\tH\x01R\x10organizationRole\x88\x01\x01\x12"\n\nsession_id\x18\x07 \x01(\tH\x02R\tsessionId\x88\x01\x01\x12G\n\x14domain_admin_domains\x18\x08 \x03(\x0e2\x15.common.v1.DomainTypeR\x12domainAdminDomains\x120\n\x11organization_slug\x18\t \x01(\tH\x03R\x10organizationSlug\x88\x01\x01\x12!\n\x0casset_cookie\x18\n \x01(\tR\x0bassetCookieB\x12\n\x10_organization_idB\x14\n\x12_organization_roleB\r\n\x0b_session_idB\x14\n\x12_organization_slug"Q\n\x0cMfaChallenge\x12\'\n\x0fchallenge_token\x18\x01 \x01(\tR\x0echallengeToken\x12\x18\n\x07methods\x18\x02 \x03(\tR\x07methods"\x9f\x01\n\x12EnrollmentRequired\x12)\n\x10enrollment_token\x18\x01 \x01(\tR\x0fenrollmentToken\x12I\n\x10grace_expires_at\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampH\x00R\x0egraceExpiresAt\x88\x01\x01B\x13\n\x11_grace_expires_at"\x87\x04\n\x14RefreshTokenResponse\x12!\n\x0caccess_token\x18\x01 \x01(\tR\x0baccessToken\x12#\n\rrefresh_token\x18\x02 \x01(\tR\x0crefreshToken\x12\x1d\n\ntoken_type\x18\x03 \x01(\tR\ttokenType\x12\x17\n\x07user_id\x18\x04 \x01(\tR\x06userId\x12,\n\x0forganization_id\x18\x05 \x01(\tH\x00R\x0eorganizationId\x88\x01\x01\x120\n\x11organization_role\x18\x06 \x01(\tH\x01R\x10organizationRole\x88\x01\x01\x12"\n\nsession_id\x18\x07 \x01(\tH\x02R\tsessionId\x88\x01\x01\x12G\n\x14domain_admin_domains\x18\x08 \x03(\x0e2\x15.common.v1.DomainTypeR\x12domainAdminDomains\x120\n\x11organization_slug\x18\t \x01(\tH\x03R\x10organizationSlug\x88\x01\x01\x12!\n\x0casset_cookie\x18\n \x01(\tR\x0bassetCookieB\x12\n\x10_organization_idB\x14\n\x12_organization_roleB\r\n\x0b_session_idB\x14\n\x12_organization_slug"\xe5\x03\n\x16GetCurrentUserResponse\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n\x05email\x18\x02 \x01(\tR\x05email\x12\x1a\n\x08username\x18\x03 \x01(\tR\x08username\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12\x1b\n\tis_active\x18\x05 \x01(\x08R\x08isActive\x12&\n\x0fis_system_admin\x18\x06 \x01(\x08R\risSystemAdmin\x12%\n\x0eemail_verified\x18\x07 \x01(\x08R\remailVerified\x12&\n\x0caccent_color\x18\x08 \x01(\tH\x01R\x0baccentColor\x88\x01\x01\x12$\n\x0bfont_family\x18\t \x01(\tH\x02R\nfontFamily\x88\x01\x01\x12"\n\navatar_url\x18\n \x01(\tH\x03R\tavatarUrl\x88\x01\x01\x12\x1d\n\nhas_avatar\x18\x0b \x01(\x08R\thasAvatar\x12\x1f\n\x08pronouns\x18\x0c \x01(\tH\x04R\x08pronouns\x88\x01\x01B\x0c\n\n_full_nameB\x0f\n\r_accent_colorB\x0e\n\x0c_font_familyB\r\n\x0b_avatar_urlB\x0b\n\t_pronouns"*\n\x0eLogoutResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success"\xc2\x01\n\x0bSessionInfo\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n\nuser_agent\x18\x02 \x01(\tR\tuserAgent\x12!\n\x0cdevice_label\x18\x03 \x01(\tR\x0bdeviceLabel\x12\x1d\n\ncreated_at\x18\x04 \x01(\tR\tcreatedAt\x12#\n\rlast_activity\x18\x05 \x01(\tR\x0clastActivity\x12\x1d\n\nis_current\x18\x06 \x01(\x08R\tisCurrent"H\n\x14ListSessionsResponse\x120\n\x08sessions\x18\x01 \x03(\x0b2\x14.auth.v1.SessionInfoR\x08sessions"1\n\x15RevokeSessionResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success"o\n\x1bRevokeOtherSessionsResponse\x12#\n\rrevoked_count\x18\x01 \x01(\x05R\x0crevokedCount\x12+\n\x12new_cache_key_seed\x18\x02 \x01(\x0cR\x0fnewCacheKeySeed"\x18\n\x16GetCacheKeySeedRequest"\xbc\x01\n\x17GetCacheKeySeedResponse\x12$\n\x0ecache_key_seed\x18\x01 \x01(\x0cR\x0ccacheKeySeed\x125\n\x17replaced_cache_key_seed\x18\x02 \x01(\x0cR\x14replacedCacheKeySeed\x12D\n\rorganizations\x18\x03 \x01(\x0b2\x1e.auth.v1.OrganizationCacheKeysR\rorganizations"J\n\x15OrganizationCacheKeys\x121\n\x04keys\x18\x01 \x03(\x0b2\x1d.auth.v1.OrganizationCacheKeyR\x04keys"m\n\x14OrganizationCacheKey\x12\'\n\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x12\n\x04seed\x18\x02 \x01(\x0cR\x04seed\x12\x18\n\x07version\x18\x03 \x01(\x05R\x07version"\x9b\x01\n\x19RotateCacheKeySeedRequest\x12)\n\x0etarget_user_id\x18\x01 \x01(\tH\x00R\x0ctargetUserId\x88\x01\x01\x12,\n\x0forganization_id\x18\x02 \x01(\tH\x01R\x0eorganizationId\x88\x01\x01B\x11\n\x0f_target_user_idB\x12\n\x10_organization_id"I\n\x1aRotateCacheKeySeedResponse\x12+\n\x12new_cache_key_seed\x18\x01 \x01(\x0cR\x0fnewCacheKeySeed"\x16\n\x14GetAuthConfigRequest"\xa7\x01\n\x15GetAuthConfigResponse\x12>\n\x1bpublic_registration_enabled\x18\x01 \x01(\x08R\x19publicRegistrationEnabled\x12%\n\x0esetup_required\x18\x02 \x01(\x08R\rsetupRequired\x12\'\n\x0fbilling_enabled\x18\x03 \x01(\x08R\x0ebillingEnabled"\xef\x01\n\x16SetupDeploymentRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\x1a\n\x08password\x18\x02 \x01(\tR\x08password\x12 \n\tfull_name\x18\x03 \x01(\tH\x00R\x08fullName\x88\x01\x01\x12+\n\x11organization_name\x18\x04 \x01(\tR\x10organizationName\x120\n\x11organization_slug\x18\x05 \x01(\tH\x01R\x10organizationSlug\x88\x01\x01B\x0c\n\n_full_nameB\x14\n\x12_organization_slug"O\n\x17SetupDeploymentResponse\x124\n\x0bauth_result\x18\x01 \x01(\x0b2\x13.auth.v1.AuthResultR\nauthResult",\n\x14GetInvitationRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token"\x93\x03\n\x15GetInvitationResponse\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x12\'\n\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12+\n\x11organization_name\x18\x03 \x01(\tR\x10organizationName\x12+\n\x11organization_slug\x18\x04 \x01(\tR\x10organizationSlug\x125\n\x14inviter_display_name\x18\x05 \x01(\tH\x00R\x12inviterDisplayName\x88\x01\x01\x12/\n\x04role\x18\x06 \x01(\x0e2\x1b.common.v1.OrganizationRoleR\x04role\x129\n\nexpires_at\x18\x07 \x01(\x0b2\x1a.google.protobuf.TimestampR\texpiresAt\x12%\n\x0eaccount_exists\x18\x08 \x01(\x08R\raccountExistsB\x17\n\x15_inviter_display_name"\x97\x01\n\x17AcceptInvitationRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token\x12\x1a\n\x08username\x18\x02 \x01(\tR\x08username\x12\x1a\n\x08password\x18\x03 \x01(\tR\x08password\x12 \n\tfull_name\x18\x04 \x01(\tH\x00R\x08fullName\x88\x01\x01B\x0c\n\n_full_name"\xac\x01\n\x18AcceptInvitationResponse\x126\n\x0bauth_result\x18\x01 \x01(\x0b2\x13.auth.v1.AuthResultH\x00R\nauthResult\x12N\n\x13enrollment_required\x18\x02 \x01(\x0b2\x1b.auth.v1.EnrollmentRequiredH\x00R\x12enrollmentRequiredB\x08\n\x06result"0\n\x18SendPasswordResetRequest\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email"\x1b\n\x19SendPasswordResetResponse"7\n\x1fVerifyPasswordResetTokenRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token"s\n VerifyPasswordResetTokenResponse\x12\x14\n\x05email\x18\x01 \x01(\tR\x05email\x129\n\nexpires_at\x18\x02 \x01(\x0b2\x1a.google.protobuf.TimestampR\texpiresAt"O\n\x14ResetPasswordRequest\x12\x14\n\x05token\x18\x01 \x01(\tR\x05token\x12!\n\x0cnew_password\x18\x02 \x01(\tR\x0bnewPassword"1\n\x15ResetPasswordResponse\x12\x18\n\x07success\x18\x01 \x01(\x08R\x07success2\xd4\x0b\n\x0bAuthService\x12?\n\x08Register\x12\x18.auth.v1.RegisterRequest\x1a\x19.auth.v1.RegisterResponse\x126\n\x05Login\x12\x15.auth.v1.LoginRequest\x1a\x16.auth.v1.LoginResponse\x12K\n\x0cRefreshToken\x12\x1c.auth.v1.RefreshTokenRequest\x1a\x1d.auth.v1.RefreshTokenResponse\x12Q\n\x0eGetCurrentUser\x12\x1e.auth.v1.GetCurrentUserRequest\x1a\x1f.auth.v1.GetCurrentUserResponse\x129\n\x06Logout\x12\x16.auth.v1.LogoutRequest\x1a\x17.auth.v1.LogoutResponse\x12K\n\x0cListSessions\x12\x1c.auth.v1.ListSessionsRequest\x1a\x1d.auth.v1.ListSessionsResponse\x12N\n\rRevokeSession\x12\x1d.auth.v1.RevokeSessionRequest\x1a\x1e.auth.v1.RevokeSessionResponse\x12`\n\x13RevokeOtherSessions\x12#.auth.v1.RevokeOtherSessionsRequest\x1a$.auth.v1.RevokeOtherSessionsResponse\x12T\n\x0fGetCacheKeySeed\x12\x1f.auth.v1.GetCacheKeySeedRequest\x1a .auth.v1.GetCacheKeySeedResponse\x12]\n\x12RotateCacheKeySeed\x12".auth.v1.RotateCacheKeySeedRequest\x1a#.auth.v1.RotateCacheKeySeedResponse\x12N\n\rGetAuthConfig\x12\x1d.auth.v1.GetAuthConfigRequest\x1a\x1e.auth.v1.GetAuthConfigResponse\x12T\n\x0fSetupDeployment\x12\x1f.auth.v1.SetupDeploymentRequest\x1a .auth.v1.SetupDeploymentResponse\x12N\n\rGetInvitation\x12\x1d.auth.v1.GetInvitationRequest\x1a\x1e.auth.v1.GetInvitationResponse\x12W\n\x10AcceptInvitation\x12 .auth.v1.AcceptInvitationRequest\x1a!.auth.v1.AcceptInvitationResponse\x12Z\n\x11SendPasswordReset\x12!.auth.v1.SendPasswordResetRequest\x1a".auth.v1.SendPasswordResetResponse\x12o\n\x18VerifyPasswordResetToken\x12(.auth.v1.VerifyPasswordResetTokenRequest\x1a).auth.v1.VerifyPasswordResetTokenResponse\x12N\n\rResetPassword\x12\x1d.auth.v1.ResetPasswordRequest\x1a\x1e.auth.v1.ResetPasswordResponse\x12Q\n\x0eRestoreAccount\x12\x1e.auth.v1.RestoreAccountRequest\x1a\x1f.auth.v1.RestoreAccountResponseB5Z3github.com/uniffy-io/uniffy-proto-go/auth/v1;authv1b\x06proto3',
     [
         common_pb.desc(),
         timestamp_pb.desc(),
@@ -1763,6 +1871,8 @@ _DESC = file_desc(
         "RevokeOtherSessionsResponse": RevokeOtherSessionsResponse,
         "GetCacheKeySeedRequest": GetCacheKeySeedRequest,
         "GetCacheKeySeedResponse": GetCacheKeySeedResponse,
+        "OrganizationCacheKeys": OrganizationCacheKeys,
+        "OrganizationCacheKey": OrganizationCacheKey,
         "RotateCacheKeySeedRequest": RotateCacheKeySeedRequest,
         "RotateCacheKeySeedResponse": RotateCacheKeySeedResponse,
         "GetAuthConfigRequest": GetAuthConfigRequest,

@@ -86,7 +86,8 @@ type NotificationsServiceClient interface {
 	MarkAllAsRead(context.Context, *connect.Request[v1.MarkAllAsReadRequest]) (*connect.Response[v1.MarkAllAsReadResponse], error)
 	// Delete a notification
 	DeleteNotification(context.Context, *connect.Request[v1.DeleteNotificationRequest]) (*connect.Response[v1.DeleteNotificationResponse], error)
-	// Register a Web Push subscription for the current user
+	// Register this browser's Web Push subscription for the current login session. Pushes stop with
+	// the session, so a client registers again after every sign in.
 	RegisterPushSubscription(context.Context, *connect.Request[v1.RegisterPushSubscriptionRequest]) (*connect.Response[v1.RegisterPushSubscriptionResponse], error)
 	// Unregister a Web Push subscription
 	UnregisterPushSubscription(context.Context, *connect.Request[v1.UnregisterPushSubscriptionRequest]) (*connect.Response[v1.UnregisterPushSubscriptionResponse], error)
@@ -292,7 +293,8 @@ type NotificationsServiceHandler interface {
 	MarkAllAsRead(context.Context, *connect.Request[v1.MarkAllAsReadRequest]) (*connect.Response[v1.MarkAllAsReadResponse], error)
 	// Delete a notification
 	DeleteNotification(context.Context, *connect.Request[v1.DeleteNotificationRequest]) (*connect.Response[v1.DeleteNotificationResponse], error)
-	// Register a Web Push subscription for the current user
+	// Register this browser's Web Push subscription for the current login session. Pushes stop with
+	// the session, so a client registers again after every sign in.
 	RegisterPushSubscription(context.Context, *connect.Request[v1.RegisterPushSubscriptionRequest]) (*connect.Response[v1.RegisterPushSubscriptionResponse], error)
 	// Unregister a Web Push subscription
 	UnregisterPushSubscription(context.Context, *connect.Request[v1.UnregisterPushSubscriptionRequest]) (*connect.Response[v1.UnregisterPushSubscriptionResponse], error)

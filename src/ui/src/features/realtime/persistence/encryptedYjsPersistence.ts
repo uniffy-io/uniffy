@@ -28,7 +28,9 @@ import {
   decryptBytesFromStorage,
   encryptBytesForStorage,
   isStorageEncryptionReady,
+  isStorageEncryptionSupported,
   registerEncryptedDatabase,
+  rekeyCovers,
 } from "@/shared/crypto/storageEncryption";
 
 const DB_NAME = "uniffy-realtime-yjs";
@@ -51,12 +53,16 @@ export const persistenceRecoveryStats = { generationMismatchRows: 0 };
 
 const allPendingWrites = new Set<Promise<void>>();
 
-registerEncryptedDatabase(DB_NAME, async () => {
-  await Promise.allSettled([...allPendingWrites, ...pendingDisposals.values()]);
-  const pending = dbPromise;
-  dbPromise = null;
-  (await pending?.catch(() => null))?.close();
-});
+registerEncryptedDatabase(
+  DB_NAME,
+  async () => {
+    await Promise.allSettled([...allPendingWrites, ...pendingDisposals.values()]);
+    const pending = dbPromise;
+    dbPromise = null;
+    (await pending?.catch(() => null))?.close();
+  },
+  deleteOrganizationRows,
+);
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 const pendingDisposals = new Map<string, Promise<void>>();
@@ -139,7 +145,11 @@ async function sealRow(binding: RowBinding, key: UpdateKey, row: Uint8Array): Pr
   return {
     version: ROW_FORMAT_VERSION,
     organizationId: binding.organizationId,
-    data: await encryptBytesForStorage(row, rowAdditionalData(binding, key)),
+    data: await encryptBytesForStorage(
+      binding.organizationId || null,
+      row,
+      rowAdditionalData(binding, key),
+    ),
   };
 }
 
@@ -232,12 +242,16 @@ async function openRow(value: unknown, key: UpdateKey, userId: string): Promise<
   if (isRowEnvelope(value)) {
     const binding = { userId, organizationId: value.organizationId };
     const row = decodeRow(
-      await decryptBytesFromStorage(value.data, rowAdditionalData(binding, key)),
+      await decryptBytesFromStorage(
+        value.organizationId || null,
+        value.data,
+        rowAdditionalData(binding, key),
+      ),
     );
     if (!row || (row.scope && !sameScope(row.scope, binding))) return null;
     return { row, organizationId: value.organizationId, bound: true };
   }
-  const row = decodeRow(await decryptBytesFromStorage(value as ArrayBuffer));
+  const row = decodeRow(await decryptBytesFromStorage(null, value as ArrayBuffer));
   return row && { row, organizationId: row.scope?.organizationId ?? null, bound: false };
 }
 
@@ -302,6 +316,29 @@ async function readUserRows(userId: string): Promise<UserRow[]> {
   return rows;
 }
 
+/** Every row of the organization, unsynced work and recovered drafts included. */
+async function deleteOrganizationRows(userId: string, organizationId: string): Promise<void> {
+  await Promise.allSettled([...allPendingWrites]);
+  const db = await getDB();
+  const tx = db.transaction(UPDATES_STORE, "readonly");
+  const store = tx.objectStore(UPDATES_STORE);
+  const [keys, blobs] = await Promise.all([store.getAllKeys(), store.getAll(), tx.done]);
+  const doomed: UpdateKey[] = [];
+  for (let index = 0; index < blobs.length; index++) {
+    const key = keys[index] as UpdateKey;
+    // A bound row names its organization; the key to an older one is still here.
+    const value = blobs[index] as unknown;
+    const owner = isRowEnvelope(value)
+      ? value.organizationId
+      : (await openRow(value, key, userId).catch(() => null))?.organizationId;
+    if (owner === organizationId) doomed.push(key);
+  }
+  if (doomed.length === 0) return;
+  await writeRows((rows, requests) => {
+    for (const key of doomed) requests.push(rows.delete(key));
+  });
+}
+
 function holdsWork(row: StoredRow): boolean {
   return row.kind === "pending" || row.dirty;
 }
@@ -317,6 +354,12 @@ export async function discoverStoredPendingDocs(userId: string): Promise<boolean
     if (row.scope && !isRecoveryKey(key)) recordPendingDoc(row.scope);
   }
   return pending;
+}
+
+/** True while rows rest here that this tab has no key for yet, so nobody can tell what they hold. */
+export async function hasLockedRows(): Promise<boolean> {
+  if (!isStorageEncryptionSupported() || isStorageEncryptionReady()) return false;
+  return (await (await getDB()).count(UPDATES_STORE)) > 0;
 }
 
 /** Organizations whose stored rows hold this user's work no checkpoint covers, recovered drafts
@@ -335,7 +378,14 @@ export async function listStoredPendingOrganizations(userId: string): Promise<st
  * still holds such work, which offline replay builds on. Resolves with the rows it deleted. */
 export async function purgeCleanSnapshots(userId: string, organizationId: string): Promise<number> {
   lostOrganizations.add(organizationId);
-  if (!isStorageEncryptionReady()) return 0;
+  if (!isStorageEncryptionReady()) {
+    if (!isStorageEncryptionSupported()) return 0;
+    // A reload notices the lost grant before the key is here.
+    await new Promise((resolve) =>
+      window.addEventListener(ENCRYPTION_READY_EVENT, resolve, { once: true }),
+    );
+    return purgeCleanSnapshots(userId, organizationId);
+  }
   const rows = (await readUserRows(userId)).filter((row) => row.organizationId === organizationId);
   const working = new Set(
     rows
@@ -1448,8 +1498,9 @@ export function attachEncryptedPersistence(
     requestWrite();
     publishDevice();
   };
-  const handleRekey = () => {
-    // The rekey path wipes the whole DB, so seqs recorded by hydrate no
+  const handleRekey = (event: Event) => {
+    if (!rekeyCovers(event, binding.organizationId)) return;
+    // The rows of this document are gone, so seqs recorded by hydrate no
     // longer exist; this session's edits and pending updates re-seed it.
     hydratedSeqs.clear();
     requeueAll();

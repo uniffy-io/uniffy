@@ -5,7 +5,7 @@ import { AuthService, type AuthResult } from "@uniffy/proto/auth/v1/auth_pb";
 import type { AppDispatch, RootState } from "@/app/store";
 import {
   clearMemoryAccessToken,
-  initStorageEncryptionFromApi,
+  syncStorageEncryption,
   publicUnaryTransport,
   setMemoryAccessToken,
   unaryTransport,
@@ -24,6 +24,7 @@ import {
   summarizeOrganization,
   type OrganizationSummary,
 } from "@/features/auth/store/organizationsSlice";
+import { dropLeftOrganizations } from "@/features/auth/store/organizationsThunks";
 import { clearAccountDeletionNotice } from "@/features/auth/utils/accountDeletionNotice";
 
 /** The token set that login, MFA, enrollment, registration and invitations all return. */
@@ -100,6 +101,7 @@ async function chooseOrganization(
 ): Promise<SignInResult> {
   let organizations: OrganizationSummary[];
   let canCreateOrganization: boolean;
+  const askedAt = Date.now();
   try {
     const response = await organizationsApi.listMyOrganizations();
     organizations = response.organizations.map(summarizeOrganization);
@@ -109,6 +111,7 @@ async function chooseOrganization(
     return result;
   }
   dispatch(organizationsLoaded(organizations, canCreateOrganization));
+  dropLeftOrganizations(dispatch, userId, organizations, askedAt);
 
   // The id survives a slug rename; a record without one matches by slug and gains the id here.
   const last = readLastOrganization(userId);
@@ -181,9 +184,7 @@ export const completeSignIn = thunk<SignInCompletion, SignInResult>(
 
       clearAccountDeletionNotice();
 
-      initStorageEncryptionFromApi(user.id).catch((error) => {
-        console.warn("Storage encryption init failed:", error);
-      });
+      void syncStorageEncryption(user.id);
       return { organizationId: credentials.organizationId || null };
     } catch (error) {
       clearMemoryAccessToken();

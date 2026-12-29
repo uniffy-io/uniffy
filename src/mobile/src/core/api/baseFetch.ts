@@ -29,7 +29,9 @@ export function serverRewritingFetch(baseFetch: typeof globalThis.fetch): typeof
   const swap = (url: string): string =>
     url.startsWith(SENTINEL_BASE_URL) ? getApiBaseUrl() + url.slice(SENTINEL_BASE_URL.length) : url;
 
-  return ((input: RequestInfo | URL, init?: RequestInit) => {
+  return ((input: RequestInfo | URL, options?: RequestInit) => {
+    // The server also answers with cookies, which the app does not use.
+    const init: RequestInit = { ...options, credentials: "omit" };
     if (typeof input === "string") return baseFetch(swap(input), init);
     if (input instanceof URL) return baseFetch(swap(input.toString()), init);
     if (input instanceof Request) return baseFetch(new Request(swap(input.url), input), init);

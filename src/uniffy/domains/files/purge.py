@@ -15,7 +15,7 @@ from uniffy.core.models.files.media_info import FileMediaInfo
 from uniffy.core.models.files.rendition import FileRendition
 from uniffy.core.storage import ObjectStorage
 from uniffy.domains.files.jobs.settings import MEDIA_SETTINGS
-from uniffy.domains.files.thumbnails import ThumbnailSource, get_thumbnail_key
+from uniffy.domains.files.thumbnails import get_thumbnail_key, thumbnail_settled
 
 # S3 refuses more than 1000 keys in one bulk delete.
 _DELETE_BATCH = 500
@@ -85,16 +85,8 @@ async def _stage_batch(session: AsyncSession, files: Sequence[File]) -> list[Sta
 
     staged: list[StagedFilePurge] = []
     for file in files:
-        recorded_thumbnail = thumbnails.get(file.id)
-        candidates = [recorded_thumbnail, file.playback_key, *derived[file.id]]
+        candidates = [thumbnails.get(file.id), file.playback_key, *derived[file.id]]
         keys = dict.fromkeys(key for key in candidates if key and key != file.storage_key)
-        thumbnail = ThumbnailSource(
-            file_id=file.id,
-            key=recorded_thumbnail,
-            version=file.version,
-            thumbnail_status=file.thumbnail_status,
-            extraction_status=file.extraction_status,
-        )
         staged.append(
             StagedFilePurge(
                 file_id=file.id,
@@ -104,7 +96,9 @@ async def _stage_batch(session: AsyncSession, files: Sequence[File]) -> list[Sta
                 size_bytes=file.size_bytes,
                 storage_keys=(*keys, file.storage_key),
                 late_thumbnail_key=(
-                    None if thumbnail.settled else get_thumbnail_key(file.organization_id, file.id)
+                    None
+                    if thumbnail_settled(file)
+                    else get_thumbnail_key(file.organization_id, file.id)
                 ),
             )
         )

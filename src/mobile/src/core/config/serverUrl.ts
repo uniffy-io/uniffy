@@ -51,6 +51,11 @@ export async function hydrateServerUrl(): Promise<void> {
   }
 }
 
+/** Every signed-in install has one, so a session without it belongs to a removed install. */
+export async function hasStoredServerUrl(): Promise<boolean> {
+  return (await AsyncStorage.getItem(SERVER_URL_KEY)) !== null;
+}
+
 // Set the live origin and persist it. Takes effect immediately for every
 // transport (they resolve the base per request) and survives a cold start.
 export async function setServerUrl(raw: string): Promise<void> {

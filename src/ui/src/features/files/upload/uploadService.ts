@@ -101,7 +101,6 @@ class UploadService {
   private deferreds = new Map<string, Deferred>();
   private listeners = new Set<UploadListener>();
   private lockReleases = new Map<string, () => void>();
-  private blobWrites = new Map<string, Promise<boolean>>();
 
   private activeCount = 0;
   private flushScheduled = false;
@@ -200,7 +199,6 @@ class UploadService {
   /** Sign-out and session death: drops this tab's uploads and every stored row of the account. */
   async purgeUser(userId: string): Promise<void> {
     this.resetForScope();
-    await Promise.allSettled(this.blobWrites.values());
     // A row without an owner stamp cannot be told apart from this account's, so it goes too.
     await deleteRowsMatching((owner) => !owner.userId || owner.userId === userId);
   }
@@ -222,7 +220,6 @@ class UploadService {
       this.settle(record.id, new Error("Upload cancelled"));
     }
     if (dropped.length > 0) this.emitNow();
-    await Promise.allSettled(this.blobWrites.values());
     await deleteRowsMatching(owned);
   }
 
@@ -311,7 +308,7 @@ class UploadService {
       const adopted: UploadRecord = { ...stored, ownerTabId: uploadTabId() };
       this.lockReleases.set(stored.id, release);
       if (!blob || !stored.uploadId) {
-        // Metadata survived but the bytes did not (oversize, quota, no storage key).
+        // Metadata survived but the bytes did not (oversize, quota).
         this.records.set(stored.id, {
           ...adopted,
           status: "failed",
@@ -344,12 +341,7 @@ class UploadService {
       this.lockReleases.delete(id);
       return release ? [release] : [];
     });
-    const writes = ids.flatMap((id) => this.blobWrites.get(id) ?? []);
-    const deleted =
-      writes.length === 0
-        ? deleteRecords(ids)
-        : Promise.allSettled(writes).then(() => deleteRecords(ids));
-    void deleted.finally(() => {
+    void deleteRecords(ids).finally(() => {
       for (const release of releases) release();
     });
   }
@@ -361,7 +353,8 @@ class UploadService {
 
   private persist(id: string, blob: Blob, persistOverride?: boolean): void {
     const record = this.records.get(id);
-    if (!record?.userId) return;
+    // Without the storage key nothing about the upload is kept, so it does not outlive the tab.
+    if (!record?.userId || !isStorageEncryptionReady()) return;
     void putRecord(record);
 
     const shouldStoreBlob = persistOverride ?? blob.size <= UPLOAD_PERSIST_MAX_BYTES;
@@ -375,17 +368,10 @@ class UploadService {
       }
       return;
     }
-    // File bytes rest only encrypted, so without the storage key a reload asks to re-select.
-    if (!isStorageEncryptionReady()) return;
-    const write = putBlob(record, blob).then((ok) => {
+    void putBlob(record, blob).then((ok) => {
       if (!ok) {
         console.warn(`[upload] could not persist ${record.filename}; it will not survive a reload`);
       }
-      return ok;
-    });
-    this.blobWrites.set(id, write);
-    void write.finally(() => {
-      if (this.blobWrites.get(id) === write) this.blobWrites.delete(id);
     });
   }
 

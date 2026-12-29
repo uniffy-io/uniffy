@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
+import { deletePickedFile } from "@core/storage/temporaryFiles";
 import { filesApi } from "@features/files/filesApi";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 
@@ -260,7 +261,11 @@ export function useUploadFile() {
   const mutation = useMutation({
     mutationFn: async (args: UploadFileArgs) => {
       setProgress(0);
-      return uploadAsset(organizationId!, args, setProgress);
+      try {
+        return await uploadAsset(organizationId!, args, setProgress);
+      } finally {
+        deletePickedFile(args.uri);
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["files"] });

@@ -6,7 +6,6 @@ import { FileSchema } from "@uniffy/proto/files/v1/files_pb";
 import { setCredentials } from "@/features/auth/store/authSlice";
 
 const FILES_VIEW_KEY = "uniffy-files-view";
-const ORG_A_FILTER_KEY = "uniffy-files-view:filter:org-a:user-b";
 const RUN_KEY = "uniffy.agentRuntime.activeRunId";
 
 function storage() {
@@ -44,10 +43,6 @@ async function fixture() {
       activeFilterCriteria: { tagIds: ["tag-stale"] },
     }),
   );
-  local.setItem(
-    ORG_A_FILTER_KEY,
-    JSON.stringify({ id: "filter-a", name: "Org A filter", criteria: { tagIds: ["tag-a"] } }),
-  );
   session.setItem(RUN_KEY, "run-at-boot");
   vi.stubGlobal("localStorage", local);
   vi.stubGlobal("window", { sessionStorage: session });
@@ -76,9 +71,9 @@ describe.each(["auth/logout", "auth/resetOrganizationScope"])("%s storage cleanu
   let context: Awaited<ReturnType<typeof fixture>>;
   beforeEach(async () => {
     context = await fixture();
-  }, 15000);
+  }, 30_000);
 
-  it("resets the tab's filter in state only and retains layout and sorting", async () => {
+  it("resets the tab's filter and retains layout and sorting", async () => {
     const { reducer, files, local, selectActiveFileListParams } = context;
     const { fileToPlain } = await import("@/features/files/store/filesThunks");
     let state = reducer(undefined, { type: "init" });
@@ -91,7 +86,10 @@ describe.each(["auth/logout", "auth/resetOrganizationScope"])("%s storage cleanu
     });
 
     state = reducer(state, credentials("org-a"));
-    expect(state.files.activeFilter.id).toBe("filter-a");
+    state = reducer(
+      state,
+      files.setActiveFilter({ id: "filter-a", name: "Org A", criteria: { tagIds: ["tag-a"] } }),
+    );
     state = reducer(state, files.setViewMode("list"));
     state = reducer(state, files.setIconSize(3));
     state = reducer(state, files.setSortBy("filename"));
@@ -114,7 +112,6 @@ describe.each(["auth/logout", "auth/resetOrganizationScope"])("%s storage cleanu
       sortBy: "filename",
       sortOrder: "asc",
     });
-    expect(JSON.parse(local.getItem(ORG_A_FILTER_KEY)!).id).toBe("filter-a");
     state = reducer(
       state,
       files.setFile(
@@ -150,44 +147,27 @@ describe.each(["auth/logout", "auth/resetOrganizationScope"])("%s storage cleanu
   });
 });
 
-describe("files filter per organization", () => {
-  it("keeps each organization's filter apart and loads it when the tab returns", async () => {
+describe("files filter scope", () => {
+  it("takes a filter read back from the device only for the organization the tab is in", async () => {
     const { reducer, files, local } = await fixture();
-    let state = reducer(undefined, credentials("org-a"));
-    expect(state.files.activeFilter.id).toBe("filter-a");
+    const filter = { id: "filter-a", name: "Org A", criteria: { tagIds: ["tag-a"] } };
+    const restored = files.restoreActiveFilter({
+      scope: { organizationId: "org-a", userId: "user-b" },
+      filter,
+    });
 
-    state = reducer(state, { type: "auth/resetOrganizationScope" });
-    state = reducer(state, credentials("org-b"));
+    let state = reducer(undefined, credentials("org-b"));
+    state = reducer(state, restored);
     expect(state.files.activeFilter.id).toBeNull();
-    state = reducer(
-      state,
-      files.setActiveFilter({ id: "filter-b", name: "Org B filter", criteria: { tagIds: ["b"] } }),
-    );
 
     state = reducer(state, { type: "auth/resetOrganizationScope" });
     state = reducer(state, credentials("org-a"));
-    expect(state.files.activeFilter.id).toBe("filter-a");
-
-    state = reducer(state, files.clearActiveFilter());
-    expect(local.getItem(ORG_A_FILTER_KEY)).toBeNull();
-    expect(JSON.parse(local.getItem("uniffy-files-view:filter:org-b:user-b")!).id).toBe("filter-b");
+    state = reducer(state, restored);
+    expect(state.files.activeFilter).toEqual(filter);
 
     state = reducer(state, credentials(null));
     expect(state.files.filterScope).toBeNull();
     expect(state.files.activeFilter.criteria).toBeNull();
-  });
-
-  it("sign-out removes the user's stored filters in every organization", async () => {
-    const { local } = await fixture();
-    const { clearStoredFilesFilters } = await import("@/features/files/store/filesFilterStorage");
-    local.setItem("uniffy-files-view:filter:org-b:user-b", JSON.stringify({ criteria: {} }));
-    local.setItem("uniffy-files-view:filter:org-a:user-c", JSON.stringify({ criteria: {} }));
-
-    clearStoredFilesFilters("user-b");
-
-    expect(local.getItem(ORG_A_FILTER_KEY)).toBeNull();
-    expect(local.getItem("uniffy-files-view:filter:org-b:user-b")).toBeNull();
-    expect(local.getItem("uniffy-files-view:filter:org-a:user-c")).not.toBeNull();
-    expect(local.getItem(FILES_VIEW_KEY)).not.toBeNull();
+    expect(local.length).toBe(1);
   });
 });

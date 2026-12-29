@@ -11,6 +11,10 @@ import { resetOrganizationScope } from "@/features/auth/store/authActions";
 import { authSlice, setCredentials } from "@/features/auth/store/authSlice";
 import { readStoredAuth, writeStoredAuth } from "@/features/auth/store/credentialStorage";
 import {
+  findLeftOrganizations,
+  forgetOrganization,
+} from "@/features/auth/store/knownOrganizations";
+import {
   clearLastOrganizationSlug,
   readLastOrganizationSlug,
   writeLastOrganization,
@@ -27,6 +31,7 @@ import {
   type OrganizationSummary,
 } from "@/features/auth/store/organizationsSlice";
 import { listedRoleDiffers } from "@/features/auth/utils/organizationRoles";
+import { purgeCleanSnapshots } from "@/features/realtime/persistence/encryptedYjsPersistence";
 import { parseUrn } from "@/shared/utils/urn";
 
 export const LOST_ORGANIZATION_ACCESS_MESSAGE = "You no longer have access to that organization";
@@ -54,10 +59,57 @@ const thunk = createAsyncThunk.withTypes<{
   rejectValue: string;
 }>();
 
-async function loadMyOrganizations(dispatch: AppDispatch): Promise<OrganizationSummary[]> {
+/**
+ * Deletes what this browser holds of organizations the user lost unseen, which only a fresh answer
+ * of the server can tell. The loss of the tab's own organization is reported by its refresh.
+ */
+export function dropLeftOrganizations(
+  dispatch: AppDispatch,
+  userId: string,
+  listed: readonly OrganizationSummary[],
+  askedAt: number,
+): void {
+  const ids = listed.map((organization) => organization.id);
+  for (const organizationId of findLeftOrganizations(userId, ids, askedAt)) {
+    const cleanup = `${userId}:${organizationId}`;
+    if (runningCleanups.has(cleanup)) continue;
+    runningCleanups.add(cleanup);
+    void cleanUpLeftOrganization(dispatch, userId, organizationId)
+      .catch((error) => console.warn("[auth] lost organization cleanup failed", error))
+      .finally(() => runningCleanups.delete(cleanup));
+  }
+}
+
+const runningCleanups = new Set<string>();
+
+async function cleanUpLeftOrganization(
+  dispatch: AppDispatch,
+  userId: string,
+  organizationId: string,
+): Promise<void> {
+  const [cleared] = await Promise.all([
+    clearSessionCaches(dispatch, {
+      reason: "lost-grant",
+      organizationId,
+      userId,
+      preserveCurrentScope: true,
+    }),
+    purgeCleanSnapshots(userId, organizationId),
+  ]);
+  if (cleared) forgetOrganization(userId, organizationId);
+}
+
+async function loadMyOrganizations(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+): Promise<OrganizationSummary[]> {
+  const userId = getState().auth.user?.id;
+  const askedAt = Date.now();
   const response = await organizationsApi.listMyOrganizations();
   const items = response.organizations.map(summarizeOrganization);
   dispatch(organizationsLoaded(items, response.canCreateOrganization));
+  if (userId && getState().auth.user?.id === userId)
+    dropLeftOrganizations(dispatch, userId, items, askedAt);
   return items;
 }
 
@@ -66,10 +118,10 @@ const notLoading = (_: void, { getState }: { getState: () => RootState }) =>
 
 export const fetchMyOrganizations = thunk<OrganizationSummary[], void>(
   "organizations/fetchMyOrganizations",
-  async (_, { dispatch, rejectWithValue }) => {
+  async (_, { dispatch, getState, rejectWithValue }) => {
     dispatch(organizationsLoading());
     try {
-      return await loadMyOrganizations(dispatch);
+      return await loadMyOrganizations(dispatch, getState);
     } catch (error) {
       dispatch(organizationsFailed());
       return rejectWithValue(
@@ -90,7 +142,7 @@ export const refreshMyOrganizationsQuietly = thunk<OrganizationSummary[] | null,
     const previous = getState().organizations.status;
     dispatch(organizationsLoading());
     try {
-      return await loadMyOrganizations(dispatch);
+      return await loadMyOrganizations(dispatch, getState);
     } catch {
       dispatch(organizationsReloadFailed(previous));
       return null;

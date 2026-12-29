@@ -53,7 +53,11 @@ from uniffy_proto.notifications.v1.notifications_pb import (
 )
 
 from uniffy.core.auth.membership import is_active_member
-from uniffy.core.auth.principal import current_user_id, resolve_organization_id
+from uniffy.core.auth.principal import (
+    current_session_id,
+    current_user_id,
+    resolve_organization_id,
+)
 from uniffy.core.config.push import get_vapid_config
 from uniffy.core.converters.proto import datetime_to_timestamp, timestamp_to_datetime
 from uniffy.core.errors import MembershipRequiredError, UnavailableError
@@ -269,17 +273,25 @@ class NotificationsHandlers:
         if not request.auth_key:
             raise ConnectError(Code.INVALID_ARGUMENT, "auth_key is required")
 
+        session_id = current_session_id()
+        if session_id is None:
+            raise ConnectError(
+                Code.FAILED_PRECONDITION,
+                "Push notifications need a login session, and this token carries none",
+            )
+
         try:
             async with open_session() as session:
                 ops = PushSubscriptionOperations(session)
-                subscription = await ops.register(
+                subscription_id = await ops.register(
                     user_id=user_id,
+                    session_id=session_id,
                     endpoint=request.endpoint,
                     p256dh_key=request.p256dh_key,
                     auth_key=request.auth_key,
                     user_agent=request.user_agent or None,
                 )
-                return RegisterPushSubscriptionResponse(id=str(subscription.id))
+                return RegisterPushSubscriptionResponse(id=str(subscription_id))
 
         except ConnectError, MembershipRequiredError:
             raise
@@ -657,6 +669,13 @@ class NotificationsHandlers:
                             timer_changed=TimerChangedPayload(
                                 organization_id=payload.get("organization_id", ""),
                             ),
+                        )
+                        last_send = now
+                        continue
+
+                    if payload.get("_type") == NotificationPayloadType.STORAGE_KEY_CHANGED:
+                        yield StreamNotificationsResponse(
+                            event_type=StreamNotificationsResponse.EventType.STORAGE_KEY_CHANGED,
                         )
                         last_send = now
                         continue

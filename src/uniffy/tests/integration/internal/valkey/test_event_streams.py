@@ -28,6 +28,7 @@ from uniffy.core.events.realtime import (
     NotificationPayloadType,
     publish_content_access_changed,
     publish_notification,
+    publish_storage_key_changed,
 )
 from uniffy.core.types import generate_id
 from uniffy.domains.chat.streaming import events as evt
@@ -43,6 +44,7 @@ from uniffy.tests.integration.internal.valkey.conftest import Lab, becomes, clie
 EventType = StreamNotificationsResponse.EventType
 READY = "ready"
 LAST = "last"
+STORAGE_KEY = "storage key"
 
 
 @dataclass
@@ -81,6 +83,8 @@ class Device:
                     self.seen.append(event.notification.title)
                 elif event.event_type == EventType.CONTENT_ACCESS_CHANGED:
                     self.seen.append(event.content_access_changed.content_id)
+                elif event.event_type == EventType.STORAGE_KEY_CHANGED:
+                    self.seen.append(STORAGE_KEY)
 
     async def follow_chat(self) -> None:
         request = StreamUserChatEventsRequest(organization_id=str(self.organization_id))
@@ -197,6 +201,32 @@ async def test_a_device_gets_only_events_of_its_person_and_organization(
     for name, device in devices.items():
         room = globex_room if device.organization_id == globex else acme_room
         assert device.chat == [READY, str(room)], name
+
+
+async def test_a_storage_key_change_reaches_every_device_of_that_person_only(
+    lab: Lab, pool: SubscriberPool, follow: Callable[[Device], None]
+) -> None:
+    acme, globex, ada = generate_id(), generate_id(), generate_id()
+    here, elsewhere = Device(ada, acme), Device(ada, globex)
+    colleague = Device(generate_id(), acme)
+    devices = (here, elsewhere, colleague)
+    for device in devices:
+        follow(device)
+
+    async def seen() -> list[list[str]]:
+        return [device.seen for device in devices]
+
+    await becomes([[READY]] * 3, seen)
+    await publish_storage_key_changed(ada)
+    for device in devices:
+        await publish_notification(
+            device.user_id,
+            {"id": str(generate_id()), "title": LAST},
+            organization_id=device.organization_id,
+        )
+
+    told = [READY, STORAGE_KEY, LAST]
+    await becomes([told, told, [READY, LAST]], seen)
 
 
 async def test_both_streams_of_a_device_say_ready_after_a_drop(

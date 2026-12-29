@@ -1,16 +1,15 @@
-import {
-  AESEncryptionKey,
-  AESSealedData,
-  aesDecryptAsync,
-  aesEncryptAsync,
-  digestStringAsync,
-  CryptoDigestAlgorithm,
-  randomUUID,
-} from "expo-crypto";
-import * as SecureStore from "expo-secure-store";
+import { aesEncryptAsync, digestStringAsync, CryptoDigestAlgorithm, randomUUID } from "expo-crypto";
 import { openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
 import { fromBase64 } from "lib0/buffer";
 import { encodeUtf8, decodeUtf8 } from "lib0/string";
+import {
+  discardStorageKey,
+  openSealed,
+  organizationKey,
+  registerSealedStore,
+  storageKey,
+  storageSeed,
+} from "@core/auth/storageKey";
 import { getServerUrl } from "@core/config/serverUrl";
 
 export interface SendRequest {
@@ -24,46 +23,87 @@ export interface SendRequest {
   clientMessageId?: string;
 }
 export interface PendingSend {
-  key: string;
   userId: string;
   organizationId: string;
+  server: string;
   createdAt: string;
   request: SendRequest & { clientMessageId: string };
 }
-const generations = new Map<string, number>();
-const keys = new Map<string, Promise<AESEncryptionKey>>();
+/**
+ * Every unsettled send this run of the app knows, by scope and content. One without a row, because
+ * the storage key is not open yet or its rows were wiped, is stored once the key opens.
+ */
+const held = new Map<string, { record: PendingSend; stored: boolean }>();
+/** Message ids confirmed or given up. Work that began before must not store or send one again. */
+const settled = new Set<string>();
+export function isSendSettled(clientMessageId: string): boolean {
+  return settled.has(clientMessageId);
+}
+const signedOut = new Set<string>();
+const MAX_PENDING_SENDS = 200;
+/** A send, and the text on screen, must not wait for a slow server to hand out the seed. */
+const KEY_WAIT_MS = 500;
 let database: Promise<SQLiteDatabase> | undefined;
-function open() {
-  database ??= (async () => {
+function open(): Promise<SQLiteDatabase> {
+  if (database) return database;
+  const opening = (async () => {
     const db = await openDatabaseAsync("chat-sends.db");
-    await db.execAsync(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
+    try {
+      await db.execAsync(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
       CREATE TABLE IF NOT EXISTS sends (key TEXT PRIMARY KEY, user_id TEXT NOT NULL,
       organization_id TEXT NOT NULL, server TEXT NOT NULL, client_id TEXT NOT NULL, ciphertext BLOB NOT NULL);
       CREATE INDEX IF NOT EXISTS sends_scope ON sends(user_id, organization_id, server);`);
-    return db;
+      return db;
+    } catch (error) {
+      await db.closeAsync();
+      throw error;
+    }
   })();
-  return database;
+  database = opening;
+  void opening.catch(() => {
+    if (database === opening) database = undefined;
+  });
+  return opening;
 }
-function encryptionKey(userId: string) {
-  let loading = keys.get(userId);
-  if (!loading) {
-    loading = (async () => {
-      const name = `chat.pending.${userId}`;
-      const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
-      const stored = await SecureStore.getItemAsync(name, options);
-      if (stored) return AESEncryptionKey.import(stored, "hex");
-      if (
-        await (await open()).getFirstAsync("SELECT 1 FROM sends WHERE user_id = ? LIMIT 1", userId)
-      )
-        throw new Error("Pending message encryption key unavailable");
-      const key = await AESEncryptionKey.generate();
-      await SecureStore.setItemAsync(name, await key.encoded("hex"), options);
-      return key;
-    })();
-    keys.set(userId, loading);
-    void loading.catch(() => keys.delete(userId));
-  }
-  return loading;
+
+let turn: Promise<unknown> = Promise.resolve();
+/** One change at a time, from its encryption to its row, so none lands after the wipe of its key. */
+function inTurn<T>(action: () => Promise<T>): Promise<T> {
+  const result = turn.then(action);
+  turn = result.catch(() => undefined);
+  return result;
+}
+
+const store = registerSealedStore({
+  entry: (userId) => `chat.pending.${userId}`,
+  wipe: async (userId) => {
+    await (await open()).runAsync("DELETE FROM sends WHERE user_id = ?", userId);
+    for (const send of held.values()) if (send.record.userId === userId) send.stored = false;
+  },
+  wipeOrganization: async (userId, organizationId) => {
+    await (
+      await open()
+    ).runAsync(
+      "DELETE FROM sends WHERE user_id = ? AND organization_id = ?",
+      userId,
+      organizationId,
+    );
+    for (const send of held.values())
+      if (send.record.userId === userId && send.record.organizationId === organizationId)
+        send.stored = false;
+  },
+  reopen: (userId, organizationIds) =>
+    inTurn(async () => {
+      for (const organizationId of organizationIds)
+        await store.wipeOrganization(userId, organizationId);
+      await storageKey(store, userId);
+      await storeHeld(userId);
+    }),
+});
+
+/** Accepts sends again after a sign-out of the same user. */
+export function resumePendingSends(userId: string): void {
+  signedOut.delete(userId);
 }
 export function sendFingerprint(request: SendRequest): string {
   return JSON.stringify([
@@ -76,94 +116,205 @@ export function sendFingerprint(request: SendRequest): string {
     request.alsoSendToChannel ?? false,
   ]);
 }
-async function decrypt(
-  row: { key: string; ciphertext: Uint8Array },
-  userId: string,
-): Promise<PendingSend> {
-  const encoded = await aesDecryptAsync(
-    AESSealedData.fromCombined(row.ciphertext),
-    await encryptionKey(userId),
-    { output: "base64", additionalData: encodeUtf8(row.key) },
+type StoredSend = { key: string; ciphertext: Uint8Array };
+type SendScope = Pick<PendingSend, "userId" | "organizationId">;
+
+async function decrypt(record: SendScope, row: StoredSend): Promise<PendingSend> {
+  const encoded = await openSealed(
+    store,
+    record.userId,
+    record.organizationId,
+    row.ciphertext,
+    encodeUtf8(row.key),
   );
   return JSON.parse(decodeUtf8(fromBase64(encoded))) as PendingSend;
 }
-export async function preparePendingSend(
-  userId: string,
-  organizationId: string,
-  request: SendRequest,
-): Promise<PendingSend> {
-  const generation = generations.get(userId);
-  const server = getServerUrl();
-  const hash = await digestStringAsync(CryptoDigestAlgorithm.SHA256, sendFingerprint(request));
-  const key = JSON.stringify([server, userId, organizationId, hash]);
-  const record: PendingSend = {
-    key,
-    userId,
-    organizationId,
-    createdAt: new Date().toISOString(),
-    request: { ...request, clientMessageId: request.clientMessageId ?? randomUUID() },
-  };
-  const sealed = await aesEncryptAsync(
-    encodeUtf8(JSON.stringify(record)),
-    await encryptionKey(userId),
-    { additionalData: encodeUtf8(key) },
+
+/** False when the user's key does not open soon. */
+async function openKey(userId: string): Promise<boolean> {
+  const opening = storageKey(store, userId);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), KEY_WAIT_MS);
+  });
+  const ready = await Promise.race([
+    opening.then(
+      () => true,
+      () => false,
+    ),
+    late,
+  ]);
+  clearTimeout(timer);
+  if (ready) await storeHeld(userId);
+  else void opening.then(() => inTurn(() => openKey(userId))).catch(() => undefined);
+  return ready;
+}
+
+async function storeHeld(userId: string): Promise<void> {
+  for (const send of held.values()) {
+    if (send.stored || send.record.userId !== userId) continue;
+    try {
+      await insertSend(send.record);
+      send.stored = true;
+    } catch (error) {
+      console.warn("[chat] pending message could not be stored", error);
+    }
+  }
+}
+
+function heldKey(record: PendingSend): string {
+  const { server, userId, organizationId, request } = record;
+  return JSON.stringify([server, userId, organizationId, sendFingerprint(request)]);
+}
+
+/** Stores the send, or finds the same one already stored. */
+async function insertSend(record: PendingSend): Promise<PendingSend> {
+  const { userId, organizationId, server, request } = record;
+  const storage = await organizationKey(store, userId, organizationId);
+  // Hashed with the storage key, so the row key alone does not confirm a guess of the text.
+  const hash = await digestStringAsync(
+    CryptoDigestAlgorithm.SHA256,
+    `${await storage.encoded("hex")}|${sendFingerprint(request)}`,
   );
+  const key = JSON.stringify([server, userId, organizationId, hash]);
+  const sealed = await aesEncryptAsync(encodeUtf8(JSON.stringify(record)), storage, {
+    additionalData: encodeUtf8(key),
+  });
   const db = await open();
   const ciphertext = await sealed.combined();
-  if (generation !== generations.get(userId)) throw new Error("Session changed");
-  await db.runAsync(
-    "INSERT OR IGNORE INTO sends(key, user_id, organization_id, server, client_id, ciphertext) SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM sends WHERE user_id = ?) < 200",
+  if (signedOut.has(userId)) throw new Error("Session changed");
+  const { changes } = await db.runAsync(
+    "INSERT OR IGNORE INTO sends(key, user_id, organization_id, server, client_id, ciphertext) SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM sends WHERE user_id = ?) < ?",
     key,
     userId,
     organizationId,
     server,
-    record.request.clientMessageId,
+    request.clientMessageId,
     ciphertext,
     userId,
+    MAX_PENDING_SENDS,
   );
-  const row = await db.getFirstAsync<{ key: string; ciphertext: Uint8Array }>(
+  // Not read back: the key can be replaced while this turn ends, and the next one stores it again.
+  if (changes > 0) return record;
+  const row = await db.getFirstAsync<StoredSend>(
     "SELECT key, ciphertext FROM sends WHERE key = ?",
     key,
   );
-  if (!row) throw new Error("Pending message limit reached. Retry or discard pending sends first.");
-  return decrypt(row, userId);
+  if (!row) throw limitReached();
+  return { ...(await decrypt(record, row)), server };
 }
-export async function pendingSends(userId: string, organizationId: string): Promise<PendingSend[]> {
-  const rows = await (
-    await open()
-  ).getAllAsync<{ key: string; ciphertext: Uint8Array }>(
-    "SELECT key, ciphertext FROM sends WHERE user_id = ? AND organization_id = ? AND server = ? ORDER BY rowid",
+
+export function preparePendingSend(
+  userId: string,
+  organizationId: string,
+  request: SendRequest,
+): Promise<PendingSend> {
+  const created: PendingSend = {
     userId,
     organizationId,
-    getServerUrl(),
-  );
-  return Promise.all(rows.map((row) => decrypt(row, userId)));
+    server: getServerUrl(),
+    createdAt: new Date().toISOString(),
+    request: { ...request, clientMessageId: request.clientMessageId ?? randomUUID() },
+  };
+  const key = heldKey(created);
+  return inTurn(async () => {
+    if (signedOut.has(userId)) throw new Error("Session changed");
+    if (settled.has(created.request.clientMessageId))
+      throw new Error("This message was already sent or given up");
+    const known = held.get(key);
+    if (known) return known.record;
+    const ready = await openKey(userId);
+    if (signedOut.has(userId)) throw new Error("Session changed");
+    if (!ready && held.size >= MAX_PENDING_SENDS) throw limitReached();
+    const record = ready ? await insertSend(created) : created;
+    held.set(key, { record, stored: ready });
+    return record;
+  });
+}
+function limitReached(): Error {
+  return new Error("Pending message limit reached. Retry or discard pending sends first.");
+}
+export async function pendingSends(userId: string, organizationId: string): Promise<PendingSend[]> {
+  const server = getServerUrl();
+  // Waited for outside the turn, so a message sent meanwhile does not wait for the server too. The
+  // key itself opens only in a turn, since that can wipe the rows a send is about to join.
+  await storageSeed(userId).catch(() => undefined);
+  const stored = await inTurn(async () => {
+    if (!(await openKey(userId))) return [];
+    const rows = await (
+      await open()
+    ).getAllAsync<StoredSend>(
+      "SELECT key, ciphertext FROM sends WHERE user_id = ? AND organization_id = ? AND server = ? ORDER BY rowid",
+      userId,
+      organizationId,
+      server,
+    );
+    // One damaged row must not hide the others.
+    const read = await Promise.all(
+      rows.map((row) => decrypt({ userId, organizationId }, row).catch(() => null)),
+    );
+    const records = read
+      .filter((record) => record !== null)
+      .map((record) => ({ ...record, server }));
+    if (signedOut.has(userId)) return [];
+    const unsettled = records.filter((record) => !settled.has(record.request.clientMessageId));
+    for (const record of unsettled) held.set(heldKey(record), { record, stored: true });
+    return unsettled;
+  });
+  const waiting = [...held.values()]
+    .filter(
+      ({ record, stored: hasRow }) =>
+        !hasRow && record.userId === userId && record.organizationId === organizationId,
+    )
+    .map(({ record }) => record);
+  return [...stored, ...waiting];
 }
 export async function forgetPendingSend(record: PendingSend): Promise<void> {
-  await (
-    await open()
-  ).runAsync(
-    "DELETE FROM sends WHERE key = ? AND client_id = ?",
-    record.key,
-    record.request.clientMessageId,
-  );
-}
-export async function clearPendingSends(userId: string, organizationId?: string): Promise<void> {
-  generations.set(userId, (generations.get(userId) ?? 0) + 1);
-  if (organizationId)
+  const { userId, organizationId, request } = record;
+  settled.add(request.clientMessageId);
+  dropHeld((other) => other.request.clientMessageId === request.clientMessageId);
+  await inTurn(async () => {
+    // By message id, not by row key: the key an earlier version gave the same send differs.
     await (
       await open()
     ).runAsync(
-      "DELETE FROM sends WHERE user_id = ? AND organization_id = ? AND server = ?",
+      "DELETE FROM sends WHERE user_id = ? AND organization_id = ? AND client_id = ?",
       userId,
       organizationId,
-      getServerUrl(),
+      request.clientMessageId,
     );
-  else {
-    await (await open()).runAsync("DELETE FROM sends WHERE user_id = ?", userId);
-    keys.delete(userId);
-    await SecureStore.deleteItemAsync(`chat.pending.${userId}`);
+  });
+}
+function dropHeld(covers: (record: PendingSend) => boolean): void {
+  for (const [key, { record }] of held) {
+    if (!covers(record)) continue;
+    settled.add(record.request.clientMessageId);
+    held.delete(key);
   }
+}
+/** Without an organization this is a sign-out: nothing is accepted until the user is back. */
+export async function clearPendingSends(userId: string, organizationId?: string): Promise<void> {
+  if (!organizationId) signedOut.add(userId);
+  const server = getServerUrl();
+  await inTurn(async () => {
+    dropHeld(
+      (record) =>
+        record.userId === userId && (!organizationId || record.organizationId === organizationId),
+    );
+    if (organizationId) {
+      await (
+        await open()
+      ).runAsync(
+        "DELETE FROM sends WHERE user_id = ? AND organization_id = ? AND server = ?",
+        userId,
+        organizationId,
+        server,
+      );
+      return;
+    }
+    await discardStorageKey(store, userId);
+    await store.wipe(userId, true);
+  });
 }
 
 export async function pendingSendOrganizations(userId: string): Promise<string[]> {
@@ -174,5 +325,13 @@ export async function pendingSendOrganizations(userId: string): Promise<string[]
     userId,
     getServerUrl(),
   );
-  return rows.map((row) => row.organization_id);
+  const waiting = [...held.values()].filter(
+    ({ record, stored }) => !stored && record.userId === userId,
+  );
+  return [
+    ...new Set([
+      ...rows.map((row) => row.organization_id),
+      ...waiting.map(({ record }) => record.organizationId),
+    ]),
+  ];
 }

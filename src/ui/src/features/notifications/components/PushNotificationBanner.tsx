@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useReducer } from "react";
 import { Bell, X, WarningCircle } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
+import { useAppSelector } from "@/app/hooks";
+import { hadPushOn } from "@/features/notifications/utils/pushRegistration";
 import { usePushSubscription } from "@/features/notifications/hooks/usePushSubscription";
 import { useNotificationSettings } from "@/features/settings/hooks/useSettings";
 
@@ -50,6 +52,7 @@ function getInitialVisibility(isSupported: boolean): boolean {
 export function PushNotificationBanner() {
   const { subscribe, isSupported } = usePushSubscription();
   const { browserEnabled } = useNotificationSettings();
+  const userId = useAppSelector((state) => state.auth.user?.id);
   const [state, dispatch] = useReducer(bannerReducer, isSupported, (supported) => ({
     visible: getInitialVisibility(supported),
     subscribing: false,
@@ -60,6 +63,8 @@ export function PushNotificationBanner() {
   useEffect(() => {
     if (!isSupported || typeof Notification === "undefined") return;
     if (Notification.permission !== "granted" || isDismissed()) return;
+    // Their sign-in turns push on again by itself.
+    if (!userId || hadPushOn(userId)) return;
     let cancelled = false;
     void (async () => {
       const registration = await navigator.serviceWorker.getRegistration("/");
@@ -69,7 +74,7 @@ export function PushNotificationBanner() {
     return () => {
       cancelled = true;
     };
-  }, [isSupported]);
+  }, [isSupported, userId]);
 
   const handleEnable = useCallback(async () => {
     dispatch({ type: "start_subscribe" });

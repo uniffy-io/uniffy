@@ -131,6 +131,7 @@ def _one_of_each() -> list[dict[str, Any]]:
             "custom_status": {"emoji": "x", "text": "busy", "expires_at": NOW},
         },
         {"_type": NotificationPayloadType.TIMER_CHANGED, **own},
+        {"_type": NotificationPayloadType.STORAGE_KEY_CHANGED},
         {"_type": NotificationPayloadType.PERMISSIONS_CHANGED, **own},
         {
             "_type": NotificationPayloadType.CONTENT_ACCESS_CHANGED,

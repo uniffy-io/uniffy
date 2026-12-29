@@ -534,14 +534,20 @@ describe("rows without coverage identity", () => {
     const scope = scopeFor("task");
     await storeRawRow(
       ["TASK", "task", "G", "old-tab:0000000001"],
-      await encryptForStorage({ update, dirty: true, scope }),
+      await encryptForStorage(null, { update, dirty: true, scope }),
     );
     await storeRawRow(
       ["TASK", "task", "G", "old-tab:0000000002"],
-      await encryptForStorage({ update, dirty: false, scope }),
+      await encryptForStorage(null, { update, dirty: false, scope }),
     );
-    await storeRawRow(["TASK", "task", "F", "old-tab:0000000001"], await encryptForStorage(update));
-    await storeRawRow(["TASK", "task", "old-tab:0000000001"], await encryptForStorage(update));
+    await storeRawRow(
+      ["TASK", "task", "F", "old-tab:0000000001"],
+      await encryptForStorage(null, update),
+    );
+    await storeRawRow(
+      ["TASK", "task", "old-tab:0000000001"],
+      await encryptForStorage(null, update),
+    );
 
     const { doc, persistence } = await openUnder("G", "server text");
     expect(doc.getText("markdown").toString()).toBe("server text");

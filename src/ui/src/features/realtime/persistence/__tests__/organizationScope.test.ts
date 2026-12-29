@@ -127,7 +127,7 @@ async function unboundRow(header: object, update: Uint8Array): Promise<ArrayBuff
   new DataView(row.buffer).setUint32(0, encoded.length);
   row.set(encoded, 4);
   row.set(update, 4 + encoded.length);
-  return encryptBytesForStorage(row);
+  return encryptBytesForStorage(null, row);
 }
 
 /** An update typing `text` on top of the server's copy. */

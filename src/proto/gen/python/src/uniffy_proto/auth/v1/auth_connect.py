@@ -94,7 +94,9 @@ class AuthService(Protocol):
 
     async def rotate_cache_key_seed(self, request: RotateCacheKeySeedRequest, ctx: RequestContext[RotateCacheKeySeedRequest, RotateCacheKeySeedResponse], /) -> RotateCacheKeySeedResponse:
         """
-        Rotate cache key seed (invalidates all device caches)
+        Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+        all of it, or only what belongs to the organization the request names. Open streams of the
+        account get STORAGE_KEY_CHANGED.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -405,7 +407,9 @@ class AuthServiceClient(ConnectClient):
         timeout_ms: int | None = None,
     ) -> RotateCacheKeySeedResponse:
         """
-        Rotate cache key seed (invalidates all device caches)
+        Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+        all of it, or only what belongs to the organization the request names. Open streams of the
+        account get STORAGE_KEY_CHANGED.
         """
         return await self.execute_unary(
             request=request,
@@ -672,7 +676,9 @@ class AuthServiceSync(Protocol):
 
     def rotate_cache_key_seed(self, request: RotateCacheKeySeedRequest, ctx: RequestContext[RotateCacheKeySeedRequest, RotateCacheKeySeedResponse], /) -> RotateCacheKeySeedResponse:
         """
-        Rotate cache key seed (invalidates all device caches)
+        Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+        all of it, or only what belongs to the organization the request names. Open streams of the
+        account get STORAGE_KEY_CHANGED.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -977,7 +983,9 @@ class AuthServiceClientSync(ConnectClientSync):
         timeout_ms: int | None = None,
     ) -> RotateCacheKeySeedResponse:
         """
-        Rotate cache key seed (invalidates all device caches)
+        Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+        all of it, or only what belongs to the organization the request names. Open streams of the
+        account get STORAGE_KEY_CHANGED.
         """
         return self.execute_unary(
             request=request,

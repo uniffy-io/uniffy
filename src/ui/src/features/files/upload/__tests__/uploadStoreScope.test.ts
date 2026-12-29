@@ -46,6 +46,7 @@ const BOB_ORG_1: UploadScope = { userId: "bob", organizationId: "org-1" };
 const DEVICE_SEED = new Uint8Array(32).fill(3);
 
 type Engine = typeof import("@/features/files/upload/uploadService") &
+  typeof import("@/features/files/upload/uploadScope") &
   typeof import("@/features/files/upload/uploadStore") &
   typeof import("@/shared/crypto/storageEncryption");
 
@@ -58,8 +59,9 @@ async function loadEngine(): Promise<Engine> {
   const encryption = await import("@/shared/crypto/storageEncryption");
   await encryption.initStorageEncryption(DEVICE_SEED, "alice");
   const store = await import("@/features/files/upload/uploadStore");
+  const scope = await import("@/features/files/upload/uploadScope");
   const service = await import("@/features/files/upload/uploadService");
-  return { ...encryption, ...store, ...service };
+  return { ...encryption, ...store, ...scope, ...service };
 }
 
 function stored(
@@ -88,7 +90,7 @@ function stored(
 }
 
 async function storeUpload(record: UploadRecord): Promise<void> {
-  await engine.putRecord(record);
+  expect(await engine.putRecord(record)).toBe(true);
   expect(await engine.putBlob(record, new Blob([new Uint8Array(15).fill(9)]))).toBe(true);
 }
 
@@ -195,17 +197,13 @@ describe("upload purge", () => {
     await storeUpload(stored(ALICE_ORG_1, "alice-1"));
     await storeUpload(stored(ALICE_ORG_2, "alice-2"));
     await storeUpload(stored(BOB_ORG_1, "bob-1"));
-    // A row without an owner stamp, as a client that never scoped its rows left it.
-    await engine.putRecord({ ...stored(ALICE_ORG_1, "unowned"), userId: undefined as never });
     await engine.putChunk("rec-alice-1", 1, new Blob(["a"]), ALICE_ORG_1);
     await engine.putChunk("rec-alice-2", 1, new Blob(["a"]), ALICE_ORG_2);
     await engine.putChunk("rec-bob-1", 1, new Blob(["b"]), BOB_ORG_1);
+    // Rows without an owner stamp cannot be told apart from the account's own.
     const db = await openDB("uniffy-uploads");
-    await db.put("chunks", {
-      key: "rec-unowned:00000001",
-      uploadId: "rec-unowned",
-      blob: new Blob(["c"]),
-    });
+    await db.put("records", { id: "unowned", organizationId: "org-1", status: "uploading" });
+    await db.put("chunks", { key: "rec-unowned:00000001", uploadId: "rec-unowned" });
     db.close();
   });
 
@@ -248,7 +246,16 @@ describe("recording chunk encryption", () => {
     expect(new TextDecoder().decode(row.data)).not.toContain("private recording");
     const [chunk] = await engine.loadPendingChunks("recording", ALICE_ORG_1);
     expect(await chunk.blob.text()).toBe("private recording");
-    expect(chunk.blob.type).toBe("video/webm");
+    expect(chunk.size).toBe(blob.size);
+    expect(Object.keys(row).sort()).toEqual([
+      "createdAt",
+      "data",
+      "key",
+      "organizationId",
+      "partNumber",
+      "uploadId",
+      "userId",
+    ]);
     for (const scope of [ALICE_ORG_2, BOB_ORG_1]) {
       await db.put("chunks", { ...row, ...scope });
       await expect(engine.loadPendingChunks("recording", scope)).rejects.toThrow();
@@ -300,6 +307,139 @@ describe("recording chunk encryption", () => {
   );
 });
 
+describe("upload record encryption", () => {
+  const secret = stored(ALICE_ORG_1, "secret", {
+    filename: "Merger plan.pdf",
+    mimeType: "application/pdf",
+    folderId: "folder-legal",
+    error: "Merger plan.pdf was refused",
+    fileId: "file-1",
+  });
+
+  it("stores only what queries need as columns and reads the rest back", async () => {
+    await storeUpload(secret);
+    const db = await openDB("uniffy-uploads");
+    const row = await db.get("records", "secret");
+    const blobRow = await db.get("blobs", "secret");
+    db.close();
+    expect(row).toEqual({
+      id: "secret",
+      userId: "alice",
+      organizationId: "org-1",
+      ownerTabId: "tab-closed",
+      status: "uploading",
+      createdAt: 1,
+      uploadId: "srv-secret",
+      data: expect.any(ArrayBuffer),
+    });
+    const text = new TextDecoder().decode(row.data);
+    for (const value of ["Merger", "pdf", "folder-legal"]) expect(text).not.toContain(value);
+    expect(Object.keys(blobRow).sort()).toEqual(["data", "id", "organizationId", "userId"]);
+
+    expect(await engine.getRecord("secret")).toEqual(secret);
+    expect(await engine.listIncompleteFor(ALICE_ORG_1)).toEqual([
+      expect.not.objectContaining({ data: expect.anything() }),
+    ]);
+  });
+
+  it("reads a row moved to another scope or id as missing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await storeUpload(secret);
+    const db = await openDB("uniffy-uploads");
+    const row = await db.get("records", "secret");
+    await db.put("records", { ...row, organizationId: "org-2" });
+    expect(await engine.getRecord("secret")).toBeUndefined();
+    await db.put("records", { ...row, id: "copy" });
+    expect(await engine.getRecord("copy")).toBeUndefined();
+    db.close();
+
+    await engine.uploadService.recover(ALICE_ORG_2);
+    expect(engine.uploadService.getRecords()).toEqual([]);
+  });
+
+  it("leaves no row behind an upload that ends while its record is written", async () => {
+    const writing = engine.putRecord(secret);
+    const deleting = engine.deleteRecords(["secret"]);
+    expect(await writing).toBe(true);
+    await deleting;
+    expect(await rawKeys("records")).toEqual([]);
+  });
+
+  it("uploads without a key and stores nothing about it", async () => {
+    engine.teardownStorageEncryption();
+    engine.setUploadScope(ALICE_ORG_1);
+    mocks.uploadChunks.mockResolvedValue(undefined);
+    mocks.complete.mockResolvedValue({ file: { id: "file-done" } });
+    const [handle] = engine.uploadService.enqueue([
+      {
+        file: new Blob(["bytes"]),
+        filename: "Merger plan.pdf",
+        mimeType: "application/pdf",
+        organizationId: "org-1",
+        context: "files",
+      },
+    ]);
+    expect((await handle.done).fileId).toBe("file-done");
+    await engine.openUploadDatabase();
+    expect(await rawKeys("records")).toEqual([]);
+    expect(await rawKeys("blobs")).toEqual([]);
+  });
+
+  it("drops records of another version and keeps its recording recoverable", async () => {
+    const old = await openDB("uniffy-uploads", 2, {
+      upgrade(db) {
+        db.createObjectStore("records", { keyPath: "id" });
+        db.createObjectStore("blobs", { keyPath: "id" });
+        db.createObjectStore("chunks", { keyPath: "key" }).createIndex("uploadId", "uploadId");
+      },
+    });
+    const part = (partNumber: number) => ({
+      key: `rec:0000000${partNumber}`,
+      uploadId: "rec",
+      ...ALICE_ORG_1,
+      partNumber,
+      type: "video/webm",
+      size: 5,
+      createdAt: 1,
+    });
+    await old.put("records", secret);
+    await old.put("blobs", { id: "secret", ...ALICE_ORG_1, type: "application/pdf" });
+    for (const partNumber of [1, 2]) {
+      const data = await engine.encryptBytesForStorage(
+        null,
+        new TextEncoder().encode(`part${partNumber}`),
+        new TextEncoder().encode(`uniffy-recording-v1|alice|org-1|rec|${partNumber}`),
+      );
+      await old.put("chunks", { ...part(partNumber), data });
+    }
+    await old.put("chunks", { ...part(3), key: "plain:00000001", uploadId: "plain", blob: "part" });
+    old.close();
+
+    await engine.openUploadDatabase();
+
+    expect(await rawKeys("records")).toEqual([]);
+    expect(await rawKeys("blobs")).toEqual([]);
+    expect(await rawKeys("chunks")).toEqual(["rec:00000001", "rec:00000002"]);
+    const db = await openDB("uniffy-uploads");
+    expect(Object.keys(await db.get("chunks", "rec:00000001")).sort()).toEqual([
+      "createdAt",
+      "data",
+      "key",
+      "organizationId",
+      "partNumber",
+      "uploadId",
+      "userId",
+    ]);
+    db.close();
+    expect(await engine.listOrphanedChunkUploads(60_000, ALICE_ORG_1)).toEqual(["rec"]);
+    const chunks = await engine.loadPendingChunks("rec", ALICE_ORG_1);
+    expect(await Promise.all(chunks.map(({ blob }) => blob.text()))).toEqual(["part1", "part2"]);
+
+    await storeUpload(secret);
+    expect(await engine.getRecord("secret")).toEqual(secret);
+  });
+});
+
 describe("upload blob encryption", () => {
   it("keeps resumable encrypted upload while reload waits for cache key", async () => {
     await storeUpload(stored(ALICE_ORG_1, "pending-reload"));
@@ -307,8 +447,9 @@ describe("upload blob encryption", () => {
     vi.resetModules();
     const encryption = await import("@/shared/crypto/storageEncryption");
     const store = await import("@/features/files/upload/uploadStore");
+    const scope = await import("@/features/files/upload/uploadScope");
     const service = await import("@/features/files/upload/uploadService");
-    engine = { ...encryption, ...store, ...service };
+    engine = { ...encryption, ...store, ...scope, ...service };
     expect(engine.isStorageEncryptionReady()).toBe(false);
     await engine.uploadService.recover(ALICE_ORG_1);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -320,9 +461,9 @@ describe("upload blob encryption", () => {
   });
 
   it("stores ciphertext that reads back only under the scope that wrote it", async () => {
-    const owner = stored(ALICE_ORG_1, "secret");
+    const owner = stored(ALICE_ORG_1, "secret", { mimeType: "text/plain" });
     const bytes = new TextEncoder().encode("plain file bytes");
-    expect(await engine.putBlob(owner, new Blob([bytes], { type: "text/plain" }))).toBe(true);
+    expect(await engine.putBlob(owner, new Blob([bytes]))).toBe(true);
 
     const db = await openDB("uniffy-uploads");
     const row = await db.get("blobs", "secret");
@@ -340,11 +481,13 @@ describe("upload blob encryption", () => {
     expect(await engine.getBlob({ ...owner, userId: "bob" })).toBeUndefined();
   });
 
-  it("keeps no bytes at rest while storage encryption is not ready", async () => {
+  it("keeps nothing at rest while storage encryption is not ready", async () => {
     engine.teardownStorageEncryption();
     const owner = stored(ALICE_ORG_1, "unkeyed");
-    await engine.putRecord(owner);
+    expect(await engine.putRecord(owner)).toBe(false);
     expect(await engine.putBlob(owner, new Blob(["bytes"]))).toBe(false);
+    await engine.openUploadDatabase();
+    expect(await rawKeys("records")).toEqual([]);
     expect(await rawKeys("blobs")).toEqual([]);
   });
 

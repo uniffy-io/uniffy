@@ -42,7 +42,9 @@ service AuthService {
   // Get the cache key seed for client-side storage encryption (called once per session)
   rpc GetCacheKeySeed(GetCacheKeySeedRequest) returns (GetCacheKeySeedResponse);
 
-  // Rotate cache key seed (invalidates all device caches)
+  // Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+  // all of it, or only what belongs to the organization the request names. Open streams of the
+  // account get STORAGE_KEY_CHANGED.
   rpc RotateCacheKeySeed(RotateCacheKeySeedRequest) returns (RotateCacheKeySeedResponse);
 
   // Public auth configuration (e.g. whether registration is open).
@@ -279,6 +281,8 @@ message RevokeSessionResponse {
 // Response after revoking other sessions
 message RevokeOtherSessionsResponse {
   int32 revoked_count = 1;
+  // The revoke also rotates the cache key seed; the kept device rewraps its key with this one.
+  bytes new_cache_key_seed = 2;
 }
 
 // Request to get cache key seed for client-side storage encryption
@@ -287,18 +291,41 @@ message GetCacheKeySeedRequest {}
 // Response containing the cache key seed
 message GetCacheKeySeedResponse {
   bytes cache_key_seed = 1; // 32-byte seed for deriving encryption keys
+  // The seed this session itself replaced with RevokeOtherSessions. A device that never got that
+  // answer opens its key with this one and keeps its data. Empty after any other rotation.
+  bytes replaced_cache_key_seed = 2;
+  // Unset from a server that has no seeds per organization, which says nothing about them.
+  OrganizationCacheKeys organizations = 3;
+}
+
+// One for every membership of the caller, past ones included. It is part of the key for what a
+// device stores of that organization, so a device deletes the data of any it does not find here.
+message OrganizationCacheKeys {
+  repeated OrganizationCacheKey keys = 1;
+}
+
+message OrganizationCacheKey {
+  string organization_id = 1;
+  bytes seed = 2;
+  // How often the seed was replaced. A device compares the seed itself, and this one only for data
+  // it stored before it knew of any seed.
+  int32 version = 3;
 }
 
 // Request to rotate cache key seed
 message RotateCacheKeySeedRequest {
   // Empty for self-rotation.
-  // Admin can set target_user_id to rotate another user's seed.
   optional string target_user_id = 1;
+  // Limits the rotation to the data of this organization, for its owners and admins and for
+  // platform admins. Without it all data of the account goes, which only the person and platform
+  // admins may ask for.
+  optional string organization_id = 2;
 }
 
-// Response containing the new cache key seed after rotation
+// Response after rotating a cache key seed
 message RotateCacheKeySeedResponse {
-  bytes new_cache_key_seed = 1; // New 32-byte seed
+  // The caller's own new 32-byte seed; empty when the seed belongs to another user
+  bytes new_cache_key_seed = 1;
 }
 
 // Request public auth configuration (no auth required)

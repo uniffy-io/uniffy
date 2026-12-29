@@ -30,7 +30,13 @@ vi.mock("@connectrpc/connect", async (original) => ({
 }));
 vi.mock("@connectrpc/connect-web", () => ({ createConnectTransport: () => ({}) }));
 vi.mock("@/config/env", () => ({ env: { apiBaseUrl: "http://test" } }));
-vi.mock("@/shared/crypto/storageEncryption", () => ({ initStorageEncryption: vi.fn() }));
+vi.mock("@/shared/crypto/storageEncryption", () => ({
+  ENCRYPTION_SEED_MISSING_EVENT: "seed-missing",
+  ENCRYPTION_WIPING_EVENT: "wiping",
+  forgetStorageKey: vi.fn(),
+  isStorageEncryptionSupported: () => false,
+  registerEncryptedDatabase: vi.fn(),
+}));
 vi.mock("@/features/auth/hooks/useSignOut", () => ({
   clearSessionCaches: vi.fn(),
   scanUnsyncedEdits: shared.scan,

@@ -70,7 +70,20 @@ def test_organization_channel_payloads_pass_without_a_stamp(event_type: str) -> 
     assert NotificationOrganizationFilter(generate_id()).admits({"_type": event_type})
 
 
-async def test_every_user_channel_publish_carries_its_organization() -> None:
+async def test_a_storage_key_change_reaches_the_users_stream_in_every_organization() -> None:
+    user_id = generate_id()
+    publish = AsyncMock()
+
+    with patch.object(realtime, "publish_to_channel", publish):
+        await realtime.publish_storage_key_changed(user_id)
+
+    channel, payload = publish.await_args.args
+    assert channel == f"notifications:{user_id}"
+    assert payload == {"_type": NotificationPayloadType.STORAGE_KEY_CHANGED}
+    assert all(NotificationOrganizationFilter(generate_id()).admits(payload) for _ in range(2))
+
+
+async def test_every_organization_publish_carries_its_organization() -> None:
     user_id, organization_id = generate_id(), generate_id()
     publish = AsyncMock()
 

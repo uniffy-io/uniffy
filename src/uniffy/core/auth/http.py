@@ -1,4 +1,4 @@
-"""Bearer-or-cookie authentication for read-only asset HTTP routes."""
+"""Authentication and cache policy shared by the read-only asset HTTP routes."""
 
 from typing import Annotated, Any
 from uuid import UUID
@@ -21,6 +21,9 @@ logger = logger.bind(component="core.auth.http")
 # Request state key holding the user this dependency authenticated; the access log
 # reads it instead of decoding the credential a second time.
 AUTHENTICATED_USER_STATE = "authenticated_user_id"
+
+# Clients keep their own copies, so the HTTP cache keeps none.
+ASSET_CACHE_CONTROL = "private, no-store"
 
 _UNAUTHORIZED = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,

@@ -28,7 +28,6 @@ import {
 } from "@/features/files/store/fileLists";
 import type { SerializedFilterCriteria } from "@/features/files/store/savedFiltersSlice";
 import { rehydrateComplete, setCredentials } from "@/features/auth/store/authSlice";
-import { filesFilterStorageKey } from "@/features/files/store/filesFilterStorage";
 
 export type DetailsPanelTab = "info" | "metadata" | "permissions" | "versions";
 
@@ -96,37 +95,6 @@ function persistViewState(state: FilesState): void {
   });
 }
 
-function filterStorageKey(scope: FilesFilterScope): string {
-  return filesFilterStorageKey(scope.organizationId, scope.userId);
-}
-
-function loadActiveFilter(scope: FilesFilterScope): ActiveFilter {
-  try {
-    const stored = localStorage.getItem(filterStorageKey(scope));
-    if (!stored) return noActiveFilter();
-    const parsed = JSON.parse(stored) as Partial<ActiveFilter>;
-    if (!parsed?.criteria || typeof parsed.criteria !== "object") return noActiveFilter();
-    return {
-      id: typeof parsed.id === "string" ? parsed.id : null,
-      name: typeof parsed.name === "string" ? parsed.name : null,
-      criteria: parsed.criteria,
-    };
-  } catch {
-    return noActiveFilter();
-  }
-}
-
-function persistActiveFilter(state: FilesState): void {
-  if (!state.filterScope) return;
-  try {
-    const key = filterStorageKey(state.filterScope);
-    if (state.activeFilter.criteria) localStorage.setItem(key, JSON.stringify(state.activeFilter));
-    else localStorage.removeItem(key);
-  } catch {
-    // ignore
-  }
-}
-
 export interface FilesState {
   /** Cached rows shared by every list; bounded, see `evictFiles`. */
   filesById: Record<string, SerializedFile>;
@@ -166,8 +134,10 @@ export interface FilesState {
     name: string | null;
     criteria: SerializedFilterCriteria | null;
   };
-  /** The organization and user the active filter is stored under; null until credentials name an org. */
+  /** The organization and user the active filter belongs to; null until credentials name an org. */
   filterScope: { organizationId: string; userId: string } | null;
+  /** The device may still hold a filter for the scope, so a list loaded now could be the wrong one. */
+  filterPending: boolean;
 
   viewMode: "grid" | "list";
 
@@ -219,6 +189,7 @@ const initialState: FilesState = {
   },
   activeFilter: noActiveFilter(),
   filterScope: null,
+  filterPending: false,
   viewMode: persistedViewSettings.viewMode,
   iconSize: persistedViewSettings.iconSize,
   isDetailsPanelOpen: false,
@@ -235,7 +206,7 @@ const initialState: FilesState = {
   },
 };
 
-/** State only: the stored filter belongs to the organization left behind and waits for a return. */
+/** The saved filter of the organization left behind stays on the device and waits for a return. */
 export function resetFilesScope(state: FilesState): FilesState {
   return {
     ...initialState,
@@ -263,7 +234,8 @@ function enterFilterScope(
     return;
   }
   state.filterScope = organizationId ? { organizationId, userId } : null;
-  state.activeFilter = state.filterScope ? loadActiveFilter(state.filterScope) : noActiveFilter();
+  state.filterPending = state.filterScope !== null;
+  state.activeFilter = noActiveFilter();
 }
 
 export const filesSlice = createSlice({
@@ -483,12 +455,28 @@ export const filesSlice = createSlice({
         name: action.payload.name,
         criteria: action.payload.criteria,
       };
-      persistActiveFilter(state);
+      state.filterPending = false;
     },
 
     clearActiveFilter: (state) => {
       state.activeFilter = noActiveFilter();
-      persistActiveFilter(state);
+      state.filterPending = false;
+    },
+
+    /** What the device holds for a scope; nothing when the tab has moved on to another one. */
+    restoreActiveFilter: (
+      state,
+      action: PayloadAction<{ scope: FilesFilterScope; filter: ActiveFilter | null }>,
+    ) => {
+      const { scope, filter } = action.payload;
+      if (
+        state.filterScope?.organizationId !== scope.organizationId ||
+        state.filterScope.userId !== scope.userId
+      ) {
+        return;
+      }
+      state.activeFilter = filter ?? noActiveFilter();
+      state.filterPending = false;
     },
 
     setViewMode: (state, action: PayloadAction<"grid" | "list">) => {
@@ -550,7 +538,7 @@ export const filesSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    // Credentials name the tab's organization; the filter saved there loads when it changes.
+    // Credentials name the tab's organization; `filesFilterMiddleware` loads the filter saved there.
     builder
       .addCase(setCredentials, (state, action) => enterFilterScope(state, action.payload))
       .addCase(rehydrateComplete, (state, action) => {
@@ -734,6 +722,7 @@ export const {
   setViewScope,
   setActiveFilter,
   clearActiveFilter,
+  restoreActiveFilter,
   setViewMode,
   setIconSize,
   toggleDetailsPanel,

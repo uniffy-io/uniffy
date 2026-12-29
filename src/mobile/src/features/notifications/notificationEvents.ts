@@ -6,6 +6,7 @@ import {
   type StreamNotificationsResponse,
 } from "@uniffy/proto/notifications/v1/notifications_pb";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { syncStorageSeeds } from "@core/auth/storageKey";
 import { allTaskSetsChanged, dropTaskSet, taskSetChanged } from "@features/projects/taskSetSync";
 
 export interface NotificationEvents {
@@ -24,6 +25,8 @@ export function followNotificationEvents(
     apply(event) {
       if (event.eventType === StreamNotificationsResponse_EventType.READY) {
         if (mayHaveMissedEvents) recoverMissedEvents(orgId, queryClient);
+        // Also the first time: the seed was read before the stream could tell of a change.
+        void syncStorageSeeds();
         mayHaveMissedEvents = true;
         return;
       }
@@ -60,6 +63,10 @@ function applyNotificationEvent(
     case StreamNotificationsResponse_EventType.PRESENCE_CHANGED: {
       const pc = event.presenceChanged;
       if (pc) applyPresenceChange(queryClient, orgId, pc.userId, pc.status);
+      break;
+    }
+    case StreamNotificationsResponse_EventType.STORAGE_KEY_CHANGED: {
+      void syncStorageSeeds();
       break;
     }
     case StreamNotificationsResponse_EventType.TIMER_CHANGED: {

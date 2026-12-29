@@ -14,6 +14,7 @@ import {
   setStoredOrgId,
 } from "@core/auth/auth";
 import { emitOrganizationLost, emitSessionExpired } from "@core/auth/sessionEvents";
+import { isCurrentSession, sessionGeneration } from "@core/auth/sessionScope";
 
 const client = createClient(AuthService, publicTransport);
 
@@ -62,6 +63,7 @@ export function isAuthRejection(err: unknown): boolean {
 }
 
 async function doRefresh(): Promise<RefreshTokenResponse | null> {
+  const session = sessionGeneration();
   const refreshToken = await getRefreshToken();
   if (!refreshToken) return null;
   const [storedOrgId, storedOrgSlug] = await Promise.all([getStoredOrgId(), getStoredOrgSlug()]);
@@ -75,6 +77,8 @@ async function doRefresh(): Promise<RefreshTokenResponse | null> {
       organizationId: storedOrgId || undefined,
       organizationSlug: storedOrgSlug || undefined,
     });
+    // Signed out, or signed in as someone else, while the answer was on its way.
+    if (!isCurrentSession(session)) return null;
     setAccessToken(response.accessToken);
     setAssetCookie(response.assetCookie);
     await setRefreshToken(response.refreshToken);
@@ -90,6 +94,7 @@ async function doRefresh(): Promise<RefreshTokenResponse | null> {
     // Only a definitive rejection ends the session; a network blip while
     // offline must not log the user out.
     if (isAuthRejection(err)) {
+      if (!isCurrentSession(session)) return null;
       await clearAuthStorage();
       emitSessionExpired();
       return null;

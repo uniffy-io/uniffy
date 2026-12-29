@@ -1,13 +1,18 @@
-import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
-import * as SecureStore from "expo-secure-store";
+import { aesEncryptAsync } from "expo-crypto";
 import { deleteDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
 import { fromBase64 } from "lib0/buffer";
 import { encodeUtf8 } from "lib0/string";
+import {
+  discardStorageKey,
+  openSealed,
+  organizationKey,
+  registerSealedStore,
+  storageKey,
+} from "@core/auth/storageKey";
+import { clearChunkedDrafts } from "@shared/realtime/chunkedDrafts";
 
-const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const databases = new Map<string, Promise<SQLiteDatabase>>();
-const keys = new Map<string, Promise<AESEncryptionKey>>();
-const transactions = new Map<string, Promise<unknown>>();
+const turns = new Map<string, Promise<unknown>>();
 
 export interface EncryptedDraftRecord {
   id: string;
@@ -67,27 +72,69 @@ function database(user: string): Promise<SQLiteDatabase> {
   return opening;
 }
 
-function encryptionKey(user: string): Promise<AESEncryptionKey> {
-  const existing = keys.get(user);
-  if (existing) return existing;
-  const loading = (async () => {
-    const name = `realtime.key.${user}`;
-    const encoded = await SecureStore.getItemAsync(name, options);
-    if (encoded) return AESEncryptionKey.import(encoded, "hex");
+/**
+ * One write per user at a time, from its encryption to its commit. A wipe takes its turn too, so no
+ * row lands under a key that is already gone, and transactions on different docs never collide.
+ */
+function inTurn<T>(user: string, action: () => Promise<T>): Promise<T> {
+  const result = (turns.get(user) ?? Promise.resolve()).catch(() => {}).then(action);
+  turns.set(user, result);
+  void result
+    .finally(() => {
+      if (turns.get(user) === result) turns.delete(user);
+    })
+    .catch(() => {});
+  return result;
+}
+
+const store = registerSealedStore({
+  entry: (user) => `realtime.key.${user}`,
+  wipe: async (user, replaced) => {
     const db = await database(user);
-    if (await db.getFirstAsync("SELECT 1 FROM drafts UNION ALL SELECT 1 FROM updates LIMIT 1"))
-      throw new Error("Draft encryption key unavailable");
-    const key = await AESEncryptionKey.generate();
-    await SecureStore.setItemAsync(name, await key.encoded("hex"), options);
-    return key;
-  })();
-  keys.set(user, loading);
-  void loading.catch(() => keys.delete(user));
-  return loading;
+    await db.execAsync("DELETE FROM drafts; DELETE FROM updates;");
+    // Without a key so far they still wait to be moved under the first one.
+    if (replaced) await clearChunkedDrafts(user);
+  },
+  wipeOrganization: async (user, organizationId) => {
+    const db = await database(user);
+    const documents = `realtime.${user}.${organizationId}.`;
+    for (const table of ["drafts", "updates"])
+      await db.runAsync(
+        `DELETE FROM ${table} WHERE substr(document, 1, ?) = ?`,
+        documents.length,
+        documents,
+      );
+    await clearChunkedDrafts(user, organizationId);
+  },
+  reopen: (user, organizationIds) =>
+    inTurn(user, async () => {
+      for (const organizationId of organizationIds)
+        await store.wipeOrganization(user, organizationId);
+      await storageKey(store, user);
+    }),
+});
+
+/** Runs inside the caller's turn. */
+function sealingKey(key: string) {
+  return organizationKey(store, draftUser(key), key.split(".")[2]);
+}
+
+function open(key: string, ciphertext: Uint8Array, additionalData: Uint8Array): Promise<string> {
+  const user = draftUser(key);
+  return inTurn(user, () => openSealed(store, user, key.split(".")[2], ciphertext, additionalData));
 }
 
 function additionalData(key: string, record: Pick<EncryptedDraftRecord, "id" | "generation">) {
   return encodeUtf8(JSON.stringify([key, record.id, record.generation]));
+}
+
+/**
+ * Rejects while the key cannot be opened. A caller that reads rows asks first, or a server that did
+ * not answer would look like rows that are damaged.
+ */
+export async function openDraftKey(key: string): Promise<void> {
+  const user = draftUser(key);
+  await inTurn(user, () => storageKey(store, user));
 }
 
 export async function encryptedDraftRecords(key: string): Promise<EncryptedDraftRecord[]> {
@@ -99,32 +146,15 @@ export async function encryptedDraftRecords(key: string): Promise<EncryptedDraft
 }
 
 export async function decryptDraft(key: string, record: EncryptedDraftRecord): Promise<string> {
-  return aesDecryptAsync(
-    AESSealedData.fromCombined(record.ciphertext),
-    await encryptionKey(draftUser(key)),
-    { output: "base64", additionalData: additionalData(key, record) },
-  );
+  return open(key, record.ciphertext, additionalData(key, record));
 }
 
-function transaction<T>(user: string, action: (db: SQLiteDatabase) => Promise<T>): Promise<T> {
-  // One writer per user prevents exclusive transactions on different docs from colliding.
-  const result = (transactions.get(user) ?? Promise.resolve())
-    .catch(() => {})
-    .then(async () => {
-      const db = await database(user);
-      let value!: T;
-      await db.withExclusiveTransactionAsync(async (tx) => {
-        value = await action(tx);
-      });
-      return value;
-    });
-  transactions.set(user, result);
-  void result
-    .finally(() => {
-      if (transactions.get(user) === result) transactions.delete(user);
-    })
-    .catch(() => {});
-  return result;
+/** Runs inside the caller's turn. */
+async function transaction(
+  user: string,
+  action: (db: SQLiteDatabase) => Promise<void>,
+): Promise<void> {
+  await (await database(user)).withExclusiveTransactionAsync(action);
 }
 
 export async function replaceEncryptedDraft(
@@ -134,29 +164,34 @@ export async function replaceEncryptedDraft(
   replaced: string[],
 ): Promise<void> {
   const user = draftUser(key);
-  const sealed = await aesEncryptAsync(update, await encryptionKey(user), {
-    additionalData: additionalData(key, record),
-  });
-  const ciphertext = await sealed.combined();
-  await transaction(user, async (db) => {
-    await db.runAsync(
-      "INSERT INTO drafts (document, id, generation, ciphertext) VALUES (?, ?, ?, ?)",
-      key,
-      record.id,
-      record.generation,
-      ciphertext,
-    );
-    for (const id of replaced)
-      await db.runAsync("DELETE FROM drafts WHERE document = ? AND id = ?", key, id);
+  await inTurn(user, async () => {
+    const sealed = await aesEncryptAsync(update, await sealingKey(key), {
+      additionalData: additionalData(key, record),
+    });
+    const ciphertext = await sealed.combined();
+    await transaction(user, async (db) => {
+      await db.runAsync(
+        "INSERT OR REPLACE INTO drafts (document, id, generation, ciphertext) VALUES (?, ?, ?, ?)",
+        key,
+        record.id,
+        record.generation,
+        ciphertext,
+      );
+      for (const id of replaced)
+        await db.runAsync("DELETE FROM drafts WHERE document = ? AND id = ?", key, id);
+    });
   });
 }
 
 export async function deleteEncryptedDrafts(key: string, ids: string[]): Promise<void> {
   if (!ids.length) return;
-  await transaction(draftUser(key), async (db) => {
-    for (const id of ids)
-      await db.runAsync("DELETE FROM drafts WHERE document = ? AND id = ?", key, id);
-  });
+  const user = draftUser(key);
+  await inTurn(user, () =>
+    transaction(user, async (db) => {
+      for (const id of ids)
+        await db.runAsync("DELETE FROM drafts WHERE document = ? AND id = ?", key, id);
+    }),
+  );
 }
 
 export async function listEncryptedDraftKeys(user: string): Promise<string[]> {
@@ -187,12 +222,8 @@ export async function decryptUpdate(
   key: string,
   record: UpdateRecord & { ciphertext: Uint8Array },
 ): Promise<Uint8Array> {
-  const encoded = await aesDecryptAsync(
-    AESSealedData.fromCombined(record.ciphertext),
-    await encryptionKey(draftUser(key)),
-    { output: "base64", additionalData: updateData(key, record.updateId, record.generation) },
-  );
-  return fromBase64(encoded);
+  const bound = updateData(key, record.updateId, record.generation);
+  return fromBase64(await open(key, record.ciphertext, bound));
 }
 
 /** Applies one document's coverage changes atomically; a failed batch changes no row. */
@@ -201,53 +232,63 @@ export async function writeUpdateRecords(
   writes: readonly UpdateRecordWrite[],
 ): Promise<void> {
   const user = draftUser(key);
-  const sealed = new Map<string, Uint8Array>();
-  for (const write of writes) {
-    if (write.kind !== "put") continue;
-    const { updateId, generation } = write.record;
-    const data = await aesEncryptAsync(write.update, await encryptionKey(user), {
-      additionalData: updateData(key, updateId, generation),
-    });
-    sealed.set(updateId, await data.combined());
-  }
-  await transaction(user, async (db) => {
+  await inTurn(user, async () => {
+    const sealed = new Map<string, Uint8Array>();
     for (const write of writes) {
-      if (write.kind === "delete") {
-        await db.runAsync(
-          "DELETE FROM updates WHERE document = ? AND update_id = ?",
-          key,
-          write.updateId,
-        );
-      } else {
-        const { updateId, generation, editedAt } = write.record;
-        // The bytes behind an update id never change, so a stored row keeps its ciphertext.
-        await db.runAsync(
-          `INSERT INTO updates (document, update_id, generation, edited_at, ciphertext)
-           VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (document, update_id) DO NOTHING`,
-          key,
-          updateId,
-          generation,
-          editedAt,
-          sealed.get(updateId)!,
-        );
-      }
+      if (write.kind !== "put") continue;
+      const { updateId, generation } = write.record;
+      const data = await aesEncryptAsync(write.update, await sealingKey(key), {
+        additionalData: updateData(key, updateId, generation),
+      });
+      sealed.set(updateId, await data.combined());
     }
+    await transaction(user, async (db) => {
+      for (const write of writes) {
+        if (write.kind === "delete") {
+          await db.runAsync(
+            "DELETE FROM updates WHERE document = ? AND update_id = ?",
+            key,
+            write.updateId,
+          );
+        } else {
+          const { updateId, generation, editedAt } = write.record;
+          // The bytes behind an update id never change, so a stored row keeps its ciphertext.
+          await db.runAsync(
+            `INSERT INTO updates (document, update_id, generation, edited_at, ciphertext)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (document, update_id) DO NOTHING`,
+            key,
+            updateId,
+            generation,
+            editedAt,
+            sealed.get(updateId)!,
+          );
+        }
+      }
+    });
   });
 }
 
 export async function deleteUpdateRecords(key: string, generation: string): Promise<void> {
-  await transaction(draftUser(key), async (db) => {
-    await db.runAsync("DELETE FROM updates WHERE document = ? AND generation = ?", key, generation);
-  });
+  const user = draftUser(key);
+  await inTurn(user, () =>
+    transaction(user, async (db) => {
+      await db.runAsync(
+        "DELETE FROM updates WHERE document = ? AND generation = ?",
+        key,
+        generation,
+      );
+    }),
+  );
 }
 
-export async function clearEncryptedDrafts(user: string): Promise<void> {
-  await transactions.get(user)?.catch(() => {});
-  const db = databases.get(user);
-  if (db) await (await db).closeAsync();
-  databases.delete(user);
-  await deleteDatabaseAsync(databaseName(user));
-  await SecureStore.deleteItemAsync(`realtime.key.${user}`, options);
-  keys.delete(user);
+/** The key goes first: a wipe cut short then leaves only rows nobody can read. */
+export function clearEncryptedDrafts(user: string): Promise<void> {
+  return inTurn(user, async () => {
+    await discardStorageKey(store, user);
+    const db = await database(user);
+    await db.closeAsync();
+    databases.delete(user);
+    await deleteDatabaseAsync(databaseName(user));
+  });
 }

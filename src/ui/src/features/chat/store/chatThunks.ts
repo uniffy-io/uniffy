@@ -1,4 +1,6 @@
 import {
+  clearPendingSends,
+  isSendSettled,
   preparePendingSend,
   pendingSends,
   forgetPendingSend,
@@ -786,7 +788,7 @@ export const sendMessage = createAsyncThunk<
         dispatch(appendThreadMessage({ rootMessageId: params.rootId, message: optimistic }));
       else dispatch(appendMessage({ channelId: params.channelId, message: optimistic }));
     }
-    const sendKey = `${pending.key}:${clientMessageId}`;
+    const sendKey = `${organizationId}:${clientMessageId}`;
     let request = sending.get(sendKey);
     if (!request) {
       request = chatApi.sendMessage({
@@ -824,7 +826,7 @@ export const sendMessage = createAsyncThunk<
   } catch (error) {
     if (currentSession()) {
       removePending();
-      if (pending && optimistic) {
+      if (pending && optimistic && !isSendSettled(clientMessageId)) {
         const failed = { ...optimistic, sendStatus: "failed" as const };
         if (params.rootId)
           dispatch(appendThreadMessage({ rootMessageId: params.rootId, message: failed }));
@@ -847,6 +849,8 @@ export const restorePendingSends = createAsyncThunk<void, void, { state: RootSta
     try {
       for (const pending of await pendingSends(auth.user.id, auth.currentOrganizationId)) {
         if (!isChatSessionCurrent(auth, getState().auth)) return;
+        // The list is as old as the sends before this one took.
+        if (isSendSettled(pending.request.clientMessageId)) continue;
         await dispatch(sendMessage(pending.request));
       }
     } finally {
@@ -854,26 +858,48 @@ export const restorePendingSends = createAsyncThunk<void, void, { state: RootSta
     }
   },
 );
+function removeShownSend(
+  dispatch: Dispatch<UnknownAction>,
+  userId: string,
+  send: { clientMessageId: string; channelId: string; rootId?: string | null },
+): void {
+  const messageId = pendingMessageId(userId, send.clientMessageId);
+  if (send.rootId) dispatch(removePendingThreadMessage({ rootMessageId: send.rootId, messageId }));
+  else dispatch(removePendingMessage({ channelId: send.channelId, messageId }));
+}
+
+/** Gives up every unsent message of the user, in every organization. */
+export const discardPendingSends = createAsyncThunk<void, void, { state: RootState }>(
+  "chat/discardPendingSends",
+  async (_, { getState, dispatch }) => {
+    const { user, currentOrganizationId } = getState().auth;
+    if (!user) return;
+    const shown = currentOrganizationId ? await pendingSends(user.id, currentOrganizationId) : [];
+    void clearPendingSends(user.id).catch((error) =>
+      console.warn("[chat] unsent messages could not be deleted", error),
+    );
+    for (const { request } of shown) removeShownSend(dispatch, user.id, request);
+  },
+);
+
 export const resolvePendingSend = createAsyncThunk<
   void,
-  { clientMessageId: string; discard?: boolean },
-  { state: RootState }
->("chat/resolvePendingSend", async (params, { getState, dispatch }) => {
+  { clientMessageId: string; channelId: string; rootId?: string | null; discard?: boolean },
+  { state: RootState; rejectValue: string }
+>("chat/resolvePendingSend", async (params, { getState, dispatch, rejectWithValue }) => {
   const auth = getState().auth;
   if (!auth.user?.id || !auth.currentOrganizationId) return;
   const pending = (await pendingSends(auth.user.id, auth.currentOrganizationId)).find(
     (row) => row.request.clientMessageId === params.clientMessageId,
   );
-  if (!pending || !isChatSessionCurrent(auth, getState().auth)) return;
+  if (!isChatSessionCurrent(auth, getState().auth)) return;
   if (!params.discard) {
+    if (!pending) return rejectWithValue("This message was given up. Copy its text to send it.");
     await dispatch(sendMessage(pending.request));
     return;
   }
-  await forgetPendingSend(pending);
-  const messageId = pendingMessageId(auth.user.id, params.clientMessageId);
-  if (pending.request.rootId)
-    dispatch(removePendingThreadMessage({ rootMessageId: pending.request.rootId, messageId }));
-  else dispatch(removePendingMessage({ channelId: pending.request.channelId, messageId }));
+  if (pending) await forgetPendingSend(pending);
+  removeShownSend(dispatch, auth.user.id, params);
 });
 
 export const forwardMessage = createAsyncThunk<

@@ -5,6 +5,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { useAuth } from "@core/providers/AuthContext";
 import { useUniffy } from "@core/providers/UniffyContext";
 import { uploadAsset } from "@features/files/useFileMutations";
+import { deletePickedFile } from "@core/storage/temporaryFiles";
 import { filesApi } from "@features/files/filesApi";
 
 type PickedAsset = { uri: string; name: string; mimeType: string };
@@ -40,6 +41,7 @@ export function useInsertFileReference() {
       } catch {
         Alert.alert("Upload failed", "The file could not be attached.");
       } finally {
+        deletePickedFile(asset.uri);
         setUploading(false);
       }
     },

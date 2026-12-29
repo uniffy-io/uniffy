@@ -5,6 +5,7 @@ import { toBase64 } from "lib0/buffer";
 import {
   discardDraft,
   discardGeneration,
+  importChunkedDrafts,
   listDraftKeys,
   readRetainedUpdates,
   readStoredDrafts,
@@ -135,18 +136,12 @@ it("leaves recovery bytes intact when session closes during storage read", async
   current.destroy();
 });
 
-it("keeps a corrupt manifest and allows subsequent drafts to save", async () => {
-  storage.set("realtime.test.org.NOTE.corrupt-draft", "broken-json");
-  await saveTextDraft("realtime.test.org.NOTE.corrupt-draft", "new typing", "base", "current");
-  expect((await readStoredDrafts("realtime.test.org.NOTE.corrupt-draft"))[0].text).toBe(
-    "new typing",
-  );
-  expect(
-    [...storage.entries()].some(
-      ([key, value]) =>
-        key.startsWith("realtime.test.org.NOTE.corrupt-draft.corrupt.") && value === "broken-json",
-    ),
-  ).toBe(true);
+it("drops a corrupt manifest and allows subsequent drafts to save", async () => {
+  const key = "realtime.test.org.NOTE.corrupt-draft";
+  storage.set(key, "broken-json");
+  await saveTextDraft(key, "new typing", "base", "current");
+  expect((await readStoredDrafts(key))[0].text).toBe("new typing");
+  expect([...storage.values()]).not.toContain("broken-json");
 });
 
 it("coalesces queued typing without losing either writer's causal updates", async () => {
@@ -312,24 +307,93 @@ it("serializes concurrent document writes and waits for them on sign-out", async
   resumeDraftStorage("bob");
 });
 
-it("reloads encryption key after restart and preserves records when key is missing", async () => {
+it("moves chunked drafts under the wrapped key", async () => {
+  const key = "realtime.test.org.NOTE.chunked";
+  storage.set("realtime.index.test", JSON.stringify([key]));
+  storage.set(
+    key,
+    JSON.stringify([
+      { id: "a", generation: "g", chunks: 1 },
+      { id: "b", generation: "other", chunks: 1 },
+    ]),
+  );
+  storage.set(`${key}.a.0`, toBase64(Y.encodeStateAsUpdate(draft("g", "first"))));
+  storage.set(`${key}.b.0`, toBase64(Y.encodeStateAsUpdate(draft("other", "second"))));
+  await importChunkedDrafts("test");
+  expect([...storage.keys()]).toEqual(["realtime.key.test"]);
+  expect((await readStoredDrafts(key)).map((record) => record.text)).toEqual(["first", "second"]);
+});
+
+it("finishes moving chunked drafts after a run that was cut short", async () => {
+  const key = "realtime.test.org.NOTE.interrupted";
+  const manifest = JSON.stringify([
+    { id: "moved", generation: "g", chunks: 1 },
+    { id: "incomplete", generation: "g", chunks: 2 },
+    { id: "last", generation: "other", chunks: 1 },
+  ]);
+  const chunk = (generation: string, text: string) =>
+    toBase64(Y.encodeStateAsUpdate(draft(generation, text)));
+  const seedChunks = () => {
+    storage.set("realtime.index.test", JSON.stringify([key]));
+    storage.set(key, manifest);
+    storage.set(`${key}.moved.0`, chunk("g", "first"));
+    storage.set(`${key}.incomplete.0`, chunk("g", "half"));
+    storage.set(`${key}.last.0`, chunk("other", "second"));
+  };
+  seedChunks();
+  await importChunkedDrafts("test");
+  // The rows were committed, but the app died before the chunks went.
+  seedChunks();
+  await importChunkedDrafts("test");
+  expect([...storage.keys()]).toEqual(["realtime.key.test"]);
+  expect((await readStoredDrafts(key)).map((record) => record.text)).toEqual(["first", "second"]);
+});
+
+it("deletes the key first when signing out, and the older chunks even if the rows fail", async () => {
+  const { clearUserDrafts, resumeDraftStorage } = await import("@shared/realtime/draftStorage");
+  const key = "realtime.alice.org.NOTE.chunked";
+  await saveTextDraft(key, "text", "base", "typing");
+  storage.set("realtime.index.alice", JSON.stringify([key]));
+  storage.set(key, JSON.stringify([{ id: "a", generation: "g", chunks: 1 }]));
+  storage.set(`${key}.a.0`, toBase64(Y.encodeStateAsUpdate(draft("g", "plain"))));
+  nativeStorage.failDelete = true;
+  await clearUserDrafts("alice").catch(() => {});
+  nativeStorage.failDelete = false;
+  expect([...storage.keys()]).toEqual([]);
+  resumeDraftStorage("alice");
+});
+
+it("stops moving chunked drafts once the user signs out", async () => {
+  const { clearUserDrafts, resumeDraftStorage } = await import("@shared/realtime/draftStorage");
+  const keys = ["a", "b", "c"].map((id) => `realtime.alice.org.NOTE.${id}`);
+  storage.set("realtime.index.alice", JSON.stringify(keys));
+  for (const key of keys) {
+    storage.set(key, JSON.stringify([{ id: "x", generation: "g", chunks: 1 }]));
+    storage.set(`${key}.x.0`, toBase64(Y.encodeStateAsUpdate(draft("g", "plain"))));
+  }
+  const importing = importChunkedDrafts("alice");
+  await clearUserDrafts("alice");
+  await importing;
+  expect([...storage.keys()]).toEqual([]);
+  expect(nativeStorage.databases.has("realtime-alice.db")).toBe(false);
+  resumeDraftStorage("alice");
+});
+
+it("opens drafts after a restart, and starts over once their key is gone", async () => {
   const key = "realtime.test.org.NOTE.restart";
   await saveTextDraft(key, "survives restart", "base", "typing");
   vi.resetModules();
-  const restarted = await import("@shared/realtime/encryptedDraftStore");
-  const [record] = await restarted.encryptedDraftRecords(key);
-  const doc = new Y.Doc();
-  const { fromBase64 } = await import("lib0/buffer");
-  Y.applyUpdate(doc, fromBase64(await restarted.decryptDraft(key, record)));
-  expect(doc.getText("markdown").toString()).toBe("survives restart");
+  const restarted = await import("@shared/realtime/draftStorage");
+  expect((await restarted.readStoredDrafts(key))[0].text).toBe("survives restart");
   storage.delete("realtime.key.test");
   vi.resetModules();
-  const locked = await import("@shared/realtime/encryptedDraftStore");
-  await expect(locked.decryptDraft(key, record)).rejects.toThrow("key unavailable");
-  expect(await locked.encryptedDraftRecords(key)).toHaveLength(1);
-  expect(storage.has("realtime.key.test")).toBe(false);
-  await locked.clearEncryptedDrafts("test");
-  doc.destroy();
+  const locked = await import("@shared/realtime/draftStorage");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  await locked.readStoredDrafts(key);
+  expect(await locked.readStoredDrafts(key)).toEqual([]);
+  await locked.saveTextDraft(key, "works again", "base", "typing");
+  expect((await locked.readStoredDrafts(key))[0].text).toBe("works again");
+  vi.restoreAllMocks();
 });
 
 describe("retained updates", () => {

@@ -1,6 +1,6 @@
 import { createSlice, original, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store";
-import type { HistoryEntry } from "@/features/projects/types/ui";
+import type { HistoryEntry, ViewDrafts } from "@/features/projects/types/ui";
 import type { ViewDefinition } from "@/features/projects/types/views";
 import type { TimeReportState } from "@/features/projects/types/time";
 import { initialProjectsUiState } from "@/features/projects/types/ui";
@@ -62,6 +62,18 @@ export const projectsUiSlice = createSlice({
       if (!drafts || !(viewId in drafts)) return;
       delete drafts[viewId];
       if (Object.keys(drafts).length === 0) delete state.viewDrafts[projectId];
+    },
+
+    /** Drafts read back from the device, with what the user changed meanwhile already in them. */
+    restoreViewDrafts: (state, action: PayloadAction<ViewDrafts>) => {
+      for (const [projectId, drafts] of Object.entries(action.payload)) {
+        state.viewDrafts[projectId] = { ...state.viewDrafts[projectId], ...drafts };
+      }
+    },
+
+    /** The drafts of an organization the user lost, or of a session that ended elsewhere. */
+    forgetViewDrafts: (state, action: PayloadAction<string[]>) => {
+      for (const projectId of action.payload) delete state.viewDrafts[projectId];
     },
 
     beginViewSave: (state, action: PayloadAction<ViewKey & { requestId: string }>) => {
@@ -256,6 +268,8 @@ export const {
   setViewTabOrder,
   putViewDraft,
   dropViewDraft,
+  restoreViewDrafts,
+  forgetViewDrafts,
   beginViewSave,
   finishViewSave,
   toggleOutlineRow,

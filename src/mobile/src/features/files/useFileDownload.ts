@@ -1,7 +1,8 @@
 import { useCallback, useState } from "react";
 import { Alert, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { DOWNLOADS_CACHE_DIRECTORY, useAuth } from "@core/providers/AuthContext";
+import { useAuth } from "@core/providers/AuthContext";
+import { DOWNLOADS_CACHE_DIRECTORY } from "@core/storage/temporaryFiles";
 import { buildFileUrl, assetAuthHeaders } from "@features/files/fileUrls";
 import { userFacingError } from "@shared/lib/userFacingError";
 

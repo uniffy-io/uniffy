@@ -222,7 +222,12 @@ export function ChatComposer({
               ]}
             >
               {p.mimeType.startsWith("image/") ? (
-                <Image source={{ uri: p.uri }} style={styles.attachThumb} contentFit="cover" />
+                <Image
+                  source={{ uri: p.uri }}
+                  style={styles.attachThumb}
+                  contentFit="cover"
+                  cachePolicy="memory"
+                />
               ) : (
                 <Paperclip size={16} color={T.textDim} weight="bold" />
               )}

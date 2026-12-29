@@ -209,6 +209,32 @@ it("shows no save state until the device's retained edits reach this socket", as
   server.destroy();
 });
 
+it("does not take a storage key it cannot open for an empty device, and recovers once it can", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const first = await openNote();
+  const updateId = first.send(" edit");
+  expect(await first.handle.persistLocally()).toBe(true);
+  await first.handle.close();
+
+  // The app restarts while the server answers the socket but not the request for the seed.
+  vi.resetModules();
+  const seed = nativeStorage.seed;
+  nativeStorage.seed = null;
+  const reopened = await openNote();
+  const { settleUnsyncedEdits } = await import("@shared/realtime/drain");
+  const { listDraftKeys } = await import("@shared/realtime/draftStorage");
+  expect(reopened.persistence()).not.toBe("saved");
+  expect(reopened.socket.writtenIds()).toEqual([]);
+  expect(await settleUnsyncedEdits("user")).toEqual(["org"]);
+
+  nativeStorage.seed = seed;
+  vi.advanceTimersByTime(3_000);
+  await vi.waitFor(() => expect(reopened.socket.writtenIds()).toContain(updateId));
+  expect(reopened.handle.session.ydoc.getText("markdown").toString()).toContain(" edit");
+  expect(await listDraftKeys("user")).toHaveLength(1);
+  vi.restoreAllMocks();
+});
+
 it("waits for the new socket's session state before Synced or Saved after a reconnect", async () => {
   const { socket, send, persistence } = await openNote();
   socket.deliver(receipt(send(" edit"), 1));

@@ -1,5 +1,7 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import type { SessionInfo } from "@uniffy/proto/auth/v1/auth_pb";
+import type { RootState } from "@/app/store";
+import { keepStorageEncryption } from "@/config/api";
 import { sessionsApi } from "@/features/settings/api/sessionsApi";
 
 export interface SessionsState {
@@ -38,10 +40,21 @@ export const revokeSession = createAsyncThunk(
   },
 );
 
-export const revokeOtherSessions = createAsyncThunk("sessions/revokeOtherSessions", async () => {
-  const response = await sessionsApi.revokeOtherSessions();
-  return response.revokedCount;
-});
+/** Ends every other session. The server replaces the storage seed with it, so this browser takes the new one over. */
+export const revokeOtherSessions = createAsyncThunk<number, void, { state: RootState }>(
+  "sessions/revokeOtherSessions",
+  async (_, { getState }) => {
+    const userId = getState().auth.user?.id;
+    if (!userId) throw new Error("Sign in to end other sessions");
+    let revokedCount = 0;
+    await keepStorageEncryption(userId, async () => {
+      const response = await sessionsApi.revokeOtherSessions();
+      revokedCount = response.revokedCount;
+      return new Uint8Array(response.newCacheKeySeed);
+    });
+    return revokedCount;
+  },
+);
 
 export const sessionsSlice = createSlice({
   name: "sessions",

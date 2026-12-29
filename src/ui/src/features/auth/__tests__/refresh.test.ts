@@ -15,6 +15,8 @@ import {
 
 const shared = vi.hoisted(() => ({
   refresh: vi.fn(),
+  clearTasks: vi.fn(async () => undefined),
+  purgeUploads: vi.fn(async () => undefined),
   store: null as unknown,
   actions: [] as { type: string }[],
 }));
@@ -26,9 +28,17 @@ vi.mock("@connectrpc/connect", async (original) => ({
   }),
 }));
 vi.mock("@connectrpc/connect-web", () => ({ createConnectTransport: () => ({}) }));
+vi.mock("@/features/projects/sync/taskCache", () => ({ clearStoredTasks: shared.clearTasks }));
+vi.mock("@/features/files/upload", () => ({ uploadService: { purgeUser: shared.purgeUploads } }));
 vi.mock("@/config/env", () => ({ env: { apiBaseUrl: "http://test" } }));
 vi.mock("@/app/storeRef", () => ({ getStoreRef: () => shared.store }));
-vi.mock("@/shared/crypto/storageEncryption", () => ({ initStorageEncryption: vi.fn() }));
+vi.mock("@/shared/crypto/storageEncryption", () => ({
+  ENCRYPTION_SEED_MISSING_EVENT: "seed-missing",
+  ENCRYPTION_WIPING_EVENT: "wiping",
+  forgetStorageKey: vi.fn(),
+  isStorageEncryptionSupported: () => false,
+  registerEncryptedDatabase: vi.fn(),
+}));
 
 const recorder: Middleware = () => (next) => (action) => {
   shared.actions.push(action as UnknownAction);
@@ -76,6 +86,8 @@ function memoryStorage() {
 
 beforeEach(() => {
   vi.resetModules();
+  shared.clearTasks.mockClear();
+  shared.purgeUploads.mockClear();
   shared.refresh.mockReset();
   vi.stubGlobal("localStorage", memoryStorage());
   vi.stubGlobal("sessionStorage", memoryStorage());
@@ -361,17 +373,15 @@ it("rehydrate of a fresh tab refused its remembered organization announces the l
   expect(api.takePendingOrganizationLost("user")).toEqual({ organizationId: undefined });
 });
 
-it("a reload that finds the session dead drops the user's titles and filters on the device", async () => {
+it("a reload that finds the session dead drops the user's stored tasks and uploads", async () => {
   shared.refresh.mockRejectedValue(new ConnectError("expired", Code.Unauthenticated));
-  const userKeys = ["uniffy:recent-items:org:user", "uniffy-files-view:filter:org:user"];
-  for (const key of [...userKeys, "uniffy:recent-items:org:other"]) localStorage.setItem(key, "[]");
   const api = await import("@/config/api");
 
   expect(await api.rehydrateAuth()).toBe(false);
 
   expect(readStoredAuth()).toBeNull();
-  for (const key of userKeys) expect(localStorage.getItem(key)).toBeNull();
-  expect(localStorage.getItem("uniffy:recent-items:org:other")).toBe("[]");
+  expect(shared.clearTasks).toHaveBeenCalledWith("user");
+  expect(shared.purgeUploads).toHaveBeenCalledWith("user");
 });
 
 it("a reload that loses a rotation race keeps the device stores of the live session", async () => {
@@ -379,11 +389,11 @@ it("a reload that loses a rotation race keeps the device stores of the live sess
     writeStoredAuth({ ...readStoredAuth()!, refreshToken: "rotated-elsewhere" });
     return refreshResponse();
   });
-  localStorage.setItem("uniffy:recent-items:org:user", "[]");
   const api = await import("@/config/api");
 
   expect(await api.rehydrateAuth()).toBe(false);
 
   expect(readStoredAuth()?.refreshToken).toBe("rotated-elsewhere");
-  expect(localStorage.getItem("uniffy:recent-items:org:user")).toBe("[]");
+  expect(shared.clearTasks).not.toHaveBeenCalled();
+  expect(shared.purgeUploads).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-"""The thumbnail route: one gated row read, ETag revalidation, caching keyed to the URL version."""
+"""The thumbnail route: one gated row read, then the bytes, which the browser never stores."""
 
 from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock
@@ -8,15 +8,14 @@ import httpx2 as httpx
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
-from sqlalchemy import event, update
+from sqlalchemy import event
 
-from uniffy.core.auth.http import get_current_user_id
-from uniffy.core.models.files.file import ExtractionStatus, File, ThumbnailStatus
+from uniffy.core.auth.http import ASSET_CACHE_CONTROL, get_current_user_id
+from uniffy.core.models.files.file import File
 from uniffy.core.models.files.media_info import FileMediaInfo
 from uniffy.core.storage import ObjectNotFoundError, ObjectStorage
 from uniffy.core.types import AccessMode, ContentRole
 from uniffy.domains.files.routes import create_file_routers
-from uniffy.domains.files.thumbnails import UNVERSIONED_CACHE_CONTROL, VERSIONED_CACHE_CONTROL
 from uniffy.tests.integration.internal.database.files.conftest import make_file
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -59,8 +58,6 @@ async def _thumbnailed(session, world, **fields) -> File:
         world.owner_id,
         "photo.png",
         mime_type="image/png",
-        thumbnail_status=fields.pop("thumbnail_status", ThumbnailStatus.COMPLETED),
-        extraction_status=fields.pop("extraction_status", ExtractionStatus.COMPLETED),
         **fields,
     )
     session.add(file)
@@ -70,113 +67,38 @@ async def _thumbnailed(session, world, **fields) -> File:
     return file
 
 
-def _url(organization_id: UUID, file: File, version: object = None) -> str:
-    path = f"/api/thumbnails/{organization_id}/{file.id}"
-    return path if version is None else f"{path}?v={version}"
+def _url(organization_id: UUID, file: File) -> str:
+    return f"/api/thumbnails/{organization_id}/{file.id}"
 
 
-async def test_a_versioned_url_gets_the_bytes_and_a_day_of_private_caching(
+async def test_the_owner_gets_the_bytes_and_the_browser_may_not_store_them(
     session, world, client, storage
 ) -> None:
     http, _ = client
     file = await _thumbnailed(session, world)
 
-    response = await http.get(_url(world.org_id, file, file.version))
+    response = await http.get(_url(world.org_id, file))
 
     assert response.status_code == 200
     assert response.content == THUMBNAIL_BYTES
     assert response.headers["content-type"] == "image/jpeg"
     assert response.headers["content-length"] == str(len(THUMBNAIL_BYTES))
-    assert response.headers["cache-control"] == VERSIONED_CACHE_CONTROL
-    assert response.headers["etag"] == f'"{file.id}.v{file.version}.COMPLETED.COMPLETED"'
+    assert response.headers["cache-control"] == ASSET_CACHE_CONTROL
     storage.download_bytes.assert_awaited_once_with(f"thumbs/{file.id}.jpg")
     storage.get_object_info.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ("version", "statuses"),
-    [
-        (None, {}),
-        ("0", {}),
-        ("not-a-version", {}),
-        ("1", {"thumbnail_status": ThumbnailStatus.PENDING}),
-        ("1", {"extraction_status": ExtractionStatus.PROCESSING}),
-    ],
-    ids=[
-        "unversioned",
-        "stale-version",
-        "garbage-version",
-        "thumbnail-pending",
-        "album-art-pending",
-    ],
-)
-async def test_other_urls_and_unfinished_thumbnails_keep_a_short_cache(
-    session, world, client, version, statuses
-) -> None:
-    http, _ = client
-    file = await _thumbnailed(session, world, **statuses)
-
-    response = await http.get(_url(world.org_id, file, version))
-
-    assert response.status_code == 200
-    assert response.headers["cache-control"] == UNVERSIONED_CACHE_CONTROL
-
-
-async def test_a_new_pipeline_state_changes_the_etag(session, world, client) -> None:
-    http, _ = client
-    file = await _thumbnailed(session, world, thumbnail_status=ThumbnailStatus.PENDING)
-    pending = (await http.get(_url(world.org_id, file, 1))).headers["etag"]
-
-    await session.execute(
-        update(File).where(File.id == file.id).values(thumbnail_status=ThumbnailStatus.COMPLETED)
-    )
-    await session.commit()
-    response = await http.get(_url(world.org_id, file, 1), headers={"If-None-Match": pending})
-
-    assert response.status_code == 200
-    assert response.headers["etag"] != pending
-    assert response.headers["cache-control"] == VERSIONED_CACHE_CONTROL
-
-
-@pytest.mark.parametrize(
-    "header",
-    ["{etag}", "W/{etag}", '"something-else", {etag}', "*"],
-    ids=["strong", "weak", "list", "any"],
-)
-async def test_a_current_copy_is_answered_with_304_and_no_storage_read(
-    session, world, client, storage, header
-) -> None:
-    http, _ = client
-    file = await _thumbnailed(session, world)
-    etag = (await http.get(_url(world.org_id, file, file.version))).headers["etag"]
-    storage.download_bytes.reset_mock()
-
-    response = await http.get(
-        _url(world.org_id, file, file.version),
-        headers={"If-None-Match": header.format(etag=etag)},
-    )
-
-    assert response.status_code == 304
-    assert response.content == b""
-    assert response.headers["etag"] == etag
-    assert response.headers["cache-control"] == VERSIONED_CACHE_CONTROL
-    storage.download_bytes.assert_not_called()
-
-
-async def test_a_matching_etag_never_skips_the_access_check(session, world, client, storage) -> None:
+async def test_nobody_without_access_reaches_the_storage(session, world, client, storage) -> None:
     http, viewer = client
     file = await _thumbnailed(session, world)
-    etag = (await http.get(_url(world.org_id, file))).headers["etag"]
-    storage.download_bytes.reset_mock()
-    revalidate = {"If-None-Match": etag}
 
     viewer.user_id = world.peer_id
-    unshared = await http.get(_url(world.org_id, file), headers=revalidate)
+    unshared = await http.get(_url(world.org_id, file))
     viewer.user_id = world.ghost_id
-    deactivated = await http.get(_url(world.org_id, file), headers=revalidate)
+    deactivated = await http.get(_url(world.org_id, file))
     viewer.user_id = world.outsider_id
-    outsider = await http.get(_url(world.org_id, file), headers=revalidate)
-    other_org = await http.get(_url(world.other_org_id, file), headers=revalidate)
+    outsider = await http.get(_url(world.org_id, file))
+    other_org = await http.get(_url(world.other_org_id, file))
 
     assert unshared.status_code == 403
     assert deactivated.status_code == 403
@@ -192,7 +114,7 @@ async def test_an_org_wide_file_is_readable_by_a_member(session, world, client) 
     )
 
     viewer.user_id = world.peer_id
-    response = await http.get(_url(world.org_id, file, file.version))
+    response = await http.get(_url(world.org_id, file))
 
     assert response.status_code == 200
     assert response.content == THUMBNAIL_BYTES
@@ -216,7 +138,7 @@ async def test_a_thumbnail_row_whose_object_is_gone_is_404(session, world, clien
     file = await _thumbnailed(session, world)
     storage.download_bytes.side_effect = ObjectNotFoundError(f"thumbs/{file.id}.jpg")
 
-    response = await http.get(_url(world.org_id, file, file.version))
+    response = await http.get(_url(world.org_id, file))
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Thumbnail not available"
@@ -241,12 +163,9 @@ async def _statements(session, request) -> tuple[httpx.Response, int]:
 async def test_a_thumbnail_read_costs_two_statements_after_identity(session, world, client) -> None:
     http, _ = client
     file = await _thumbnailed(session, world)
-    url = _url(world.org_id, file, file.version)
+    url = _url(world.org_id, file)
 
-    served, served_count = await _statements(session, http.get(url))
-    revalidated, revalidated_count = await _statements(
-        session, http.get(url, headers={"If-None-Match": served.headers["etag"]})
-    )
+    served, statements = await _statements(session, http.get(url))
 
-    assert (served.status_code, revalidated.status_code) == (200, 304)
-    assert served_count == revalidated_count == 2
+    assert served.status_code == 200
+    assert statements == 2

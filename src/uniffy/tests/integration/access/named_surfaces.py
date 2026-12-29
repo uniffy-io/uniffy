@@ -365,8 +365,10 @@ class NamedSurfaces:
         org, user_id, person = self._org, self._person.user_id, self._person
         await self._add("people_profiles", _OWN, organization_id=org, user_id=user_id)
         await self._add("settings_profiles", _OWN, user_id=user_id)
-        await self._add("login_user_sessions", _OWN, user_id=user_id, organization_id=org)
-        await self._add("push_subscriptions", _OWN, user_id=user_id)
+        signed_in = await self._add(
+            "login_user_sessions", _OWN, user_id=user_id, organization_id=org
+        )
+        await self._add("push_subscriptions", _OWN, user_id=user_id, session_id=signed_in)
         for table in ("files_saved_filters", "tags_saved_filters", "chat_agent_folders"):
             await self._add(table, _OWN, organization_id=org, user_id=user_id)
         await self._add(

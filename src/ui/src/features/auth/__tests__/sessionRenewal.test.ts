@@ -26,7 +26,13 @@ vi.mock("@connectrpc/connect-web", () => ({
 }));
 vi.mock("@/config/env", () => ({ env: { apiBaseUrl: "http://test" } }));
 vi.mock("@/app/storeRef", () => ({ getStoreRef: () => shared.store }));
-vi.mock("@/shared/crypto/storageEncryption", () => ({ initStorageEncryption: vi.fn() }));
+vi.mock("@/shared/crypto/storageEncryption", () => ({
+  ENCRYPTION_SEED_MISSING_EVENT: "seed-missing",
+  ENCRYPTION_WIPING_EVENT: "wiping",
+  forgetStorageKey: vi.fn(),
+  isStorageEncryptionSupported: () => false,
+  registerEncryptedDatabase: vi.fn(),
+}));
 
 const RENEWAL_HEADER = "x-uniffy-session-renewal";
 const TOKEN_EXPIRY = Math.floor(Date.now() / 1000) + 3600;

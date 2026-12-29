@@ -50,9 +50,7 @@ export function avatarVariantForPx(cssPx: number): AvatarVariant {
 }
 
 /** `version` is the upload's content hash, so a new avatar gets a new URL.
- *  Without one, `_v=2` busts immutable cache entries written before ETag
- *  support landed but leaves the browser serving the old image for its
- *  max-age after a re-upload. */
+ *  Without one, an open page keeps the image it already loaded after a re-upload. */
 export function buildAvatarUrl(userId: string, size: string, version?: string): string {
   return `/api/avatars/${userId}/${size}?${version ? `v=${version}` : "_v=2"}`;
 }

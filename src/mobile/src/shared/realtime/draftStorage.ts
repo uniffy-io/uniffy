@@ -1,7 +1,17 @@
-import * as SecureStore from "expo-secure-store";
 import * as Y from "yjs";
 import { fromBase64, toBase64 } from "lib0/buffer";
 
+import {
+  chunkedDraftKeys,
+  type ChunkedRecord,
+  clearChunkedDrafts,
+  deleteChunkedIndex,
+  deleteChunkedManifest,
+  isChunked,
+  readChunkedRecords,
+  readChunks,
+  removeChunkedRecords,
+} from "@shared/realtime/chunkedDrafts";
 import {
   clearEncryptedDrafts,
   decryptDraft,
@@ -11,6 +21,7 @@ import {
   draftUser,
   encryptedDraftRecords,
   listEncryptedDraftKeys,
+  openDraftKey,
   replaceEncryptedDraft,
   updateRecords,
   writeUpdateRecords,
@@ -32,7 +43,6 @@ const coverageWrites = new Map<
   string,
   { writes: Map<string, UpdateRecordWrite>; promise: Promise<void> | null }
 >();
-const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const signedOut = new Set<string>();
 const saveListeners = new Set<(key: string) => void>();
 // Recovered-draft id of a generation that only retained updates still hold.
@@ -53,27 +63,53 @@ export function resumeDraftStorage(userId: string): void {
   signedOut.delete(userId);
 }
 
-export function listDraftKeys(userId: string): Promise<string[]> {
-  const index = `realtime.index.${userId}`;
-  return queue(index, async () => {
-    const chunked = JSON.parse(
-      (await SecureStore.getItemAsync(index, options)) ?? "[]",
-    ) as string[];
-    return [...new Set([...chunked, ...(await listEncryptedDraftKeys(userId))])];
-  });
+export async function listDraftKeys(userId: string): Promise<string[]> {
+  const chunked = await chunkedDraftKeys(userId);
+  return [...new Set([...chunked, ...(await listEncryptedDraftKeys(userId))])];
+}
+
+/**
+ * Moves drafts kept as SecureStore chunks into the encrypted store, one record at a time, so a run
+ * that was cut short is finished by the next one.
+ */
+export async function importChunkedDrafts(userId: string): Promise<void> {
+  const keys = await chunkedDraftKeys(userId);
+  if (keys.length === 0) return;
+  let complete = true;
+  for (const key of keys) {
+    await queue(key, async () => {
+      if (signedOut.has(userId)) return;
+      // The first key opens only after a cleared organization lost its rows and chunks.
+      await openDraftKey(key);
+      let records = await readChunkedRecords(key);
+      for (const record of records) {
+        // Signing out deletes the chunks, and a row written now would come back with the user.
+        if (signedOut.has(userId)) return;
+        const encoded = await readChunks(key, record);
+        // Without all of its chunks a record can never be read again.
+        if (encoded !== null) await replaceEncryptedDraft(key, record, fromBase64(encoded), []);
+        await removeChunkedRecords(key, records, [record]);
+        records = records.filter((other) => other !== record);
+      }
+      await deleteChunkedManifest(key);
+    }).catch((error) => {
+      complete = false;
+      console.warn("[realtime] stored draft could not be moved", error);
+    });
+  }
+  if (complete && !signedOut.has(userId)) await deleteChunkedIndex(userId);
 }
 
 export async function clearUserDrafts(userId: string): Promise<void> {
   signedOut.add(userId);
   await settleDraftWrites();
-  for (const key of await listDraftKeys(userId)) {
-    for (const record of await readRecords(key)) await discardDraft(key, record.id);
-    await SecureStore.deleteItemAsync(key, options);
-  }
-  await clearEncryptedDrafts(userId);
-  await SecureStore.deleteItemAsync(`realtime.index.${userId}`, options);
   for (const key of coverageWrites.keys())
     if (draftUser(key) === userId) coverageWrites.delete(key);
+  try {
+    await clearEncryptedDrafts(userId);
+  } finally {
+    await clearChunkedDrafts(userId);
+  }
 }
 
 /** Resolves once every queued draft and retained-update write has landed or failed. */
@@ -189,6 +225,7 @@ export function settleLostAccess(
 export function readRetainedUpdates(key: string, generation: string): Promise<RetainedUpdate[]> {
   return queue(key, async () => {
     const retained: RetainedUpdate[] = [];
+    if ((await updateRecords(key)).length) await openDraftKey(key);
     for (const record of await updateRecords(key)) {
       if (record.generation !== generation) continue;
       try {
@@ -202,7 +239,7 @@ export function readRetainedUpdates(key: string, generation: string): Promise<Re
   });
 }
 
-type DraftRecord = EncryptedDraftRecord | { generation: string; id: string; chunks: number };
+type DraftRecord = EncryptedDraftRecord | ChunkedRecord;
 export interface MobileRecoveredDraft {
   id: string;
   generation: string;
@@ -215,41 +252,11 @@ async function readRecords(key: string): Promise<DraftRecord[]> {
   return [...(await readChunkedRecords(key)), ...(await encryptedDraftRecords(key))];
 }
 
-async function readChunkedRecords(key: string): Promise<DraftRecord[]> {
-  const raw = await SecureStore.getItemAsync(key, options);
-  if (raw === null) return [];
-  try {
-    const records: unknown = JSON.parse(raw);
-    if (
-      !Array.isArray(records) ||
-      !records.every(
-        (record) =>
-          record &&
-          typeof record.id === "string" &&
-          typeof record.generation === "string" &&
-          Number.isSafeInteger(record.chunks) &&
-          record.chunks > 0 &&
-          record.chunks < 100000,
-      )
-    )
-      throw new Error("Invalid draft manifest");
-    return records as DraftRecord[];
-  } catch {
-    // Keep the unreadable manifest and its chunks before enabling fresh writes.
-    await SecureStore.setItemAsync(`${key}.corrupt.${Date.now()}`, raw, options);
-    await SecureStore.setItemAsync(key, "[]", options);
-    return [];
-  }
-}
-
 async function readRecord(key: string, record: DraftRecord): Promise<string> {
-  if ("ciphertext" in record) return decryptDraft(key, record);
-  let encoded = "";
-  for (let index = 0; index < record.chunks; index++) {
-    const chunk = await SecureStore.getItemAsync(`${key}.${record.id}.${index}`, options);
-    if (chunk === null) throw new Error("Incomplete stored draft");
-    encoded += chunk;
-  }
+  if (!isChunked(record)) return decryptDraft(key, record);
+  await openDraftKey(key);
+  const encoded = await readChunks(key, record);
+  if (encoded === null) throw new Error("Incomplete stored draft");
   return encoded;
 }
 
@@ -387,6 +394,15 @@ export function readStoredDrafts(key: string): Promise<MobileRecoveredDraft[]> {
   return queue(key, () => readDrafts(key));
 }
 
+/** Generations the device holds rows of, whether or not their key is open. */
+export function storedGenerations(key: string): Promise<string[]> {
+  return queue(key, async () => (await storedRows(key)).map((row) => row.generation));
+}
+
+async function storedRows(key: string) {
+  return [...(await readRecords(key)), ...(await updateRecords(key))];
+}
+
 export function discardDraft(key: string, id: string): Promise<void> {
   return queue(key, async () => {
     if (id.startsWith(RETAINED_DRAFT_PREFIX)) {
@@ -415,23 +431,6 @@ async function removeRecords(
   await removeChunkedRecords(key, records, removed);
 }
 
-async function removeChunkedRecords(
-  key: string,
-  records: DraftRecord[],
-  removed: DraftRecord[],
-): Promise<void> {
-  const chunked = removed.filter((record) => "chunks" in record);
-  if (!chunked.length) return;
-  await SecureStore.setItemAsync(
-    key,
-    JSON.stringify(records.filter((record) => "chunks" in record && !removed.includes(record))),
-    options,
-  );
-  for (const record of chunked)
-    for (let index = 0; index < record.chunks; index++)
-      await SecureStore.deleteItemAsync(`${key}.${record.id}.${index}`, options);
-}
-
 export function restoreDraft(
   key: string,
   doc: Y.Doc,
@@ -455,6 +454,7 @@ export function restoreDraft(
 }
 
 async function readDrafts(key: string): Promise<MobileRecoveredDraft[]> {
+  if ((await storedRows(key)).length) await openDraftKey(key);
   const records = await readRecords(key);
   const recovered: MobileRecoveredDraft[] = [];
   for (const record of records) {

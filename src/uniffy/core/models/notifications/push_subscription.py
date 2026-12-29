@@ -3,22 +3,28 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Column, DateTime, UniqueConstraint
+from sqlalchemy import Column, DateTime, ForeignKey, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from uniffy.core.types import generate_id
 
 
 class PushSubscription(SQLModel, table=True):
-    """Browser/device Web Push subscription; one row per (user, endpoint)."""
+    """Web Push subscription of the login session that registered it.
+
+    An endpoint is one browser, which is signed in to one account at a time.
+    """
 
     __tablename__ = "push_subscriptions"
-    __table_args__ = (
-        UniqueConstraint("user_id", "endpoint", name="uq_push_subscriptions_user_endpoint"),
-    )
+    __table_args__ = (UniqueConstraint("endpoint", name="uq_push_subscriptions_endpoint"),)
 
     id: UUID = Field(default_factory=generate_id, primary_key=True, nullable=False)
     user_id: UUID = Field(foreign_key="login_users.id", nullable=False, index=True)
+    session_id: UUID = Field(
+        sa_column=Column(
+            ForeignKey("login_user_sessions.id", ondelete="CASCADE"), nullable=False, index=True
+        )
+    )
     endpoint: str = Field(max_length=2000, nullable=False)
     p256dh_key: str = Field(max_length=500, nullable=False)
     auth_key: str = Field(max_length=500, nullable=False)

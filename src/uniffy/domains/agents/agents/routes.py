@@ -8,12 +8,12 @@ from functools import partial
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from loguru import logger
 from sqlalchemy import select
 
-from uniffy.core.auth.http import get_current_user_id
+from uniffy.core.auth.http import ASSET_CACHE_CONTROL, get_current_user_id
 from uniffy.core.avatars import AVATAR_SIZES
 from uniffy.core.errors import PermissionDeniedError
 from uniffy.core.models.agents.agent import Agent
@@ -29,8 +29,7 @@ async def get_agent_avatar(
     agent_id: UUID,
     size: str,
     current_user_id: Annotated[UUID, Depends(get_current_user_id)],
-    if_none_match: Annotated[str | None, Header()] = None,
-) -> StreamingResponse | Response:
+) -> StreamingResponse:
     """Stream an agent avatar as WebP, sizes ``sm`` / ``md`` / ``lg``."""
     if size not in AVATAR_SIZES:
         raise HTTPException(
@@ -72,20 +71,6 @@ async def get_agent_avatar(
                     detail="Avatar not available",
                 )
 
-            # Extract content hash from avatar_key for ETag
-            content_hash = agent.avatar_key.rsplit("/", 1)[-1]
-            etag = f'"{content_hash}"'
-
-            # Return 304 if the client already has this version
-            if if_none_match and if_none_match.strip() == etag:
-                return Response(
-                    status_code=status.HTTP_304_NOT_MODIFIED,
-                    headers={
-                        "ETag": etag,
-                        "Cache-Control": "public, max-age=600, must-revalidate",
-                    },
-                )
-
             s3_key = f"{agent.avatar_key}/{size}.webp"
             try:
                 metadata = await storage.get_object_info(s3_key)
@@ -109,9 +94,7 @@ async def get_agent_avatar(
 
             headers = {
                 "Content-Type": "image/webp",
-                "ETag": etag,
-                # Cache for 5 minutes, then revalidate via ETag
-                "Cache-Control": "public, max-age=600, must-revalidate",
+                "Cache-Control": ASSET_CACHE_CONTROL,
             }
 
             if content_length:
@@ -139,6 +122,5 @@ def create_agent_avatars_router(storage: ObjectStorage) -> APIRouter:
         "/{agent_id}/{size}",
         partial(get_agent_avatar, storage),
         methods=["GET"],
-        response_model=None,
     )
     return router

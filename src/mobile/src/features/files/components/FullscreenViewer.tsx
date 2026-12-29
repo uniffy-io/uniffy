@@ -126,6 +126,7 @@ function ZoomableImage({ uri, headers }: { uri: string; headers: Record<string, 
       <Animated.View style={[styles.fill, animatedStyle]}>
         <Image
           source={{ uri, headers }}
+          cachePolicy="memory"
           style={styles.fill}
           contentFit="contain"
           transition={120}
