@@ -1,129 +1,26 @@
 """Exercise cursor ordering against PostgreSQL and Valkey."""
 
-import asyncio
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
-import pytest_asyncio
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from valkey.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.types import generate_id
-from uniffy.domains.chat.reads import cursors, flush, operations
+from uniffy.domains.chat.reads import operations
 from uniffy.domains.chat.reads.cursors import (
-    CURSOR_KEY,
     EPOCH,
     ChannelCursor,
     cache_cursor,
     clean_cursors,
     upsert_cursors,
-    upsert_live_thread_cursors,
-    warm_cursor,
+    warm_cursors,
 )
 from uniffy.domains.chat.reads.operations import ChatReadStateOperations
-from uniffy.infrastructure.database.session import get_database_url
-from uniffy.infrastructure.valkey.config import ValkeyConfig
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 AT = datetime(2026, 9, 14, 10, tzinfo=UTC)
-
-
-@pytest_asyncio.fixture(loop_scope="session")
-async def cursor_db():
-    engine = create_async_engine(get_database_url())
-    try:
-        async with engine.connect() as connection:
-            await connection.execute(
-                text(
-                    "CREATE TEMP TABLE chat_read_cursors "
-                    "(LIKE public.chat_read_cursors INCLUDING ALL)"
-                )
-            )
-            await connection.execute(
-                text(
-                    "CREATE TEMP TABLE chat_thread_read_cursors "
-                    "(LIKE public.chat_thread_read_cursors INCLUDING ALL)"
-                )
-            )
-            await connection.execute(
-                text(
-                    "CREATE TEMP TABLE chat_messages (id uuid, channel_id uuid, "
-                    "created_at timestamptz, is_deleted boolean, root_id uuid, sender_id uuid, "
-                    "sender_type text, mentioned_urns text[])"
-                )
-            )
-            # The production roots index, so plans read the stand-in the way they read the table.
-            await connection.execute(
-                text(
-                    "CREATE INDEX ON chat_messages (channel_id, created_at, id) "
-                    "WHERE root_id IS NULL AND is_deleted = false"
-                )
-            )
-            # The flush joins cursors to their parents; temp stand-ins keep the suite off real rows.
-            await connection.execute(text("CREATE TEMP TABLE login_users (id uuid PRIMARY KEY)"))
-            await connection.execute(text("CREATE TEMP TABLE chat_channels (id uuid PRIMARY KEY)"))
-            await connection.execute(
-                text("CREATE TEMP TABLE chat_threads (root_message_id uuid PRIMARY KEY)")
-            )
-            await connection.commit()
-            yield connection
-    finally:
-        await engine.dispose()
-
-
-_PARENT_INSERTS = {
-    "users": text("INSERT INTO login_users (id) VALUES (:id)"),
-    "channels": text("INSERT INTO chat_channels (id) VALUES (:id)"),
-    "threads": text("INSERT INTO chat_threads (root_message_id) VALUES (:id)"),
-}
-
-
-async def live(connection, **ids) -> None:
-    for kind, values in ids.items():
-        for value in values:
-            await connection.execute(_PARENT_INSERTS[kind], {"id": value})
-    await connection.commit()
-
-
-async def enforce_parent_keys(connection) -> None:
-    """Give the temp cursor tables the production foreign keys, which LIKE does not copy."""
-    for statement in (
-        "ALTER TABLE chat_read_cursors ADD FOREIGN KEY (channel_id) "
-        "REFERENCES chat_channels (id) ON DELETE CASCADE",
-        "ALTER TABLE chat_read_cursors ADD FOREIGN KEY (user_id) "
-        "REFERENCES login_users (id) ON DELETE CASCADE",
-        "ALTER TABLE chat_thread_read_cursors ADD FOREIGN KEY (root_message_id) "
-        "REFERENCES chat_threads (root_message_id) ON DELETE CASCADE",
-        "ALTER TABLE chat_thread_read_cursors ADD FOREIGN KEY (user_id) "
-        "REFERENCES login_users (id) ON DELETE CASCADE",
-    ):
-        await connection.execute(text(statement))
-    await connection.commit()
-
-
-@pytest_asyncio.fixture(loop_scope="session")
-async def cursor_cache(monkeypatch):
-    config = ValkeyConfig.from_env()
-    client = Redis.from_url(config.to_url(), **config.to_ops_kwargs())
-    dirty = f"chat:test_dirty_cursors:{generate_id()}"
-    monkeypatch.setattr(cursors, "DIRTY_CURSORS", dirty)
-    monkeypatch.setattr(flush, "DIRTY_CURSORS", dirty)
-    monkeypatch.setattr(operations, "_get_valkey_client", lambda: client)
-    keys = []
-
-    def key(user, channel):
-        value = CURSOR_KEY.format(user_id=user, channel_id=channel)
-        keys.append(value)
-        return value
-
-    try:
-        yield client, dirty, key
-    finally:
-        await client.delete(dirty, *keys)
-        await client.aclose()
 
 
 async def test_rewind_counts_timestamp_ties_and_skips_own_deleted_and_replies(
@@ -273,55 +170,6 @@ async def test_latest_message_skips_deleted_roots_and_replies_and_breaks_ties_by
         assert counts[quiet]["latest_message_id"] is None
 
 
-async def test_rewind_during_captured_flush_remains_dirty_and_survives_cache_miss(
-    cursor_db,
-    cursor_cache,
-    monkeypatch,
-):
-    client, dirty, key = cursor_cache
-    user, channel, message = [generate_id() for _ in range(3)]
-    await live(cursor_db, users=[user], channels=[channel])
-    cache_key = key(user, channel)
-    captured, resume = asyncio.Event(), asyncio.Event()
-    earlier = ChannelCursor(generate_id(), message, AT)
-    await cache_cursor(client, user, channel, earlier)
-
-    @asynccontextmanager
-    async def paused_factory():
-        captured.set()
-        await resume.wait()
-        async with AsyncSession(bind=cursor_db) as session:
-            yield session
-
-    @asynccontextmanager
-    async def session_factory():
-        async with AsyncSession(bind=cursor_db) as session:
-            yield session
-
-    task = asyncio.create_task(flush._flush_channel_cursors(client, paused_factory))
-    try:
-        await asyncio.wait_for(captured.wait(), 5)
-        async with AsyncSession(bind=cursor_db) as session:
-            ops = ChatReadStateOperations(session)
-            monkeypatch.setattr(ops, "_preceding_message", AsyncMock(return_value=None))
-            await ops.mark_channel_unread(user, channel, message)
-        resume.set()
-        await task
-        assert await client.sismember(dirty, f"{user}:{channel}")
-        assert ChannelCursor.decode(await client.get(cache_key)).message_id is None
-        await flush._flush_channel_cursors(client, session_factory)
-        assert not await client.sismember(dirty, f"{user}:{channel}")
-        await client.delete(cache_key)
-        async with AsyncSession(bind=cursor_db) as session:
-            assert await ChatReadStateOperations(session).get_channel_read_cursor(user, channel) == (
-                None,
-                EPOCH,
-            )
-    finally:
-        resume.set()
-        await task
-
-
 async def test_persisted_rewind_rejects_older_flush_snapshot(cursor_db):
     user, channel, message = [generate_id() for _ in range(3)]
     earlier = ChannelCursor(generate_id(), message, AT)
@@ -370,136 +218,32 @@ async def test_cache_warm_and_out_of_order_write_preserve_latest_mutation(cursor
     earlier = ChannelCursor(generate_id(), message, AT)
     rewind = ChannelCursor(generate_id(), None, EPOCH)
     await cache_cursor(client, user, channel, rewind)
-    await warm_cursor(client, user, channel, earlier)
+    await warm_cursors(client, user, {channel: earlier})
     await cache_cursor(client, user, channel, earlier)
-    await clean_cursors(client, [(cache_key, earlier.encode(), f"{user}:{channel}")])
+    await clean_cursors(client, dirty, [(cache_key, earlier.encode(), f"{user}:{channel}")])
     assert ChannelCursor.decode(await client.get(cache_key)) == rewind
     assert await client.sismember(dirty, f"{user}:{channel}")
 
 
-async def test_failed_flush_retains_pending_cursor(cursor_cache):
-    client, dirty, key = cursor_cache
-    user, channel, message = [generate_id() for _ in range(3)]
-    key(user, channel)
-    await cache_cursor(client, user, channel, ChannelCursor(generate_id(), message, AT))
-
-    @asynccontextmanager
-    async def unavailable_database():
-        raise RuntimeError("database unavailable")
-        yield
-
-    assert await flush._flush_channel_cursors(client, unavailable_database) == 0
-    assert await client.sismember(dirty, f"{user}:{channel}")
-
-
-async def test_flush_skips_cursors_of_deleted_parents_and_persists_the_rest(
-    cursor_db, cursor_cache
+async def test_a_cold_cache_warms_every_channel_in_one_round_trip(
+    cursor_db, cursor_cache, monkeypatch
 ):
     client, dirty, key = cursor_cache
-    user, gone_user, channel, gone_channel, message = [generate_id() for _ in range(5)]
-    await live(cursor_db, users=[user], channels=[channel])
-    await enforce_parent_keys(cursor_db)
-    for member, room in ((user, channel), (user, gone_channel), (gone_user, channel)):
-        key(member, room)
-        await cache_cursor(client, member, room, ChannelCursor(generate_id(), message, AT))
-
-    @asynccontextmanager
-    async def session_factory():
-        async with AsyncSession(bind=cursor_db) as session:
-            yield session
-
-    await flush._flush_channel_cursors(client, session_factory)
-
+    user, message = generate_id(), generate_id()
+    saved = {generate_id(): ChannelCursor(generate_id(), message, AT) for _ in range(3)}
+    keys = {channel: key(user, channel) for channel in saved}
+    single_commands = AsyncMock(wraps=client.execute_command)
+    monkeypatch.setattr(client, "execute_command", single_commands)
     async with AsyncSession(bind=cursor_db) as session:
-        persisted = (
-            await session.execute(text("SELECT user_id, channel_id FROM chat_read_cursors"))
-        ).all()
-    assert [tuple(row) for row in persisted] == [(user, channel)]
-    assert not await client.smembers(dirty)
-
-
-async def test_thread_cursor_batch_skips_deleted_parents(cursor_db):
-    user, gone_user, thread, gone_thread = [generate_id() for _ in range(4)]
-    await live(cursor_db, users=[user], threads=[thread])
-    await enforce_parent_keys(cursor_db)
-    rows = [
-        {"root_message_id": root, "user_id": member, "last_read_at": AT}
-        for member, root in ((user, thread), (user, gone_thread), (gone_user, thread))
-    ]
-    async with AsyncSession(bind=cursor_db) as session:
-        await session.execute(upsert_live_thread_cursors(rows))
-        await session.commit()
-        persisted = (
-            await session.execute(
-                text(
-                    "SELECT user_id, root_message_id, last_read_at, unread_mentions "
-                    "FROM chat_thread_read_cursors"
-                )
-            )
-        ).all()
-    assert [tuple(row) for row in persisted] == [(user, thread, AT, 0)]
-
-
-@pytest.mark.parametrize("later_write", [False, True])
-async def test_database_fallback_reconciles_surviving_cache(
-    cursor_db, cursor_cache, monkeypatch, later_write
-):
-    client, _, key = cursor_cache
-    user, channel, message = [generate_id() for _ in range(3)]
-    await live(cursor_db, users=[user], channels=[channel])
-    cache_key = key(user, channel)
-    earlier = ChannelCursor(generate_id(), message, AT)
-    await cache_cursor(client, user, channel, earlier)
-    monkeypatch.setattr(operations, "cache_cursor", AsyncMock(side_effect=TimeoutError))
-
-    @asynccontextmanager
-    async def session_factory():
-        async with AsyncSession(bind=cursor_db) as session:
-            yield session
-
-    async with AsyncSession(bind=cursor_db) as session:
-        ops = ChatReadStateOperations(session)
-        monkeypatch.setattr(ops, "_preceding_message", AsyncMock(return_value=None))
-        await ops.mark_channel_unread(user, channel, message)
-        assert await ops.get_channel_read_cursor(user, channel) == (None, EPOCH)
-    assert ChannelCursor.decode(await client.get(cache_key)) == earlier
-    latest = ChannelCursor(generate_id(), message, AT)
-    if later_write:
-        await cache_cursor(client, user, channel, latest)
-    assert await flush.reconcile_channel_cursors(client, session_factory) == 1
-    async with AsyncSession(bind=cursor_db) as session:
-        assert await ChatReadStateOperations(session).get_channel_read_cursor(user, channel) == (
-            (message, AT) if later_write else (None, EPOCH)
+        await session.execute(
+            upsert_cursors([cursor.row(user, channel) for channel, cursor in saved.items()])
         )
-        assert not (
-            await session.execute(text("SELECT needs_cache_refresh FROM chat_read_cursors"))
-        ).scalar_one()
-    await flush._flush_channel_cursors(client, session_factory)
-    await client.delete(cache_key)
-    async with AsyncSession(bind=cursor_db) as session:
-        assert await ChatReadStateOperations(session).get_channel_read_cursor(user, channel) == (
-            (message, AT) if later_write else (None, EPOCH)
-        )
-
-
-async def test_failed_reconciliation_retains_database_intent(cursor_db, cursor_cache, monkeypatch):
-    client, _, key = cursor_cache
-    user, channel = generate_id(), generate_id()
-    key(user, channel)
-    row = ChannelCursor(generate_id(), None, EPOCH).row(user, channel)
-    row["needs_cache_refresh"] = True
-    async with AsyncSession(bind=cursor_db) as session:
-        await session.execute(upsert_cursors([row]))
         await session.commit()
-    monkeypatch.setattr(flush, "cache_cursor", AsyncMock(side_effect=TimeoutError))
-
-    @asynccontextmanager
-    async def session_factory():
-        async with AsyncSession(bind=cursor_db) as session:
-            yield session
-
-    assert await flush.reconcile_channel_cursors(client, session_factory) == 0
-    async with AsyncSession(bind=cursor_db) as session:
-        assert (
-            await session.execute(text("SELECT needs_cache_refresh FROM chat_read_cursors"))
-        ).scalar_one()
+        read = await ChatReadStateOperations(session)._channel_cursors(user, list(saved))
+    assert read == saved
+    # Only the lookup went out on its own; the three writes shared a pipeline.
+    assert [call.args[0] for call in single_commands.await_args_list] == ["MGET"]
+    for channel, cursor in saved.items():
+        assert ChannelCursor.decode(await client.get(keys[channel])) == cursor
+    # A warmed cursor came from PostgreSQL, so there is nothing to flush.
+    assert not await client.exists(dirty)

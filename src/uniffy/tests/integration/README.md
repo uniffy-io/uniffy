@@ -21,6 +21,8 @@ the repo-root `.env` and runs migration tests before the other suites.
 | `internal/database/` | Postgres; playback tests also need S3 storage and FFmpeg | Transactions, constraints, content queries, encryption, notifications and file lifecycle |
 | `internal/migrations/` | Postgres, plus rights to `CREATE DATABASE` | The whole Alembic chain applied to an empty database: reaches head, builds every table the models declare, and survives a second pass |
 | `internal/media/` | Valkey, S3 storage, FFmpeg and fixture encoders | Queue admission, video conversion, thumbnails and object range reads |
+| `internal/valkey/` | Valkey | The shared subscriber connections: who gets which event, gaps, and what ending streams leave behind |
+| `internal/workers/` | Valkey | A real egress worker process that gets a real stop signal while jobs run |
 | `access/`, `chat/`, `directory/people/` | Postgres | Content access, chat behavior and directory queries |
 
 `internal/migrations/` checks fresh installs. Other database suites run
@@ -31,9 +33,8 @@ static half of the same question (one head, no duplicate ids, no dangling
 parent) needs no database at all and already runs in CI as
 `tests/unit/migrations/test_migration_chain.py`.
 
-New suites go under the matching area (`internal/valkey/`,
-`internal/meilisearch/`, `agents/embeddings/`) rather than growing an
-existing one.
+New suites go under the matching area (`internal/meilisearch/`,
+`agents/embeddings/`) rather than growing an existing one.
 
 Provider tests skip missing keys. Database suites can skip when PostgreSQL is
 unavailable locally. CI requires healthy services and successful migrations;

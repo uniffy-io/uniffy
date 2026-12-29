@@ -210,7 +210,7 @@ class TaskMetricsReader:
             return {}
         result = await self.session.execute(
             select(FieldDefinition.project_id, FieldDefinition.config).where(
-                FieldDefinition.project_id.in_(project_ids),
+                FieldDefinition.project_id == any_(cast(project_ids, UUIDS)),
                 FieldDefinition.id == SystemProjectFieldId.STATUS,
             )
         )
@@ -371,7 +371,7 @@ class TaskMetricsReader:
             return []
         conditions = [
             Sprint.organization_id == self.scope.organization_id,
-            Sprint.project_id.in_(self.scope.project_ids),
+            Sprint.project_id == any_(cast(list(self.scope.project_ids), UUIDS)),
             Sprint.status == SprintStatus.ACTIVE,
         ]
         if self.scope.people is not None:

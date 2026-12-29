@@ -1,4 +1,4 @@
-"""Due date reminders reach every assignee once per day, the task owner included.
+"""Due date reminders reach every assignee on the scheduled days, the task owner included.
 
 Rows are seeded and staged in one uncommitted transaction, so the dev worker's own minute run
 never sees them and the outbox rows are read before any delivery.
@@ -160,9 +160,27 @@ async def test_a_second_run_the_same_day_sends_nothing_and_the_next_day_sends_ag
             )
         )
         repeated = set(staged.all()) & set(next_day.event_ids)
-        # A day later the three tasks are still open and due, so each reminds once more.
-        assert len(repeated) == 3
+        # A day later one task turns overdue and one is due; day four after a due date is silent.
+        assert len(repeated) == 2
         reminded = await _reminders(session, seeded.org.id)
-        assert reminded[seeded.self_assigned.id] == TODAY + timedelta(days=1)
+        assert reminded[seeded.today.id] == TODAY + timedelta(days=1)
+        assert reminded[seeded.tomorrow.id] == TODAY + timedelta(days=1)
+        assert reminded[seeded.self_assigned.id] == TODAY
+    finally:
+        await session.rollback()
+
+
+async def test_an_abandoned_task_reminds_less_often_and_then_stops(session) -> None:
+    seeded = await _seed(session)
+    try:
+        reminded_after: list[int] = []
+        for days in range(-3, 60):
+            await stage_due_task_reminders(session, NOW + timedelta(days=days))
+            last = (await _reminders(session, seeded.org.id)).get(seeded.today.id)
+            if last == TODAY + timedelta(days=days):
+                reminded_after.append(days)
+
+        # The day before, the due date itself, then ever fewer notices for a month.
+        assert reminded_after == [-1, 0, 1, 3, 7, 14, 21, 28]
     finally:
         await session.rollback()

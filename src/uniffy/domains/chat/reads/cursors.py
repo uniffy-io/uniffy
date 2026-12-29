@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnClause, TableValuedAlias, bindparam, column, func, select
+from sqlalchemy import ColumnClause, TableValuedAlias, bindparam, column, func, or_, select
 from sqlalchemy.dialects.postgresql import Insert, insert
 from sqlalchemy.types import ARRAY, DateTime, Uuid
 from valkey.asyncio import Redis
@@ -19,15 +19,19 @@ from uniffy.infrastructure.valkey.ops import ops_call
 EPOCH = datetime(1, 1, 1, tzinfo=UTC)
 CURSOR_KEY = "chat:channel_cursor:{user_id}:{channel_id}"
 DIRTY_CURSORS = "chat:dirty_channel_cursors"
+THREAD_CURSOR_KEY = "chat:thread_read:{user_id}:{root_message_id}"
+DIRTY_THREAD_CURSORS = "chat:dirty_thread_cursors"
 CURSOR_TTL = 7 * 24 * 3600
 
-_WRITE_CURSOR = """
-local current = redis.call('GET', KEYS[1])
-if current and string.sub(current, 1, 36) >= ARGV[1] then
-    return 0
+_WRITE_CURSORS = """
+for i = 2, #KEYS do
+    local arg = (i - 2) * 3 + 2
+    local current = redis.call('GET', KEYS[i])
+    if not current or string.sub(current, 1, 36) < ARGV[arg] then
+        redis.call('SET', KEYS[i], ARGV[arg + 1], 'EX', ARGV[1])
+        redis.call('SADD', KEYS[1], ARGV[arg + 2])
+    end
 end
-redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
-redis.call('SADD', KEYS[2], ARGV[4])
 return 1
 """
 
@@ -71,38 +75,49 @@ class ChannelCursor:
 async def cache_cursor(
     client: Redis, user_id: UUID, channel_id: UUID, cursor: ChannelCursor
 ) -> None:
-    key = CURSOR_KEY.format(user_id=user_id, channel_id=channel_id)
+    await cache_cursors(client, [(user_id, channel_id, cursor)])
+
+
+async def cache_cursors(client: Redis, cursors: list[tuple[UUID, UUID, ChannelCursor]]) -> None:
+    """Cache and mark dirty in one round trip; a cursor the cache holds newer stays as it is."""
+    if not cursors:
+        return
+    keys = [CURSOR_KEY.format(user_id=user, channel_id=channel) for user, channel, _ in cursors]
+    values = [
+        value
+        for user, channel, cursor in cursors
+        for value in (str(cursor.revision), cursor.encode(), f"{user}:{channel}")
+    ]
     async with ops_call("chat", "cursor_write"):
-        await client.eval(
-            _WRITE_CURSOR,
-            2,
-            key,
-            DIRTY_CURSORS,
-            str(cursor.revision),
-            cursor.encode(),
-            CURSOR_TTL,
-            f"{user_id}:{channel_id}",
-        )
+        await client.eval(_WRITE_CURSORS, len(keys) + 1, DIRTY_CURSORS, *keys, CURSOR_TTL, *values)
 
 
-async def warm_cursor(client: Redis, user_id: UUID, channel_id: UUID, cursor: ChannelCursor) -> None:
+async def warm_cursors(client: Redis, user_id: UUID, cursors: dict[UUID, ChannelCursor]) -> None:
+    if not cursors:
+        return
     async with ops_call("chat", "cursor_warm"):
-        await client.set(
-            CURSOR_KEY.format(user_id=user_id, channel_id=channel_id),
-            cursor.encode(),
-            ex=CURSOR_TTL,
-            nx=True,
-        )
+        pipe = client.pipeline(transaction=False)
+        for channel_id, cursor in cursors.items():
+            pipe.set(
+                CURSOR_KEY.format(user_id=user_id, channel_id=channel_id),
+                cursor.encode(),
+                ex=CURSOR_TTL,
+                nx=True,
+            )
+        await pipe.execute()
 
 
-async def clean_cursors(client: Redis, snapshots: list[tuple[str, str, str]]) -> None:
+async def clean_cursors(
+    client: Redis, dirty_set: str, snapshots: list[tuple[str, str, str]]
+) -> None:
+    """Forget the members whose cursor still holds the value the flush read."""
     if not snapshots:
         return
     async with ops_call("chat", "cursor_clean"):
         await client.eval(
             _CLEAN_CURSORS,
             len(snapshots) + 1,
-            DIRTY_CURSORS,
+            dirty_set,
             *(key for key, _, _ in snapshots),
             *(value for _, raw, member in snapshots for value in (raw, member)),
         )
@@ -182,4 +197,10 @@ def upsert_live_thread_cursors(rows: list[dict[str, UUID | datetime]]) -> Insert
     return stmt.on_conflict_do_update(
         index_elements=["root_message_id", "user_id"],
         set_={"last_read_at": stmt.excluded.last_read_at},
+        # A thread is only ever read further. A cursor that waited here through a Valkey outage
+        # must not rewind the newer position written to PostgreSQL directly in the meantime.
+        where=or_(
+            ChatThreadReadCursor.last_read_at.is_(None),
+            ChatThreadReadCursor.last_read_at < stmt.excluded.last_read_at,
+        ),
     )
