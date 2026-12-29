@@ -18,7 +18,7 @@ is left as a manual step in App Store Connect and the Play Console, by design.
 | App Group | `group.io.uniffy.app` |
 | EAS build profiles | `preview` (internal), `production` (store) (`eas.json`) |
 | Play track for closed testing | `alpha` (`submit.production.android.track`) |
-| Node / pnpm on the builder | `24.22.2` / `11.20.0` via corepack |
+| Node / pnpm on the builder | `24.22.2` / `11.20.0`, pinned in `eas.json`; keep pnpm equal to `packageManager` in the root `package.json` |
 
 ## What is never committed
 
