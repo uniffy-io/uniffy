@@ -6,7 +6,10 @@
   "build": {
     "base": {
       "node": "24.22.2",
-      "pnpm": "11.20.0"
+      "pnpm": "11.20.0",
+      "env": {
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+      }
     },
     "preview": {
       "extends": "base",

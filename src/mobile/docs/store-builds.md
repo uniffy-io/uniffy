@@ -204,6 +204,9 @@ is inaccurate for this project and harmless. Use `preview` for an installable in
   builder runs `pnpm install` across every workspace package, not just `uniffy-mobile`. That is
   slower but correct; the committed `pnpm-lock.yaml` and the `src/ui/patches` patch file both have
   to be present for the frozen install to succeed, which is why there is no `.easignore`.
+- **`SHARP_IGNORE_GLOBAL_LIBVIPS` in `eas.json` is required.** The whole-workspace install includes
+  `sharp`, a landing-site dependency. When sharp finds a system libvips on the builder it compiles
+  from source and fails without `node-gyp`; the variable makes it use its prebuilt binary.
 - **Native changes need a new build.** `app.json`, `modules/`, `targets/`, or any dependency with
   native code means the store build must be rebuilt. There is no over-the-air path: `expo-updates`
   is deliberately not installed.
