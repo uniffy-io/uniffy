@@ -8,7 +8,7 @@ export {
   usePermissionDefaults,
   useOrganizationOverview,
   useOrgMembers,
-  useGroups,
+  useGroupMutations,
   useGroupMembers,
   getContentTypeLabel,
   getOrgRoleLabel,

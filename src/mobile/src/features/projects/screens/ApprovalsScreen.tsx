@@ -47,7 +47,6 @@ export function ApprovalsScreen() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { byId } = useDirectory();
   const params = useLocalSearchParams<{ period?: string }>();
   const today = localDayKey();
   const [day, setDay] = useState(params.period || today);
@@ -60,6 +59,15 @@ export function ApprovalsScreen() {
   });
   const data = inbox.data;
   const isCurrent = data ? data.periodStart <= today && today <= data.periodEnd : true;
+  // The people in the rows and whoever their sheets were sent to.
+  const personIds = useMemo(
+    () =>
+      (data?.rows ?? []).flatMap(({ userId, sheet }) =>
+        sheet?.submittedToUserId ? [userId, sheet.submittedToUserId] : [userId],
+      ),
+    [data?.rows],
+  );
+  const { byId } = useDirectory(personIds);
 
   const rows = useMemo(
     () =>

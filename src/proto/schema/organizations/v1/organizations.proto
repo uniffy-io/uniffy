@@ -235,6 +235,8 @@ message ListMembersRequest {
   optional bool include_inactive = 5;
   // Asks for role_counts, which cost one more query.
   bool include_role_counts = 6;
+  // Only these people, at most 200. An id without an active membership is left out.
+  repeated string user_ids = 7;
 }
 
 message ListMembersResponse {

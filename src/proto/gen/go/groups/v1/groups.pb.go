@@ -28,8 +28,11 @@ type ListGroupsRequest struct {
 	Pagination     *v1.PaginationRequest  `protobuf:"bytes,2,opt,name=pagination,proto3,oneof" json:"pagination,omitempty"`
 	Search         *string                `protobuf:"bytes,3,opt,name=search,proto3,oneof" json:"search,omitempty"`                                        // Filter by name
 	IncludePrivate *bool                  `protobuf:"varint,4,opt,name=include_private,json=includePrivate,proto3,oneof" json:"include_private,omitempty"` // Include private groups (requires admin)
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Only these groups, at most 200. An id the caller may not see is left out.
+	GroupIds      []string      `protobuf:"bytes,5,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
+	Kind          *v1.GroupKind `protobuf:"varint,6,opt,name=kind,proto3,enum=common.v1.GroupKind,oneof" json:"kind,omitempty"` // Only teams, or only access groups
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListGroupsRequest) Reset() {
@@ -88,6 +91,20 @@ func (x *ListGroupsRequest) GetIncludePrivate() bool {
 		return *x.IncludePrivate
 	}
 	return false
+}
+
+func (x *ListGroupsRequest) GetGroupIds() []string {
+	if x != nil {
+		return x.GroupIds
+	}
+	return nil
+}
+
+func (x *ListGroupsRequest) GetKind() v1.GroupKind {
+	if x != nil && x.Kind != nil {
+		return *x.Kind
+	}
+	return v1.GroupKind(0)
 }
 
 type ListGroupsResponse struct {
@@ -1178,17 +1195,20 @@ var File_groups_v1_groups_proto protoreflect.FileDescriptor
 
 const file_groups_v1_groups_proto_rawDesc = "" +
 	"\n" +
-	"\x16groups/v1/groups.proto\x12\tgroups.v1\x1a\x16common/v1/common.proto\"\xf8\x01\n" +
+	"\x16groups/v1/groups.proto\x12\tgroups.v1\x1a\x16common/v1/common.proto\"\xcd\x02\n" +
 	"\x11ListGroupsRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12A\n" +
 	"\n" +
 	"pagination\x18\x02 \x01(\v2\x1c.common.v1.PaginationRequestH\x00R\n" +
 	"pagination\x88\x01\x01\x12\x1b\n" +
 	"\x06search\x18\x03 \x01(\tH\x01R\x06search\x88\x01\x01\x12,\n" +
-	"\x0finclude_private\x18\x04 \x01(\bH\x02R\x0eincludePrivate\x88\x01\x01B\r\n" +
+	"\x0finclude_private\x18\x04 \x01(\bH\x02R\x0eincludePrivate\x88\x01\x01\x12\x1b\n" +
+	"\tgroup_ids\x18\x05 \x03(\tR\bgroupIds\x12-\n" +
+	"\x04kind\x18\x06 \x01(\x0e2\x14.common.v1.GroupKindH\x03R\x04kind\x88\x01\x01B\r\n" +
 	"\v_paginationB\t\n" +
 	"\a_searchB\x12\n" +
-	"\x10_include_private\"\x95\x01\n" +
+	"\x10_include_privateB\a\n" +
+	"\x05_kind\"\x95\x01\n" +
 	"\x12ListGroupsResponse\x12,\n" +
 	"\x06groups\x18\x01 \x03(\v2\x14.common.v1.GroupInfoR\x06groups\x12B\n" +
 	"\n" +
@@ -1332,55 +1352,56 @@ var file_groups_v1_groups_proto_goTypes = []any{
 	(*GetUserGroupsRequest)(nil),      // 18: groups.v1.GetUserGroupsRequest
 	(*GetUserGroupsResponse)(nil),     // 19: groups.v1.GetUserGroupsResponse
 	(*v1.PaginationRequest)(nil),      // 20: common.v1.PaginationRequest
-	(*v1.GroupInfo)(nil),              // 21: common.v1.GroupInfo
-	(*v1.PaginationResponse)(nil),     // 22: common.v1.PaginationResponse
-	(*v1.GroupMemberInfo)(nil),        // 23: common.v1.GroupMemberInfo
-	(v1.GroupKind)(0),                 // 24: common.v1.GroupKind
+	(v1.GroupKind)(0),                 // 21: common.v1.GroupKind
+	(*v1.GroupInfo)(nil),              // 22: common.v1.GroupInfo
+	(*v1.PaginationResponse)(nil),     // 23: common.v1.PaginationResponse
+	(*v1.GroupMemberInfo)(nil),        // 24: common.v1.GroupMemberInfo
 	(v1.GroupRole)(0),                 // 25: common.v1.GroupRole
 }
 var file_groups_v1_groups_proto_depIdxs = []int32{
 	20, // 0: groups.v1.ListGroupsRequest.pagination:type_name -> common.v1.PaginationRequest
-	21, // 1: groups.v1.ListGroupsResponse.groups:type_name -> common.v1.GroupInfo
-	22, // 2: groups.v1.ListGroupsResponse.pagination:type_name -> common.v1.PaginationResponse
-	21, // 3: groups.v1.GetGroupResponse.group:type_name -> common.v1.GroupInfo
-	21, // 4: groups.v1.CreateGroupResponse.group:type_name -> common.v1.GroupInfo
-	21, // 5: groups.v1.UpdateGroupResponse.group:type_name -> common.v1.GroupInfo
-	23, // 6: groups.v1.AddGroupMemberResponse.member:type_name -> common.v1.GroupMemberInfo
-	23, // 7: groups.v1.UpdateGroupMemberResponse.member:type_name -> common.v1.GroupMemberInfo
-	24, // 8: groups.v1.CreateGroupRequest.kind:type_name -> common.v1.GroupKind
-	24, // 9: groups.v1.UpdateGroupRequest.kind:type_name -> common.v1.GroupKind
-	20, // 10: groups.v1.ListGroupMembersRequest.pagination:type_name -> common.v1.PaginationRequest
-	25, // 11: groups.v1.ListGroupMembersRequest.role_filter:type_name -> common.v1.GroupRole
-	23, // 12: groups.v1.ListGroupMembersResponse.members:type_name -> common.v1.GroupMemberInfo
-	22, // 13: groups.v1.ListGroupMembersResponse.pagination:type_name -> common.v1.PaginationResponse
-	25, // 14: groups.v1.AddGroupMemberRequest.role:type_name -> common.v1.GroupRole
-	25, // 15: groups.v1.UpdateGroupMemberRequest.role:type_name -> common.v1.GroupRole
-	21, // 16: groups.v1.GetUserGroupsResponse.groups:type_name -> common.v1.GroupInfo
-	0,  // 17: groups.v1.GroupsService.ListGroups:input_type -> groups.v1.ListGroupsRequest
-	2,  // 18: groups.v1.GroupsService.GetGroup:input_type -> groups.v1.GetGroupRequest
-	8,  // 19: groups.v1.GroupsService.CreateGroup:input_type -> groups.v1.CreateGroupRequest
-	9,  // 20: groups.v1.GroupsService.UpdateGroup:input_type -> groups.v1.UpdateGroupRequest
-	10, // 21: groups.v1.GroupsService.DeleteGroup:input_type -> groups.v1.DeleteGroupRequest
-	12, // 22: groups.v1.GroupsService.ListGroupMembers:input_type -> groups.v1.ListGroupMembersRequest
-	14, // 23: groups.v1.GroupsService.AddGroupMember:input_type -> groups.v1.AddGroupMemberRequest
-	15, // 24: groups.v1.GroupsService.UpdateGroupMember:input_type -> groups.v1.UpdateGroupMemberRequest
-	16, // 25: groups.v1.GroupsService.RemoveGroupMember:input_type -> groups.v1.RemoveGroupMemberRequest
-	18, // 26: groups.v1.GroupsService.GetUserGroups:input_type -> groups.v1.GetUserGroupsRequest
-	1,  // 27: groups.v1.GroupsService.ListGroups:output_type -> groups.v1.ListGroupsResponse
-	3,  // 28: groups.v1.GroupsService.GetGroup:output_type -> groups.v1.GetGroupResponse
-	4,  // 29: groups.v1.GroupsService.CreateGroup:output_type -> groups.v1.CreateGroupResponse
-	5,  // 30: groups.v1.GroupsService.UpdateGroup:output_type -> groups.v1.UpdateGroupResponse
-	11, // 31: groups.v1.GroupsService.DeleteGroup:output_type -> groups.v1.DeleteGroupResponse
-	13, // 32: groups.v1.GroupsService.ListGroupMembers:output_type -> groups.v1.ListGroupMembersResponse
-	6,  // 33: groups.v1.GroupsService.AddGroupMember:output_type -> groups.v1.AddGroupMemberResponse
-	7,  // 34: groups.v1.GroupsService.UpdateGroupMember:output_type -> groups.v1.UpdateGroupMemberResponse
-	17, // 35: groups.v1.GroupsService.RemoveGroupMember:output_type -> groups.v1.RemoveGroupMemberResponse
-	19, // 36: groups.v1.GroupsService.GetUserGroups:output_type -> groups.v1.GetUserGroupsResponse
-	27, // [27:37] is the sub-list for method output_type
-	17, // [17:27] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	21, // 1: groups.v1.ListGroupsRequest.kind:type_name -> common.v1.GroupKind
+	22, // 2: groups.v1.ListGroupsResponse.groups:type_name -> common.v1.GroupInfo
+	23, // 3: groups.v1.ListGroupsResponse.pagination:type_name -> common.v1.PaginationResponse
+	22, // 4: groups.v1.GetGroupResponse.group:type_name -> common.v1.GroupInfo
+	22, // 5: groups.v1.CreateGroupResponse.group:type_name -> common.v1.GroupInfo
+	22, // 6: groups.v1.UpdateGroupResponse.group:type_name -> common.v1.GroupInfo
+	24, // 7: groups.v1.AddGroupMemberResponse.member:type_name -> common.v1.GroupMemberInfo
+	24, // 8: groups.v1.UpdateGroupMemberResponse.member:type_name -> common.v1.GroupMemberInfo
+	21, // 9: groups.v1.CreateGroupRequest.kind:type_name -> common.v1.GroupKind
+	21, // 10: groups.v1.UpdateGroupRequest.kind:type_name -> common.v1.GroupKind
+	20, // 11: groups.v1.ListGroupMembersRequest.pagination:type_name -> common.v1.PaginationRequest
+	25, // 12: groups.v1.ListGroupMembersRequest.role_filter:type_name -> common.v1.GroupRole
+	24, // 13: groups.v1.ListGroupMembersResponse.members:type_name -> common.v1.GroupMemberInfo
+	23, // 14: groups.v1.ListGroupMembersResponse.pagination:type_name -> common.v1.PaginationResponse
+	25, // 15: groups.v1.AddGroupMemberRequest.role:type_name -> common.v1.GroupRole
+	25, // 16: groups.v1.UpdateGroupMemberRequest.role:type_name -> common.v1.GroupRole
+	22, // 17: groups.v1.GetUserGroupsResponse.groups:type_name -> common.v1.GroupInfo
+	0,  // 18: groups.v1.GroupsService.ListGroups:input_type -> groups.v1.ListGroupsRequest
+	2,  // 19: groups.v1.GroupsService.GetGroup:input_type -> groups.v1.GetGroupRequest
+	8,  // 20: groups.v1.GroupsService.CreateGroup:input_type -> groups.v1.CreateGroupRequest
+	9,  // 21: groups.v1.GroupsService.UpdateGroup:input_type -> groups.v1.UpdateGroupRequest
+	10, // 22: groups.v1.GroupsService.DeleteGroup:input_type -> groups.v1.DeleteGroupRequest
+	12, // 23: groups.v1.GroupsService.ListGroupMembers:input_type -> groups.v1.ListGroupMembersRequest
+	14, // 24: groups.v1.GroupsService.AddGroupMember:input_type -> groups.v1.AddGroupMemberRequest
+	15, // 25: groups.v1.GroupsService.UpdateGroupMember:input_type -> groups.v1.UpdateGroupMemberRequest
+	16, // 26: groups.v1.GroupsService.RemoveGroupMember:input_type -> groups.v1.RemoveGroupMemberRequest
+	18, // 27: groups.v1.GroupsService.GetUserGroups:input_type -> groups.v1.GetUserGroupsRequest
+	1,  // 28: groups.v1.GroupsService.ListGroups:output_type -> groups.v1.ListGroupsResponse
+	3,  // 29: groups.v1.GroupsService.GetGroup:output_type -> groups.v1.GetGroupResponse
+	4,  // 30: groups.v1.GroupsService.CreateGroup:output_type -> groups.v1.CreateGroupResponse
+	5,  // 31: groups.v1.GroupsService.UpdateGroup:output_type -> groups.v1.UpdateGroupResponse
+	11, // 32: groups.v1.GroupsService.DeleteGroup:output_type -> groups.v1.DeleteGroupResponse
+	13, // 33: groups.v1.GroupsService.ListGroupMembers:output_type -> groups.v1.ListGroupMembersResponse
+	6,  // 34: groups.v1.GroupsService.AddGroupMember:output_type -> groups.v1.AddGroupMemberResponse
+	7,  // 35: groups.v1.GroupsService.UpdateGroupMember:output_type -> groups.v1.UpdateGroupMemberResponse
+	17, // 36: groups.v1.GroupsService.RemoveGroupMember:output_type -> groups.v1.RemoveGroupMemberResponse
+	19, // 37: groups.v1.GroupsService.GetUserGroups:output_type -> groups.v1.GetUserGroupsResponse
+	28, // [28:38] is the sub-list for method output_type
+	18, // [18:28] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_groups_v1_groups_proto_init() }

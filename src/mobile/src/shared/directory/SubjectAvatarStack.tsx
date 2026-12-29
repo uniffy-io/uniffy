@@ -20,11 +20,11 @@ export function SubjectAvatarStack({
   max?: number;
 }) {
   const T = useTheme();
-  const { byId } = useDirectory();
+  const shown = subjectIds.slice(0, max);
+  const { byId } = useDirectory(shown);
 
   if (subjectIds.length === 0) return null;
 
-  const shown = subjectIds.slice(0, max);
   const overflow = subjectIds.length - shown.length;
   const overlap = Math.round(size * 0.3);
 

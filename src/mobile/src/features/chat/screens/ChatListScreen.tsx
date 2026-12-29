@@ -75,7 +75,9 @@ import type { SerializedAgent } from "@features/agents/agentSerializer";
 import { useActiveCall } from "@features/calls/useCallsState";
 import { useActiveCallsSnapshot } from "@features/calls/useChannelActiveCall";
 import { useCall } from "@features/calls/CallContext";
+import type { DirectorySubject } from "@shared/directory/directorySerializer";
 import { useDirectory } from "@shared/directory/useDirectory";
+import { usePickerRows } from "@shared/directory/usePickerRows";
 import { usePresences } from "@shared/presence/usePresence";
 import { useAuth } from "@core/providers/AuthContext";
 import {
@@ -282,7 +284,7 @@ export function ChatListScreen() {
     },
     [presenceByUser, user?.id],
   );
-  const directory = useDirectory();
+  const directory = useDirectory(dmPeerIds);
   const dmPeer = useCallback(
     (channel: SerializedChannel) => {
       if (channel.isSelfDm) return selfPeer;
@@ -811,7 +813,13 @@ export function ChatListScreen() {
         T={T}
         pending={createDm.isPending || openSelfChat.isPending}
         onClose={() => setNewDmOpen(false)}
-        currentUserId={user?.id ?? ""}
+        self={{
+          id: user?.id ?? "",
+          kind: "USER",
+          name: user?.fullName || user?.username || "",
+          email: user?.email,
+          avatarUrl: user?.avatarUrl,
+        }}
         onCreate={(userIds) => {
           const recipients = userIds.filter((id) => id !== user?.id);
           if (recipients.length === 0) {
@@ -1006,28 +1014,30 @@ function NewDmModal({
   visible,
   T,
   pending,
-  currentUserId,
+  self,
   onClose,
   onCreate,
 }: {
   visible: boolean;
   T: ThemeColors;
   pending: boolean;
-  currentUserId: string;
+  self: DirectorySubject;
   onClose: () => void;
   onCreate: (userIds: string[]) => void;
 }) {
-  const directory = useDirectory();
+  const currentUserId = self.id;
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const users = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return directory.subjects
-      .filter((s) => s.kind === "USER")
-      .filter(
-        (s) => !q || s.name.toLowerCase().includes(q) || (s.email ?? "").toLowerCase().includes(q),
-      );
-  }, [directory.subjects, search]);
+  const { rows, isLoading, searching, notePick } = usePickerRows({
+    query: search,
+    selectedIds: useMemo(
+      () => [...selected].filter((id) => id !== currentUserId),
+      [selected, currentUserId],
+    ),
+    enabled: visible,
+  });
+  // Suggestions leave the caller out, and their own conversation starts from this list.
+  const users = searching ? rows.rest : [self, ...rows.selected, ...rows.rest];
 
   // Picking yourself alone opens your own conversation; beside others you are implicit.
   const recipientCount = [...selected].filter((id) => id !== currentUserId).length;
@@ -1078,7 +1088,10 @@ function NewDmModal({
           return (
             <TouchableOpacity
               style={[styles.dmRow, { borderBottomColor: T.border, opacity: blocked ? 0.4 : 1 }]}
-              onPress={() => toggleUser(item.id)}
+              onPress={() => {
+                if (!active && !isSelf) notePick(item);
+                toggleUser(item.id);
+              }}
               disabled={blocked}
               activeOpacity={0.7}
             >
@@ -1109,7 +1122,7 @@ function NewDmModal({
         ListEmptyComponent={
           <View style={styles.sectionEmpty}>
             <Text style={[styles.sectionEmptyText, { color: T.textDim }]}>
-              {directory.isLoading ? "Loading..." : "No people found"}
+              {isLoading ? "Loading..." : "No people found"}
             </Text>
           </View>
         }

@@ -257,7 +257,6 @@ export interface AdminState {
   groups: SerializedGroupInfo[];
   groupsLoading: boolean;
   groupsFetched: boolean;
-  groupsTotalCount: number;
 
   groupMembers: Record<string, SerializedGroupMemberInfo[]>;
   groupMembersLoading: Record<string, boolean>;
@@ -310,7 +309,6 @@ const initialState: AdminState = {
   groups: [],
   groupsLoading: false,
   groupsFetched: false,
-  groupsTotalCount: 0,
   groupMembers: {},
   groupMembersLoading: {},
   domainAdmins: [],
@@ -441,8 +439,7 @@ const adminSlice = createSlice({
     builder.addCase(fetchGroups.fulfilled, (state, action) => {
       state.groupsLoading = false;
       state.groupsFetched = true;
-      state.groups = action.payload.groups;
-      state.groupsTotalCount = action.payload.totalCount;
+      state.groups = action.payload;
     });
     builder.addCase(fetchGroups.rejected, (state, action) => {
       state.groupsLoading = false;
@@ -452,7 +449,6 @@ const adminSlice = createSlice({
 
     builder.addCase(createGroup.fulfilled, (state, action) => {
       state.groups.push(action.payload);
-      state.groupsTotalCount += 1;
     });
 
     builder.addCase(updateGroup.fulfilled, (state, action) => {
@@ -464,7 +460,6 @@ const adminSlice = createSlice({
 
     builder.addCase(deleteGroup.fulfilled, (state, action) => {
       state.groups = state.groups.filter((g) => g.id !== action.meta.arg.groupId);
-      state.groupsTotalCount -= 1;
     });
 
     builder.addCase(fetchGroupMembers.pending, (state, action) => {

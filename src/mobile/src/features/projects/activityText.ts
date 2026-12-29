@@ -39,6 +39,19 @@ function fromTo(from: string | undefined, to: string | undefined): string {
   return `${from ?? "none"} -> ${to ?? "none"}`;
 }
 
+/** Everyone `describeActivity` and the row beside it name. */
+export function activityPersonIds(
+  activities: readonly Pick<
+    SerializedActivity,
+    "actorId" | "action" | "previousValue" | "newValue"
+  >[],
+): string[] {
+  const ids = activities.flatMap(({ actorId, action, previousValue, newValue }) =>
+    action === "ASSIGNED" ? [actorId, ...split(previousValue), ...split(newValue)] : [actorId],
+  );
+  return [...new Set(ids)];
+}
+
 /** Same wording as the web activity log, as plain text. */
 export function describeActivity(act: SerializedActivity, look: ActivityLookups): ActivityText {
   const { previousValue: from, newValue: to } = act;

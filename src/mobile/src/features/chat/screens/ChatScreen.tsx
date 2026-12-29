@@ -47,6 +47,8 @@ import { DomainHeader } from "@shared/components/DomainHeader";
 import { bottomBarBlockHeight } from "@shared/components/BottomNav";
 import { Avatar } from "@shared/components/Avatar";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { agentRunEnd } from "@features/chat/agentRunEnd";
+import { AgentRunEndMarker } from "@features/chat/components/AgentRunEndMarker";
 import { ChatComposer } from "@features/chat/components/ChatComposer";
 import { TypingIndicator } from "@features/chat/components/TypingIndicator";
 import { EmojiPickerSheet } from "@features/chat/components/EmojiPickerSheet";
@@ -349,7 +351,6 @@ export function ChatConversationScreen() {
   const moveChannelToCategory = useMoveChannelToCategory();
   const leaveChannel = useLeaveChannel();
   const categoriesQuery = useCategories();
-  const directory = useDirectory();
   const agentsQuery = useAgents();
   // Fills the label store the tool panes subscribe to; nothing here renders it.
   useAgentTools();
@@ -513,9 +514,17 @@ export function ChatConversationScreen() {
     return out;
   }, [messages]);
 
-  // Only used to attribute an agent context reset, which stamps a user id but
-  // not always a name.
   const [reactorsTarget, setReactorsTarget] = useState<SerializedReaction | null>(null);
+
+  // An agent context reset stamps a user id but not always a name.
+  const namedIds = useMemo(() => {
+    const peerId = channel ? dmPeerId(channel, user?.id ?? "") : null;
+    const resetBy = messages.flatMap(({ metadata }) =>
+      metadata["reset_by_name"] ? [] : (metadata["reset_by_user_id"] ?? []),
+    );
+    return [...(peerId ? [peerId] : []), ...resetBy, ...(reactorsTarget?.userIds ?? [])];
+  }, [channel, user?.id, messages, reactorsTarget]);
+  const directory = useDirectory(namedIds);
 
   const resolveUserName = useCallback(
     (userId: string) => {
@@ -568,16 +577,6 @@ export function ChatConversationScreen() {
     if (!active) return "Default";
     return dmModelsQuery.data?.find((m) => m.id === active)?.displayName || active;
   }, [dmModelOverride, dmAgent?.primaryModel, dmModelsQuery.data]);
-
-  const sheetDirectory = useMemo(
-    () => [
-      ...directory.subjects
-        .filter((s) => s.kind === "USER")
-        .map((s) => ({ ...s, kind: "USER" as const })),
-      ...(agentsQuery.data ?? []).map((a) => ({ id: a.id, name: a.name, kind: "AGENT" as const })),
-    ],
-    [directory.subjects, agentsQuery.data],
-  );
 
   // Typing entries are patched into this cache by the chat stream provider;
   // the query only subscribes, it never fetches.
@@ -1518,7 +1517,7 @@ export function ChatConversationScreen() {
           members={membersQuery.data ?? []}
           categories={categoriesQuery.data ?? []}
           currentUserId={user?.id ?? ""}
-          directory={sheetDirectory}
+          agents={agentsQuery.data ?? []}
           onClose={() => setDetailsOpen(false)}
           onRename={(name) =>
             channel.isAgentDm ? renameAgentChat.mutate(name) : updateChannel.mutate({ name })
@@ -1856,6 +1855,7 @@ const MessageRow = React.memo(function MessageRow({
     !(!hideReplyContext && message.replyContext) &&
     !message.threadReplyContext &&
     !message.editedAtSeconds &&
+    !agentRunEnd(message) &&
     !failed;
   const noteTextWidth = useCallback((width: number) => {
     setTextWidth((prev) => (Math.abs(prev - width) < 1 ? prev : width));
@@ -2048,6 +2048,7 @@ const MessageRow = React.memo(function MessageRow({
               (edited)
             </Text>
           ) : null}
+          <AgentRunEndMarker message={message} T={T} />
           {failed ? (
             <View style={styles.failedRow}>
               <WarningCircle size={13} color={T.red} weight="fill" />

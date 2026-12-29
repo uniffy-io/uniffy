@@ -1,13 +1,15 @@
 """Organization CRUD, membership, and permission defaults."""
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
 from loguru import logger
+from sqlalchemy import Uuid, any_, func, literal, select
 from sqlalchemy import delete as sql_delete
-from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -76,6 +78,8 @@ from uniffy.domains.permissions.jobs.contracts import REINDEX_ORG_CONTENT_FOR_DE
 from uniffy.domains.tags.filters.presets import create_default_tag_filter_presets
 
 logger = logger.bind(component="organizations.operations")
+
+_UUID_ARRAY = ARRAY(Uuid())
 
 
 @dataclass(frozen=True)
@@ -448,6 +452,7 @@ class OrganizationOperations:
         role_filter: OrganizationRole | None = None,
         search: str | None = None,
         include_inactive: bool = False,
+        user_ids: Sequence[UUID] = (),
     ) -> tuple[list[tuple[OrganizationMember, User]], int]:
         base_query = (
             select(OrganizationMember, User)
@@ -457,6 +462,11 @@ class OrganizationOperations:
 
         if not include_inactive:
             base_query = base_query.where(OrganizationMember.is_active.is_(True))
+
+        if user_ids:
+            base_query = base_query.where(
+                OrganizationMember.user_id == any_(literal(list(user_ids), _UUID_ARRAY))
+            )
 
         if role_filter:
             base_query = base_query.where(OrganizationMember.role == role_filter)

@@ -49,7 +49,11 @@ import { RecurrenceSheet } from "@features/projects/components/RecurrenceSheet";
 import { getTaskTypeConfig, getHierarchyRuleViolation } from "@features/projects/taskTypes";
 import { formatMinutes } from "@features/projects/timeFormatting";
 import { formatDateShort, formatRelativeTime } from "@shared/lib/dateFormatting";
-import { describeActivity, type ActivityLookups } from "@features/projects/activityText";
+import {
+  activityPersonIds,
+  describeActivity,
+  type ActivityLookups,
+} from "@features/projects/activityText";
 import { FieldType } from "@uniffy/proto/projects/v1/projects_pb";
 import { parseRecurrence, describeRecurrence } from "@features/projects/taskRecurrence";
 import { useTheme } from "@shared/hooks/useTheme";
@@ -125,9 +129,13 @@ export function TaskDetailScreen() {
   const { tasks: allTasks } = useProjectTasks(task?.projectId);
   const activitiesQuery = useTaskActivities(id);
   const activities = activitiesQuery.data ?? [];
+  const personIds = useMemo(
+    () => activityPersonIds(activitiesQuery.data ?? []),
+    [activitiesQuery.data],
+  );
   const sprintsQuery = useProjectSprints(task?.projectId);
   const sprints = sprintsQuery.data ?? [];
-  const directory = useDirectory();
+  const directory = useDirectory(personIds);
   const { user } = useAuth();
   const currentUserId = user?.id;
   const watchersQuery = useTaskWatchers(id);

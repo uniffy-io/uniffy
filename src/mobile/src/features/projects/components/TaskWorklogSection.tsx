@@ -31,7 +31,6 @@ function whenOf(entry: SerializedWorklog): string {
 export function TaskWorklogSection({ taskId, taskTitle }: { taskId: string; taskTitle: string }) {
   const T = useTheme();
   const { user } = useAuth();
-  const { byId } = useDirectory();
   const worklogs = useTaskWorklogs(taskId);
   const updateWorklog = useUpdateWorklog();
   const deleteWorklog = useDeleteWorklog();
@@ -40,6 +39,7 @@ export function TaskWorklogSection({ taskId, taskTitle }: { taskId: string; task
 
   const entries = worklogs.data ?? [];
   const shown = expanded ? entries : entries.slice(0, COLLAPSED_ROWS);
+  const { byId } = useDirectory(shown.map((entry) => entry.userId));
 
   const remove = (entry: SerializedWorklog) =>
     confirmDestructive({

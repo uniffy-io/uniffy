@@ -27,6 +27,7 @@ import { FONT } from "@theme/typography";
 import { useAuth } from "@core/providers/AuthContext";
 import { useMembers, useMemberMutations } from "@shared/permissions/usePermissions";
 import { useDirectory } from "@shared/directory/useDirectory";
+import { usePeoplePicker } from "@shared/directory/usePeoplePicker";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
 import {
   ACCESS_MODE_META,
@@ -103,7 +104,6 @@ export function ShareSheet({
   const T = useTheme();
   const { user } = useAuth();
   const membersQuery = useMembers(contentType, contentId);
-  const directory = useDirectory();
   const { addMember, updateRole, removeMember, setAccessMode, transferOwnership } =
     useMemberMutations(contentType, contentId);
 
@@ -120,6 +120,11 @@ export function ShareSheet({
 
   const policy = membersQuery.data?.policy ?? null;
   const members = useMemo(() => membersQuery.data?.members ?? [], [membersQuery.data]);
+  const subjectIds = useMemo(
+    () => [...(policy ? [policy.ownerId] : []), ...members.map((member) => member.subjectId)],
+    [policy, members],
+  );
+  const directory = useDirectory(subjectIds);
   // The predicates work on the proto enum, which is the shape the backend gates
   // on; the serializer's role names are a display concern.
   const callerRole = policy?.callerRole ? roleToProto(policy.callerRole) : null;
@@ -129,14 +134,13 @@ export function ShareSheet({
 
   const memberIds = useMemo(() => new Set(members.map((m) => m.subjectId)), [members]);
 
-  const searchResults = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (q.length < 1) return [];
-    return directory.subjects
-      .filter((s) => s.id !== policy?.ownerId && !memberIds.has(s.id))
-      .filter((s) => s.name.toLowerCase().includes(q) || s.email?.toLowerCase().includes(q))
-      .slice(0, 8);
-  }, [search, directory.subjects, memberIds, policy?.ownerId]);
+  const picker = usePeoplePicker({
+    query: search,
+    includeGroups: true,
+    enabled: visible && manage && search.trim().length > 0,
+  });
+  const searchResults = picker.searching && search.trim() ? picker.results : [];
+  const hasAccess = (id: string) => id === policy?.ownerId || memberIds.has(id);
 
   const resolveName = useCallback(
     (id: string) => directory.byId.get(id)?.name ?? "Unknown",
@@ -371,8 +375,11 @@ export function ShareSheet({
                   {searchResults.map((s) => (
                     <TouchableOpacity
                       key={`${s.kind}:${s.id}`}
-                      style={[styles.resultRow, { borderBottomColor: T.border }]}
-                      disabled={addMember.isPending || setAccessMode.isPending}
+                      style={[
+                        styles.resultRow,
+                        { borderBottomColor: T.border, opacity: hasAccess(s.id) ? 0.5 : 1 },
+                      ]}
+                      disabled={hasAccess(s.id) || addMember.isPending || setAccessMode.isPending}
                       onPress={async () => {
                         try {
                           if (accessMode === "OWNER_ONLY")
@@ -382,6 +389,7 @@ export function ShareSheet({
                             subjectKind: s.kind,
                             role: "VIEWER",
                           });
+                          if (s.kind === "USER") picker.recordPick(s.id);
                           setSearch("");
                         } catch {
                           /* Mutation errors use the shared query error handler. */
@@ -407,13 +415,17 @@ export function ShareSheet({
                           {s.kind === "GROUP" ? `${s.memberCount ?? 0} members` : s.email}
                         </Text>
                       </View>
-                      <Text style={[styles.addLabel, { color }]}>Add</Text>
+                      <Text
+                        style={[styles.addLabel, { color: hasAccess(s.id) ? T.textDim : color }]}
+                      >
+                        {hasAccess(s.id) ? "Has access" : "Add"}
+                      </Text>
                     </TouchableOpacity>
                   ))}
-                  {search.trim().length > 0 &&
-                  searchResults.length === 0 &&
-                  !directory.isLoading ? (
-                    <Text style={[styles.noMembers, { color: T.textDim }]}>No matches</Text>
+                  {search.trim().length > 0 && searchResults.length === 0 ? (
+                    <Text style={[styles.noMembers, { color: T.textDim }]}>
+                      {picker.isLoading ? "Searching..." : "No matches"}
+                    </Text>
                   ) : null}
                 </>
               ) : null}

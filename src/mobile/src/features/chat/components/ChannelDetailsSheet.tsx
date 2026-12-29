@@ -37,6 +37,8 @@ import { BottomSheet } from "@shared/components/BottomSheet";
 import type { ThemeColors } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import type { ChatMemberSubject } from "@features/chat/useChatMutations";
+import type { DirectorySubject } from "@shared/directory/directorySerializer";
+import { usePickerRows } from "@shared/directory/usePickerRows";
 import { usePresences } from "@shared/presence/usePresence";
 import { AgentMemoryPanel } from "@features/agents/components/AgentMemoryPanel";
 import type { MemorySubject } from "@features/agents/memorySerializer";
@@ -54,13 +56,10 @@ const NOTIFICATION_LEVELS: { key: NotificationLevel; label: string }[] = [
   { key: "NONE", label: "None" },
 ];
 
-export type DirectorySubject = {
+export interface AddableAgent {
   id: string;
   name: string;
-  email?: string;
-  avatarUrl?: string;
-  kind?: "USER" | "AGENT";
-};
+}
 
 export function ChannelDetailsSheet({
   visible,
@@ -69,7 +68,7 @@ export function ChannelDetailsSheet({
   members,
   categories,
   currentUserId,
-  directory,
+  agents,
   onClose,
   onRename,
   onSetNotificationLevel,
@@ -92,7 +91,7 @@ export function ChannelDetailsSheet({
   members: SerializedMember[];
   categories: SerializedCategory[];
   currentUserId: string;
-  directory: DirectorySubject[];
+  agents: AddableAgent[];
   onClose: () => void;
   onRename: (name: string) => void;
   onSetNotificationLevel: (level: NotificationLevel) => void;
@@ -434,7 +433,7 @@ export function ChannelDetailsSheet({
       <AddMembersModal
         visible={addingMembers}
         T={T}
-        directory={directory}
+        agents={agents}
         existingIds={members.map((m) => m.subjectId)}
         onClose={() => setAddingMembers(false)}
         onAdd={(subjects) => {
@@ -486,14 +485,14 @@ function ActionRow({
 function AddMembersModal({
   visible,
   T,
-  directory,
+  agents,
   existingIds,
   onClose,
   onAdd,
 }: {
   visible: boolean;
   T: ThemeColors;
-  directory: DirectorySubject[];
+  agents: AddableAgent[];
   existingIds: string[];
   onClose: () => void;
   onAdd: (subjects: ChatMemberSubject[]) => void;
@@ -501,20 +500,32 @@ function AddMembersModal({
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const candidates = useMemo(() => {
-    const existing = new Set(existingIds);
+  const existing = useMemo(() => new Set(existingIds), [existingIds]);
+  const agentIds = useMemo(() => new Set(agents.map((agent) => agent.id)), [agents]);
+  const { rows, isLoading, notePick } = usePickerRows({
+    query: search,
+    selectedIds: useMemo(
+      () => [...selected].filter((id) => !agentIds.has(id)),
+      [selected, agentIds],
+    ),
+    enabled: visible,
+    notSuggested: existingIds,
+  });
+  const matchingAgents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const matching = directory
-      .filter((s) => !existing.has(s.id))
-      .filter(
-        (s) => !q || s.name.toLowerCase().includes(q) || (s.email ?? "").toLowerCase().includes(q),
-      );
-    // People first, then agents, so the sections read in a stable order.
-    return [
-      ...matching.filter((s) => s.kind !== "AGENT"),
-      ...matching.filter((s) => s.kind === "AGENT"),
-    ];
-  }, [directory, existingIds, search]);
+    return agents.filter(
+      (agent) => !existing.has(agent.id) && agent.name.toLowerCase().includes(q),
+    );
+  }, [agents, existing, search]);
+  // People first, then agents, so the sections read in a stable order.
+  const candidates: { id: string; name: string; person?: DirectorySubject }[] = [
+    ...[...rows.selected, ...rows.rest].map((person) => ({
+      id: person.id,
+      name: person.name,
+      person,
+    })),
+    ...matchingAgents,
+  ];
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -549,57 +560,61 @@ function AddMembersModal({
       >
         {candidates.map((s) => {
           const active = selected.has(s.id);
-          const isAgent = s.kind === "AGENT";
+          const isMember = existing.has(s.id);
           return (
             <TouchableOpacity
               key={s.id}
-              style={[styles.memberRow, { borderTopColor: T.border }]}
-              onPress={() => toggle(s.id)}
+              style={[styles.memberRow, { borderTopColor: T.border, opacity: isMember ? 0.5 : 1 }]}
+              onPress={() => {
+                if (s.person && !active) notePick(s.person);
+                toggle(s.id);
+              }}
+              disabled={isMember}
               activeOpacity={0.7}
             >
-              {isAgent ? (
+              {!s.person ? (
                 <View style={[styles.agentPickerIcon, { backgroundColor: T.accentSoft }]}>
                   <Robot size={16} color={T.accent} weight="fill" />
                 </View>
               ) : (
-                <Avatar name={s.name} avatarUrl={s.avatarUrl} size={30} />
+                <Avatar name={s.name} avatarUrl={s.person.avatarUrl} size={30} />
               )}
               <Text style={[styles.memberName, { color: T.textBright }]} numberOfLines={1}>
                 {s.name}
               </Text>
-              {isAgent ? (
+              {!s.person ? (
                 <View style={[styles.roleTag, { backgroundColor: T.accentSoft }]}>
                   <Text style={[styles.roleTagText, { color: T.accent }]}>AGENT</Text>
                 </View>
               ) : null}
-              <View
-                style={[
-                  styles.checkbox,
-                  active
-                    ? { backgroundColor: T.accent, borderColor: T.accent }
-                    : { borderColor: T.border },
-                ]}
-              >
-                {active ? <Check size={12} color="#fff" weight="bold" /> : null}
-              </View>
+              {isMember ? (
+                <Text style={[styles.roleTagText, { color: T.textDim }]}>Already added</Text>
+              ) : (
+                <View
+                  style={[
+                    styles.checkbox,
+                    active
+                      ? { backgroundColor: T.accent, borderColor: T.accent }
+                      : { borderColor: T.border },
+                  ]}
+                >
+                  {active ? <Check size={12} color="#fff" weight="bold" /> : null}
+                </View>
+              )}
             </TouchableOpacity>
           );
         })}
         {candidates.length === 0 ? (
-          <Text style={[styles.pickerEmpty, { color: T.textDim }]}>No people found</Text>
+          <Text style={[styles.pickerEmpty, { color: T.textDim }]}>
+            {isLoading ? "Loading..." : "No people found"}
+          </Text>
         ) : null}
       </ScrollView>
       <TouchableOpacity
         style={[styles.cta, { backgroundColor: selected.size > 0 ? T.accent : T.surfaceHover }]}
         disabled={selected.size === 0}
         onPress={() => {
-          const byId = new Map(directory.map((s) => [s.id, s]));
-          onAdd(
-            [...selected].map((id) => ({
-              kind: byId.get(id)?.kind === "AGENT" ? "AGENT" : "USER",
-              id,
-            })),
-          );
+          onAdd([...selected].map((id) => ({ kind: agentIds.has(id) ? "AGENT" : "USER", id })));
           setSelected(new Set());
           setSearch("");
         }}

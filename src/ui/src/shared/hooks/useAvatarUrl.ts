@@ -7,35 +7,14 @@
  *  same bytes as a 16px one. The upload's content hash is carried over so the browser still
  *  drops the old image the moment someone changes their avatar. */
 
-import { useEffect, useMemo } from "react";
-import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { fetchMembers } from "@/features/admin/store/adminThunks";
+import { useMemo } from "react";
+import { useAppSelector } from "@/app/hooks";
+import { useDirectoryMember } from "@/features/admin/hooks/useDirectory";
 import { avatarVersionFromUrl, buildAvatarUrl, type AvatarVariant } from "@/shared/utils/fileUrls";
-import type { SerializedMemberInfo } from "@/features/admin/store/adminSlice";
-
-// A page full of avatars mounts every effect in one commit, before any of them can
-// observe the pending flag, so the single-flight latch has to live at module scope.
-let directoryInFlight = false;
 
 export function useAvatarUrl(userId: string, size: AvatarVariant = "sm"): string | null {
-  const dispatch = useAppDispatch();
-  const members = useAppSelector((state) => state.admin.members) as SerializedMemberInfo[];
-  const membersFetched = useAppSelector((state) => state.admin.membersFetched);
-  const membersLoading = useAppSelector((state) => state.admin.membersLoading);
   const currentUser = useAppSelector((state) => state.auth.user);
-  const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
-
-  useEffect(() => {
-    // No org context (e.g. a pure platform operator): there is no member
-    // directory to resolve against, so stay on the initials fallback.
-    if (!userId || !organizationId || membersFetched || membersLoading || directoryInFlight) {
-      return;
-    }
-    directoryInFlight = true;
-    void dispatch(fetchMembers()).finally(() => {
-      directoryInFlight = false;
-    });
-  }, [dispatch, userId, organizationId, membersFetched, membersLoading]);
+  const member = useDirectoryMember(userId);
 
   return useMemo(() => {
     if (!userId) return null;
@@ -46,9 +25,8 @@ export function useAvatarUrl(userId: string, size: AvatarVariant = "sm"): string
         : null;
     }
 
-    const member = members.find((m) => m.userId === userId);
     if (!member?.hasAvatar) return null;
 
     return buildAvatarUrl(userId, size, avatarVersionFromUrl(member.avatarUrl));
-  }, [userId, size, members, currentUser]);
+  }, [userId, size, member, currentUser]);
 }

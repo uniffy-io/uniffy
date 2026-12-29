@@ -139,7 +139,6 @@ export function ReviewWeekScreen() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { byId } = useDirectory();
   const params = useLocalSearchParams<{ userId: string; day?: string }>();
   const userId = params.userId;
   const today = localDayKey();
@@ -154,6 +153,8 @@ export function ReviewWeekScreen() {
   const weekQuery = useMyWeek(days[0], days[6], userId);
   const sheetQuery = useTimesheet(days[0], policy?.approvalsEnabled === true, userId);
   const sheet = sheetQuery.data;
+  const sentTo = sheet?.submittedToUserId;
+  const { byId } = useDirectory(sentTo ? [userId, sentTo] : [userId]);
   const worklogs = useMemo(() => weekQuery.data?.worklogs ?? [], [weekQuery.data]);
   const served = useMemo(() => weekQuery.data?.days ?? [], [weekQuery.data]);
   const labels = useTaskLabels(worklogs.map((entry) => entry.taskId));
@@ -175,7 +176,6 @@ export function ReviewWeekScreen() {
   const pending = canReview && sheet?.status === "submitted";
   const look = sheet ? statusLook(sheet.status, sheet.locked, sheet.periodClosed) : null;
   const graceFor = sheet ? graceLeft(sheet) : null;
-  const sentTo = sheet?.submittedToUserId;
 
   const statusColor: Record<DayStatus, string> = {
     none: T.textDim,

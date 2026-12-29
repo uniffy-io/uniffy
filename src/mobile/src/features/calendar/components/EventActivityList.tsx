@@ -27,7 +27,7 @@ const ACTION_LABELS: Record<number, string> = {
 export function EventActivityList({ eventId, enabled }: { eventId: string; enabled: boolean }) {
   const T = useTheme();
   const activities = useEventActivities(eventId, enabled);
-  const { byId } = useDirectory();
+  const { byId } = useDirectory((activities.data ?? []).map((activity) => activity.actorId));
 
   if (!enabled) return null;
 

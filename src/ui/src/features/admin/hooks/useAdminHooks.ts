@@ -9,7 +9,6 @@ import {
   refreshMemberRosterQuietly,
   updateMemberRole,
   removeMember,
-  fetchGroups,
   createGroup,
   updateGroup,
   deleteGroup,
@@ -156,18 +155,8 @@ export function useOrgMembers() {
   };
 }
 
-export function useGroups() {
+export function useGroupMutations() {
   const dispatch = useAppDispatch();
-  const groups = useAppSelector((state) => state.admin.groups);
-  const loading = useAppSelector((state) => state.admin.groupsLoading);
-  const totalCount = useAppSelector((state) => state.admin.groupsTotalCount);
-
-  const refresh = useCallback(
-    (options?: { page?: number; pageSize?: number; includePrivate?: boolean }) => {
-      dispatch(fetchGroups(options || {}));
-    },
-    [dispatch],
-  );
 
   const create = useCallback(
     async (params: {
@@ -209,15 +198,7 @@ export function useGroups() {
     [dispatch],
   );
 
-  return {
-    groups,
-    loading,
-    totalCount,
-    refresh,
-    create,
-    update,
-    remove,
-  };
+  return { create, update, remove };
 }
 
 export function useGroupMembers(groupId: string) {

@@ -14,6 +14,7 @@ import {
   isMultiValued,
   NONE_GROUP_KEY,
   parseIdList,
+  personGroupIds,
 } from "@features/projects/taskGrouping";
 import type { GroupContext, GroupDimension } from "@features/projects/taskGrouping";
 
@@ -83,6 +84,29 @@ function summary(dimension: GroupDimension, tasks: SerializedTask[], opts = opti
     group.tasks.map((t) => t.id),
   ]);
 }
+
+describe("personGroupIds", () => {
+  const tasks = [
+    task("a", { assigneeIds: ["ann", "bob"], fieldValues: { reviewer: '["eve"]' } }),
+    task("b", { assigneeIds: ["ann"], ownerId: "cid" }),
+  ];
+
+  it.each<[GroupDimension, string[]]>([
+    [{ kind: "assignee" }, ["ann", "bob"]],
+    [{ kind: "creator" }, ["cid", "owner"]],
+    [{ kind: "person", fieldId: "reviewer" }, ["eve"]],
+    [{ kind: "status" }, []],
+  ])("lists exactly the people who label the groups of %o", (dimension, expected) => {
+    const asked = new Set<string>();
+    const nameOf = (id: string) => {
+      asked.add(id);
+      return id;
+    };
+    buildTaskGroups(tasks, dimension, { ...ctx, nameOf }, options);
+    expect([...asked].sort()).toEqual(expected);
+    expect(personGroupIds(tasks, dimension).sort()).toEqual(expected);
+  });
+});
 
 describe("task grouping", () => {
   it("keeps every status as a drop target, in option order", () => {

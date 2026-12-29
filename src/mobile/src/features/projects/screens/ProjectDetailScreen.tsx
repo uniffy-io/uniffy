@@ -80,11 +80,13 @@ import { TASK_TYPES } from "@features/projects/taskTypes";
 import { activeFacetCount, readFacets } from "@features/projects/viewFacets";
 import { withFilter, isDescending } from "@features/projects/viewDefinition";
 import { tasksForView, usesTaskOutline, type ViewContext } from "@features/projects/viewResults";
+import { personSortIds } from "@features/projects/viewSort";
 import {
   buildTaskGroups,
   dimensionKey,
   dimensionOf,
   isMultiValued,
+  personGroupIds,
 } from "@features/projects/taskGrouping";
 import type { DropTarget } from "@features/projects/useTaskDrag";
 import type { GroupDimension, TaskGroup } from "@features/projects/taskGrouping";
@@ -125,7 +127,6 @@ export function ProjectBoardScreen() {
   const { id, view: linkedViewId } = useLocalSearchParams<{ id: string; view?: string }>();
   const T = useTheme();
   const insets = useSafeAreaInsets();
-  const { byId: directory } = useDirectory();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -212,11 +213,22 @@ export function ProjectBoardScreen() {
   const sorted = definition.sort.length > 0;
   const displayCount = (sorted ? 1 : 0) + (layout === "table" && definition.groupBy ? 1 : 0);
 
+  const { filter, sort } = definition;
   const fields = useMemo(() => project?.fieldDefinitions ?? [], [project]);
+  const fieldsById = useMemo(() => new Map(fields.map((field) => [field.id, field])), [fields]);
+  const dimension = useMemo(
+    () => dimensionOf(definition.groupBy, fields) ?? STATUS_DIMENSION,
+    [definition.groupBy, fields],
+  );
+  const personIds = useMemo(
+    () => [...personSortIds(tasks, sort, fieldsById), ...personGroupIds(tasks, dimension)],
+    [tasks, sort, fieldsById, dimension],
+  );
+  const { byId: directory } = useDirectory(personIds);
   const viewContext = useMemo<ViewContext>(
     () => ({
       relations,
-      fieldsById: new Map(fields.map((field) => [field.id, field])),
+      fieldsById,
       sprints,
       taskTypes: TASK_TYPE_VALUES,
       nameOf: (subjectId) => directory.get(subjectId)?.name,
@@ -226,9 +238,8 @@ export function ProjectBoardScreen() {
       timeZone,
       weekStartsOn,
     }),
-    [relations, fields, sprints, directory, user?.id, today, timeZone, weekStartsOn],
+    [relations, fieldsById, sprints, directory, user?.id, today, timeZone, weekStartsOn],
   );
-  const { filter, sort } = definition;
   const viewTasks = useMemo(
     () => tasksForView(tasks, { filter, sort }, viewContext),
     [tasks, filter, sort, viewContext],
@@ -251,10 +262,6 @@ export function ProjectBoardScreen() {
     [statusColors, T.textDim],
   );
 
-  const dimension = useMemo(
-    () => dimensionOf(definition.groupBy, fields) ?? STATUS_DIMENSION,
-    [definition.groupBy, fields],
-  );
   const dimensionId = dimensionKey(dimension);
   const collapsed = useMemo(
     () => (collapsedState.dimension === dimensionId ? collapsedState.keys : []),

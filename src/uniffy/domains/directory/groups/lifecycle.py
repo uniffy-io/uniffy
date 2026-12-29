@@ -1,9 +1,11 @@
 """Group management operations."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import Uuid, any_, delete, func, literal, select
 from sqlalchemy import update as sql_update
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +26,7 @@ from uniffy.domains.directory.projection import (
 from uniffy.domains.organizations.operations import OrganizationOperations
 
 _MAX_TREE_DEPTH = 64
+_UUID_ARRAY = ARRAY(Uuid())
 
 UNSET = object()
 
@@ -369,6 +372,8 @@ class GroupOperations:
         page_size: int = 20,
         search: str | None = None,
         include_private: bool = False,
+        group_ids: Sequence[UUID] = (),
+        kind: GroupKind | None = None,
     ) -> tuple[list[tuple[Group, int]], int]:
         """List org groups with member counts; returns ``(rows, total)``.
 
@@ -400,30 +405,25 @@ class GroupOperations:
         )
         visibility = (Group.is_private == False) | own_active_membership  # noqa: E712
 
-        query = select(Group, member_count).where(Group.organization_id == organization_id)
-
+        filters = [Group.organization_id == organization_id]
         if not include_private:
-            query = query.where(visibility)
+            filters.append(visibility)
+        if kind is not None:
+            filters.append(Group.kind == kind)
+        if group_ids:
+            filters.append(Group.id == any_(literal(list(group_ids), _UUID_ARRAY)))
+        if search:
+            # Autoescaped, so a typed `%` or `_` matches itself instead of everything.
+            filters.append(
+                Group.name.icontains(search, autoescape=True)
+                | Group.description.icontains(search, autoescape=True)
+            )
 
-        # Autoescaped, so a typed `%` or `_` matches itself instead of everything.
-        matches = (
-            Group.name.icontains(search, autoescape=True)
-            | Group.description.icontains(search, autoescape=True)
-            if search
-            else None
-        )
-        if matches is not None:
-            query = query.where(matches)
+        total = (
+            await self._session.execute(select(func.count()).select_from(Group).where(*filters))
+        ).scalar() or 0
 
-        count_base = select(Group.id).where(Group.organization_id == organization_id)
-        if not include_private:
-            count_base = count_base.where(visibility)
-        if matches is not None:
-            count_base = count_base.where(matches)
-        count_query = select(func.count()).select_from(count_base.subquery())
-        total = (await self._session.execute(count_query)).scalar() or 0
-
-        query = query.order_by(Group.name)
+        query = select(Group, member_count).where(*filters).order_by(Group.name, Group.id)
         query = query.offset((page - 1) * page_size).limit(page_size)
 
         result = await self._session.execute(query)

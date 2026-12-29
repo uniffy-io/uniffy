@@ -74,6 +74,7 @@ it.each([20, 200, 500])(
         groupsFetched: true,
         groupsLoading: false,
       },
+      directoryLookup: { members: {}, groups: {}, asked: {} },
       agents: { agents: {} },
       tags: { byId: {} },
     } as unknown as RootState;

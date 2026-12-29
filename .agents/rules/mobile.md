@@ -119,7 +119,7 @@ through `SyncProjectTasks` (`taskSetSync.ts`, server side in `backend.md`). It l
 
 Concerns used across many domains do not belong to any one feature:
 
-- `shared/comments`, `shared/presence`, `shared/permissions`, `shared/directory`: cross-cutting sub-domains (api + hook + serializer + the sheet/badge component).
+- `shared/comments`, `shared/presence`, `shared/permissions`, `shared/directory`: cross-cutting sub-domains (api + hook + serializer + the sheet/badge component). `useDirectory(ids)` holds the first page of people and groups plus the ids it is given; pass every id a screen shows, or people beyond that page have no name. A list to pick from comes from `usePickerRows` or `usePeoplePicker`, which search on the server.
 - `shared/mentions`: the leaf mention primitives (`MentionTextInput`, `ReferenceChip`, `useMentionInput`) that have no feature dependencies.
 - `shared/components`, `shared/hooks`, `shared/lib`: generic primitives (`Avatar`, `DomainHeader`, `MarkdownRenderer`, `BottomNav`), generic hooks (`useTheme`), and pure utils.
 - `features/mentions`: the `@` overlay (`AtOverlay`) and reference-insertion helper. These orchestrate search, agents, and files, so they are feature-level, not shared.
