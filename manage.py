@@ -504,6 +504,10 @@ def serve():
     """Run dev processes natively on the host (infra stays in containers)."""
 
 
+# A reload ends open streams at once instead of over several seconds.
+RELOAD_ENV = {"STREAM_DRAIN_SECONDS": "0"}
+
+
 def _watch(target: str) -> list[str]:
     return [
         "uv",
@@ -520,7 +524,10 @@ def _watch(target: str) -> list[str]:
 @serve.command("backend")
 @click.option("--reload/--no-reload", default=True, show_default=True)
 def serve_backend(reload):
-    sh(_watch("backend") if reload else ["uv", "run", "python", "-m", "uniffy", "--backend"])
+    if reload:
+        sh(_watch("backend"), env=RELOAD_ENV)
+    else:
+        sh(["uv", "run", "python", "-m", "uniffy", "--backend"])
 
 
 @serve.command("worker-core")
@@ -578,7 +585,13 @@ def serve_all():
     for target in ("backend", "worker-core", "worker-egress", "worker-media"):
         log = (LOG_DIR / f"{target}.log").open("ab")
         procs.append(
-            subprocess.Popen(_watch(target), cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+            subprocess.Popen(
+                _watch(target),
+                cwd=ROOT,
+                env={**os.environ, **RELOAD_ENV},
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
         )
     try:
         sh(["pnpm", "--filter", "uniffy-ui", "dev"])

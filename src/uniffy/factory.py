@@ -104,6 +104,7 @@ from uniffy.core.realtime.ydoc_manager import YDocManager
 from uniffy.core.search import SearchIndexer, WorkspaceSearch
 from uniffy.core.search.engine import SearchEngine
 from uniffy.core.storage import ObjectStorage
+from uniffy.core.streaming.drain import stream_drain
 from uniffy.core.streaming.middleware import StreamingMethodsMiddleware
 from uniffy.core.streaming.revoke_coordinator import coordinator as stream_revoke_coordinator
 from uniffy.core.webhooks import register_webhook_provider, webhooks_router
@@ -405,7 +406,8 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"VAPID config not available: {e}")
 
-    yield
+    with stream_drain.on_stop_signals():
+        yield
 
     logger.info("Shutting down UNIFFY application...")
     try:

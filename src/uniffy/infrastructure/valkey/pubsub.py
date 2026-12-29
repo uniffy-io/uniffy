@@ -24,8 +24,9 @@ _pubsub_client: aioredis.Redis | None = None
 # runs a fresh loop, so only the running loop's lock is kept and earlier loops can be freed.
 _loop_publisher_lock: tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None = None
 
-# Set during lifespan shutdown so subscriber generators break on the next 1s poll
-# tick instead of waiting for granian's full graceful_timeout.
+# Set during lifespan shutdown so subscriber generators break on the next 1s poll tick. The server
+# gets there only after every response has ended, so client streams are ended before that, by
+# `core/streaming/drain.py`.
 _shutdown_event: asyncio.Event | None = None
 
 

@@ -15,10 +15,26 @@ Uniffy is configured through environment variables. The backend, workers, and su
 | `HOST` | `0.0.0.0` | Bind address for the HTTP server. |
 | `PORT` | `8000` | TCP port the backend listens on. |
 | `WORKERS` | `1` | Number of Granian worker processes. Use `1` for Kubernetes deployments since pods scale horizontally. Use `NUM_CPU / 2` if the backend runs on VM instances. |
+| `STREAM_DRAIN_SECONDS` | `10` | Seconds over which a backend that is told to stop ends its open live streams. The stop grace of your platform must be longer. See [Stopping a backend](#stopping-a-backend). |
 | `LOG_LEVEL` | `info` | One of `debug`, `info`, `warning`, `error`, `critical`. |
 | `LOG_FORMAT` | `console` | Use `console` for human readable output or `json` for structured logs. |
 | `ENVIRONMENT` | `development` | One of `development`, `staging`, `production`. Controls deployment sensitive safety defaults. |
 | `CORS_ORIGINS` | `*` | Comma separated list of allowed origins, or `*`. Use `*` only in development. Live editing connections from any other origin are closed with code 4403. |
+
+### Stopping a backend
+
+Every open browser tab and phone holds live streams to one of your backends. When that backend gets a `SIGTERM`, it takes no new connections and ends its streams one after another over `STREAM_DRAIN_SECONDS`. Each client reconnects to another backend within a few seconds and reloads what it shows. Nobody has to refresh.
+
+The wait exists for the backends that stay. A client that comes back reloads its lists, its counts and the open conversation. A thousand of them in the same second is a load spike, and spread over ten seconds it is not. Raise the value if your database gets busy during upgrades. The price is a slower rollout.
+
+An agent test run in the builder may use the whole wait and is cut off two seconds after it. Agent replies in chat are not affected, because they run on the egress worker.
+
+Your platform has to wait longer than that, or it kills the process before it is done. Leave about fifteen seconds on top:
+
+| Platform | Setting | Default | With the default of 10 |
+|---|---|---|---|
+| Kubernetes | `terminationGracePeriodSeconds` on the pod | 30 seconds | Fits. |
+| Docker Compose | `stop_grace_period` on the service | 10 seconds | Set it to `30s`. |
 
 ## PostgreSQL
 

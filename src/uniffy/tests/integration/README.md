@@ -23,6 +23,7 @@ the repo-root `.env` and runs migration tests before the other suites.
 | `internal/media/` | Valkey, S3 storage, FFmpeg and fixture encoders | Queue admission, video conversion, thumbnails and object range reads |
 | `internal/valkey/` | Valkey | The shared subscriber connections: who gets which event, gaps, and what ending streams leave behind |
 | `internal/workers/` | Valkey | A real egress worker process that gets a real stop signal while jobs run |
+| `internal/server/` | Nothing | A real backend process that gets a real stop signal while streams are open |
 | `access/`, `chat/`, `directory/people/` | Postgres | Content access, chat behavior and directory queries |
 
 `internal/migrations/` checks fresh installs. Other database suites run

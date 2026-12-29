@@ -1,10 +1,12 @@
-"""Expose client disconnects to long-lived streaming handlers."""
+"""Tell long-lived streaming handlers when to end."""
 
 import asyncio
 import contextlib
 import contextvars
 
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from uniffy.core.streaming.drain import stream_drain
 
 _client_disconnect: contextvars.ContextVar[asyncio.Event] = contextvars.ContextVar(
     "client_disconnect"
@@ -17,7 +19,10 @@ def get_disconnect_event() -> asyncio.Event | None:
 
 
 class StreamDisconnectMiddleware:
-    """ASGI middleware exposing client-disconnect as an Event for streaming RPCs."""
+    """ASGI middleware exposing an Event that ends a streaming RPC.
+
+    It is set when the client leaves and when this process has to stop.
+    """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -49,7 +54,8 @@ class StreamDisconnectMiddleware:
 
         watcher = asyncio.create_task(_disconnect_watcher())
         try:
-            await self.app(scope, receive, _send_proxy)
+            async with stream_drain.following(disconnect):
+                await self.app(scope, receive, _send_proxy)
         finally:
             watcher.cancel()
             with contextlib.suppress(asyncio.CancelledError):

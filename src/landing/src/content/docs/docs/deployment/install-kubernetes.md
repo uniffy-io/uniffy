@@ -277,6 +277,8 @@ spec:
 
 Look for the grace period in the manifests your chart version renders before you raise the wait. A wait longer than the grace period is worse than none, because the killed pod cannot mark the replies it cut off. [Stopping an egress worker](/docs/deployment/configure/#stopping-an-egress-worker) explains what people see.
 
+Backend pods hand their live streams over in the same way, within `STREAM_DRAIN_SECONDS`. The default of 10 fits the 30 seconds as well. If you raise it, raise the grace period of the backend Deployment with it. [Stopping a backend](/docs/deployment/configure/#stopping-a-backend) has the details.
+
 Be careful with `DB_POOL_SIZE` and `DB_MAX_OVERFLOW`. They multiply across every backend and worker pod into your Postgres connection budget. The formula and the defaults are in [System Architecture](/docs/deployment/system-architecture/); raise replicas or pool sizes with the formula open, not from memory.
 
 ## Verify

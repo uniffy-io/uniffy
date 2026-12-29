@@ -16,29 +16,24 @@ from loguru import logger
 from uniffy.cli import MFA_RESET_FLAG
 
 if TYPE_CHECKING:
+    from granian import Granian
+
     from uniffy.core.realtime.buffer import UpdateBuffer
 
 
-def _run_backend() -> None:
-    from uniffy.infrastructure.observability.bootstrap import bootstrap_multiproc_metrics
-
-    bootstrap_multiproc_metrics("backend")
-
+def backend_server(target: str) -> Granian:
+    """The HTTP server with its production settings, serving the app factory ``target`` names."""
     from granian import Granian
     from granian.constants import HTTPModes, Interfaces, Loops
     from granian.http import HTTP2Settings
     from granian.log import LogLevels
 
-    host = os.getenv("HOST", "0.0.0.0")
-    port = int(os.getenv("PORT", "8000"))
-    workers = int(os.getenv("WORKERS", "1"))
-
-    server = Granian(
-        target="uniffy.factory:create_app",
-        address=host,
-        port=port,
+    return Granian(
+        target=target,
+        address=os.getenv("HOST", "0.0.0.0"),
+        port=int(os.getenv("PORT", "8000")),
         interface=Interfaces.ASGI,
-        workers=workers,
+        workers=int(os.getenv("WORKERS", "1")),
         http=HTTPModes.auto,
         http2_settings=HTTP2Settings(
             max_concurrent_streams=128,
@@ -51,7 +46,13 @@ def _run_backend() -> None:
         loop=Loops.auto,
     )
 
-    server.serve()
+
+def _run_backend() -> None:
+    from uniffy.infrastructure.observability.bootstrap import bootstrap_multiproc_metrics
+
+    bootstrap_multiproc_metrics("backend")
+
+    backend_server("uniffy.factory:create_app").serve()
 
 
 def _run_worker_core() -> None:
