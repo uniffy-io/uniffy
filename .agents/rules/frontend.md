@@ -142,6 +142,7 @@ Copy is sentence case. No icon or intro sentence next to a page or section title
 ## Page contract
 
 - Every page calls `useDocumentTitle()` (`@/shared/hooks/useDocumentTitle`): `{Title} | Uniffy`, dynamic for content pages, bare `useDocumentTitle()` on home.
+- An id from the URL goes through `parseUuid` (`@/shared/utils/uuid`) before it is used as a store key.
 - Domain layouts respect Zen Mode (`Ctrl+\`): check `state.zenMode.isActive`, hide sidebars, use the staged height transition.
 - Route pages are lazy-loaded: `lazyImport(() => import('@/features/x/pages/XPage'), 'XPage')` wrapped in `<LazyRoute>` (Suspense + ErrorBoundary). Import the page FILE, not the feature barrel - barrel imports defeat code splitting. Global chrome (modals, search, toaster, `ProtectedRoute`) stays eagerly imported. `ErrorBoundary` (`@/components/feedback`) also wraps risky sub-trees within pages.
 

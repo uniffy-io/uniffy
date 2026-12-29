@@ -29,6 +29,9 @@ const tokenRefreshPromises = new Map<
 const operationTokens = new Map<string, string>();
 
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
+  // Messages from the page that owns this worker carry an empty origin.
+  if (event.origin && event.origin !== self.location.origin) return;
+
   const request = event.data;
 
   if (request.type === "ABORT") {

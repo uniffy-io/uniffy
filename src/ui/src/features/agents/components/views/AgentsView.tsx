@@ -32,6 +32,7 @@ import {
 import type { SerializedAgent } from "@/features/agents/store/agentsThunks";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { roleCanEdit, roleCanManage } from "@/shared/utils/contentRoles";
+import { parseUuid } from "@/shared/utils/uuid";
 import {
   selectAllAgents,
   selectAgentsLoading,
@@ -247,7 +248,8 @@ function AgentsBrowse({
 export function AgentsView({ onNewAgent }: { onNewAgent: (templateKey?: string) => void }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { subId: agentId, panel } = useParams<{ subId?: string; panel?: string }>();
+  const { subId, panel } = useParams<{ subId?: string; panel?: string }>();
+  const agentId = parseUuid(subId);
   const agentsMap = useAppSelector(selectAllAgents);
   const deletedAgentsMap = useAppSelector(selectDeletedAgents);
   const loading = useAppSelector(selectAgentsLoading);

@@ -100,6 +100,7 @@ vi.mock("expo-crypto", async () => {
     }
   }
   return {
+    randomUUID: () => webcrypto.randomUUID(),
     AESEncryptionKey: Key,
     AESSealedData: { fromCombined: (input: Uint8Array) => input },
     aesEncryptAsync: async (
