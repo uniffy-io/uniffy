@@ -45,3 +45,10 @@ package-lock.json
 gen/
 
 .env
+
+# Store credentials. The signing keys and service-account keys that EAS build
+# and submit read live here; none of them belong in the repo. The extensionless
+# patterns above already cover .p8/.p12/.jks/.mobileprovision.
+/credentials/
+credentials.json
+*service-account*.json
