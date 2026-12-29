@@ -1,0 +1,82 @@
+name: Mobile Release
+
+# Store builds are deliberately manual. The binaries are produced by EAS Build
+# on Expo's infrastructure, so this workflow only triggers and (optionally)
+# submits them; it never compiles anything itself. iOS lands in TestFlight and
+# Android in the Play closed-testing track - promotion to production stays a
+# human decision in App Store Connect and the Play Console.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - android
+          - ios
+      profile:
+        description: Build profile from eas.json
+        type: choice
+        required: true
+        default: production
+        options:
+          - production
+          - preview
+      submit:
+        description: Submit the finished build to the store
+        type: boolean
+        required: true
+        default: false
+
+concurrency:
+  group: mobile-release-${{ inputs.platform }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.22.2
+          cache: "pnpm"
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter uniffy-mobile...
+
+      - name: Install EAS CLI
+        run: npm install --global eas-cli@28.5.0
+
+      # --non-interactive needs every credential to already live on EAS: the
+      # Android keystore and iOS signing come from the credentials service, and
+      # submission needs the Google service-account key and the App Store
+      # Connect API key uploaded there too (see docs/store-builds.md).
+      - name: Build
+        if: ${{ !inputs.submit }}
+        working-directory: src/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }} --non-interactive --no-wait
+
+      - name: Build and submit
+        if: ${{ inputs.submit }}
+        working-directory: src/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas build --platform ${{ inputs.platform }} --profile ${{ inputs.profile }} --non-interactive --auto-submit

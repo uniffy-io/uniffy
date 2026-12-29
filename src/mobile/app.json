@@ -11,13 +11,13 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.uniffy.app",
       "entitlements": {
-        "com.apple.security.application-groups": ["group.com.uniffy.app"]
+        "com.apple.security.application-groups": ["group.io.uniffy.app"]
       },
       "infoPlist": {
         "UIBackgroundModes": ["audio"],
         "NSPhotoLibraryUsageDescription": "Uniffy uses your photo library so you can attach images to messages, notes, and files.",
         "ITSAppUsesNonExemptEncryption": false,
-        "RTCAppGroupIdentifier": "group.com.uniffy.app",
+        "RTCAppGroupIdentifier": "group.io.uniffy.app",
         "RTCScreenSharingExtension": "com.uniffy.app.broadcast"
       }
     },
@@ -73,11 +73,33 @@
           "backgroundColor": "#0d111e"
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      ["expo-build-properties", { "ios": { "enableSceneSupport": true } }]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "uniffy-org",
+    "extra": {
+      "eas": {
+        "projectId": "f4e122b7-d0e8-41ea-afc8-f4c94739d9e5",
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "UniffyBroadcast",
+                  "bundleIdentifier": "com.uniffy.app.broadcast",
+                  "entitlements": {
+                    "com.apple.security.application-groups": ["group.io.uniffy.app"]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

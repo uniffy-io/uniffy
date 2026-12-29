@@ -5,7 +5,7 @@ private enum Constants {
   // Must match ios.entitlements["com.apple.security.application-groups"] and
   // RTCAppGroupIdentifier in app.json; both processes resolve the socket path
   // from it.
-  static let appGroupIdentifier = "group.com.uniffy.app"
+  static let appGroupIdentifier = "group.io.uniffy.app"
   // ReplayKit delivers up to 60 frames a second; every third is plenty for a
   // shared screen and keeps the extension well under its memory cap.
   static let frameDivisor = 3
