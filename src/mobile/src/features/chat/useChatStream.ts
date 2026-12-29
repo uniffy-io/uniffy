@@ -5,6 +5,7 @@ import {
   clearPendingSends,
   pendingSendOrganizations,
 } from "@features/chat/pendingSends";
+import { applyMessageUpdate } from "@features/chat/messageUpdates";
 import { deliverSend } from "@features/chat/sendDelivery";
 import { localSend, mergeSendRows } from "@features/chat/sendState";
 import {
@@ -460,6 +461,7 @@ function applyChannelEvent(orgId: string, queryClient: QueryClient, ce: ChatEven
         : msgKey;
       queryClient.setQueryData<SerializedMessage[]>(targetKey, (old) => {
         if (!old) return old;
+        if (ce.eventType === ChatEventType.MESSAGE_UPDATED) return applyMessageUpdate(old, plain);
         const withoutSelf = old.filter(
           (m) =>
             m.id !== plain.id &&

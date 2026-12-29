@@ -52,6 +52,7 @@ _LOCK_TTL_SECONDS = RUN_AGENT_SESSION_JOB_TIMEOUT_SECONDS + 30
 _LOCK_KEY_TEMPLATE = "agent_run_lock:{run_id}"
 _DELETE_DEFER_SECONDS = 60
 _ERROR_TRUNCATE_LIMIT = 500
+_RUN_INTERRUPTED = "The response was interrupted. Please try again."
 
 
 async def _acquire_lock(run_id: UUID) -> str | None:
@@ -100,6 +101,32 @@ def _files_from_payload(
         )
         for item in payload
     ]
+
+
+async def _publish_failure(
+    publisher: RunStreamPublisher,
+    run_id: UUID,
+    user_id: UUID,
+    organization_id: UUID,
+    session_id: UUID,
+    error: str,
+) -> None:
+    try:
+        await publisher.publish(StreamEvent(type=EventType.ERROR, error=error))
+    except Exception:
+        logger.exception(f"run_agent_session: failed to publish error event for run={run_id}")
+    try:
+        await set_run_state(
+            run_id=run_id,
+            user_id=user_id,
+            organization_id=organization_id,
+            session_id=session_id,
+            status="error",
+            last_seq=publisher.last_seq,
+            error=error,
+        )
+    except Exception:
+        logger.exception(f"run_agent_session: failed to write error state for run={run_id}")
 
 
 async def run_agent_session(
@@ -256,25 +283,15 @@ async def run_agent_session(
             return {"status": "cancelled", "run_id": run_id}
         return {"status": "success", "run_id": run_id}
 
+    except asyncio.CancelledError:
+        # The worker shut down or the job ran out of time. Whoever watches would wait for the rest
+        # until the deadline, so the run says that it ended.
+        logger.warning("run_agent_session was interrupted for run={}", run_id)
+        await _publish_failure(publisher, rid, uid, oid, sid, _RUN_INTERRUPTED)
+        raise
     except Exception as exc:
-        error_text = str(exc)[:_ERROR_TRUNCATE_LIMIT]
         logger.exception(f"run_agent_session failed for run={run_id}: {exc}")
-        try:
-            await publisher.publish(StreamEvent(type=EventType.ERROR, error=error_text))
-        except Exception:
-            logger.exception(f"run_agent_session: failed to publish error event for run={run_id}")
-        try:
-            await set_run_state(
-                run_id=rid,
-                user_id=uid,
-                organization_id=oid,
-                session_id=sid,
-                status="error",
-                last_seq=publisher.last_seq,
-                error=error_text,
-            )
-        except Exception:
-            logger.exception(f"run_agent_session: failed to write error state for run={run_id}")
+        await _publish_failure(publisher, rid, uid, oid, sid, str(exc)[:_ERROR_TRUNCATE_LIMIT])
         raise
     finally:
         try:

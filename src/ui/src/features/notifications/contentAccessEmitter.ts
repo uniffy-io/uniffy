@@ -40,3 +40,13 @@ export function onContentAccessChanged(listener: Listener): () => void {
 export function emitContentAccessChanged(change: ContentAccessChange): void {
   listeners.forEach((listener) => listener(change));
 }
+
+/**
+ * Access may have moved for any file, folder or project, so the change names none. Calendars
+ * reload on the empty hint of `emitContentChanged`, notes and agents in their stores.
+ */
+export function emitContentAccessUnknown(): void {
+  for (const contentType of [ContentType.FILE, ContentType.PROJECT]) {
+    emitContentAccessChanged({ contentType, contentId: "", action: "access_mode_changed" });
+  }
+}

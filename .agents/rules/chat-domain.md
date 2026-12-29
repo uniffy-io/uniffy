@@ -25,7 +25,7 @@ Chat uses **channel membership**, not `access_mode`. `ChatAccessChecker` (`domai
 - Channel-scoped event types MUST be listed in `_CHANNEL_EVENT_TYPES` (`domains/chat/streaming/handlers.py`) or subscribers silently never receive them. Adding a new event type without updating that set is the known failure mode (it broke CALL_* events once).
 - `CALL_*` events ride the chat user-stream; the calls rule (`calls-domain.md`) owns their semantics.
 - A stream serves the organization its request names. `chat:user:{user_id}` carries the user's events from every organization, so `ChannelOrganizationFilter` (`domains/chat/streaming/scope.py`) passes only events of that organization's channels.
-- A stream reconnect must be able to resync any state the events carry (snapshot RPC), because events during the gap are lost.
+- A stream reconnect must be able to resync any state the events carry (snapshot RPC), because events during the gap are lost. `READY` marks the start of a stream and also the end of every gap in the middle of one, so clients resync on each `READY`, not only on a reconnect. The notification stream follows the same contract; a new event type there needs a reload in `streamRecovery.ts` (web) and `notificationEvents.ts` (mobile).
 
 ## Performance discipline (chat-specific)
 
@@ -41,6 +41,7 @@ Chat uses **channel membership**, not `access_mode`. `ChatAccessChecker` (`domai
 
 ## Frontend
 
+- A web stream reader calls `watchStream` (`@/shared/utils/streamWatchdog`), because a connection can die without an error.
 - `ChatStreamProvider` owns the user-stream connection; indicator/roster state resyncs from snapshot RPCs on reconnect.
 - Chat messages store Markdown with `[[[label|urn]]]` mentions like all user-editable text; chip behavior is owned by `mentions.md`.
 

@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import Date, exists, false, literal, or_, select
+from sqlalchemy import Date, exists, false, literal, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,8 @@ from uniffy.core.types import ContentType, NotificationType
 logger = logger.bind(component="projects.jobs.reminders")
 
 REMINDER_BATCH_SIZE = 500
+# Overdue reminders thin out and then stop, so abandoned work does not send mail forever.
+OVERDUE_REMINDER_DAYS = (1, 3, 7, 14, 21, 28)
 
 
 @dataclass(slots=True)
@@ -30,8 +32,6 @@ class ReminderBatch:
 async def stage_due_task_reminders(session: AsyncSession, now: datetime) -> ReminderBatch:
     """Claim up to one batch of tasks for today and stage their notices; the caller commits."""
     today = now.date()
-    today_key = today.isoformat()
-    tomorrow_key = (today + timedelta(days=1)).isoformat()
     due = Task.due_date
     candidates = (
         select(Task.id, Task.organization_id, literal(today, Date))
@@ -40,8 +40,7 @@ async def stage_due_task_reminders(session: AsyncSession, now: datetime) -> Remi
             Task.completed_at.is_(None),
             Task.is_deleted == false(),
             due.is_not(None),
-            due <= tomorrow_key,
-            or_(due < today_key, due.in_((today_key, tomorrow_key))),
+            due.in_(_reminding_due_dates(today)),
             Task.assignee_ids[0].is_not(None),
             ~exists().where(TaskReminder.task_id == Task.id, TaskReminder.reminded_on >= today),
         )
@@ -92,6 +91,13 @@ async def stage_due_task_reminders(session: AsyncSession, now: datetime) -> Remi
             )
     batch.event_ids = list(staged)
     return batch
+
+
+def _reminding_due_dates(today: date) -> list[str]:
+    """Exact due dates, so a run never reads the overdue work that no longer reminds."""
+    upcoming = (today + timedelta(days=1), today)
+    overdue = (today - timedelta(days=days) for days in OVERDUE_REMINDER_DAYS)
+    return [day.isoformat() for day in (*upcoming, *overdue)]
 
 
 def _reminder_kind(due_date: str, today: date) -> tuple[NotificationType, str]:

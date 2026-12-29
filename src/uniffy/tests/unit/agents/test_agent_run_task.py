@@ -366,6 +366,42 @@ class TestRunAgentSession:
         assert last_state["error"] == "driver blew up"
         assert valkey.enqueued == [], "no cleanup scheduled on failure"
 
+    async def test_a_cancelled_run_tells_whoever_watches_and_stays_cancelled(
+        self, monkeypatch
+    ) -> None:
+        ops_client = _install_ops_client(monkeypatch)
+        _install_session_stub(monkeypatch)
+        publisher = _install_publisher_stub(monkeypatch)
+        states = _install_state_stub(monkeypatch)
+        started = asyncio.Event()
+
+        async def endless():
+            yield StreamEvent(type=EventType.TEXT_BLOCK_DELTA, delta="partial", sequence=1)
+            started.set()
+            await asyncio.Event().wait()
+
+        runtime = SimpleNamespace(stream_send_message=lambda **_: endless())
+        monkeypatch.setattr(agent_run_mod, "RuntimeOperations", lambda *_: runtime)
+
+        job = asyncio.create_task(
+            agent_run_mod.run_agent_session(
+                ctx=_worker_ctx(), content="hi", files=None, user_timezone=None, **_ids()
+            )
+        )
+        await started.wait()
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+
+        assert [event.type for event in publisher.events] == [
+            EventType.TEXT_BLOCK_DELTA,
+            EventType.ERROR,
+        ]
+        assert "interrupted" in publisher.events[-1].error
+        assert states[-1]["status"] == "error"
+        assert publisher.closed is True
+        assert ops_client.delete_calls, "lock must be released"
+
     async def test_invalid_uuid_returns_error_without_lock(self, monkeypatch) -> None:
         ops_client = _install_ops_client(monkeypatch)
         runtime_ops = _install_runtime_stub(monkeypatch, events=[_make_done_event()])

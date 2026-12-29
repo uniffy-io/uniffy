@@ -1,74 +1,42 @@
 import { useEffect, useMemo } from "react";
-import { createSelector } from "@reduxjs/toolkit";
-import type { RootState } from "@/app/store";
-import { useAppSelector, useAppDispatch } from "@/app/hooks";
-import { fetchMembers, fetchGroups } from "@/features/admin/store/adminThunks";
-import type { SerializedMemberInfo, SerializedGroupInfo } from "@/features/admin/store/adminSlice";
+import { useAppSelector } from "@/app/hooks";
+import { useGroupsPage, useMembersPage } from "@/features/admin/hooks/useDirectory";
+import { selectGroupsById, selectMembersById } from "@/features/admin/store/directoryLookupSlice";
+import { requestDirectoryIds } from "@/features/admin/store/directoryLookupThunks";
 import { SUBJECT_TYPE, type Subject } from "@/components/subject/types";
-import { subjectKindFromGroupKind } from "@/components/subject/utils";
-
-// A page can mount dozens of resolvers in one commit; their effects all see
-// pre-dispatch flags, so without a module-level latch each one fires its own
-// directory fetch.
-let membersRequestInFlight = false;
-let groupsRequestInFlight = false;
+import { groupToSubject, memberToSubject } from "@/components/subject/utils";
 
 const NO_SUBJECTS: Subject[] = [];
 
-// Every avatar on a page runs this hook, so the directory maps are built once and shared.
-const selectMembersById = createSelector(
-  [(state: RootState) => state.admin.members as SerializedMemberInfo[]],
-  (members) => new Map(members.map((member) => [member.userId, member])),
-);
-
-const selectGroupsById = createSelector(
-  [(state: RootState) => state.admin.groups as SerializedGroupInfo[]],
-  (groups) => new Map(groups.map((group) => [group.id, group])),
-);
-
-/** Resolves IDs against admin.members/groups/agents; unresolved IDs get a truncated-ID fallback Subject. */
+/** Resolves ids of people, groups and agents; an id nobody knows gets a truncated-id fallback Subject. */
 export function useSubjectResolver(
   ids: string[],
   knownSubjects: Subject[] = NO_SUBJECTS,
-): {
-  subjects: Subject[];
-  loading: boolean;
-} {
-  const dispatch = useAppDispatch();
+): { subjects: Subject[] } {
   const currentUser = useAppSelector((state) => state.auth.user);
-  const organizationId = useAppSelector((state) => state.auth.currentOrganizationId);
   const membersById = useAppSelector(selectMembersById);
-  const membersLoading = useAppSelector((state) => state.admin.membersLoading);
-  const membersFetched = useAppSelector((state) => state.admin.membersFetched);
   // Agents share the id space with users and appear wherever they act
   // (thread participants, channel rosters). Read-only: whichever surface owns
   // the agent list fetches it, so an id nobody loaded stays on the fallback.
   const agents = useAppSelector((state) => state.agents.agents);
   const groupsById = useAppSelector(selectGroupsById);
-  const groupsLoading = useAppSelector((state) => state.admin.groupsLoading);
-  const groupsFetched = useAppSelector((state) => state.admin.groupsFetched);
+  const membersReady = useMembersPage();
+  const groupsReady = useGroupsPage();
+  const ready = membersReady && groupsReady;
 
   useEffect(() => {
-    // No org context (pure platform operator): there is no directory to
-    // resolve against, so IDs stay on the fallback Subject.
-    if (!organizationId || membersFetched || membersLoading || membersRequestInFlight) {
-      return;
-    }
-    membersRequestInFlight = true;
-    void dispatch(fetchMembers()).finally(() => {
-      membersRequestInFlight = false;
-    });
-  }, [dispatch, organizationId, membersFetched, membersLoading]);
-
-  useEffect(() => {
-    if (!organizationId || groupsFetched || groupsLoading || groupsRequestInFlight) {
-      return;
-    }
-    groupsRequestInFlight = true;
-    void dispatch(fetchGroups({})).finally(() => {
-      groupsRequestInFlight = false;
-    });
-  }, [dispatch, organizationId, groupsFetched, groupsLoading]);
+    if (!ready) return;
+    const known = new Set(knownSubjects.map((subject) => subject.id));
+    const missing = (ids ?? []).filter(
+      (id) =>
+        id !== currentUser?.id &&
+        !known.has(id) &&
+        !membersById.has(id) &&
+        !groupsById.has(id) &&
+        !agents[id],
+    );
+    if (missing.length > 0) requestDirectoryIds(missing);
+  }, [ready, ids, knownSubjects, currentUser?.id, membersById, groupsById, agents]);
 
   const subjects = useMemo(() => {
     const known = new Map(knownSubjects.map((subject) => [subject.id, subject]));
@@ -85,15 +53,7 @@ export function useSubjectResolver(
         };
       }
       const member = membersById.get(id);
-      if (member) {
-        return {
-          id: member.userId,
-          type: SUBJECT_TYPE.USER,
-          name: member.displayName,
-          email: member.email,
-          avatarUrl: member.avatarUrl || undefined,
-        };
-      }
+      if (member) return memberToSubject(member);
       const agent = agents[id];
       if (agent) {
         return {
@@ -105,16 +65,7 @@ export function useSubjectResolver(
         };
       }
       const group = groupsById.get(id);
-      if (group) {
-        return {
-          id: group.id,
-          type: SUBJECT_TYPE.GROUP,
-          name: group.name,
-          memberCount: group.memberCount,
-          kind: subjectKindFromGroupKind(group.kind),
-          isPrivate: group.isPrivate || undefined,
-        };
-      }
+      if (group) return groupToSubject(group);
       return {
         id,
         type: SUBJECT_TYPE.USER,
@@ -123,5 +74,5 @@ export function useSubjectResolver(
     });
   }, [ids, knownSubjects, currentUser, membersById, groupsById, agents]);
 
-  return { subjects, loading: membersLoading || groupsLoading };
+  return { subjects };
 }

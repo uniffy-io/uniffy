@@ -17,11 +17,14 @@ from uniffy.core.models.chat.read_cursor import ChatReadCursor, ChatThreadReadCu
 from uniffy.core.types import generate_id
 from uniffy.domains.chat.reads.cursors import (
     CURSOR_KEY,
+    CURSOR_TTL,
+    DIRTY_THREAD_CURSORS,
     EPOCH,
+    THREAD_CURSOR_KEY,
     ChannelCursor,
     cache_cursor,
     upsert_cursors,
-    warm_cursor,
+    warm_cursors,
 )
 from uniffy.domains.directory.membership import user_team_ids
 from uniffy.infrastructure.valkey.ops import get_ops_client, ops_call
@@ -29,12 +32,6 @@ from uniffy.infrastructure.valkey.ops import get_ops_client, ops_call
 _EPOCH = EPOCH
 
 logger = logger.bind(component="chat.reads")
-
-_THREAD_READ_KEY = "chat:thread_read:{user_id}:{root_message_id}"
-_DIRTY_THREAD_SET = "chat:dirty_thread_cursors"
-
-# 7 days; refreshed on every write.
-_READ_CURSOR_TTL = 7 * 24 * 3600
 
 
 def _get_valkey_client() -> Redis | None:
@@ -146,14 +143,14 @@ class ChatReadStateOperations:
         root_message_id: UUID,
     ) -> None:
         now = datetime.now(UTC)
-        key = _THREAD_READ_KEY.format(user_id=user_id, root_message_id=root_message_id)
+        key = THREAD_CURSOR_KEY.format(user_id=user_id, root_message_id=root_message_id)
 
         client = _get_valkey_client()
         if client is not None:
             try:
-                await client.set(key, now.isoformat(), ex=_READ_CURSOR_TTL)
+                await client.set(key, now.isoformat(), ex=CURSOR_TTL)
                 await client.sadd(
-                    _DIRTY_THREAD_SET,
+                    DIRTY_THREAD_CURSORS,
                     f"{user_id}:{root_message_id}",
                 )
                 return
@@ -204,17 +201,19 @@ class ChatReadStateOperations:
                     ChatReadCursor.channel_id.in_(missing),
                 )
             )
-            for cid, message_id, read_at, revision in result.all():
-                # asyncpg decodes PostgreSQL negative infinity as a naive datetime.min.
-                cursor = ChannelCursor(
+            # asyncpg decodes PostgreSQL negative infinity as a naive datetime.min.
+            persisted = {
+                cid: ChannelCursor(
                     revision, message_id, read_at.replace(tzinfo=UTC) if read_at else _EPOCH
                 )
-                cursors[cid] = cursor
-                if client is not None:
-                    try:
-                        await warm_cursor(client, user_id, cid, cursor)
-                    except Exception:
-                        logger.opt(exception=True).warning("Cursor cache warm failed")
+                for cid, message_id, read_at, revision in result.all()
+            }
+            cursors |= persisted
+            if client is not None:
+                try:
+                    await warm_cursors(client, user_id, persisted)
+                except Exception:
+                    logger.opt(exception=True).warning("Cursor cache warm failed")
         for cid in channel_ids:
             fallback = self._fallback_cursors.get((user_id, cid))
             if fallback is not None and (
@@ -424,7 +423,7 @@ class ChatReadStateOperations:
         client = _get_valkey_client()
         if client is not None:
             keys = [
-                _THREAD_READ_KEY.format(user_id=user_id, root_message_id=rid)
+                THREAD_CURSOR_KEY.format(user_id=user_id, root_message_id=rid)
                 for rid in root_message_ids
             ]
             try:
@@ -458,8 +457,8 @@ class ChatReadStateOperations:
 
                 if client is not None:
                     try:
-                        key = _THREAD_READ_KEY.format(user_id=user_id, root_message_id=row[0])
-                        await client.set(key, row[1].isoformat(), ex=_READ_CURSOR_TTL)
+                        key = THREAD_CURSOR_KEY.format(user_id=user_id, root_message_id=row[0])
+                        await client.set(key, row[1].isoformat(), ex=CURSOR_TTL)
                     except Exception:
                         pass
 

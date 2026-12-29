@@ -27,6 +27,11 @@ export function getMentionState(urn: string): MentionLiveState | null {
   return mentionStates.get(urn) ?? null;
 }
 
+/** Every reference with a resolved state, on screen or not. */
+export function mentionedUrns(): string[] {
+  return [...mentionStates.keys()];
+}
+
 export function setMentionState(urn: string, state: MentionLiveState): void {
   mentionStates.set(urn, state);
 }

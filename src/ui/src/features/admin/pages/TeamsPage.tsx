@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, TreeStructure } from "@phosphor-icons/react";
 import { GroupKind } from "@uniffy/proto/common/v1/common_pb";
 import { SettingGroupSkeleton, EmptyCard } from "@/components/ui/settings";
 import { PageHeader, PageContainer } from "@/components/ui/page";
+import { Notice } from "@/components/ui/notice";
 import { Button } from "@/components/ui/button";
 import { useDocumentTitle } from "@/shared/hooks/useDocumentTitle";
-import { useGroups } from "@/features/admin/hooks/useAdminHooks";
+import { useGroupMutations } from "@/features/admin/hooks/useAdminHooks";
+import { useTeams } from "@/features/admin/hooks/useGroupLists";
 import type { SerializedGroupInfo } from "@/features/admin/store/adminSlice";
 import { GroupDirectoryCard } from "@/features/admin/components/groups/GroupDirectoryCard";
 import { GroupMembersModal } from "@/features/admin/components/groups/GroupMembersModal";
@@ -18,16 +20,12 @@ import { flattenTeamTree } from "@/features/admin/components/groups/teamTree";
 export function TeamsPage() {
   useDocumentTitle("Teams");
 
-  const { groups, loading, refresh, create, update, remove } = useGroups();
+  const { rows: teams, loaded, failed, refresh } = useTeams();
+  const { create, update, remove } = useGroupMutations();
   const [editingTeam, setEditingTeam] = useState<SerializedGroupInfo | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [viewingMembersTeam, setViewingMembersTeam] = useState<SerializedGroupInfo | null>(null);
 
-  useEffect(() => {
-    refresh({ includePrivate: true });
-  }, [refresh]);
-
-  const teams = useMemo(() => groups.filter((group) => group.kind === GroupKind.TEAM), [groups]);
   const namesById = useMemo(() => new Map(teams.map((team) => [team.id, team.name])), [teams]);
   const rows = useMemo(() => flattenTeamTree(teams), [teams]);
 
@@ -39,12 +37,19 @@ export function TeamsPage() {
       leadUserId: values.leadUserId,
       parentGroupId: values.parentGroupId,
     });
+    refresh();
   };
 
   const handleUpdate = async (values: TeamFormValues) => {
     if (editingTeam) {
       await update(editingTeam.id, values);
     }
+  };
+
+  const handleDelete = async (teamId: string) => {
+    await remove(teamId);
+    // Its child teams have no parent now.
+    refresh();
   };
 
   return (
@@ -56,8 +61,21 @@ export function TeamsPage() {
         </Button>
       </PageHeader>
 
-      {loading ? (
-        <SettingGroupSkeleton rows={4} />
+      {failed && (
+        <Notice
+          tone="danger"
+          action={
+            <Button size="sm" variant="outline" onClick={refresh}>
+              Retry
+            </Button>
+          }
+        >
+          Could not load the teams.
+        </Notice>
+      )}
+
+      {!loaded ? (
+        !failed && <SettingGroupSkeleton rows={4} />
       ) : teams.length === 0 ? (
         <EmptyCard
           icon={<TreeStructure size={40} weight="duotone" />}
@@ -78,7 +96,7 @@ export function TeamsPage() {
                 group={team}
                 parentName={team.parentGroupId ? namesById.get(team.parentGroupId) : undefined}
                 onEdit={setEditingTeam}
-                onDelete={remove}
+                onDelete={handleDelete}
                 onViewMembers={setViewingMembersTeam}
               />
             </div>

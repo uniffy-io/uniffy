@@ -328,6 +328,28 @@ function keysOf(task: SerializedTask, dimension: GroupDimension, ctx: GroupConte
   }
 }
 
+function personReader(dimension: GroupDimension): ((task: SerializedTask) => string[]) | null {
+  switch (dimension.kind) {
+    case "assignee":
+      return (task) => task.assigneeIds;
+    case "creator":
+      return (task) => [task.ownerId];
+    case "person":
+      return (task) => parseIdList(task.fieldValues[dimension.fieldId]);
+    default:
+      return null;
+  }
+}
+
+/** Everyone whose name labels a group. */
+export function personGroupIds(
+  tasks: readonly SerializedTask[],
+  dimension: GroupDimension,
+): string[] {
+  const read = personReader(dimension);
+  return read ? [...new Set(tasks.flatMap(read))] : [];
+}
+
 const NONE_LABELS: Partial<Record<GroupDimension["kind"], string>> = {
   assignee: "Unassigned",
   tags: "Untagged",

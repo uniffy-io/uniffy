@@ -64,22 +64,33 @@ export function TaskFilterSheet({
   accentColor?: string;
 }) {
   const T = useTheme();
-  const { byId } = useDirectory();
   const { user } = useAuth();
   const accent = accentColor || T.accent;
   const { facets, advancedCount } = useMemo(() => readFacets(filter), [filter]);
 
-  const people = useMemo(() => {
+  const personIds = useMemo(() => {
     const assignees = new Set<string>();
     const creators = new Set<string>();
     for (const task of tasks) {
       for (const id of task.assigneeIds) if (id !== user?.id) assignees.add(id);
       if (task.ownerId && task.ownerId !== user?.id) creators.add(task.ownerId);
     }
+    return { assignees: [...assignees], creators: [...creators] };
+  }, [tasks, user?.id]);
+  // The sheet stays mounted while closed, and names nobody sees are not worth a request.
+  const shownIds = useMemo(
+    () => (visible ? [...personIds.assignees, ...personIds.creators] : []),
+    [visible, personIds],
+  );
+  const { byId } = useDirectory(shownIds);
+  const people = useMemo(() => {
     const byName = (a: string, b: string) =>
       (byId.get(a)?.name ?? "").localeCompare(byId.get(b)?.name ?? "");
-    return { assignees: [...assignees].sort(byName), creators: [...creators].sort(byName) };
-  }, [tasks, user?.id, byId]);
+    return {
+      assignees: [...personIds.assignees].sort(byName),
+      creators: [...personIds.creators].sort(byName),
+    };
+  }, [personIds, byId]);
 
   const tags = useMemo(() => {
     const byTagId = new Map<string, SerializedTaskTag>();

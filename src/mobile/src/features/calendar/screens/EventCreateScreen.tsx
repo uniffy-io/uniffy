@@ -178,7 +178,7 @@ export function CreateEventScreen() {
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
 
-  const { byId: subjectsById } = useDirectory();
+  const { byId: subjectsById } = useDirectory(attendeeIds);
   const tagsQuery = useTags("");
   const roomsQuery = useRooms();
   const templatesQuery = useEventTemplates();

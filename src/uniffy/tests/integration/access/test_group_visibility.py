@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from uniffy.core.errors import PermissionDeniedError, ValidationError
-from uniffy.core.models.login.group import Group
+from uniffy.core.models.login.group import Group, GroupKind
 from uniffy.domains.directory.groups.naming import ensure_name_available
 from uniffy.domains.directory.groups.lifecycle import GroupOperations
 
@@ -61,6 +61,22 @@ class TestPrivateGroupVisibility:
             access.org_id, access.peer_id, page_size=100
         )
         assert total == len(rows)
+
+    async def test_a_kind_filter_counts_and_lists_only_that_kind(self, session, access) -> None:
+        for kind, listed, left_out in (
+            (GroupKind.TEAM, access.team_id, access.access_group_id),
+            (GroupKind.ACCESS, access.access_group_id, access.team_id),
+        ):
+            rows, total = await GroupOperations(session).list_in_organization(
+                access.org_id, access.member_id, page_size=100, kind=kind
+            )
+            ids = {group.id for group, _count in rows}
+            assert listed in ids and left_out not in ids
+            assert total == len(rows)
+
+    async def test_a_kind_filter_does_not_reveal_a_private_group(self, session, access) -> None:
+        listed = await _listed(session, access, access.peer_id, kind=GroupKind.ACCESS)
+        assert access.private_group_id not in listed
 
 
 class TestNameNamespace:

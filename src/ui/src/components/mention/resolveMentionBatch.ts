@@ -9,10 +9,14 @@ import { resolveUrnChunks } from "@/features/search/utils/urnResolutionChunks";
 
 const BATCH_SIZE = 100;
 
-/** Every requested reference must leave its loading state, even if the server omits it. */
+/**
+ * Every requested reference must leave its loading state, even if the server omits it.
+ * `onFailed` hears which ones are unavailable only because the lookup itself failed.
+ */
 export async function resolveMentionBatch(
   organizationId: string,
   urns: string[],
+  onFailed?: (urns: string[]) => void,
 ): Promise<Record<string, UrnMetadata>> {
   const uniqueUrns = [...new Set(urns)];
   const chunks: string[][] = [];
@@ -30,6 +34,7 @@ export async function resolveMentionBatch(
         metadata = response.resolved;
       } catch {
         // A failed lookup says nothing about existence or access.
+        onFailed?.(chunk);
       }
       return Object.fromEntries(
         chunk.map((urn) => [

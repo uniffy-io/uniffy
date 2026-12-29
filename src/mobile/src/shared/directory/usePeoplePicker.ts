@@ -4,13 +4,20 @@ import type { Collaborator } from "@uniffy/proto/people/v1/people_pb";
 import { isCurrentSession, sessionGeneration } from "@core/auth/sessionScope";
 import { useAuth } from "@core/providers/AuthContext";
 import { directoryApi } from "@shared/directory/directoryApi";
-import type { DirectorySubject } from "@shared/directory/useDirectory";
+import {
+  groupSubject,
+  memberSubject,
+  type DirectorySubject,
+} from "@shared/directory/directorySerializer";
 import { useDebouncedValue } from "@shared/hooks/useDebouncedValue";
 
 const PAGE_SIZE = 20;
 const PICK_FLUSH_MS = 2_000;
 // The server's cap on one RecordPeoplePicks call.
 const MAX_PICKS_PER_CALL = 20;
+// The server's cap on the people one ListCollaborators call leaves out.
+const MAX_EXCLUDED = 100;
+const NOBODY: readonly string[] = [];
 // Suggestions refetch on each open, but not again for a quick clear of the search field.
 const SUGGESTIONS_STALE_MS = 5_000;
 
@@ -44,19 +51,7 @@ function queuePick(organizationId: string, userId: string): void {
 }
 
 function toSubjects(collaborators: Collaborator[]): DirectorySubject[] {
-  return collaborators.flatMap((c) =>
-    c.member
-      ? [
-          {
-            id: c.member.userId,
-            kind: "USER" as const,
-            name: c.member.displayName || c.member.email,
-            email: c.member.email,
-            avatarUrl: c.member.avatarUrl || undefined,
-          },
-        ]
-      : [],
-  );
+  return collaborators.flatMap(({ member }) => (member ? [memberSubject(member)] : []));
 }
 
 /** People for a picker: the caller's ranked colleagues before typing, a server search after. */
@@ -64,23 +59,29 @@ export function usePeoplePicker({
   query,
   includeGroups,
   enabled,
+  notSuggested = NOBODY,
 }: {
   query: string;
   includeGroups: boolean;
   enabled: boolean;
+  /** Left out of the suggestions only: a search that hides a match looks like nobody was found. */
+  notSuggested?: readonly string[];
 }) {
   const { organizationId, user, isAuthenticated } = useAuth();
   const term = useDebouncedValue(query.trim(), 250);
   const ready = enabled && isAuthenticated && !!organizationId && !!user;
 
+  const excludeUserIds = [...notSuggested].sort().slice(0, MAX_EXCLUDED);
+
   const suggestions = useQuery({
-    queryKey: ["people-suggestions", organizationId, user?.id],
+    queryKey: ["people-suggestions", organizationId, user?.id, excludeUserIds],
     enabled: ready && !term,
     staleTime: SUGGESTIONS_STALE_MS,
     queryFn: async () => {
       const res = await directoryApi.listCollaborators({
         organizationId: organizationId!,
         limit: PAGE_SIZE,
+        excludeUserIds,
       });
       return toSubjects(res.collaborators);
     },
@@ -105,15 +106,7 @@ export function usePeoplePicker({
             })
           : null,
       ]);
-      return [
-        ...toSubjects(people.collaborators),
-        ...(groups?.groups ?? []).map((g) => ({
-          id: g.id,
-          kind: "GROUP" as const,
-          name: g.name,
-          memberCount: g.memberCount,
-        })),
-      ];
+      return [...toSubjects(people.collaborators), ...(groups?.groups ?? []).map(groupSubject)];
     },
   });
 

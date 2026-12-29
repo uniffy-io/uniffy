@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
@@ -39,10 +40,17 @@ logger = logger.bind(component="agents.runtime.publishers")
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from uniffy.domains.agents.runtime.writers import MessageWriter
+
 
 APPROVAL_TTL_SECONDS = 24 * 60 * 60
 DEFAULT_TOKEN_FLUSH_MS = int(os.getenv("RUN_STREAM_TOKEN_FLUSH_MS", "30"))
 DEFAULT_TOKEN_BUFFER_CAP = 32
+
+# Metadata keys on the trigger message. The first says a person ended the reply, the second that
+# the server did.
+RUN_STOPPED_KEY = "agent_run_stopped"
+RUN_INTERRUPTED_KEY = "agent_run_interrupted"
 
 
 class RuntimeStreamPublisher(Protocol):
@@ -77,6 +85,7 @@ class ChatStreamPublisher:
         self._trigger_message_id = trigger_message_id
         self._thread_root_id = thread_root_id
         self._announced_placeholders: set[UUID] = set()
+        self._unsettled_text: defaultdict[UUID, list[str]] = defaultdict(list)
 
     async def publish(self, event: StreamEvent) -> None:
         """Chat reconstructs activity from deltas and replaces text from stored rows."""
@@ -165,6 +174,7 @@ class ChatStreamPublisher:
     async def _publish_settled_message(
         self, message_id: UUID, *, skill_invocation: dict[str, str] | None = None
     ) -> None:
+        self._unsettled_text.pop(message_id, None)
         announced = message_id in self._announced_placeholders
         if announced:
             await publish_channel_event_to_members(
@@ -192,6 +202,7 @@ class ChatStreamPublisher:
     async def _publish_text_delta(self, event: StreamEvent) -> None:
         if event.message_id is None or not event.delta:
             return
+        self._unsettled_text[event.message_id].append(event.delta)
         await publish_channel_event_to_members(
             self._member_ids,
             chat_evt.AGENT_TOKEN_DELTA,
@@ -291,7 +302,8 @@ class ChatStreamPublisher:
 
     async def write_agent_error_message(self, error_text: str) -> None:
         """Persist + fan a ``metadata.kind="agent_error"`` chat row."""
-        await self._clear_streaming_placeholders()
+        for row in await self._streaming_placeholders():
+            await self._drop_placeholder(row)
 
         text = (error_text or "Unknown error").strip()
         display = text if len(text) <= 500 else text[:500] + "..."
@@ -322,20 +334,30 @@ class ChatStreamPublisher:
         await self._session.refresh(row)
         await self._publish_message_created(row.id)
 
-    async def discard_empty_placeholders(self) -> None:
-        """Public hook for a cancelled run: drop empty assistant placeholders
-        while keeping any partial text already streamed.
+    async def settle_cancelled_reply(self, writer: MessageWriter) -> None:
+        """Keep the text people already read from a cancelled run and drop a reply without any.
 
-        Commits before the thread fan-out so subscribers never read a count the
-        database has not settled on yet.
+        The row of a streaming reply stays empty until its model call ends, so the text exists only
+        in the deltas sent so far.
         """
-        await self._clear_streaming_placeholders()
+        kept: list[UUID] = []
+        for row in await self._streaming_placeholders():
+            text = "".join(self._unsettled_text.pop(row.id, ()))
+            if not text.strip():
+                await self._drop_placeholder(row)
+                continue
+            row.message_metadata = {**(row.message_metadata or {}), "was_cancelled": True}
+            await writer.finalize_assistant_placeholder(message_id=row.id, content=text)
+            kept.append(row.id)
+        # Commit before the fan-out, so nobody reads a reply count the database has not settled.
+        await self._session.commit()
+        for message_id in kept:
+            await self._publish_settled_message(message_id)
         if self._thread_root_id is not None:
-            await self._session.commit()
             await self._publish_thread_updated(self._thread_root_id)
 
-    async def mark_run_stopped(self) -> None:
-        """Flag the trigger user message so the UI shows its reply was stopped.
+    async def mark_run_ended(self, key: str) -> None:
+        """Flag the trigger user message so the UI shows why its reply ended early.
 
         Stored as the string ``"true"`` because the chat metadata wire type is
         ``map<string, string>``. The fan-out payload is built from the loaded row
@@ -345,7 +367,7 @@ class ChatStreamPublisher:
         trigger = await self._session.get(ChatMessage, self._trigger_message_id)
         if trigger is None:
             return
-        new_meta = {**(trigger.message_metadata or {}), "agent_run_stopped": "true"}
+        new_meta = {**(trigger.message_metadata or {}), key: "true"}
         payload = chat_evt.build_message_payload(
             message_id=trigger.id,
             channel_id=trigger.channel_id,
@@ -381,8 +403,8 @@ class ChatStreamPublisher:
             at=at,
         )
 
-    async def _clear_streaming_placeholders(self) -> None:
-        """Drop empty assistant placeholders left over by an aborted run."""
+    async def _streaming_placeholders(self) -> list[ChatMessage]:
+        """Assistant rows this run opened and never settled."""
         result = await self._session.execute(
             select(ChatMessage).where(
                 ChatMessage.channel_id == self._channel_id,
@@ -392,10 +414,12 @@ class ChatStreamPublisher:
                 ChatMessage.message_metadata["streaming"].astext == "true",  # noqa: PLR2004
             )
         )
-        for row in result.scalars().all():
-            if self._thread_root_id is not None:
-                await drop_thread_reply(self._session, self._thread_root_id)
-            await self._session.delete(row)
+        return list(result.scalars().all())
+
+    async def _drop_placeholder(self, row: ChatMessage) -> None:
+        if self._thread_root_id is not None:
+            await drop_thread_reply(self._session, self._thread_root_id)
+        await self._session.delete(row)
         await self._session.flush()
 
 

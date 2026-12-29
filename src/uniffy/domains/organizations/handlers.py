@@ -84,6 +84,7 @@ from uniffy.core.errors import (
     RateLimitExceededError,
     ValidationError,
 )
+from uniffy.core.lookup import MAX_LOOKUP_IDS, parse_lookup_ids
 from uniffy.core.models.login.organization_member import OrganizationRole
 from uniffy.core.models.login.user import User
 from uniffy.domains.organizations.converters import (
@@ -288,13 +289,15 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
         except ValueError:
             raise ConnectError(Code.INVALID_ARGUMENT, "Invalid organization_id")
 
+        user_ids = parse_lookup_ids(request.user_ids, "user_ids")
+
         try:
             async with open_session() as session:
                 ops = OrganizationOperations(session)
                 await ops.require_org_member(user_id, org_id)
 
                 page = 1
-                page_size = 50
+                page_size = MAX_LOOKUP_IDS if user_ids else 50
                 if request.has_field("pagination"):
                     page = request.pagination.page if request.pagination.page > 0 else 1
                     page_size = (
@@ -317,6 +320,7 @@ class OrganizationsHandlers(OrganizationLifecycleHandlers, OrganizationOnboardin
                     role_filter=role_filter,
                     search=request.search if request.has_field("search") else None,
                     include_inactive=include_inactive,
+                    user_ids=user_ids,
                 )
 
                 role_counts = None

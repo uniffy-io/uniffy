@@ -32,11 +32,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { STATUS_HEX_COLORS } from "@/config/theme/statusColors";
-import { GroupKind } from "@uniffy/proto/common/v1/common_pb";
 import { cn } from "@/shared/utils/cn";
 import { effectiveDayKey, formatDateShort } from "@/shared/utils/dateFormatting";
 import { formatMinutes } from "@/shared/utils/durationFormatting";
-import type { SerializedGroupInfo } from "@/features/admin/store/adminSlice";
+import { useTeams } from "@/features/admin/hooks/useGroupLists";
 import { SidebarDrawerButton } from "@/features/projects/components/layout/SidebarDrawerButton";
 import type { ReviewRow, TimesheetStatus } from "@/features/projects/types/time";
 import { selectReview } from "@/features/projects/store/timeSlice";
@@ -131,7 +130,7 @@ export function ApprovalsInbox({ initialDay }: ApprovalsInboxProps) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const review = useAppSelector(selectReview);
-  const groups = useAppSelector((state) => state.admin.groups) as SerializedGroupInfo[];
+  const { rows: teams } = useTeams();
   const anchor = initialDay;
   const setAnchor = (day: string) => {
     const params = new URLSearchParams(searchParams);
@@ -187,11 +186,9 @@ export function ApprovalsInbox({ initialDay }: ApprovalsInboxProps) {
   const teamOptions = useMemo<SelectOption<string>[]>(
     () => [
       { value: "", label: "All teams" },
-      ...groups
-        .filter((group) => group.kind === GroupKind.TEAM)
-        .map((group) => ({ value: group.id, label: group.name })),
+      ...teams.map((team) => ({ value: team.id, label: team.name })),
     ],
-    [groups],
+    [teams],
   );
 
   const period = review.period;

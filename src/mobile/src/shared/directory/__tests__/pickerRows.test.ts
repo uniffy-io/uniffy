@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { orderPickerRows, type PickerPinnedRow } from "@shared/directory/pickerRows";
-import type { DirectorySubject } from "@shared/directory/useDirectory";
+import type { DirectorySubject } from "@shared/directory/directorySerializer";
 
 const person = (id: string): DirectorySubject => ({ id, kind: "USER", name: id });
 const me: PickerPinnedRow = {

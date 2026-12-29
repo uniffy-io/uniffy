@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { DirectorySubject } from "@shared/directory/useDirectory";
+import type { DirectorySubject } from "@shared/directory/directorySerializer";
 
 /** A row above the people list that is an action, not a match ("Assign to me", "Unassigned"). */
 export interface PickerPinnedRow {

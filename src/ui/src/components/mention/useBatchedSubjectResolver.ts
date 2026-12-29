@@ -11,6 +11,7 @@ import {
 import { getContentTypeLabel } from "@/config/theme/contentTypes";
 import { useAppSelector } from "@/app/hooks";
 import {
+  getMentionState,
   onMentionStateChange,
   publishMentionState,
   setMentionUrl,
@@ -166,7 +167,10 @@ async function flush(): Promise<void> {
   }
 
   const urns = Array.from(consumers.keys());
-  const resolved = await resolveMentionBatch(orgId, urns);
+  const failed = new Set<string>();
+  const resolved = await resolveMentionBatch(orgId, urns, (chunk) => {
+    for (const urn of chunk) failed.add(urn);
+  });
 
   const restrictedUrns = Object.entries(resolved)
     .filter(([, result]) => {
@@ -216,10 +220,13 @@ async function flush(): Promise<void> {
       accessRequestStatus: accessRequestState.accessRequestStatus,
       canRequestAgainAt: accessRequestState.canRequestAgainAt,
     };
-    previewCache.set(urn, data);
-    if (data.url) setMentionUrl(urn, data.url);
-    // Editor NodeViews outside the React provider subscribe through this emitter.
-    publishMentionState(urn, previewDataToLiveState(urn, data));
+    // A failed lookup taught nothing, so a reference that has an answer keeps showing it.
+    if (!failed.has(urn) || getMentionState(urn)?.availability === undefined) {
+      previewCache.set(urn, data);
+      if (data.url) setMentionUrl(urn, data.url);
+      // Editor NodeViews outside the React provider subscribe through this emitter.
+      publishMentionState(urn, previewDataToLiveState(urn, data));
+    }
     for (const cb of callbacks) cb(data);
   }
 }

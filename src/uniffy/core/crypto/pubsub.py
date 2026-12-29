@@ -175,8 +175,9 @@ async def _run_deployment_subscriber() -> None:
                 f"Deployment DEK invalidation subscriber listening on "
                 f"{_DEPLOYMENT_INVALIDATE_CHANNEL}"
             )
+            # The cache also goes on every ready: a rotation published during a gap is not heard.
             async with contextlib.aclosing(
-                subscribe_channels(_DEPLOYMENT_INVALIDATE_CHANNEL)
+                subscribe_channels(_DEPLOYMENT_INVALIDATE_CHANNEL, notify_subscriptions=True)
             ) as messages:
                 async for payload in messages:
                     if (

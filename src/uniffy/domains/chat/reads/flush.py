@@ -1,12 +1,14 @@
 """ARQ cron: flush dirty Valkey read cursors to PostgreSQL every 30s."""
 
-import contextlib
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
 from loguru import logger
 from sqlalchemy import Select, select, tuple_, update
+from sqlalchemy.dialects.postgresql import Insert
 from valkey.asyncio import Redis
 
 from uniffy.core.database import SESSION_FACTORY_CTX_KEY, SessionFactory
@@ -14,9 +16,11 @@ from uniffy.core.models.chat.read_cursor import ChatReadCursor
 from uniffy.domains.chat.reads.cursors import (
     CURSOR_KEY,
     DIRTY_CURSORS,
+    DIRTY_THREAD_CURSORS,
     EPOCH,
+    THREAD_CURSOR_KEY,
     ChannelCursor,
-    cache_cursor,
+    cache_cursors,
     clean_cursors,
     upsert_live_cursors,
     upsert_live_thread_cursors,
@@ -24,6 +28,21 @@ from uniffy.domains.chat.reads.cursors import (
 from uniffy.infrastructure.valkey.ops import get_ops_client, ops_call
 
 logger = logger.bind(component="chat.reads.flush")
+
+FLUSH_BATCH_SIZE = 500
+# Caps one run at 50,000 cursors of each kind; the next run continues with the rest.
+FLUSH_MAX_BATCHES = 100
+
+
+@dataclass(frozen=True)
+class _DirtyCursors:
+    """One kind of cursor: where its unsaved members wait and how a cached value becomes a row."""
+
+    kind: str
+    dirty_set: str
+    cache_key: Callable[[UUID, UUID], str]
+    row: Callable[[UUID, UUID, str], dict[str, Any]]
+    upsert: Callable[[list[dict[str, Any]]], Insert]
 
 
 def pending_cache_refresh() -> Select:
@@ -33,38 +52,45 @@ def pending_cache_refresh() -> Select:
         select(ChatReadCursor)
         .where(ChatReadCursor.needs_cache_refresh)
         .order_by(ChatReadCursor.revision)
-        .limit(500)
+        .limit(FLUSH_BATCH_SIZE)
     )
 
 
 async def reconcile_channel_cursors(client: Redis, session_factory: SessionFactory) -> int:
-    repaired: list[tuple[UUID, UUID, UUID]] = []
     async with session_factory() as session:
         rows = (await session.execute(pending_cache_refresh())).scalars().all()
-        for row in rows:
-            cursor = ChannelCursor(
-                row.revision,
-                row.last_read_message_id,
-                row.last_read_at.replace(tzinfo=UTC) if row.last_read_at else EPOCH,
+        pending = [
+            (
+                row.user_id,
+                row.channel_id,
+                ChannelCursor(
+                    row.revision,
+                    row.last_read_message_id,
+                    row.last_read_at.replace(tzinfo=UTC) if row.last_read_at else EPOCH,
+                ),
             )
-            try:
-                await cache_cursor(client, row.user_id, row.channel_id, cursor)
-            except Exception:
-                logger.opt(exception=True).warning("Cursor cache reconciliation remains pending")
-                break
-            repaired.append((row.user_id, row.channel_id, cursor.revision))
-        if repaired:
-            await session.execute(
-                update(ChatReadCursor)
-                .where(
-                    tuple_(
-                        ChatReadCursor.user_id, ChatReadCursor.channel_id, ChatReadCursor.revision
-                    ).in_(repaired),
-                )
-                .values(needs_cache_refresh=False)
+            for row in rows
+        ]
+        if not pending:
+            return 0
+        try:
+            await cache_cursors(client, pending)
+        except Exception:
+            logger.opt(exception=True).warning("Cursor cache reconciliation remains pending")
+            return 0
+        await session.execute(
+            update(ChatReadCursor)
+            .where(
+                tuple_(
+                    ChatReadCursor.user_id, ChatReadCursor.channel_id, ChatReadCursor.revision
+                ).in_([
+                    (user_id, channel_id, cursor.revision) for user_id, channel_id, cursor in pending
+                ]),
             )
+            .values(needs_cache_refresh=False)
+        )
         await session.commit()
-    return len(repaired)
+    return len(pending)
 
 
 async def flush_chat_read_cursors(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -93,134 +119,86 @@ async def flush_chat_read_cursors(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _flush_channel_cursors(client: Redis, session_factory: SessionFactory) -> int:
-    try:
-        async with ops_call("chat", "cursor_dirty"):
-            members = await client.smembers(DIRTY_CURSORS)
-    except Exception:
-        logger.opt(exception=True).warning("Failed to read dirty channel cursors")
-        return 0
+    channels = _DirtyCursors(
+        kind="channel",
+        dirty_set=DIRTY_CURSORS,
+        cache_key=lambda user, channel: CURSOR_KEY.format(user_id=user, channel_id=channel),
+        row=lambda user, channel, raw: ChannelCursor.decode(raw).row(user, channel),
+        upsert=upsert_live_cursors,
+    )
+    return await _flush(client, session_factory, channels)
 
-    parsed: list[tuple[UUID, UUID, str, str]] = []
-    for member in members:
-        try:
-            user, channel = member.split(":", 1)
-            user_id, channel_id = UUID(user), UUID(channel)
-            key = CURSOR_KEY.format(user_id=user_id, channel_id=channel_id)
-            parsed.append((user_id, channel_id, key, member))
-        except ValueError:
-            continue
-    if not parsed:
-        return 0
 
+async def _flush_thread_cursors(client: Redis, session_factory: SessionFactory) -> int:
+    threads = _DirtyCursors(
+        kind="thread",
+        dirty_set=DIRTY_THREAD_CURSORS,
+        cache_key=lambda user, root: THREAD_CURSOR_KEY.format(user_id=user, root_message_id=root),
+        row=lambda user, root, raw: {
+            "root_message_id": root,
+            "user_id": user,
+            "last_read_at": datetime.fromisoformat(raw),
+        },
+        upsert=upsert_live_thread_cursors,
+    )
+    return await _flush(client, session_factory, threads)
+
+
+async def _flush(client: Redis, session_factory: SessionFactory, dirty: _DirtyCursors) -> int:
+    """A failed step ends the run and leaves its members dirty, so the next run retries them."""
     flushed = 0
-    for offset in range(0, len(parsed), 500):
-        batch = parsed[offset : offset + 500]
+    for _ in range(FLUSH_MAX_BATCHES):
         try:
-            async with ops_call("chat", "cursor_snapshot"):
-                values = await client.mget(*(item[2] for item in batch))
+            async with ops_call("chat", "cursor_dirty"):
+                # A random sample, so members that stay dirty cannot hold back the others.
+                members = await client.srandmember(dirty.dirty_set, FLUSH_BATCH_SIZE)
+            rows, snapshots = await _snapshot(client, dirty, members)
         except Exception:
-            logger.opt(exception=True).warning("Failed to snapshot channel cursors")
+            logger.opt(exception=True).warning("Failed to read dirty {} cursors", dirty.kind)
             return flushed
-
-        rows = []
-        snapshots = []
-        for (user_id, channel_id, key, member), raw in zip(batch, values, strict=True):
-            if raw:
-                try:
-                    cursor = ChannelCursor.decode(raw)
-                except ValueError:
-                    continue
-                rows.append(cursor.row(user_id, channel_id))
-            snapshots.append((key, raw or "", member))
 
         if rows:
             try:
                 async with session_factory() as session:
-                    await session.execute(upsert_live_cursors(rows))
+                    await session.execute(dirty.upsert(rows))
                     await session.commit()
             except Exception:
-                logger.opt(exception=True).warning("Failed to persist channel cursors")
-                continue
+                logger.opt(exception=True).warning("Failed to persist {} cursors", dirty.kind)
+                return flushed
             flushed += len(rows)
         try:
-            await clean_cursors(client, snapshots)
+            await clean_cursors(client, dirty.dirty_set, snapshots)
         except Exception:
-            logger.opt(exception=True).warning("Failed to clean dirty channel cursors")
+            logger.opt(exception=True).warning("Failed to clean dirty {} cursors", dirty.kind)
+            return flushed
+        if len(members) < FLUSH_BATCH_SIZE:
+            break
     return flushed
 
 
-async def _flush_thread_cursors(client: Any, session_factory: SessionFactory) -> int:
-    dirty_set_key = "chat:dirty_thread_cursors"
-
-    try:
-        members = await client.smembers(dirty_set_key)
-    except Exception:
-        logger.warning("Failed to read dirty thread cursors set")
-        return 0
-
-    if not members:
-        return 0
-
-    parsed: list[tuple[UUID, UUID, str]] = []  # (user_id, root_message_id, valkey_key)
+async def _snapshot(
+    client: Redis, dirty: _DirtyCursors, members: list[str]
+) -> tuple[list[dict[str, Any]], list[tuple[str, str, str]]]:
+    """Rows to persist, and the exact value read for each member the flush may forget."""
+    parsed: list[tuple[UUID, UUID, str, str]] = []
     for member in members:
         try:
-            parts = str(member).split(":", 1)
-            if len(parts) != 2:
-                continue
-            user_id = UUID(parts[0])
-            root_message_id = UUID(parts[1])
-            key = f"chat:thread_read:{user_id}:{root_message_id}"
-            parsed.append((user_id, root_message_id, key))
-        except ValueError, IndexError:
+            user, target = (UUID(part) for part in member.split(":", 1))
+        except ValueError:
             continue
-
+        parsed.append((user, target, dirty.cache_key(user, target), member))
     if not parsed:
-        return 0
+        return [], []
 
-    valkey_keys = [p[2] for p in parsed]
-    try:
-        values = await client.mget(*valkey_keys)
-    except Exception:
-        logger.warning("Failed to MGET thread cursors")
-        return 0
-
-    rows_to_upsert = []
-    for i, raw in enumerate(values):
-        if not raw:
-            continue
-        try:
-            user_id, root_message_id, _ = parsed[i]
-            read_at = datetime.fromisoformat(str(raw))
-            rows_to_upsert.append({
-                "root_message_id": root_message_id,
-                "user_id": user_id,
-                "last_read_at": read_at,
-            })
-        except ValueError, IndexError:
-            continue
-
-    if not rows_to_upsert:
-        with contextlib.suppress(Exception):
-            await client.srem(dirty_set_key, *members)
-        return 0
-
-    flushed = 0
-    async with session_factory() as session:
-        try:
-            await session.execute(upsert_live_thread_cursors(rows_to_upsert))
-            await session.commit()
-            flushed = len(rows_to_upsert)
-        except Exception:
-            logger.warning(
-                "Failed to batch-upsert thread cursors",
-            )
-
-    try:
-        if members:
-            await client.srem(dirty_set_key, *members)
-    except Exception:
-        logger.warning(
-            "Failed to clean dirty thread cursors set",
-        )
-
-    return flushed
+    async with ops_call("chat", "cursor_snapshot"):
+        values = await client.mget(*(key for _, _, key, _ in parsed))
+    rows = []
+    snapshots = []
+    for (user, target, key, member), raw in zip(parsed, values, strict=True):
+        if raw:
+            try:
+                rows.append(dirty.row(user, target, raw))
+            except ValueError:
+                continue
+        snapshots.append((key, raw or "", member))
+    return rows, snapshots

@@ -61,7 +61,7 @@ export function SubjectAvatar({
   const sizeClass = SIZE_CLASSES[size];
   const variant = avatarVariantForPx(SIZE_PX[size]);
   const resolvedAvatarUrl = useAvatarUrl(
-    subject.type === SUBJECT_TYPE.USER ? subject.id : "",
+    subject.type === SUBJECT_TYPE.USER && !subject.avatarUrl ? subject.id : "",
     variant,
   );
   const avatarSrc = subject.avatarUrl
@@ -192,7 +192,7 @@ export function SubjectAvatarById({
 }: SubjectAvatarByIdProps) {
   const sizeClass = SIZE_CLASSES[size];
   const variant = avatarVariantForPx(SIZE_PX[size] * maxScale);
-  const resolvedUrl = useAvatarUrl(userId, variant);
+  const resolvedUrl = useAvatarUrl(avatarUrl ? "" : userId, variant);
   const avatarSrc = avatarUrl ? avatarUrlAtVariant(avatarUrl, variant) : resolvedUrl;
   const [imgFailed, setImgFailed] = useState(() => !!avatarSrc && _failedAvatars.has(avatarSrc));
   const handleImgError = useCallback(() => {

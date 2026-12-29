@@ -211,6 +211,9 @@ async def _execute(run_id: UUID) -> None:
                     output_tokens=usage.output_tokens,
                     duration_ms=duration_ms,
                 )
+            # The finalizer opens its own session. A connection still held here would let enough
+            # jobs finishing at once wait for connections only they can give back.
+            await session.rollback()
             await finish_evaluation(
                 run_id,
                 result=result if error is None else None,

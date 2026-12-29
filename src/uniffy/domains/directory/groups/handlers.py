@@ -19,6 +19,7 @@ from uniffy.core.converters import (
     group_role_from_proto,
 )
 from uniffy.core.errors import NotFoundError, ValidationError
+from uniffy.core.lookup import MAX_LOOKUP_IDS, parse_lookup_ids
 from uniffy.core.models.login.group import GroupKind
 from uniffy.core.models.login.group_member import GroupRole
 from uniffy.domains.directory.groups.converters import group_with_count_to_proto
@@ -37,9 +38,10 @@ class GroupsHandlers:
     ) -> pb.ListGroupsResponse:
         user_id = current_user_id()
         org_id = resolve_organization_id(request.organization_id)
+        group_ids = parse_lookup_ids(request.group_ids, "group_ids")
 
         page = 1
-        page_size = 20
+        page_size = MAX_LOOKUP_IDS if group_ids else 20
         if request.has_field("pagination"):
             page = request.pagination.page or 1
             page_size = request.pagination.page_size or 20
@@ -55,6 +57,8 @@ class GroupsHandlers:
                 include_private=(
                     request.include_private if request.has_field("include_private") else False
                 ),
+                group_ids=group_ids,
+                kind=group_kind_from_proto(request.kind) if request.has_field("kind") else None,
             )
 
         return pb.ListGroupsResponse(

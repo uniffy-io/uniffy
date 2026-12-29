@@ -31,6 +31,8 @@ import { settingsReducer } from "@/features/settings/store/settingsSlice";
 import { permissionsReducer } from "@/features/permissions/store/permissionsSlice";
 import { accessRequestsReducer } from "@/features/permissions/store/accessRequestsSlice";
 import { adminReducer } from "@/features/admin/store/adminSlice";
+import { directoryLookupReducer } from "@/features/admin/store/directoryLookupSlice";
+import { groupListsReducer } from "@/features/admin/store/groupListsSlice";
 import { agentsGovernanceReducer } from "@/features/admin/store/agentsGovernanceSlice";
 import { agentRuntimeSettingsReducer } from "@/features/admin/store/agentRuntimeSettingsSlice";
 import { setStoreRef } from "@/app/storeRef";
@@ -191,6 +193,8 @@ const rootReducer = combineReducers({
   permissions: permissionsReducer,
   accessRequests: accessRequestsReducer,
   admin: adminReducer,
+  directoryLookup: directoryLookupReducer,
+  groupLists: groupListsReducer,
   agentsGovernance: agentsGovernanceReducer,
   agentRuntimeSettings: agentRuntimeSettingsReducer,
   calendar: calendarReducer,

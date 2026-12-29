@@ -1640,8 +1640,10 @@ type ListMembersRequest struct {
 	IncludeInactive *bool                  `protobuf:"varint,5,opt,name=include_inactive,json=includeInactive,proto3,oneof" json:"include_inactive,omitempty"`
 	// Asks for role_counts, which cost one more query.
 	IncludeRoleCounts bool `protobuf:"varint,6,opt,name=include_role_counts,json=includeRoleCounts,proto3" json:"include_role_counts,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Only these people, at most 200. An id without an active membership is left out.
+	UserIds       []string `protobuf:"bytes,7,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListMembersRequest) Reset() {
@@ -1714,6 +1716,13 @@ func (x *ListMembersRequest) GetIncludeRoleCounts() bool {
 		return x.IncludeRoleCounts
 	}
 	return false
+}
+
+func (x *ListMembersRequest) GetUserIds() []string {
+	if x != nil {
+		return x.UserIds
+	}
+	return nil
 }
 
 type ListMembersResponse struct {
@@ -4146,7 +4155,7 @@ const file_organizations_v1_organizations_proto_rawDesc = "" +
 	"\x0econtent_counts\x18\x04 \x03(\v2\".organizations.v1.ContentTypeCountR\rcontentCounts\"c\n" +
 	"\x10ContentTypeCount\x129\n" +
 	"\fcontent_type\x18\x01 \x01(\x0e2\x16.common.v1.ContentTypeR\vcontentType\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xff\x02\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\x9a\x03\n" +
 	"\x12ListMembersRequest\x12'\n" +
 	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12A\n" +
 	"\n" +
@@ -4156,7 +4165,8 @@ const file_organizations_v1_organizations_proto_rawDesc = "" +
 	"roleFilter\x88\x01\x01\x12\x1b\n" +
 	"\x06search\x18\x04 \x01(\tH\x02R\x06search\x88\x01\x01\x12.\n" +
 	"\x10include_inactive\x18\x05 \x01(\bH\x03R\x0fincludeInactive\x88\x01\x01\x12.\n" +
-	"\x13include_role_counts\x18\x06 \x01(\bR\x11includeRoleCountsB\r\n" +
+	"\x13include_role_counts\x18\x06 \x01(\bR\x11includeRoleCounts\x12\x19\n" +
+	"\buser_ids\x18\a \x03(\tR\auserIdsB\r\n" +
 	"\v_paginationB\x0e\n" +
 	"\f_role_filterB\t\n" +
 	"\a_searchB\x13\n" +

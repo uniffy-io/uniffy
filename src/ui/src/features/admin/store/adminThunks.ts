@@ -97,6 +97,8 @@ export const fetchOrganizationOverview = createAsyncThunk<
 /** Names and avatars past this many members fall back to a short id. */
 const DIRECTORY_MEMBERS_PAGE_SIZE = 200;
 
+const DIRECTORY_GROUPS_PAGE_SIZE = 50;
+
 export const MEMBER_ROSTER_PAGE_SIZE = 50;
 
 export interface MemberRosterQuery {
@@ -214,32 +216,25 @@ export const removeMember = createAsyncThunk<void, { userId: string }, { state: 
   },
 );
 
-export const fetchGroups = createAsyncThunk<
-  { groups: SerializedGroupInfo[]; totalCount: number },
-  { page?: number; pageSize?: number; includePrivate?: boolean },
-  { state: RootState }
->("admin/fetchGroups", async (args, { getState }) => {
-  const { auth } = getState();
-  const organizationId = auth.currentOrganizationId;
+/** The first groups of the directory, for names. `groupListsThunks` serves the pages that list them. */
+export const fetchGroups = createAsyncThunk<SerializedGroupInfo[], void, { state: RootState }>(
+  "admin/fetchGroups",
+  async (_, { getState }) => {
+    const { auth } = getState();
+    const organizationId = auth.currentOrganizationId;
 
-  if (!organizationId) {
-    throw new Error("No organization selected");
-  }
+    if (!organizationId) {
+      throw new Error("No organization selected");
+    }
 
-  const response = await adminApi.listGroups({
-    organizationId,
-    pagination: {
-      page: args.page || 1,
-      pageSize: args.pageSize || 50,
-    },
-    includePrivate: args.includePrivate,
-  });
+    const response = await adminApi.listGroups({
+      organizationId,
+      pagination: { page: 1, pageSize: DIRECTORY_GROUPS_PAGE_SIZE },
+    });
 
-  return {
-    groups: response.groups.map(serializeGroupInfo),
-    totalCount: response.pagination?.totalCount || 0,
-  };
-});
+    return response.groups.map(serializeGroupInfo);
+  },
+);
 
 export const createGroup = createAsyncThunk<
   SerializedGroupInfo,

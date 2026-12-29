@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { describeActivity, type ActivityLookups } from "@features/projects/activityText";
+import {
+  activityPersonIds,
+  describeActivity,
+  type ActivityLookups,
+} from "@features/projects/activityText";
 import type { SerializedActivity } from "@features/projects/projectsSerializer";
 
 const look: ActivityLookups = {
@@ -20,6 +24,26 @@ const look: ActivityLookups = {
 function act(action: string, overrides: Partial<SerializedActivity> = {}): SerializedActivity {
   return { id: "a", taskId: "t", actorId: "u1", action, ...overrides };
 }
+
+describe("activityPersonIds", () => {
+  it("lists every actor and everyone an assignment names, once", () => {
+    const activities = [
+      act("ASSIGNED", { previousValue: "u2,u3", newValue: "u3,u4" }),
+      act("STATUS_CHANGED", { actorId: "u5", previousValue: "status_todo" }),
+      act("ASSIGNED", { newValue: "u2" }),
+    ];
+    const named = new Set(activities.map(({ actorId }) => actorId));
+    const personName = (id: string) => {
+      named.add(id);
+      return id;
+    };
+    for (const activity of activities) describeActivity(activity, { ...look, personName });
+
+    const ids = activityPersonIds(activities);
+    expect(ids).toEqual(["u1", "u2", "u3", "u4", "u5"]);
+    expect(ids).toEqual(expect.arrayContaining([...named]));
+  });
+});
 
 describe("describeActivity", () => {
   it("resolves multiselect options, removed options and cleared values", () => {

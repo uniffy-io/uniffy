@@ -20,7 +20,7 @@ import { TaskDetailPanel } from "@/features/projects/components/detail/TaskDetai
 import { useProjectPermission } from "@/features/projects/hooks/useProjectPermissions";
 import { CreateTaskModal } from "@/features/projects/components/modals/CreateTaskModal";
 import { fetchSprints } from "@/features/projects/store/sprintsThunks";
-import { fetchMembers } from "@/features/admin";
+import { useMembersPage } from "@/features/admin/hooks/useDirectory";
 import {
   selectIsDetailPanelOpen,
   selectSelectedTaskId,
@@ -70,14 +70,8 @@ export function ProjectsLayout({
     }
   }, [currentProjectId, dispatch]);
 
-  // Load organization members for assignee display
-  const membersFetched = useAppSelector((state) => state.admin.membersFetched);
-  const membersLoading = useAppSelector((state) => state.admin.membersLoading);
-  useEffect(() => {
-    if (!membersFetched && !membersLoading) {
-      dispatch(fetchMembers());
-    }
-  }, [dispatch, membersFetched, membersLoading]);
+  // Assignee names show up sooner when the directory loads beside the tasks.
+  useMembersPage();
 
   const [defaultLayout] = useState(() => loadPanelLayout("projects-detail"));
 

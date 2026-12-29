@@ -134,6 +134,9 @@ async def _generate(draft_id: UUID, attempt: int) -> None:
                 model_override=evidence.model_override,
             )
         except NotFoundError, ValidationError:
+            # `_finish` opens its own session. A connection still held here would let enough jobs
+            # finishing at once wait for connections only they can give back.
+            await session.rollback()
             await _finish(draft_id, attempt, error=SkillGenerationError.PROVIDER_REQUIRED)
             return
 
@@ -207,7 +210,10 @@ async def _generate(draft_id: UUID, attempt: int) -> None:
             )
         if result.tool_calls:
             raise ValidationError("proposal", "Draft generation cannot execute tools")
-        await _finish(draft_id, attempt, proposal=parse_proposal(result.content))
+        proposal = parse_proposal(result.content)
+        # Recording the run read the budgets again, so this session holds a connection here too.
+        await session.rollback()
+        await _finish(draft_id, attempt, proposal=proposal)
 
 
 async def generate_skill_draft(ctx: dict[str, Any], draft_id: str, attempt: int) -> None:

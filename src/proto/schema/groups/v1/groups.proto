@@ -33,6 +33,9 @@ message ListGroupsRequest {
   optional common.v1.PaginationRequest pagination = 2;
   optional string search = 3; // Filter by name
   optional bool include_private = 4; // Include private groups (requires admin)
+  // Only these groups, at most 200. An id the caller may not see is left out.
+  repeated string group_ids = 5;
+  optional common.v1.GroupKind kind = 6; // Only teams, or only access groups
 }
 
 message ListGroupsResponse {

@@ -45,9 +45,9 @@ function SubmitTimesheetSheet({
   onSubmit: (comment: string, reviewerUserId?: string) => void;
 }) {
   const T = useTheme();
-  const { byId } = useDirectory();
   const scroll = useRef<ScrollView>(null);
   const reviewerIds = sheet.reviewerUserIds;
+  const { byId } = useDirectory(reviewerIds);
   const [reviewerId, setReviewerId] = useState(reviewerIds[0] ?? "");
   const [comment, setComment] = useState("");
 
@@ -147,7 +147,7 @@ export function PeriodStatusCard({
   onRecall: () => void;
 }) {
   const T = useTheme();
-  const { byId } = useDirectory();
+  const { byId } = useDirectory(sheet.submittedToUserId ? [sheet.submittedToUserId] : []);
   const [submitOpen, setSubmitOpen] = useState(false);
   const sentTo = sheet.submittedToUserId ? byId.get(sheet.submittedToUserId)?.name : undefined;
   const { label, tone, detail } = sheetSummary(sheet, sentTo);

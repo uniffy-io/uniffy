@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { FieldType, SortDirection, TaskSortSchema } from "@uniffy/proto/projects/v1/projects_pb";
+import {
+  FieldType,
+  SortDirection,
+  TaskPseudoField,
+  TaskSortSchema,
+} from "@uniffy/proto/projects/v1/projects_pb";
 import type { SerializedTask } from "@features/projects/projectsSerializer";
 import { buildTaskRelations } from "@features/projects/taskRelations";
-import { fieldRef } from "@features/projects/viewDefinition";
-import { sortTasks, type SortContext } from "@features/projects/viewSort";
+import { fieldRef, pseudoRef } from "@features/projects/viewDefinition";
+import { personSortIds, sortTasks, type SortContext } from "@features/projects/viewSort";
 
 vi.mock("@core/datetimePrefs", () => ({ getEffectiveTimeZone: () => "UTC" }));
 
@@ -49,5 +54,34 @@ describe("sorting a view", () => {
     sortTasks(given, [by("points")], context);
     sortTasks(given, [], context);
     expect(given).toEqual(TASKS);
+  });
+});
+
+describe("personSortIds", () => {
+  const people = [
+    { ...task("a", 1, 1), ownerId: "ann", fieldValues: { reviewer: '["bob","eve"]' } },
+    { ...task("b", 2, 1), ownerId: "ann", fieldValues: { reviewer: '"cid"' } },
+    { ...task("c", 3, 1), ownerId: "dan", fieldValues: {} },
+  ] as SerializedTask[];
+  const fieldsById: SortContext["fieldsById"] = new Map([
+    ...context.fieldsById,
+    ["reviewer", { id: "reviewer", type: FieldType.PERSON, options: [] }],
+  ]);
+  const creator = create(TaskSortSchema, { field: pseudoRef(TaskPseudoField.CREATOR) });
+
+  it("lists exactly the people whose names decide the order", () => {
+    const asked = new Set<string>();
+    const nameOf = (id: string) => {
+      asked.add(id);
+      return id;
+    };
+    const keys = [creator, by("reviewer")];
+    sortTasks(people, keys, { ...context, fieldsById, nameOf });
+    expect(personSortIds(people, keys, fieldsById).sort()).toEqual([...asked].sort());
+    expect([...asked].sort()).toEqual(["ann", "bob", "cid", "dan"]);
+  });
+
+  it("lists nobody for a sort that reads no names", () => {
+    expect(personSortIds(people, [by("points"), by("removed")], fieldsById)).toEqual([]);
   });
 });

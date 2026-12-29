@@ -29,9 +29,10 @@ export function ResourcesScreen() {
   const projectQuery = useProject(projectId);
   const projectColor = useProjectShade(projectId);
   const { tasks, complete, failed, retry } = useProjectTasks(projectId);
-  const { byId } = useDirectory();
 
   const buckets = useMemo(() => buildResourceBuckets(tasks), [tasks]);
+  const personIds = useMemo(() => buckets.map((bucket) => bucket.subjectId), [buckets]);
+  const { byId } = useDirectory(personIds);
   const busiest = buckets.reduce((max, b) => Math.max(max, b.open + b.done), 0);
 
   const project = projectQuery.data;

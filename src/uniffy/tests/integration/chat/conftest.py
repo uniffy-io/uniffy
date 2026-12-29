@@ -26,6 +26,7 @@ from uniffy.core.models.login.user import User
 from uniffy.core.types import SubjectType, generate_id
 from uniffy.infrastructure.database import close_db, init_db, open_session
 from uniffy.infrastructure.database.session import get_database_url
+from uniffy.tests.integration.chat.cursor_store import cursor_cache, cursor_db  # noqa: F401
 
 BASE_TIME = datetime(2026, 8, 4, 9, 0, tzinfo=UTC)
 

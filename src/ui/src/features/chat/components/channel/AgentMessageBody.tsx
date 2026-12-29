@@ -24,6 +24,7 @@ import {
   selectTypingUsers,
 } from "@/features/chat/store/chatMessagesSlice";
 import { Card } from "@/components/ui/card";
+import { useDirectoryMember } from "@/features/admin/hooks/useDirectory";
 import { SkillDraftStatus } from "@/features/agents/components/skills/SkillDraftStatus";
 import { ThinkingPane } from "@/features/agents/components/ThinkingPane";
 import { ToolActivityPane, type ToolStep } from "@/features/agents/components/ToolActivityPane";
@@ -341,15 +342,13 @@ function ContextResetDivider({ message }: { message: ChatMessage }) {
   const resetByUserId = readString(message.metadata, "reset_by_user_id") ?? "";
   const currentUserId = useAppSelector((s) => s.auth.user?.id);
   const currentUserName = useAppSelector((s) => s.auth.user?.fullName ?? s.auth.user?.email ?? "");
-  const memberLookup = useAppSelector((s) => {
-    if (!resetByUserId || resetByUserId === currentUserId) return null;
-    return s.admin.members.find((m) => m.userId === resetByUserId) ?? null;
-  });
+  const recordedName = readString(message.metadata, "reset_by_name");
+  const member = useDirectoryMember(recordedName ? "" : resetByUserId);
 
   const resetByName =
-    readString(message.metadata, "reset_by_name") ??
+    recordedName ??
     (resetByUserId && resetByUserId === currentUserId ? `${currentUserName || "You"}` : null) ??
-    memberLookup?.displayName ??
+    member?.displayName ??
     "Someone";
 
   const time = new Date(message.createdAt).toLocaleTimeString([], {

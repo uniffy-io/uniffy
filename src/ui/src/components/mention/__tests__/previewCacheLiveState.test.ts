@@ -149,6 +149,33 @@ describe("preview cache live state", () => {
     },
   );
 
+  it("keeps what a reference shows when asking again fails, and asks once more later", async () => {
+    mocks.resolveUrns
+      .mockResolvedValueOnce(resolved(NOTE_URN, SearchResultType.NOTE, "Planning"))
+      .mockRejectedValueOnce(new Error("Network unavailable"))
+      .mockResolvedValueOnce({ resolved: {} });
+    await resolveUrnBatched(NOTE_URN, ORG);
+
+    await resolveUrnBatched(NOTE_URN, ORG, { force: true });
+    expect(getMentionState(NOTE_URN)).toMatchObject({
+      title: "Planning",
+      availability: MentionAvailability.Available,
+    });
+    expect(getCachedPreview(NOTE_URN)).toBeUndefined();
+
+    await resolveUrnBatched(NOTE_URN, ORG);
+    expect(getMentionState(NOTE_URN)?.availability).toBe(MentionAvailability.Unavailable);
+  });
+
+  it("settles a failed first lookup of a reference that only an event has touched", async () => {
+    mergeMentionState(NOTE_URN, { title: "Renamed" });
+    mocks.resolveUrns.mockRejectedValue(new Error("Network unavailable"));
+
+    await resolveUrnBatched(NOTE_URN, ORG);
+
+    expect(getMentionState(NOTE_URN)?.availability).toBe(MentionAvailability.Unavailable);
+  });
+
   it("recovers an unavailable reference on forced retry", async () => {
     mocks.resolveUrns
       .mockResolvedValueOnce({ resolved: {} })

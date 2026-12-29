@@ -212,10 +212,8 @@ class TestStampRunLogs:
 
 class TestSweepStalePendingRuns:
     async def test_only_old_pending_cron_rows_are_swept(self) -> None:
-        from uniffy.domains.agents.cron.jobs.jobs import (
-            STALE_PENDING_CUTOFF,
-            _sweep_stale_pending_runs,
-        )
+        from uniffy.domains.agents.cron.claims import RUN_LOST_AFTER
+        from uniffy.domains.agents.cron.jobs.jobs import _sweep_stale_pending_runs
 
         session, captured = _capture_session()
         swept = await _sweep_stale_pending_runs(session)
@@ -223,7 +221,7 @@ class TestSweepStalePendingRuns:
         stmt = captured[0]
         matches = _criteria_matcher(stmt)
         now = datetime.now(UTC)
-        old = now - STALE_PENDING_CUTOFF - timedelta(minutes=1)
+        old = now - RUN_LOST_AFTER - timedelta(minutes=1)
 
         assert matches(_log(status="pending", kind="cron", created_at=old))
         assert not matches(

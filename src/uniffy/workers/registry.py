@@ -507,11 +507,13 @@ EGRESS_JOB_REGISTRATIONS = (
         compact_session,
         timeout=COMPACT_SESSION_JOB_TIMEOUT_SECONDS,
     ),
-    _bind(EXECUTE_SINGLE_AGENT_CRON_TASK, execute_single_agent_cron_task),
+    # An agent run is never started twice: the tools of a run that was cut off may have acted.
+    _bind(EXECUTE_SINGLE_AGENT_CRON_TASK, execute_single_agent_cron_task, max_tries=1),
     _bind(
         RUN_AGENT_SESSION,
         run_agent_session,
         timeout=RUN_AGENT_SESSION_JOB_TIMEOUT_SECONDS,
+        max_tries=1,
     ),
     _bind(DELETE_RUN_STREAM, delete_run_stream),
     _bind(

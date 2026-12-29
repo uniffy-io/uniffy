@@ -121,6 +121,10 @@ services:
     worker-egress:
         <<: *backend-base
         container_name: uniffy-dev-worker-egress
+        # A reload stops the worker with SIGINT, which cancels running jobs at
+        # once. EGRESS_WORKER_DRAIN_SECONDS applies to SIGTERM only, so no edit
+        # waits for a job. Outside this stack the platform sends SIGTERM and
+        # needs a stop grace about ten seconds longer than that wait.
         command: uv run watchfiles --filter python "python -m uniffy --worker-egress" src/uniffy/ src/proto/gen/python/
         ports:
             - "9092:9092"

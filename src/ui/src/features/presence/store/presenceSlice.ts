@@ -8,6 +8,8 @@ export interface CustomStatus {
   expiresAt: string | null;
 }
 
+export type PresenceByUser = Record<string, { status: string; customStatus?: CustomStatus }>;
+
 interface PresenceState {
   statuses: Record<string, string>;
   customStatuses: Record<string, CustomStatus>;
@@ -41,10 +43,16 @@ const presenceSlice = createSlice({
         delete state.customStatuses[userId];
       }
     },
-    updateBulkPresence(
-      state,
-      action: PayloadAction<Record<string, { status: string; customStatus?: CustomStatus }>>,
-    ) {
+    /** Forgets everyone else. */
+    replacePresence(_state, action: PayloadAction<PresenceByUser>) {
+      const next: PresenceState = { statuses: {}, customStatuses: {} };
+      for (const [userId, data] of Object.entries(action.payload)) {
+        next.statuses[userId] = data.status;
+        if (data.customStatus) next.customStatuses[userId] = data.customStatus;
+      }
+      return next;
+    },
+    updateBulkPresence(state, action: PayloadAction<PresenceByUser>) {
       for (const [userId, data] of Object.entries(action.payload)) {
         state.statuses[userId] = data.status;
         if (data.customStatus) {
@@ -70,6 +78,7 @@ const presenceSlice = createSlice({
 export const {
   updatePresence,
   updatePresenceWithCustomStatus,
+  replacePresence,
   updateBulkPresence,
   setMyCustomStatus,
   clearMyCustomStatus,

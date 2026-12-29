@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { isUuid } from "@/shared/utils/uuid";
 import { useAppSelector } from "@/app/hooks";
 import { getStoreRef } from "@/app/storeRef";
+import { showsPresenceOf } from "@/features/presence/store/peopleOnScreen";
 import { fetchBulkPresence } from "@/features/presence/store/presenceThunks";
 import type { AppDispatch, RootState } from "@/app/store";
 
@@ -30,8 +31,6 @@ function flushPendingPresence() {
 }
 
 function requestPresence(userId: string) {
-  // Backend raises INVALID_ARGUMENT on non-UUID subjects (agents, placeholders).
-  if (!userId || !isUuid(userId)) return;
   pendingUserIds.add(userId);
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(flushPendingPresence, 150);
@@ -40,11 +39,14 @@ function requestPresence(userId: string) {
 /** Returns 'offline' while the bulk fetch is in flight. */
 export function usePresence(userId: string): string {
   const status = useAppSelector((state) => state.presence.statuses[userId]);
+  // Backend raises INVALID_ARGUMENT on non-UUID subjects (agents, placeholders).
+  const hasPresence = isUuid(userId);
+
+  useEffect(() => (hasPresence ? showsPresenceOf(userId) : undefined), [userId, hasPresence]);
 
   useEffect(() => {
-    if (!userId || status !== undefined) return;
-    requestPresence(userId);
-  }, [userId, status]);
+    if (hasPresence && status === undefined) requestPresence(userId);
+  }, [userId, hasPresence, status]);
 
   return status ?? "offline";
 }

@@ -8,9 +8,9 @@ import { SheetRow } from "@shared/components/SheetRow";
 import { SheetSectionLabel } from "@shared/components/SheetSection";
 import { Avatar } from "@shared/components/Avatar";
 import { useTheme } from "@shared/hooks/useTheme";
-import { useDirectory, type DirectorySubject } from "@shared/directory/useDirectory";
-import { orderPickerRows, type PickerPinnedRow } from "@shared/directory/pickerRows";
-import { usePeoplePicker } from "@shared/directory/usePeoplePicker";
+import type { DirectorySubject } from "@shared/directory/directorySerializer";
+import type { PickerPinnedRow } from "@shared/directory/pickerRows";
+import { usePickerRows } from "@shared/directory/usePickerRows";
 import { FONT } from "@theme/typography";
 
 export type { PickerPinnedRow } from "@shared/directory/pickerRows";
@@ -43,29 +43,17 @@ export function SubjectPickerSheet({
 }) {
   const T = useTheme();
   const [query, setQuery] = useState("");
-  // People picked from a search may sit beyond the cached directory page; remember them.
-  const [picked, setPicked] = useState<Map<string, DirectorySubject>>(() => new Map());
-  const { byId } = useDirectory();
-  const { results, isLoading, searching, recordPick } = usePeoplePicker({
+  const { rows, isLoading, searching, notePick } = usePickerRows({
     query,
-    includeGroups,
+    selectedIds,
     enabled: visible,
+    includeGroups,
+    pinned,
   });
   const accent = accentColor || T.accent;
 
-  const rows = orderPickerRows({
-    selectedIds,
-    resolveSelected: (id) => picked.get(id) ?? byId.get(id),
-    results,
-    pinned,
-    searching,
-  });
-
   const handlePress = (subject: DirectorySubject) => {
-    if (!selectedIds.includes(subject.id)) {
-      setPicked((prev) => new Map(prev).set(subject.id, subject));
-      if (subject.kind === "USER") recordPick(subject.id);
-    }
+    if (!selectedIds.includes(subject.id)) notePick(subject);
     onToggle(subject.id);
   };
 

@@ -30,6 +30,7 @@ from uniffy.domains.chat.features import is_chat_agents_enabled
 logger = logger.bind(component="agents.bridge.jobs.triggers")
 CHAT_TRIGGER_TIMEOUT_SECONDS = 900
 _RECOVERY_BATCH = 100
+_INTERRUPTED = "WorkerInterrupted"
 
 
 async def _refusal(session: AsyncSession, trigger: AgentChatTrigger) -> str | None:
@@ -64,6 +65,21 @@ async def _refusal(session: AsyncSession, trigger: AgentChatTrigger) -> str | No
     except NotFoundError, PermissionDeniedError, ValidationError:
         return "sender_may_not_send"
     return None
+
+
+async def _leave_running(
+    factory: SessionFactory, tid: UUID, status: ChatTriggerStatus, error: str | None = None
+) -> None:
+    async with factory() as session:
+        await session.execute(
+            update(AgentChatTrigger)
+            .where(
+                AgentChatTrigger.id == tid,
+                AgentChatTrigger.status == ChatTriggerStatus.RUNNING,
+            )
+            .values(status=status, last_error=error)
+        )
+        await session.commit()
 
 
 async def deliver_chat_trigger(ctx: dict[str, Any], trigger_id: str) -> dict[str, Any]:
@@ -111,29 +127,17 @@ async def deliver_chat_trigger(ctx: dict[str, Any], trigger_id: str) -> dict[str
                 call_lifecycle=ctx[CALL_LIFECYCLE_CTX_KEY],
                 run_id=run_id,
             )
+    except asyncio.CancelledError:
+        # The worker is shutting down or the job ran out of time. The run is never started again on
+        # its own: its tools may already have acted.
+        await _leave_running(factory, tid, ChatTriggerStatus.UNCERTAIN, _INTERRUPTED)
+        logger.warning("Chat agent invocation interrupted: {}", tid)
+        raise
     except Exception as exc:
-        async with factory() as session:
-            await session.execute(
-                update(AgentChatTrigger)
-                .where(
-                    AgentChatTrigger.id == tid,
-                    AgentChatTrigger.status == ChatTriggerStatus.RUNNING,
-                )
-                .values(status=ChatTriggerStatus.UNCERTAIN, last_error=type(exc).__name__[:100])
-            )
-            await session.commit()
+        await _leave_running(factory, tid, ChatTriggerStatus.UNCERTAIN, type(exc).__name__[:100])
         logger.exception("Chat agent invocation requires inspection: {}", tid)
         return {"status": "error", "error": type(exc).__name__}
-    async with factory() as session:
-        await session.execute(
-            update(AgentChatTrigger)
-            .where(
-                AgentChatTrigger.id == tid,
-                AgentChatTrigger.status == ChatTriggerStatus.RUNNING,
-            )
-            .values(status=ChatTriggerStatus.COMPLETED)
-        )
-        await session.commit()
+    await _leave_running(factory, tid, ChatTriggerStatus.COMPLETED)
     return {"status": "success"}
 
 
@@ -162,7 +166,7 @@ async def recover_chat_triggers(ctx: dict[str, Any]) -> None:
         for row in rows:
             if row.status == ChatTriggerStatus.RUNNING:
                 row.status = ChatTriggerStatus.UNCERTAIN
-                row.last_error = "WorkerInterrupted"
+                row.last_error = _INTERRUPTED
                 logger.error("Chat agent invocation interrupted: {}", row.id)
             else:
                 row.available_at = now + timedelta(seconds=30)

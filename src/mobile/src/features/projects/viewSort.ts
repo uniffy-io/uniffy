@@ -115,6 +115,30 @@ function extractorFor(ref: TaskFieldRef | undefined, ctx: SortContext): Extracto
   return field ? fieldExtractor(field, ctx) : null;
 }
 
+/** Everyone whose name decides the order, so a sort by people works past the loaded directory. */
+export function personSortIds(
+  tasks: readonly SerializedTask[],
+  keys: readonly TaskSort[],
+  fieldsById: SortContext["fieldsById"],
+): string[] {
+  const readers = keys.flatMap(({ field: ref }): ((task: SerializedTask) => unknown)[] => {
+    if (ref?.ref.case === "pseudo") {
+      return ref.ref.value === Pseudo.CREATOR ? [(task) => task.ownerId] : [];
+    }
+    const field = ref?.ref.case === "fieldId" ? fieldsById.get(ref.ref.value) : undefined;
+    return field?.type === FieldType.PERSON ? [(task) => fieldValue(task, field.id)] : [];
+  });
+  if (readers.length === 0) return [];
+  const ids = new Set<string>();
+  for (const task of tasks) {
+    for (const read of readers) {
+      const [first] = toIdList(read(task));
+      if (first) ids.add(first);
+    }
+  }
+  return [...ids];
+}
+
 /** Empty values come last in both directions. */
 function compareValues(a: SortValue, b: SortValue, direction: SortDirection): number {
   if (a === null || b === null) return Number(a === null) - Number(b === null);

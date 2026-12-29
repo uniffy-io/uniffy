@@ -45,6 +45,9 @@ class EgressWorkerSettings:
     job_deserializer = deserialize_job_payload
     max_jobs = int(os.getenv("EGRESS_WORKER_MAX_JOBS", "50"))
     job_timeout = _job_timeout
+    # Must end well before the platform kills the process, or no job gets to clean up. The default
+    # leaves ten of the thirty seconds Kubernetes grants a pod.
+    job_completion_wait = int(os.getenv("EGRESS_WORKER_DRAIN_SECONDS", "20"))
     keep_result = _keep_result
     poll_delay = float(os.getenv("EGRESS_WORKER_POLL_DELAY", "0.05"))
     max_tries = _max_tries
