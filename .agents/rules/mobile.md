@@ -99,6 +99,47 @@ React Native's Android fetch has no native timeouts, so an RPC without a deadlin
 - **Cancellable or retried calls accept `options?: { signal?: AbortSignal }`** in the api method and thread it to the client, so hooks can abort in-flight work (see the upload pipeline).
 - **Connectivity and focus are already wired** (`core/api/connectivity.ts` feeds TanStack's `focusManager`/`onlineManager`). New query hooks get foreground refetch for free; do not add per-screen AppState refetch listeners.
 
+### Data on the device
+
+Content rests sealed, and its key opens only with a seed from the server.
+
+- `core/auth/storageKey.ts` owns the keys. SecureStore holds each store's key wrapped by a key derived
+  from the user's server seed (`GetCacheKeySeed`), and the seed stays in memory. Never store a raw key.
+- A store calls `registerSealedStore` once and gets its key from `storageKey(store, userId)`. That call
+  wipes rows no key can open, and rejects without touching anything while the server is unreachable.
+  Encrypt and insert in one queue with `wipe`, or a row can land under a key that was just replaced.
+- `syncStorageSeeds` asks for the seed again when the app returns to the foreground, on
+  `STORAGE_KEY_CHANGED` and on every `READY` of the stream, and repeats until the server answers.
+- The app can be newer than a self-hosted server for a long time. An answer without a field the client
+  relies on must never lead to a wipe.
+  `keepStorageKeys` rewraps when this phone signs the others out. It brings the keys in line first, so
+  a clear this phone missed still wipes it. When the answer got lost, `GetCacheKeySeed` names the seed
+  this session replaced, and only rows under that one stay. `clearStorageKeys` clears every device.
+  `forgetStorageKeys` runs when a session ends.
+- Nothing that runs inside the key lock may wait for a store's queue, since a store waits for the lock
+  from inside its queue.
+- Rows of an organization are sealed with `organizationKey`, derived from the store's key and that
+  membership's seed, and opened with `openSealed`. When an organization admin replaces the seed, every
+  store runs `wipeOrganization` for it, in its own turn while the app runs. Data of other organizations stays.
+  SecureStore `storage.tags.<user>` holds a short hash of each seed the rows rest under. An answer without
+  `organizations` comes from an older server during an update: it deletes nothing and opens no first key.
+- `chunkedDrafts.ts` reads drafts kept as SecureStore chunks. Open the key before reading
+  them, since a cleared organization loses its rows and chunks right before the first key opens. `wipe`
+  deletes them only when a key was replaced: with no key yet they still wait to be moved.
+- `openStorageSeed` loads the seed at sign-in and at start, so a later network failure does not stop storing.
+- A key that cannot be opened yet is not an empty store. `readStoredDrafts` and `readRetainedUpdates`
+  reject then, the document session tries again, and sign-out counts the document as unsynced.
+- A wipe takes rows, not what the running app still holds: `features/chat/pendingSends.ts` stores
+  unsettled messages again under the new key. Sending never waits for the server to hand out the seed.
+- `AESSealedData.fromCombined` takes bytes only on Android, although its type also allows base64.
+- Sign-out drops the key before the rows, so a wipe cut short leaves nothing readable.
+- Every `Image` with user content sets `cachePolicy="memory"`; the default writes the file to disk.
+- `core/storage/temporaryFiles.ts` deletes picker copies (on iOS also the document inbox) and downloads: after use, at start and at
+  every auth boundary. A new flow that writes a file to the cache directory adds its folder there.
+- Transports send `credentials: "omit"`, so the native cookie jar never stores the asset cookie.
+- Never load a PDF in a WebView on Android. It cannot show one.
+- AsyncStorage holds ids and preferences only.
+
 ### Project tasks
 
 `useProjectTasks` holds one copy of a project in the query cache and keeps it equal to the server

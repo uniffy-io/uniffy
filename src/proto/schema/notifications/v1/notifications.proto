@@ -25,7 +25,8 @@ service NotificationsService {
   // Delete a notification
   rpc DeleteNotification(DeleteNotificationRequest) returns (DeleteNotificationResponse) {}
 
-  // Register a Web Push subscription for the current user
+  // Register this browser's Web Push subscription for the current login session. Pushes stop with
+  // the session, so a client registers again after every sign in.
   rpc RegisterPushSubscription(RegisterPushSubscriptionRequest) returns (RegisterPushSubscriptionResponse) {}
 
   // Unregister a Web Push subscription
@@ -277,6 +278,9 @@ message StreamNotificationsResponse {
     // The subscription is live. Sent first, and again after a gap in which events may be
     // lost: the client reloads the state the other events carry.
     EVENT_TYPE_READY = 11;
+    // The user's cache key seed was rotated: the client fetches the new one and drops what it
+    // stored under the old. Sent to every organization's stream and never carries the seed.
+    EVENT_TYPE_STORAGE_KEY_CHANGED = 12;
   }
 
   // Type of this event

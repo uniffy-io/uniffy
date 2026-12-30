@@ -19,6 +19,7 @@ class Action:
     AUTH_PASSWORD_RESET_BLOCKED = "auth.password_reset_blocked"
     AUTH_LOGIN_RATE_LIMITED = "auth.login_rate_limited"
     AUTH_REFRESH_REUSE_DETECTED = "auth.refresh_reuse_detected"
+    AUTH_STORAGE_KEY_ROTATED = "auth.storage_key_rotated"
 
     # Auth - MFA (TOTP)
     AUTH_MFA_ENROLLMENT_STARTED = "auth.mfa_enrollment_started"

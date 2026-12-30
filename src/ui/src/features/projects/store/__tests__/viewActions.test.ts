@@ -26,6 +26,7 @@ import {
 import {
   persistedProjectsUi,
   rehydrateProjectsUi,
+  retainProjectsUi,
 } from "@/features/projects/store/projectsUiPersist";
 import type { Project } from "@/features/projects/types/project";
 import type { ViewConfig, ViewDefinition, ViewType } from "@/features/projects/types/views";
@@ -174,16 +175,16 @@ describe("saving a draft", () => {
     expect(state().projectsUi.viewDrafts).toEqual({});
   });
 
-  it("persists edits made during a save without persisting the pending request", async () => {
+  it("carries edits made during a save to another organization without the pending request", async () => {
     const { dispatch, state } = makeStore();
     dispatch(setDraftSort("p", SORT));
     const response = deferUpdate();
     const pending = dispatch(saveViewDraft("p", TABLE.id));
     dispatch(setDraftSort("p", []));
 
-    const restored = rehydrateProjectsUi(persistedProjectsUi(state().projectsUi));
-    expect(restored.viewSaveRequests).toEqual({});
-    expect(restored.viewDrafts.p[TABLE.id].sort).toEqual([]);
+    const retained = retainProjectsUi(state().projectsUi);
+    expect(retained.viewSaveRequests).toEqual({});
+    expect(retained.viewDrafts.p[TABLE.id].sort).toEqual([]);
 
     response.resolve({ view: { ...TABLE, definition: { ...TABLE.definition, sort: SORT } } });
     await pending;

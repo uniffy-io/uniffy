@@ -13,7 +13,7 @@ const harness = vi.hoisted(() => ({
   clearBlobs: vi.fn(),
   purgeOrganization: vi.fn().mockResolvedValue(undefined),
   resetUploads: vi.fn(),
-  clearRecents: vi.fn(),
+  clearSealed: vi.fn().mockResolvedValue(undefined),
   clearTasks: vi.fn().mockResolvedValue(undefined),
   warning: vi.fn(),
   organizationId: "org-b",
@@ -59,6 +59,7 @@ vi.mock("@/features/onboarding/hooks/useOnboardingRedirect", () => ({
 vi.mock("@/features/settings", () => ({ fetchEffectiveSettings: vi.fn() }));
 vi.mock("@/features/realtime", () => ({}));
 vi.mock("@/features/recording/store/recordingThunks", () => ({}));
+vi.mock("@/features/notifications/utils/pushRegistration", () => ({}));
 vi.mock("@/features/library/store/clearLibraryScope", () => ({
   clearLibraryScope: harness.clearLibrary,
 }));
@@ -72,9 +73,7 @@ vi.mock("@/features/files/upload", () => ({
   },
 }));
 vi.mock("@/features/projects/sync/taskCache", () => ({ clearStoredTasks: harness.clearTasks }));
-vi.mock("@/features/search/utils/recentItems", () => ({
-  clearRecentItemsForOrganization: harness.clearRecents,
-}));
+vi.mock("@/shared/crypto/sealedValues", () => ({ clearSealedValues: harness.clearSealed }));
 
 let dispose: Array<() => void> = [];
 
@@ -114,7 +113,7 @@ it("cleans a lost organization's device stores after entering another organizati
   expect(harness.pending).toBeNull();
   expect(event).toHaveBeenCalledOnce();
   expect(harness.purgeOrganization).toHaveBeenCalledWith("org-a", "alice");
-  expect(harness.clearRecents).toHaveBeenCalledWith("org-a", "alice");
+  expect(harness.clearSealed).toHaveBeenCalledWith("alice", "org-a");
   expect(harness.clearTasks.mock.calls).toEqual([["alice", "org-a"]]);
   expect(harness.clearLibrary).not.toHaveBeenCalled();
   expect(harness.clearBlobs).not.toHaveBeenCalled();
@@ -139,6 +138,6 @@ it("cleans up without the warning when the user left the organization from this 
   mount();
 
   expect(harness.purgeOrganization).toHaveBeenCalledWith("org-a", "alice");
-  expect(harness.clearRecents).toHaveBeenCalledWith("org-a", "alice");
+  expect(harness.clearSealed).toHaveBeenCalledWith("alice", "org-a");
   expect(harness.warning).not.toHaveBeenCalled();
 });

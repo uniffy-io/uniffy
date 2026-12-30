@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useOverlayEscape } from "@/shared/hooks/useOverlayEscape";
+import { useSealedRecents } from "@/shared/hooks/useSealedRecents";
 import { useNavigate, useLocation } from "react-router-dom";
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import { dialogShellClass } from "@/components/ui/popover";
@@ -27,9 +28,9 @@ import {
 } from "@/features/search/utils/queryParser";
 import { getRouteTypePriority } from "@/features/search/utils/typePriority";
 import {
-  getRecentItems,
-  recordRecentItem,
+  recentItems,
   recentItemToSearchResult,
+  recordRecentItem,
 } from "@/features/search/utils/recentItems";
 import { selectDirectMessages } from "@/features/chat/store/chatChannelsSlice";
 import { getDmDisplayName, getDmPeerUserId } from "@/features/chat/utils/channelDisplay";
@@ -57,10 +58,8 @@ export function SpotlightSearch() {
   const currentUserName = useAppSelector((state) => state.auth.user?.fullName ?? "");
   const directMessages = useAppSelector(selectDirectMessages);
 
-  const recentResults = useMemo(() => {
-    if (!isOpen || !organizationId || !userId) return [];
-    return getRecentItems(organizationId, userId).map(recentItemToSearchResult);
-  }, [isOpen, organizationId, userId]);
+  const recents = useSealedRecents(recentItems, organizationId, userId, isOpen);
+  const recentResults = useMemo(() => recents.map(recentItemToSearchResult), [recents]);
 
   const peopleDms = useMemo(
     () => directMessages.filter((c) => c.channelType === "DIRECT" && !c.isSelfDm).slice(0, 4),

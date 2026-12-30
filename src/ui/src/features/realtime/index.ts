@@ -18,6 +18,7 @@ export { abortDrainsOutside } from "@/features/realtime/drain";
 export { clearPendingDocsFor } from "@/features/realtime/pendingDocs";
 export {
   discoverStoredPendingDocs,
+  hasLockedRows,
   HYDRATION_ORIGIN,
   type DeviceRecoveryState,
   type DeviceStorage,

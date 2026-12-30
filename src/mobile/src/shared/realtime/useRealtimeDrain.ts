@@ -1,9 +1,17 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useAuth } from "@core/providers/AuthContext";
-import { onUnsyncedEditsCheck, onUserSignOut } from "@core/auth/sessionEvents";
+import {
+  onSettleDeviceWrites,
+  onUnsyncedEditsCheck,
+  onUserSignOut,
+} from "@core/auth/sessionEvents";
 import { addOnlineListener } from "@core/api/connectivity";
-import { resumeDraftStorage } from "@shared/realtime/draftStorage";
+import {
+  importChunkedDrafts,
+  resumeDraftStorage,
+  settleDraftWrites,
+} from "@shared/realtime/draftStorage";
 import {
   handOffSavedDrafts,
   resumeMobileDrains,
@@ -17,13 +25,14 @@ export function useRealtimeDrain(): void {
   const { user, organizationId } = useAuth();
   useEffect(() => onUserSignOut(signOutDrafts), []);
   useEffect(() => onUnsyncedEditsCheck(settleUnsyncedEdits), []);
+  useEffect(() => onSettleDeviceWrites(settleDraftWrites), []);
   useEffect(() => {
     if (!user?.id || !organizationId) return;
     resumeDraftStorage(user.id);
     let active = true;
     const isActive = () => active;
     const kick = () => void runMobileDrain(user.id, organizationId, isActive).catch(console.warn);
-    kick();
+    void importChunkedDrafts(user.id).catch(console.warn).finally(kick);
     const handOff = handOffSavedDrafts(user.id, organizationId, isActive);
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") kick();

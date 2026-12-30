@@ -1,66 +1,69 @@
+import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SearchResultType } from "@uniffy/proto/search/v1/search_pb";
 import {
-  clearRecentItemsForOrganization,
-  clearRecentItemsForUser,
-  getRecentItems,
-  recordRecentItem,
-} from "@/features/search/utils/recentItems";
+  installBrowser,
+  openTab,
+  sealedRows,
+  visibleOnDevice,
+} from "@/shared/crypto/__tests__/browserStorage";
 
-let values: Map<string, string>;
+type RecentItems = typeof import("@/features/search/utils/recentItems");
 
-beforeEach(() => {
-  values = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    get length() {
-      return values.size;
-    },
-    key: (index: number) => [...values.keys()][index] ?? null,
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      values.set(key, value);
-    },
-    removeItem: (key: string) => {
-      values.delete(key);
-    },
-  });
+let recents: RecentItems;
+
+beforeEach(async () => {
+  installBrowser();
+  const tab = await openTab();
+  recents = await import("@/features/search/utils/recentItems");
+  await tab.signIn("user-a");
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.resetModules();
 });
 
-function record(organizationId: string, userId: string, title: string) {
-  recordRecentItem(organizationId, userId, {
-    urn: `urn:uniffy:content:NOTE:${title}`,
+function record(
+  organizationId: string,
+  userId: string,
+  title: string,
+  type = SearchResultType.NOTE,
+) {
+  recents.recordRecentItem(organizationId, userId, {
+    urn: `urn:uniffy:content:NOTE:${organizationId}`,
     title,
-    type: SearchResultType.NOTE,
-    url: `/notes/${title}`,
+    type,
+    url: `/notes/${organizationId}`,
   });
 }
 
-describe("recent items cleanup", () => {
-  it("removes every organization's titles for the signed-out user only", () => {
+const titles = (organizationId: string, userId: string) =>
+  recents.recentItems.items({ organizationId, userId }).map((item) => item.title);
+
+describe("recent items", () => {
+  it("shows a title at once and stores it unreadable", async () => {
+    record("org-a", "user-a", "Merger plan");
+    expect(titles("org-a", "user-a")).toEqual(["Merger plan"]);
+    await vi.waitFor(async () => expect(await sealedRows()).toHaveLength(1));
+    expect(await visibleOnDevice()).not.toContain("Merger");
+  });
+
+  it("skips untitled content and calls", () => {
+    record("org-a", "user-a", "  ");
+    record("org-a", "user-a", "Standup", SearchResultType.CALL);
+    expect(titles("org-a", "user-a")).toEqual([]);
+  });
+
+  it("drops every organization's titles for the signed-out user only", () => {
     record("org-a", "user-a", "Plan");
     record("org-b", "user-a", "Budget");
     record("org-a", "user-b", "Roadmap");
-    values.set("uniffy:last-org:user-a", "acme");
 
-    clearRecentItemsForUser("user-a");
+    recents.clearRecentItemsForUser("user-a");
 
-    expect(getRecentItems("org-a", "user-a")).toEqual([]);
-    expect(getRecentItems("org-b", "user-a")).toEqual([]);
-    expect(getRecentItems("org-a", "user-b").map((item) => item.title)).toEqual(["Roadmap"]);
-    expect(values.get("uniffy:last-org:user-a")).toBe("acme");
-  });
-
-  it("removes only the lost organization's titles", () => {
-    record("org-a", "user-a", "Plan");
-    record("org-b", "user-a", "Budget");
-
-    clearRecentItemsForOrganization("org-a", "user-a");
-
-    expect(getRecentItems("org-a", "user-a")).toEqual([]);
-    expect(getRecentItems("org-b", "user-a").map((item) => item.title)).toEqual(["Budget"]);
+    expect(titles("org-a", "user-a")).toEqual([]);
+    expect(titles("org-b", "user-a")).toEqual([]);
+    expect(titles("org-a", "user-b")).toEqual(["Roadmap"]);
   });
 });

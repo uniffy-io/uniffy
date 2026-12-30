@@ -14,6 +14,7 @@ import {
   restoreDraft,
   settleDraftWrites,
   settleLostAccess,
+  storedGenerations,
   subscribeDraftSaves,
 } from "@shared/realtime/draftStorage";
 
@@ -129,18 +130,20 @@ export async function settleUnsyncedEdits(userId: string): Promise<string[]> {
     });
   }
   await settleDraftWrites();
-  const organizations = new Set<string>();
+  // An edit can be in memory only, when the device could not store it.
+  const organizations = new Set(realtimeMultiplexer.pendingOrganizations());
   for (const key of await listDraftKeys(userId)) {
     const [, , organizationId, contentType, contentId] = key.split(".");
     if (organizations.has(organizationId)) continue;
     const name = `${contentType}:${contentId}`;
-    const { checkpointPending, generation } = realtimeMultiplexer.getDocState(name);
+    const { checkpointPending, generation, recoveryRead } = realtimeMultiplexer.getDocState(name);
     // An open document whose every edit is checkpointed keeps only a cache of its own generation.
     const cached =
       realtimeMultiplexer.isAttached(name) &&
+      recoveryRead &&
       !checkpointPending &&
       generation !== null &&
-      (await readStoredDrafts(key)).every((draft) => draft.generation === generation);
+      (await storedGenerations(key)).every((stored) => stored === generation);
     if (!cached) organizations.add(organizationId);
   }
   return [...organizations];

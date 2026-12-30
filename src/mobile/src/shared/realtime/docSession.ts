@@ -25,6 +25,9 @@ import {
   type PersistenceState,
 } from "@shared/realtime/persistenceState";
 
+const RECOVERY_RETRY_MS = 3_000;
+const RECOVERY_RETRY_MAX_MS = 60_000;
+
 /** Stable per-attach handle; identity never changes while the doc stays attached. */
 export interface DocSession {
   ydoc: Y.Doc;
@@ -100,6 +103,7 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
   let transportPending = false;
   let transportSettledAt: number | null = null;
   let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+  let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
   // Settles the device copy once view access is gone; nothing is saved for the doc afterwards.
   let lostAccess: Promise<void> | null = null;
 
@@ -175,6 +179,37 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
     resolveServerSync = resolve;
   });
 
+  /** Joins what the device holds into the synced document. The storage key can still be missing. */
+  function recover(retryMs: number): void {
+    if (recoveryTimer !== null) clearTimeout(recoveryTimer);
+    recoveryTimer = null;
+    const recovered = readOnly
+      ? readStoredDrafts(storageKey)
+      : replayRetainedUpdates(storageKey, docName).then(() =>
+          restoreDraft(storageKey, ydoc, sessionId, () => !closing),
+        );
+    void recovered
+      .then((drafts) => {
+        if (closing) return;
+        recoveredDrafts = drafts;
+        serverSynced = true;
+      })
+      .catch((error) => {
+        console.warn("[realtime] draft recovery failed", error);
+        if (closing || lostAccess) return;
+        recoveryTimer = setTimeout(
+          () => recover(Math.min(retryMs * 2, RECOVERY_RETRY_MAX_MS)),
+          retryMs,
+        );
+      })
+      .finally(() => {
+        if (closing) return;
+        synced = true;
+        resolveServerSync();
+        publish();
+      });
+  }
+
   const retain = retainCoverage(storageKey, docName);
   const unsubscribeState = realtimeMultiplexer.subscribeDocState(docName, publish);
   let subscription: DocSubscription;
@@ -211,26 +246,7 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
       onCoverage: (events) => {
         if (!readOnly && !lostAccess) void trackDraftWrite(retain(events));
       },
-      onSync: () =>
-        void (
-          readOnly
-            ? readStoredDrafts(storageKey)
-            : replayRetainedUpdates(storageKey, docName).then(() =>
-                restoreDraft(storageKey, ydoc, sessionId, () => !closing),
-              )
-        )
-          .then((drafts) => {
-            if (closing) return;
-            recoveredDrafts = drafts;
-            serverSynced = true;
-          })
-          .catch((error) => console.warn("[realtime] draft recovery failed", error))
-          .finally(() => {
-            if (closing) return;
-            synced = true;
-            resolveServerSync();
-            publish();
-          }),
+      onSync: () => recover(RECOVERY_RETRY_MS),
       // The draft belongs to a generation the server replaced, so closing must keep it.
       onGenerationMismatch: () => {
         denied = true;
@@ -316,6 +332,7 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
             ? saveDraftNow(storageKey, ydoc).catch(() => {})
             : Promise.resolve();
       if (wakeTimer !== null) clearTimeout(wakeTimer);
+      if (recoveryTimer !== null) clearTimeout(recoveryTimer);
       ydoc.off("update", persist);
       unsubscribeState();
       subscription.destroy();

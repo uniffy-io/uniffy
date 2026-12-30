@@ -1,4 +1,4 @@
-"""FastAPI HTTP endpoints for thumbnails and file streaming with HTTP-cache semantics."""
+"""FastAPI HTTP endpoints for thumbnails, file content and media playback."""
 
 import re
 from functools import partial
@@ -9,13 +9,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import Response, StreamingResponse
 from loguru import logger
 
-from uniffy.core.auth.http import get_current_user_id
+from uniffy.core.auth.http import ASSET_CACHE_CONTROL, get_current_user_id
 from uniffy.core.errors import NotFoundError, PermissionDeniedError
 from uniffy.core.models.files.file import PlaybackStatus, TranscodeStatus
 from uniffy.core.storage import ObjectNotFoundError, ObjectStorage
 from uniffy.domains.files.naming import content_disposition
 from uniffy.domains.files.operations import FileOperations
-from uniffy.domains.files.thumbnails import etag_matches
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="files.routes")
@@ -58,7 +57,7 @@ def _too_early_response() -> StreamingResponse:
         status_code=425,
         headers={
             "Retry-After": str(_TOO_EARLY_RETRY_AFTER_SECONDS),
-            "Cache-Control": "no-store",
+            "Cache-Control": ASSET_CACHE_CONTROL,
         },
         media_type="text/plain",
     )
@@ -69,36 +68,33 @@ async def get_thumbnail(
     organization_id: UUID,
     file_id: UUID,
     user_id: Annotated[UUID, Depends(get_current_user_id)],
-    v: str | None = None,
-    if_none_match: Annotated[str | None, Header()] = None,
 ) -> Response:
-    """Serve a thumbnail, or 304 when the browser's copy is current, both after the view gate."""
     try:
         async with open_session() as session:
-            source = await FileOperations(session, storage).get_thumbnail_source(
+            storage_key = await FileOperations(session, storage).get_thumbnail_storage_key(
                 user_id, organization_id, file_id
             )
 
-        if source.key is None:
+        if storage_key is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Thumbnail not available",
             )
 
-        headers = {"ETag": source.etag, "Cache-Control": source.cache_control(v)}
-        if etag_matches(if_none_match, source.etag):
-            return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
-
         # Thumbnails are small fixed-size JPEGs, so one GET returns the body and its length.
         try:
-            body = await storage.download_bytes(source.key)
+            body = await storage.download_bytes(storage_key)
         except ObjectNotFoundError:
             logger.warning(f"Thumbnail object missing for file {file_id}")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Thumbnail not available",
             ) from None
-        return Response(content=body, media_type="image/jpeg", headers=headers)
+        return Response(
+            content=body,
+            media_type="image/jpeg",
+            headers={"Cache-Control": ASSET_CACHE_CONTROL},
+        )
 
     except NotFoundError:
         raise HTTPException(
@@ -126,7 +122,7 @@ async def stream_file(
     file_id: UUID,
     user_id: Annotated[UUID, Depends(get_current_user_id)],
 ) -> StreamingResponse:
-    """Stream file content with HTTP cache headers; used for images embedded in notes."""
+    """Stream file content; used for images embedded in notes."""
     try:
         async with open_session() as session:
             ops = FileOperations(session, storage)
@@ -149,14 +145,12 @@ async def stream_file(
             s3_key = file.storage_key
             mime_type = file.mime_type or "application/octet-stream"
 
-            # ETag derives from File.version so transcode swap invalidates intermediate caches.
             try:
                 metadata = await storage.get_object_info(s3_key)
                 content_length = metadata.get("ContentLength", 0)
             except Exception:
                 content_length = None
 
-            file_version = file.version
             file_filename = file.filename
 
             async def stream_file_content(
@@ -171,10 +165,7 @@ async def stream_file(
 
             headers = {
                 "Content-Type": mime_type,
-                # private: permission-gated content stays out of shared caches. 5-minute
-                # revalidation so a post-transcode swap propagates without a hard refresh.
-                "Cache-Control": "private, max-age=300, must-revalidate",
-                "ETag": f'"{file_id}.v{file_version}"',
+                "Cache-Control": ASSET_CACHE_CONTROL,
                 "Content-Disposition": content_disposition("inline", file_filename),
             }
 
@@ -249,8 +240,7 @@ async def stream_media(
 
             headers = {
                 "Accept-Ranges": "bytes",
-                # private: permission-gated media stays out of shared caches.
-                "Cache-Control": "private, no-store",
+                "Cache-Control": ASSET_CACHE_CONTROL,
                 "ETag": f'"{file_id}.v{file.version}.{bool(playback_version)}"',
                 "Content-Disposition": content_disposition("inline", file.filename),
             }

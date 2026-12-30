@@ -30,6 +30,7 @@ from uniffy.core.models.audit.event import AuditResourceType
 from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_mfa import UserMfa
 from uniffy.core.models.login.user_recovery_code import UserRecoveryCode
+from uniffy.domains.auth.administration import require_member_administrator
 from uniffy.domains.auth.contracts import hash_refresh_token
 from uniffy.domains.auth.errors import (
     AuthenticationError,
@@ -488,41 +489,15 @@ class MfaOperations:
         Drops the MFA row + recovery codes, bumps `token_version`, writes
         an audit row, and dispatches a best-effort out-of-band notice.
         """
-        from uniffy.core.audit.actions import Action as _Action
         from uniffy.core.models.login.organization import Organization
-        from uniffy.core.models.login.organization_member import (
-            OrganizationMember,
-            OrganizationRole,
+
+        await require_member_administrator(
+            self._session,
+            actor_user_id=actor_user_id,
+            organization_id=organization_id,
+            target_user_id=target_user_id,
+            action="admin_reset_mfa",
         )
-
-        actor_membership = (
-            await self._session.execute(
-                select(OrganizationMember).where(
-                    OrganizationMember.user_id == actor_user_id,
-                    OrganizationMember.organization_id == organization_id,
-                    OrganizationMember.is_active.is_(True),
-                )
-            )
-        ).scalar_one_or_none()
-        if actor_membership is None or actor_membership.role not in (
-            OrganizationRole.OWNER,
-            OrganizationRole.ADMIN,
-        ):
-            raise PermissionDeniedError(
-                "admin_reset_mfa",
-                "organization",
-            )
-
-        target_membership = (
-            await self._session.execute(
-                select(OrganizationMember).where(
-                    OrganizationMember.user_id == target_user_id,
-                    OrganizationMember.organization_id == organization_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if target_membership is None:
-            raise NotFoundError("OrganizationMember", str(target_user_id))
 
         target_user = await self._load_user(target_user_id)
         actor_user = await self._load_user(actor_user_id)
@@ -538,7 +513,7 @@ class MfaOperations:
             target=target_user,
             actor_user_id=actor_user_id,
             actor_user=actor_user,
-            action=_Action.AUTH_MFA_ADMIN_RESET,
+            action=Action.AUTH_MFA_ADMIN_RESET,
             reason=reason,
             organization_id=organization_id,
             org_name_for_mail=org_name,

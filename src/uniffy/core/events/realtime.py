@@ -19,6 +19,7 @@ class NotificationPayloadType(StrEnum):
     MENTION_STATE_CHANGED = "mention_state_changed"
     ACCESS_REQUEST_CHANGED = "access_request_changed"
     TIMER_CHANGED = "timer_changed"
+    STORAGE_KEY_CHANGED = "storage_key_changed"
 
 
 class ContentAccessAction(StrEnum):
@@ -41,6 +42,13 @@ async def publish_notification(
     await publish_to_channel(
         notification_channel(user_id),
         {**payload, "organization_id": str(organization_id)},
+    )
+
+
+async def publish_storage_key_changed(user_id: UUID) -> None:
+    """The key belongs to the account, so the payload names no organization and carries no seed."""
+    await publish_to_channel(
+        notification_channel(user_id), {"_type": NotificationPayloadType.STORAGE_KEY_CHANGED}
     )
 
 

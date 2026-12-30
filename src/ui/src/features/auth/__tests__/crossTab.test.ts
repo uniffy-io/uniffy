@@ -20,7 +20,13 @@ vi.mock("@connectrpc/connect", async (original) => ({
 }));
 vi.mock("@connectrpc/connect-web", () => ({ createConnectTransport: () => ({}) }));
 vi.mock("@/config/env", () => ({ env: { apiBaseUrl: "http://test" } }));
-vi.mock("@/shared/crypto/storageEncryption", () => ({ initStorageEncryption: vi.fn() }));
+vi.mock("@/shared/crypto/storageEncryption", () => ({
+  ENCRYPTION_SEED_MISSING_EVENT: "seed-missing",
+  ENCRYPTION_WIPING_EVENT: "wiping",
+  forgetStorageKey: vi.fn(),
+  isStorageEncryptionSupported: () => false,
+  registerEncryptedDatabase: vi.fn(),
+}));
 
 const ORGANIZATION_IDS: Record<string, string> = { acme: "org-acme", globex: "org-globex" };
 
@@ -230,4 +236,21 @@ it("a reload keeps a tab in its organization after another tab switched", async 
     currentOrganizationSlug: "acme",
   });
   expect(readStoredAuth()?.currentOrganizationId).toBeNull();
+});
+
+it("a signed-out tab never spends the token of the session another tab opened", async () => {
+  const tab = await openTab("acme");
+  writeStoredAuth(null);
+  window.dispatchEvent(storageEvent());
+  expect(tab.store.getState().auth.user).toBeNull();
+  writeStoredAuth({
+    ...tab.store.getState().auth,
+    user: { id: "user" } as Parameters<typeof setCredentials>[0]["user"],
+    refreshToken: "other tab",
+    currentSessionId: "newer",
+  });
+  expect(await tab.api.refreshAccessToken()).toBeNull();
+  await tab.api.syncStorageEncryption("user");
+  expect(shared.refresh).not.toHaveBeenCalled();
+  expect(readStoredAuth()?.refreshToken).toBe("other tab");
 });

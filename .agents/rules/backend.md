@@ -354,11 +354,27 @@ JWT access/refresh pattern; users authenticate globally, then select an org cont
   `AuthenticatedPrincipal` through `core/auth/principal.py`; handlers consume that request-scoped identity.
 - Key files: `domains/auth/operations.py`, `domains/auth/interceptors.py`, `core/auth/principal.py`,
   `core/auth/tokens.py`, `core/models/login/user.py`.
+- `User.cache_key_seed` wraps the key of everything a client stores on a device, so rotating it makes that data
+  unreadable. `OrganizationMember.cache_key_seed` is a further part of the key for the rows of that organization.
+  `domains/auth/storage_key.py` owns both. `RotateCacheKeySeed` says how far it reaches: with `organization_id`
+  only the membership seed goes, which that organization's OWNER or ADMIN and platform admins may ask for; without
+  it the account seed goes, which only the person and platform admins may. The role never widens the request. A
+  device compares the seeds themselves and uses `cache_key_version` only for rows older than any seed. Only the
+  person ever gets a seed back, never the admin. `GetCacheKeySeed` names the seed of every membership, past ones included, since unsynced edits
+  wait on the device until access is back. Each rotation is audited and then signalled with
+  `publish_storage_key_changed`, which carries no organization, so every stream of that person passes it on. `RevokeOtherSessions` rotates too and returns the seed
+  to the kept device instead of signalling. It also leaves the old seed on the kept session's row
+  (`replaced_cache_key_seed`), which only `GetCacheKeySeed` of that session hands out. So a device that
+  never got the answer can tell its own request from a clear and keeps its data. Any other rotation and the end of that session erase it. A rotation locks the user row before session rows.
+- A web push subscription belongs to the login session that registered it (`push_subscriptions.session_id`).
+  Delivery reads only sessions that pass `session_is_live()` (`core/auth/sessions.py`), so a signed out,
+  revoked or expired browser gets no notification text. An endpoint has one row and moves to the session
+  that registers it last.
 - The asset-read cookie (GET asset reads for `<img>`/`<video>`/`<audio>`) is owned by `.agents/rules/files-domain.md` - do not add cookie handling elsewhere.
 
 ## HTTP routes vs ConnectRPC
 
-Default is ConnectRPC. Plain FastAPI HTTP routes (`domains/{feature}/routes.py`, mounted in `factory.py` under `/api`) exist for GET asset reads that need browser caching or Range requests: files, thumbnails, media, avatars. Identity comes from `get_current_user_id` (`core/auth/http.py`), which accepts Bearer OR the asset cookie; permission gating stays in the route handler via the domain operations. Media seeking is a native HTTP Range route - do NOT reintroduce a ConnectRPC media stream. Full contract: `.agents/rules/files-domain.md`.
+Default is ConnectRPC. Plain FastAPI HTTP routes (`domains/{feature}/routes.py`, mounted in `factory.py` under `/api`) exist for GET asset reads that an `<img>`, `<video>` or `<audio>` element loads itself: files, thumbnails, media, avatars. They answer `private, no-store`. Identity comes from `get_current_user_id` (`core/auth/http.py`), which accepts Bearer OR the asset cookie; permission gating stays in the route handler via the domain operations. Media seeking is a native HTTP Range route - do NOT reintroduce a ConnectRPC media stream. Full contract: `.agents/rules/files-domain.md`.
 
 ## Attachments (sub-feature of files)
 

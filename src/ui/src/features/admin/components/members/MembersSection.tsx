@@ -141,6 +141,9 @@ function MemberRow({
     try {
       await onInvalidateCaches(member.userId, member.displayName);
       setShowInvalidateCachesConfirm(false);
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : "Failed to invalidate caches";
+      toast.error(friendlyErrorMessage(raw) || raw);
     } finally {
       setInvalidatingCaches(false);
     }
@@ -277,7 +280,7 @@ function MemberRow({
         onClose={() => setShowInvalidateCachesConfirm(false)}
         onConfirm={handleInvalidateCaches}
         title="Invalidate local caches"
-        message={`This will invalidate all locally cached data for ${member.displayName} across all their devices. Their data will reload from the server on next login.`}
+        message={`This clears what the devices of ${member.displayName} have cached of this organization. Data of their other organizations stays. Open devices clear at once, others when they next connect. Edits a device has not synced yet are lost.`}
         confirmLabel="Invalidate"
         variant="danger"
         loading={invalidatingCaches}
@@ -389,8 +392,9 @@ export function MembersSection() {
     seatUsage !== null && isOverMemberLimit(seatUsage.activeMembers, seatUsage.maxMembers);
 
   const handleInvalidateCaches = async (userId: string, displayName: string) => {
+    if (!organizationId) return;
     const client = createClient(AuthService, unaryTransport);
-    await client.rotateCacheKeySeed({ targetUserId: userId });
+    await client.rotateCacheKeySeed({ targetUserId: userId, organizationId });
     toast.success(`Local caches invalidated for ${displayName}.`);
   };
 

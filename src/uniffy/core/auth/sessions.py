@@ -5,10 +5,11 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import update
+from sqlalchemy import ColumnElement, and_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.auth.revocation import mark_sessions_revoked, mark_token_version_revoked
+from uniffy.core.auth.tokens import REFRESH_TOKEN_LIFETIME
 from uniffy.core.models.login.user import User
 from uniffy.core.models.login.user_session import UserSession
 from uniffy.core.realtime.publisher import publish_token_revoke
@@ -22,6 +23,16 @@ class RevokedAccess:
     user_id: UUID
     token_version: int
     session_ids: tuple[UUID, ...]
+
+
+def session_is_live() -> ColumnElement[bool]:
+    """Every refresh moves ``last_activity``, so a full lifetime without one means that the
+    session's last refresh token has expired and nobody can use it again.
+    """
+    return and_(
+        UserSession.is_revoked.is_(False),
+        UserSession.last_activity > datetime.now(UTC) - REFRESH_TOKEN_LIFETIME,
+    )
 
 
 async def stage_revoke_user_sessions(
@@ -39,7 +50,7 @@ async def stage_revoke_user_sessions(
         query = query.where(UserSession.id != keep_session_id)
     rows = await session.execute(
         query
-        .values(is_revoked=True, revoked_at=datetime.now(UTC))
+        .values(is_revoked=True, revoked_at=datetime.now(UTC), replaced_cache_key_seed=None)
         .returning(UserSession.id)
         .execution_options(synchronize_session=False)
     )

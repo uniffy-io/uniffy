@@ -1,9 +1,11 @@
 """Notification CRUD and push subscription operations."""
 
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import and_, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.auth.membership import get_active_membership, get_active_memberships
@@ -11,6 +13,7 @@ from uniffy.core.errors import MembershipRequiredError
 from uniffy.core.models.notifications.notification import Notification
 from uniffy.core.models.notifications.push_subscription import PushSubscription
 from uniffy.core.models.shared import NotificationType
+from uniffy.core.types import generate_id
 
 
 class NotificationOperations:
@@ -400,43 +403,28 @@ class PushSubscriptionOperations:
     async def register(
         self,
         user_id: UUID,
+        session_id: UUID,
         endpoint: str,
         p256dh_key: str,
         auth_key: str,
         user_agent: str | None = None,
-    ) -> PushSubscription:
-        """Upsert a push subscription by ``(user_id, endpoint)``."""
-        result = await self.session.execute(
-            select(PushSubscription).where(
-                and_(
-                    PushSubscription.user_id == user_id,
-                    PushSubscription.endpoint == endpoint,
-                )
-            )
+    ) -> UUID:
+        """The endpoint moves to this session, so the browser's previous account loses it."""
+        owned = {
+            "user_id": user_id,
+            "session_id": session_id,
+            "p256dh_key": p256dh_key,
+            "auth_key": auth_key,
+            "user_agent": user_agent,
+        }
+        subscription_id = await self.session.scalar(
+            pg_insert(PushSubscription)
+            .values(id=generate_id(), endpoint=endpoint, created_at=datetime.now(UTC), **owned)
+            .on_conflict_do_update(index_elements=[PushSubscription.endpoint], set_=owned)
+            .returning(PushSubscription.id)
         )
-        existing = result.scalars().first()
-
-        if existing:
-            existing.p256dh_key = p256dh_key
-            existing.auth_key = auth_key
-            if user_agent:
-                existing.user_agent = user_agent
-            self.session.add(existing)
-            await self.session.commit()
-            await self.session.refresh(existing)
-            return existing
-
-        subscription = PushSubscription(
-            user_id=user_id,
-            endpoint=endpoint,
-            p256dh_key=p256dh_key,
-            auth_key=auth_key,
-            user_agent=user_agent,
-        )
-        self.session.add(subscription)
         await self.session.commit()
-        await self.session.refresh(subscription)
-        return subscription
+        return cast(UUID, subscription_id)
 
     async def unregister(
         self,
@@ -459,12 +447,3 @@ class PushSubscriptionOperations:
         await self.session.delete(subscription)
         await self.session.commit()
         return True
-
-    async def get_subscriptions_for_user(
-        self,
-        user_id: UUID,
-    ) -> list[PushSubscription]:
-        result = await self.session.execute(
-            select(PushSubscription).where(PushSubscription.user_id == user_id)
-        )
-        return list(result.scalars().all())

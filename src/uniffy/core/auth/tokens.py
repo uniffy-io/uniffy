@@ -13,7 +13,7 @@ from uniffy.core.auth.verified_tokens import VerifiedTokenCache
 # Default token expiration times
 # Short-lived access tokens for security - user verification happens on refresh
 DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES = 15
-DEFAULT_REFRESH_TOKEN_EXPIRE_DAYS = 90
+REFRESH_TOKEN_LIFETIME = timedelta(days=90)
 # Hard ceiling on the env override so a misconfigured deployment cannot mint
 # year-long access tokens. The refresh path is the right knob for long
 # sessions; the access token should stay short.
@@ -290,7 +290,7 @@ def create_refresh_token(
     session_id : UUID | None
         Optional session ID for per-session tracking.
     expires_delta : timedelta | None
-        Token expiration time. Defaults to 90 days if not provided.
+        Token expiration time. Defaults to ``REFRESH_TOKEN_LIFETIME``.
 
     Returns
     -------
@@ -299,7 +299,7 @@ def create_refresh_token(
 
     """
     if expires_delta is None:
-        expires_delta = timedelta(days=90)
+        expires_delta = REFRESH_TOKEN_LIFETIME
 
     now = datetime.now(UTC)
     payload: dict[str, Any] = {

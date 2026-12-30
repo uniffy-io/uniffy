@@ -41,6 +41,7 @@ import {
 import { storeTaskPage } from "@/features/projects/sync/taskCache";
 import { makeTask } from "@/features/projects/utils/__tests__/taskFixtures";
 import { attachEncryptedPersistence } from "@/features/realtime/persistence/encryptedYjsPersistence";
+import { writeSealedValue } from "@/shared/crypto/sealedValues";
 import { isStorageEncryptionReady } from "@/shared/crypto/storageEncryption";
 
 type SignOut = (options?: SignOutOptions) => Promise<boolean>;
@@ -197,21 +198,24 @@ describe("sign-out draft guard", () => {
 
   it("signs out and drops the device key after a clean scan", async () => {
     const purgeUser = vi.spyOn(uploadService, "purgeUser");
-    const userKeys = [
-      `uniffy:recent-items:org-1:${userId}`,
-      `uniffy-files-view:filter:org-2:${userId}`,
-    ];
-    const otherUserKey = "uniffy-files-view:filter:org-2:someone-else";
-    for (const key of [...userKeys, otherUserKey]) localStorage.setItem(key, "{}");
+    const mine = { userId, organizationId: "org-1" };
+    const theirs = { userId: "someone-else", organizationId: "org-1" };
+    for (const scope of [mine, theirs]) await writeSealedValue("recent-items", scope, ["Roadmap"]);
+    const storedFor = async () => {
+      const db = await openDB("uniffy-sealed-values");
+      const owners = (await db.getAll("values")).map((row) => row.userId as string);
+      db.close();
+      return owners;
+    };
+    expect(await storedFor()).toHaveLength(2);
     expect(await mountSignOut()()).toBe(true);
     expect(isStorageEncryptionReady()).toBe(false);
     expect(store.getState().auth.user).toBeNull();
     expect(getAccessToken()).toBeNull();
     // Every stored upload row of the account goes, whichever tab or organization wrote it.
     expect(purgeUser).toHaveBeenCalledWith(userId);
-    // So do the titles and filters it left in every organization; another account keeps its own.
-    for (const key of userKeys) expect(localStorage.getItem(key)).toBeNull();
-    expect(localStorage.getItem(otherUserKey)).toBe("{}");
+    // So do its titles and filters; another account keeps its own.
+    await vi.waitFor(async () => expect(await storedFor()).toEqual(["someone-else"]));
   });
 
   it("deletes the stored tasks of every organization the account opened here", async () => {

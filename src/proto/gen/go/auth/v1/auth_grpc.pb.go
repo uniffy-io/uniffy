@@ -67,7 +67,9 @@ type AuthServiceClient interface {
 	RevokeOtherSessions(ctx context.Context, in *RevokeOtherSessionsRequest, opts ...grpc.CallOption) (*RevokeOtherSessionsResponse, error)
 	// Get the cache key seed for client-side storage encryption (called once per session)
 	GetCacheKeySeed(ctx context.Context, in *GetCacheKeySeedRequest, opts ...grpc.CallOption) (*GetCacheKeySeedResponse, error)
-	// Rotate cache key seed (invalidates all device caches)
+	// Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+	// all of it, or only what belongs to the organization the request names. Open streams of the
+	// account get STORAGE_KEY_CHANGED.
 	RotateCacheKeySeed(ctx context.Context, in *RotateCacheKeySeedRequest, opts ...grpc.CallOption) (*RotateCacheKeySeedResponse, error)
 	// Public auth configuration (e.g. whether registration is open).
 	GetAuthConfig(ctx context.Context, in *GetAuthConfigRequest, opts ...grpc.CallOption) (*GetAuthConfigResponse, error)
@@ -306,7 +308,9 @@ type AuthServiceServer interface {
 	RevokeOtherSessions(context.Context, *RevokeOtherSessionsRequest) (*RevokeOtherSessionsResponse, error)
 	// Get the cache key seed for client-side storage encryption (called once per session)
 	GetCacheKeySeed(context.Context, *GetCacheKeySeedRequest) (*GetCacheKeySeedResponse, error)
-	// Rotate cache key seed (invalidates all device caches)
+	// Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+	// all of it, or only what belongs to the organization the request names. Open streams of the
+	// account get STORAGE_KEY_CHANGED.
 	RotateCacheKeySeed(context.Context, *RotateCacheKeySeedRequest) (*RotateCacheKeySeedResponse, error)
 	// Public auth configuration (e.g. whether registration is open).
 	GetAuthConfig(context.Context, *GetAuthConfigRequest) (*GetAuthConfigResponse, error)

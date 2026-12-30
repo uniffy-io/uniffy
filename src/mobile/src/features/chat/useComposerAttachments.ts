@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { useAuth } from "@core/providers/AuthContext";
+import { deletePickedFile } from "@core/storage/temporaryFiles";
 import { uploadAsset } from "@features/files/useFileMutations";
 import { filesApi } from "@features/files/filesApi";
 
@@ -24,6 +25,23 @@ export function useComposerAttachments() {
   const { organizationId } = useAuth();
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const controllersRef = useRef(new Map<string, AbortController>());
+  // The thumbnail shows the picked copy, so it stays until the attachment is sent or given up.
+  const pickedRef = useRef(new Map<string, string>());
+
+  const discard = useCallback((localId: string) => {
+    controllersRef.current.get(localId)?.abort();
+    controllersRef.current.delete(localId);
+    const uri = pickedRef.current.get(localId);
+    if (uri) deletePickedFile(uri);
+    pickedRef.current.delete(localId);
+  }, []);
+
+  useEffect(() => {
+    const picked = pickedRef.current;
+    return () => {
+      for (const localId of picked.keys()) discard(localId);
+    };
+  }, [discard]);
 
   const uploadPicked = useCallback(
     (assets: PickedAsset[]) => {
@@ -32,6 +50,7 @@ export function useComposerAttachments() {
         const localId = `att-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
         const controller = new AbortController();
         controllersRef.current.set(localId, controller);
+        pickedRef.current.set(localId, asset.uri);
         setPending((prev) => [
           ...prev,
           {
@@ -124,16 +143,18 @@ export function useComposerAttachments() {
     ]);
   }, [pickPhotos, pickDocuments]);
 
-  const remove = useCallback((localId: string) => {
-    controllersRef.current.get(localId)?.abort();
-    setPending((prev) => prev.filter((p) => p.localId !== localId));
-  }, []);
+  const remove = useCallback(
+    (localId: string) => {
+      discard(localId);
+      setPending((prev) => prev.filter((p) => p.localId !== localId));
+    },
+    [discard],
+  );
 
   const clear = useCallback(() => {
-    for (const controller of controllersRef.current.values()) controller.abort();
-    controllersRef.current.clear();
+    for (const localId of pickedRef.current.keys()) discard(localId);
     setPending([]);
-  }, []);
+  }, [discard]);
 
   const uploading = pending.some((p) => !p.fileId && !p.error);
   const readyFileIds = pending.filter((p) => p.fileId).map((p) => p.fileId as string);

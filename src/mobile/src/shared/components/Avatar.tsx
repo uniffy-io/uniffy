@@ -210,7 +210,7 @@ function AvatarImage({
     <Image
       source={{ uri: src, headers: assetAuthHeaders() }}
       style={{ width: size, height: size, borderRadius }}
-      cachePolicy="memory-disk"
+      cachePolicy="memory"
       transition={100}
       onError={handleError}
     />

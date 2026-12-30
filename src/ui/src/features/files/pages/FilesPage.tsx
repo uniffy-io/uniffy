@@ -62,6 +62,7 @@ export function FilesPage() {
     urlFileId ? (state.files.filesById[urlFileId] ?? null) : null,
   );
 
+  const filterPending = useAppSelector((state) => state.files.filterPending);
   const listParams = useAppSelector(selectActiveFileListParams);
   const listKey = useAppSelector(selectActiveFileListKey);
   const activeList = useAppSelector(selectActiveFileList);
@@ -98,13 +99,13 @@ export function FilesPage() {
   }, [dispatch, organizationId]);
 
   // Folder, scope, sort and filter pick the list; a fresh list is only re-marked active. Until
-  // the URL folder reaches the store the list would name a folder nobody asked for.
+  // the URL folder and the saved filter reach the store it would be a list nobody asked for.
   const urlFolderId = searchParams.get("folder");
   useEffect(() => {
-    if (organizationId && urlFolderId === currentFolderId) {
+    if (organizationId && !filterPending && urlFolderId === currentFolderId) {
       void dispatch(openFileList(listParams));
     }
-  }, [dispatch, organizationId, listParams, urlFolderId, currentFolderId]);
+  }, [dispatch, organizationId, filterPending, listParams, urlFolderId, currentFolderId]);
 
   // Idle time for the shown list counts from when the page goes away.
   useEffect(

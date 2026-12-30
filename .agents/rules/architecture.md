@@ -18,8 +18,9 @@ Uniffy uses **domain-driven vertical slices**. Each feature is self-contained:
 **Multi-tenancy**: All content is scoped to `organization_id`. Users are global; memberships are org-scoped.
 A notification stream serves only its request organization: `publish_notification` stamps
 `organization_id` on every `notifications:{user_id}` payload, and `NotificationOrganizationFilter`
-drops another organization's payloads except the `_ORGANIZATION_CHANNEL_TYPES` allowlist in
-`domains/notifications/scope.py`, whose events ride channels named after one organization.
+drops another organization's payloads except the two allowlists in
+`domains/notifications/scope.py`: `_ORGANIZATION_CHANNEL_TYPES`, whose events ride channels named
+after one organization, and `_ACCOUNT_TYPES`, whose events concern the account in every organization.
 
 **Permission system**: Every content row carries an `access_mode` + optional `baseline_role`, resolved by `PermissionChecker.effective_role`. Personal content is private until shared - org/domain admins get no content bypass. Full model, enforcement points, caching, search/tag filtering, chat's separate model, and the hard rules live in **`.agents/rules/permissions.md`** (the single source of truth - do not duplicate it here).
 

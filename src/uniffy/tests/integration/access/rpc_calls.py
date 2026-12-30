@@ -18,14 +18,15 @@ async def call_rpc(
     request: Any,
     *,
     user_id: UUID,
-    organization_id: UUID,
+    organization_id: UUID | None,
+    session_id: UUID | None = None,
 ) -> Any:
     """Domain errors surface as the Connect codes and messages clients receive."""
     token = set_current_principal(
         AuthenticatedPrincipal(
             user_id=user_id,
             organization_id=organization_id,
-            session_id=None,
+            session_id=session_id,
             token_version=None,
             full_name="",
             avatar_key="",

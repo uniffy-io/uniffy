@@ -35,7 +35,13 @@ vi.mock("@connectrpc/connect", async (original) => ({
 }));
 vi.mock("@connectrpc/connect-web", () => ({ createConnectTransport: () => ({}) }));
 vi.mock("@/config/env", () => ({ env: { apiBaseUrl: "http://test" } }));
-vi.mock("@/shared/crypto/storageEncryption", () => ({ initStorageEncryption: vi.fn() }));
+vi.mock("@/shared/crypto/storageEncryption", () => ({
+  ENCRYPTION_SEED_MISSING_EVENT: "seed-missing",
+  ENCRYPTION_WIPING_EVENT: "wiping",
+  forgetStorageKey: vi.fn(),
+  isStorageEncryptionSupported: () => false,
+  registerEncryptedDatabase: vi.fn(),
+}));
 vi.mock("@/features/auth/hooks/useSignOut", () => ({ clearSessionCaches: vi.fn() }));
 vi.mock("@/features/realtime/persistence/encryptedYjsPersistence", () => ({
   purgeCleanSnapshots: vi.fn(),
@@ -83,7 +89,7 @@ function leave(navigate = vi.fn()) {
 
 beforeEach(() => {
   shared.refresh.mockReset();
-  vi.mocked(clearSessionCaches).mockReset().mockResolvedValue(undefined);
+  vi.mocked(clearSessionCaches).mockReset().mockResolvedValue(true);
   vi.mocked(purgeCleanSnapshots).mockReset().mockResolvedValue(0);
   for (const name of ["localStorage", "sessionStorage"]) {
     const values = new Map<string, string>();

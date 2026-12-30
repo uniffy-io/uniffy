@@ -579,7 +579,12 @@ function MessageItemInner({
                     type="button"
                     className="underline"
                     onClick={() =>
-                      dispatch(resolvePendingSend({ clientMessageId: message.clientMessageId! }))
+                      dispatch(
+                        resolvePendingSend({
+                          clientMessageId: message.clientMessageId!,
+                          channelId: message.channelId,
+                        }),
+                      )
                     }
                   >
                     Retry
@@ -591,6 +596,8 @@ function MessageItemInner({
                       dispatch(
                         resolvePendingSend({
                           clientMessageId: message.clientMessageId!,
+                          channelId: message.channelId,
+                          rootId: message.rootId,
                           discard: true,
                         }),
                       )

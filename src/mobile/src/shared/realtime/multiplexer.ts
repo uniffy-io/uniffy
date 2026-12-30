@@ -112,6 +112,8 @@ export interface RealtimeDocState {
    * the device holds. Until then nothing proves the document synced or saved, because a
    * checkpoint can land while no socket is open. */
   readonly coverageKnown: boolean;
+  /** Local recovery has read this device, so every own edit it holds counts in this state. */
+  readonly recoveryRead: boolean;
 }
 
 const DETACHED_DOC_STATE: RealtimeDocState = Object.freeze({
@@ -121,6 +123,7 @@ const DETACHED_DOC_STATE: RealtimeDocState = Object.freeze({
   generation: null,
   savingUnavailable: false,
   coverageKnown: false,
+  recoveryRead: false,
 });
 
 function sameState(a: RealtimeDocState, b: RealtimeDocState): boolean {
@@ -907,6 +910,14 @@ class RealtimeMultiplexer {
     return waiting;
   }
 
+  /** Organizations of attached documents with an own edit no checkpoint covers yet. */
+  pendingOrganizations(): string[] {
+    const pending = [...this.docs.values()].filter(
+      (entry) => entry.state.checkpointPending && !entry.readOnly && !entry.denied,
+    );
+    return [...new Set(pending.map((entry) => entry.options.organizationId))];
+  }
+
   /** Stable snapshot for `useSyncExternalStore`; a detached doc reports nothing pending. */
   getDocState(docName: string): RealtimeDocState {
     return this.docs.get(docName)?.state ?? DETACHED_DOC_STATE;
@@ -960,6 +971,7 @@ class RealtimeMultiplexer {
       generation: entry.serverGeneration,
       savingUnavailable: entry.savingUnavailable,
       coverageKnown: entry.socketEpoch !== null && entry.recoveryRead,
+      recoveryRead: entry.recoveryRead,
     });
     if (sameState(entry.state, state)) return;
     entry.state = state;

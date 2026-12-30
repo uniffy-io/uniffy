@@ -2,6 +2,7 @@ import { createClient } from "@connectrpc/connect";
 import { AuthService } from "@uniffy/proto/auth/v1/auth_pb";
 import { MfaService } from "@uniffy/proto/auth/v1/mfa_pb";
 import { OrganizationsService } from "@uniffy/proto/organizations/v1/organizations_pb";
+import { SLOW_RPC_TIMEOUT_MS } from "@core/api/baseFetch";
 import { publicTransport } from "@core/api/publicTransport";
 import { transport } from "@core/api/transport";
 
@@ -65,5 +66,9 @@ export const authApi = {
 
   revokeSession: (sessionId: string) => authClient.revokeSession({ sessionId }),
 
-  revokeOtherSessions: () => authClient.revokeOtherSessions({}),
+  revokeOtherSessions: () => authClient.revokeOtherSessions({}, { timeoutMs: SLOW_RPC_TIMEOUT_MS }),
+
+  getCacheKeySeed: () => authClient.getCacheKeySeed({}),
+
+  rotateCacheKeySeed: () => authClient.rotateCacheKeySeed({}),
 };

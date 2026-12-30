@@ -50,6 +50,7 @@ import { StreamNotificationsResponse_EventType } from "@uniffy/proto/notificatio
 import { AccessRequestState } from "@uniffy/proto/permissions/v1/permissions_pb";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { getState } from "@/app/storeRef";
+import { syncStorageEncryption } from "@/config/api";
 import { NotificationToast } from "@/features/notifications/components/NotificationToast";
 import { applyAccessRequestState, clearContentMembers } from "@/features/permissions";
 
@@ -112,6 +113,8 @@ export function useNotificationStream() {
     function reconcile(): void {
       emitContentChanged(null);
       void dispatch(fetchActiveTimer());
+      // The seed may have been replaced before this stream could say so, also before its first one.
+      if (userId) void syncStorageEncryption(userId);
       if (!mayHaveMissedEvents) return;
       dispatch(recoverNotifications());
       // A tab nobody looks at loads its content when they come back to it.
@@ -170,6 +173,12 @@ export function useNotificationStream() {
             if (event.eventType === StreamNotificationsResponse_EventType.READY) {
               reconcile();
               mayHaveMissedEvents = true;
+            }
+            if (
+              event.eventType === StreamNotificationsResponse_EventType.STORAGE_KEY_CHANGED &&
+              userId
+            ) {
+              void syncStorageEncryption(userId);
             }
             if (
               event.eventType === StreamNotificationsResponse_EventType.CONTENT_CHANGED &&

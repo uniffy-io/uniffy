@@ -12,21 +12,19 @@ import {
   type OrganizationSummary,
 } from "@/features/auth/store/organizationsSlice";
 import { clearBlobCache } from "@/features/files/components/viewer/hooks/blobCache";
-import { clearStoredFilesFilters } from "@/features/files/store/filesFilterStorage";
 import { uploadService } from "@/features/files/upload";
 import { clearLibraryScope } from "@/features/library/store/clearLibraryScope";
 import {
   clearPendingDocsFor,
   discoverStoredPendingDocs,
+  hasLockedRows,
   hasUnsyncedEdits,
   listPendingOrganizations,
 } from "@/features/realtime";
 import { clearStoredTasks } from "@/features/projects/sync/taskCache";
+import { forgetPushSubscription } from "@/features/notifications/utils/pushRegistration";
 import { cancelRecording } from "@/features/recording/store/recordingThunks";
-import {
-  clearRecentItemsForOrganization,
-  clearRecentItemsForUser,
-} from "@/features/search/utils/recentItems";
+import { clearSealedValues } from "@/shared/crypto/sealedValues";
 import { teardownStorageEncryption } from "@/shared/crypto/storageEncryption";
 import { joinNames } from "@/shared/utils/nameList";
 import { resetPeoplePickerSession } from "@/components/subject/collaborators";
@@ -48,12 +46,12 @@ export type SessionCacheBoundary =
 /**
  * Caches outside the store; Redux state is reset by `withSessionScope`. Stores shared by every tab
  * of the origin are keyed by organization and user, so a switch leaves them to the tabs that need
- * them. Resolves once the device stores settle; failures are logged, never thrown.
+ * them. Resolves once the device stores settle, with false when one failed; it never rejects.
  */
 export async function clearSessionCaches(
   dispatch: AppDispatch,
   boundary: SessionCacheBoundary,
-): Promise<void> {
+): Promise<boolean> {
   if (boundary.reason !== "lost-grant" || !boundary.preserveCurrentScope) {
     clearLibraryScope(dispatch);
     clearBlobCache();
@@ -67,7 +65,7 @@ export async function clearSessionCaches(
     if (organizationId) {
       work.push(uploadService.purgeOrganization(organizationId, userId));
       if (userId) {
-        clearRecentItemsForOrganization(organizationId, userId);
+        work.push(clearSealedValues(userId, organizationId));
         work.push(clearPendingSends(userId, organizationId));
         work.push(clearStoredTasks(userId, organizationId));
       }
@@ -76,20 +74,38 @@ export async function clearSessionCaches(
     }
   } else {
     const { userId } = boundary;
+    work.push(forgetPushSubscription());
     if (userId) {
       work.push(uploadService.purgeUser(userId));
       work.push(clearPendingSends(userId));
       work.push(clearStoredTasks(userId));
-      clearRecentItemsForUser(userId);
-      clearStoredFilesFilters(userId);
+      work.push(clearSealedValues(userId));
     } else {
       uploadService.resetForScope();
     }
   }
-  for (const result of await Promise.allSettled(work)) {
-    if (result.status === "rejected")
-      console.error("[auth] session cache cleanup failed", result.reason);
-  }
+  const failures = (await Promise.allSettled(work)).filter(({ status }) => status === "rejected");
+  for (const failure of failures) console.error("[auth] session cache cleanup failed", failure);
+  return failures.length === 0;
+}
+
+const SCAN_LIMIT_MS = 5_000;
+
+/** Opening a database another tab holds up can take forever, and signing out must not. */
+async function withinScanLimit<T>(scan: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Browser storage does not answer")), SCAN_LIMIT_MS);
+  });
+  return Promise.race([scan, late]).finally(() => clearTimeout(timer));
+}
+
+async function holdsStoredEdits(userId: string): Promise<boolean> {
+  return (
+    (await hasLockedRows()) ||
+    (await discoverStoredPendingDocs(userId)) ||
+    (await pendingSendOrganizations(userId)).length > 0
+  );
 }
 
 /**
@@ -101,8 +117,7 @@ export async function scanUnsyncedEdits(userId: string | null): Promise<boolean>
   if (hasUnsyncedEdits(userId)) return true;
   if (!userId) return false;
   try {
-    if (await discoverStoredPendingDocs(userId)) return true;
-    if ((await pendingSendOrganizations(userId)).length) return true;
+    if (await withinScanLimit(holdsStoredEdits(userId))) return true;
   } catch {
     return true;
   }
@@ -133,12 +148,10 @@ export function usePendingOrganizations(): () => Promise<PendingOrganization[]> 
     if (!userId) return [];
     let ids: string[];
     try {
-      ids = [
-        ...new Set([
-          ...(await listPendingOrganizations(userId)),
-          ...(await pendingSendOrganizations(userId)),
-        ]),
-      ];
+      const found = await withinScanLimit(
+        Promise.all([listPendingOrganizations(userId), pendingSendOrganizations(userId)]),
+      );
+      ids = [...new Set(found.flat())];
     } catch {
       return [];
     }

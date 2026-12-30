@@ -43,6 +43,7 @@ import { userFacingError } from "@shared/lib/userFacingError";
 import { FileThumb } from "@features/files/components/FileThumb";
 import { useTheme } from "@shared/hooks/useTheme";
 import { useAuth } from "@core/providers/AuthContext";
+import { deletePickedFile } from "@core/storage/temporaryFiles";
 import { BOTTOM_NAV_HEIGHT, FILE_COLORS } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import {
@@ -137,6 +138,18 @@ type SheetItem = {
   ext?: string;
   mimeType?: string;
 } | null;
+
+async function uploadPickedFiles(
+  assets: readonly DocumentPicker.DocumentPickerAsset[],
+  upload: (asset: DocumentPicker.DocumentPickerAsset) => Promise<unknown>,
+): Promise<void> {
+  try {
+    for (const asset of assets) await upload(asset);
+  } finally {
+    // A failed upload ends the loop, and the files after it were copied too.
+    for (const asset of assets) deletePickedFile(asset.uri);
+  }
+}
 
 export function FilesListScreen() {
   const T = useTheme();
@@ -469,15 +482,15 @@ export function FilesListScreen() {
     // Mobile OS pickers cannot select a folder tree (no webkitdirectory
     // equivalent), so multi-select is the closest thing to the web's folder
     // upload. Upload sequentially so the single progress bar stays meaningful.
-    for (const asset of result.assets) {
-      await uploadFile.mutateAsync({
+    await uploadPickedFiles(result.assets, (asset) =>
+      uploadFile.mutateAsync({
         uri: asset.uri,
         filename: asset.name,
         mimeType: asset.mimeType ?? "application/octet-stream",
         size: asset.size ?? 0,
         folderId: currentFolderId ?? undefined,
-      });
-    }
+      }),
+    );
   }, [currentFolderId, uploadFile]);
 
   const handleTakePhoto = useCallback(async () => {

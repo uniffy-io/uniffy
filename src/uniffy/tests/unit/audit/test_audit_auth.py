@@ -289,17 +289,19 @@ async def test_revoke_other_sessions_emits_token_revoked() -> None:
     session = MagicMock()
     select_result = MagicMock()
     select_result.all = MagicMock(return_value=[(sid,) for sid in target_ids])
-    update_sessions_result = MagicMock()
-    update_user_result = MagicMock()
-    session.execute = AsyncMock(
-        side_effect=[select_result, update_sessions_result, update_user_result]
-    )
+    session.execute = AsyncMock(side_effect=[select_result, MagicMock()])
     session.add = MagicMock()
     session.commit = AsyncMock()
     ops = AuthOperations(session, AsyncMock())
 
-    await ops.revoke_other_sessions(user_id, current_session)
+    with patch(
+        "uniffy.domains.auth.operations.stage_cache_key_seed_rotation",
+        AsyncMock(return_value=b"seed"),
+    ) as rotate:
+        revoked = await ops.revoke_other_sessions(user_id, current_session)
 
+    assert revoked.count == 3
+    rotate.assert_awaited_once_with(session, user_id, kept_session_id=current_session)
     rows = _audit_rows(session)
     assert len(rows) == 1
     row = rows[0]

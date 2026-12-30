@@ -67,13 +67,22 @@ Consumption (the engine owns its own state - a `Map` of `UploadRecord` + a blob 
   touches the files store itself.
 
 Persistence + resume (`uploadStore.ts`, one IndexedDB DB `uniffy-uploads` with `records` / `blobs` / `chunks`):
-- Metadata persisted once the tab knows its account; the blob only when `size <= UPLOAD_PERSIST_MAX_BYTES`
-  (~50 MB) or `persist:true`, and only while storage encryption is ready. Chat/editor pass `persist:false`
-  (ephemeral). Oversize is logged, never silently dropped.
-- Blobs rest only as AES-GCM ciphertext under the per-user device key (`shared/crypto/storageEncryption.ts`)
-  with additional data `uniffy-upload-v1|<userId>|<organizationId>|<record id>`. A blob that fails
-  authentication (another scope, a rotated key) reads as missing. Uploads started without a key store
-  no bytes, so recovery asks to re-select once the key is available.
+- Nothing is stored before the tab knows its account and storage encryption is ready, so an upload started
+  without a key, or on plain HTTP, runs normally but does not come back after a reload. The record is stored
+  for every other upload, the blob only when `size <= UPLOAD_PERSIST_MAX_BYTES` (~50 MB) or `persist:true`.
+  Chat/editor pass `persist:false` (ephemeral). Oversize is logged, never silently dropped.
+- A record keeps only what queries and ownership checks need as plain columns: `id`, `userId`,
+  `organizationId`, `ownerTabId`, `status`, `createdAt`, `uploadId`. The filename, MIME type, folder, error and
+  everything else is sealed in `data`. A new `UploadRecord` field lands there by itself.
+- Records and blobs rest as AES-GCM ciphertext under the per-user device key (`shared/crypto/storageEncryption.ts`)
+  with additional data `uniffy-upload-record-v1|<userId>|<organizationId>|<record id>` and
+  `uniffy-upload-v1|<userId>|<organizationId>|<record id>`. Writes and deletion of a row run in order, so a
+  finished upload never reappears behind a slow encryption. A row that fails authentication (another scope, a
+  rotated key) reads as missing.
+- Raising `DB_VERSION` drops every record and blob. Recording chunks stay when their bytes are encrypted, reduced
+  to the columns of `ChunkRow`, because recovery finds them without a record and they are the only copy of an
+  interrupted recording. `app/store.ts` opens the database at startup, so that also happens where no key ever
+  arrives.
 - `recover({ userId, organizationId })` runs whenever the tab's account or organization changes (`UploadBoot`)
   and when storage encryption becomes ready. It stamps the scope immediately but waits for the key before
   reading stored bytes. Losing the key during recovery releases the lock and preserves the stored row.
@@ -85,7 +94,8 @@ Persistence + resume (`uploadStore.ts`, one IndexedDB DB `uniffy-uploads` with `
 - Recording's streaming uploader writes per-part into the same DB's `chunks` store, stamped with the tab's
   scope; its recovery (`recoverOrphanedRecordings`) stays separate - streaming has a different shape than
   whole-blob uploads - and resumes only chunks of the tab's scope after encryption is ready. Chunks use
-  AES-GCM with additional data `uniffy-recording-v1|<userId>|<organizationId>|<uploadId>|<partNumber>`.
+  AES-GCM with additional data `uniffy-recording-v1|<userId>|<organizationId>|<uploadId>|<partNumber>` and
+  carry no MIME type.
   No key or scope means memory-only buffering. Writes and deletion serialize per upload so encryption
   cannot restore an already-uploaded or cancelled part. Recovery authenticates every buffered part before
   completing an upload; failed reads and transient upload failures preserve ciphertext for retry.
@@ -116,6 +126,13 @@ NO service-worker auth proxy.
   `/api/avatars`, `/api/agents/avatars`. The type-claim decoders keep the paths separate (access-in-cookie and
   asset_read-in-header are both 401). Permission gating stays in the route handler (`FileOperations.get_by_id`) -
   the dep only resolves identity.
+- Caching: every route here sends `ASSET_CACHE_CONTROL` (`core/auth/http.py`), which is `private, no-store`.
+  What a client keeps goes into its own sealed stores, so the HTTP cache keeps nothing. A new route that returns
+  user content uses the same constant.
+  Do not add `max-age`, an `ETag` or a 304 branch to files, thumbnails or avatars: nothing is stored that could
+  be revalidated. Chromium still reuses an image it already loaded within one page. The version in a thumbnail
+  URL makes that page load the new bytes after a change; the server ignores it. The calendar feed keeps its
+  validator because external calendar clients poll it.
 - Media: `/api/media/{org}/{file}` (`media_router`, `domains/files/routes.py`) is a native HTTP Range route -
   `_parse_range` -> `ObjectStorage.download_range` -> `206` / `Content-Range`. This is what lets `<video>` seek.
 - Frontend: build URLs with `buildFileUrl` / `buildThumbnailUrl` / `buildMediaUrl` / `getMediaUrl` /
@@ -136,7 +153,9 @@ a filter fingerprint) with ids, `nextCursor`, `totalCount` and freshness. No cod
 file: callers open the list they show (`openFileList`, `ensureFileList`), page with
 `fetchNextFilesPage`, and invalidate lists after a mutation instead of reloading. Rows no live list
 references are evicted past a 5000-row cap; the active list, `currentFileId` and the selection are
-pinned. The Files page renders lists through `react-virtuoso` (`FilesListView`, `FilesGridView`).
+pinned. The Files page loads no list while `files.filterPending` is set: the filter saved on the
+device may still be on its way, and `filesFilterMiddleware` ends the wait after a second without a key.
+The Files page renders lists through `react-virtuoso` (`FilesListView`, `FilesGridView`).
 Folders are virtual rows like files (`utils/filesViewRows.ts`), never content of the scroller
 `Header`: react-virtuoso ends its window one header height past the viewport, so a tall header
 mounts that many extra rows. The grid is a `Virtuoso` list of card rows, not `VirtuosoGrid`, because

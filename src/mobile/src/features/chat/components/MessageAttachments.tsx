@@ -46,6 +46,7 @@ export function MessageAttachments({
       {visibleImages.length === 1 ? (
         <TouchableOpacity activeOpacity={0.85} onPress={() => openFile(visibleImages[0].fileId)}>
           <Image
+            cachePolicy="memory"
             source={{
               uri: buildFileUrl(organizationId, visibleImages[0].fileId),
               headers: authHeaders,
@@ -65,6 +66,7 @@ export function MessageAttachments({
               onPress={() => openFile(img.fileId)}
             >
               <Image
+                cachePolicy="memory"
                 source={{
                   uri: buildFileUrl(organizationId, img.fileId),
                   headers: authHeaders,

@@ -66,7 +66,8 @@ class NotificationsService(Protocol):
 
     async def register_push_subscription(self, request: RegisterPushSubscriptionRequest, ctx: RequestContext[RegisterPushSubscriptionRequest, RegisterPushSubscriptionResponse], /) -> RegisterPushSubscriptionResponse:
         """
-        Register a Web Push subscription for the current user
+        Register this browser's Web Push subscription for the current login session. Pushes stop with
+        the session, so a client registers again after every sign in.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -272,7 +273,8 @@ class NotificationsServiceClient(ConnectClient):
         timeout_ms: int | None = None,
     ) -> RegisterPushSubscriptionResponse:
         """
-        Register a Web Push subscription for the current user
+        Register this browser's Web Push subscription for the current login session. Pushes stop with
+        the session, so a client registers again after every sign in.
         """
         return await self.execute_unary(
             request=request,
@@ -485,7 +487,8 @@ class NotificationsServiceSync(Protocol):
 
     def register_push_subscription(self, request: RegisterPushSubscriptionRequest, ctx: RequestContext[RegisterPushSubscriptionRequest, RegisterPushSubscriptionResponse], /) -> RegisterPushSubscriptionResponse:
         """
-        Register a Web Push subscription for the current user
+        Register this browser's Web Push subscription for the current login session. Pushes stop with
+        the session, so a client registers again after every sign in.
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -685,7 +688,8 @@ class NotificationsServiceClientSync(ConnectClientSync):
         timeout_ms: int | None = None,
     ) -> RegisterPushSubscriptionResponse:
         """
-        Register a Web Push subscription for the current user
+        Register this browser's Web Push subscription for the current login session. Pushes stop with
+        the session, so a client registers again after every sign in.
         """
         return self.execute_unary(
             request=request,

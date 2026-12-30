@@ -566,9 +566,12 @@ describe("edit access removed", () => {
     const update = btoa(String.fromCharCode(...Y.encodeStateAsUpdate(stale)));
     await storeRawRow(
       ["NOTE", "revoked", GENERATION, "old-tab:0000000001"],
-      await encryptForStorage({ update, dirty: true }),
+      await encryptForStorage(null, { update, dirty: true }),
     );
-    await storeRawRow(["NOTE", "revoked", "old-tab:0000000001"], await encryptForStorage(update));
+    await storeRawRow(
+      ["NOTE", "revoked", "old-tab:0000000001"],
+      await encryptForStorage(null, update),
+    );
     const { server, editor, ws } = await connect("revoked", "Shared note.");
     editor.type(" Bob before revoke.");
     vi.advanceTimersByTime(BATCH_MS);

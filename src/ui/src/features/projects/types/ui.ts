@@ -28,14 +28,16 @@ export interface HistoryEntry {
 /** Pixels by table column key. */
 export type ColumnWidths = Readonly<Record<string, number>>;
 
+/** Unsaved view definitions by project and view, because view ids repeat across projects. */
+export type ViewDrafts = Record<string, Record<string, ViewDefinition>>;
+
 export interface ProjectsUiState {
   /** Last opened view per project id. */
   activeViewIds: Record<string, string>;
   timeReportStates: Record<string, TimeReportState>;
   /** Personal tab order per project, independent of shared view definitions. */
   viewTabOrder: Record<string, string[]>;
-  /** Drafts are scoped by project because view ids repeat across projects. */
-  viewDrafts: Record<string, Record<string, ViewDefinition>>;
+  viewDrafts: ViewDrafts;
   viewSaveRequests: Record<string, Record<string, string>>;
   /** Expanded parent rows of the table outline per project; row state, never part of a view. */
   outlineExpanded: Record<string, string[]>;

@@ -17,9 +17,11 @@ export function installWebLocks(): () => void {
   const locks = {
     request<T>(
       name: string,
-      options: LockOptions,
-      callback: (lock: Lock | null) => T,
+      optionsOrCallback: LockOptions | ((lock: Lock | null) => T),
+      withOptions?: (lock: Lock | null) => T,
     ): Promise<Awaited<T>> {
+      const options = typeof optionsOrCallback === "function" ? {} : optionsOrCallback;
+      const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : withOptions!;
       const mode = options.mode ?? "exclusive";
       return new Promise((resolve, reject) => {
         const grant = () => {

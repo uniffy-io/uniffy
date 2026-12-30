@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   ShieldWarning,
   ArrowsClockwise,
+  HardDrives,
   Trash,
   X,
   Check,
@@ -30,6 +31,7 @@ import type { ThemeColors } from "@theme/theme";
 import { FONT } from "@theme/typography";
 import { useAuth } from "@core/providers/AuthContext";
 import { mfaApi } from "@features/auth/mfaApi";
+import { useClearDevices } from "@features/you/useClearDevices";
 
 type CodeAction = "disable" | "regenerate" | null;
 
@@ -42,6 +44,7 @@ export function SecurityScreen() {
   const [enrolling, setEnrolling] = useState(false);
   const [codeAction, setCodeAction] = useState<CodeAction>(null);
   const [newCodes, setNewCodes] = useState<string[] | null>(null);
+  const { clearDevices, clearing } = useClearDevices();
 
   const status = useQuery({
     queryKey: ["mfa-status"],
@@ -162,6 +165,25 @@ export function SecurityScreen() {
               </TouchableOpacity>
             </>
           ) : null}
+
+          <Text style={[styles.sectionLabel, styles.nextSection, { color: T.textDim }]}>
+            DATA ON YOUR DEVICES
+          </Text>
+          <TouchableOpacity
+            style={[styles.actionRow, { backgroundColor: T.surface, borderColor: T.border }]}
+            onPress={() => void clearDevices()}
+            disabled={clearing}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityState={{ busy: clearing, disabled: clearing }}
+          >
+            {clearing ? (
+              <ActivityIndicator size="small" color="#FA5252" />
+            ) : (
+              <HardDrives size={18} color="#FA5252" weight="duotone" />
+            )}
+            <Text style={[styles.actionText, { color: "#FA5252" }]}>Clear all devices</Text>
+          </TouchableOpacity>
         </ScrollView>
       )}
 
@@ -339,6 +361,7 @@ const styles = StyleSheet.create({
   loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: { padding: 20 },
   sectionLabel: { fontSize: 11, fontFamily: FONT.semibold, letterSpacing: 0.8, marginBottom: 10 },
+  nextSection: { marginTop: 28, marginBottom: 0 },
   card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 14 },
   statusRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   statusIcon: {

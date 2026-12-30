@@ -24,7 +24,7 @@ from uniffy.domains.files.listing import DEFAULT_PAGE_SIZE, FileListPage, FileLi
 from uniffy.domains.files.queries import FileQueryOperations
 from uniffy.domains.files.registration import register_file_content
 from uniffy.domains.files.search import FileSearchOperations
-from uniffy.domains.files.thumbnails import ThumbnailSource, thumbnail_source_query
+from uniffy.domains.files.thumbnails import thumbnail_key_query
 from uniffy.domains.files.trash import FileTrashOperations
 from uniffy.domains.files.trash_listing import TrashPage, TrashReader
 from uniffy.domains.files.uploads import (
@@ -82,25 +82,19 @@ class FileOperations(FileSearchOperations):
             return ContentRole.VIEWER
         return None
 
-    async def get_thumbnail_source(
+    async def get_thumbnail_storage_key(
         self,
         user_id: UUID,
         organization_id: UUID,
         file_id: UUID,
-    ) -> ThumbnailSource:
+    ) -> str | None:
         """``get_by_id``'s gate on a row carrying only what a thumbnail read needs."""
-        row = (await self.session.execute(thumbnail_source_query(file_id, organization_id))).first()
+        row = (await self.session.execute(thumbnail_key_query(file_id, organization_id))).first()
         if row is None or row[0].is_deleted:
             raise NotFoundError(self.content_type.value, file_id)
         file, thumbnail_key = row
         await self._require_view(user_id, organization_id, file)
-        return ThumbnailSource(
-            file_id=file.id,
-            key=thumbnail_key,
-            version=file.version,
-            thumbnail_status=file.thumbnail_status,
-            extraction_status=file.extraction_status,
-        )
+        return thumbnail_key
 
     async def initiate_upload(
         self,

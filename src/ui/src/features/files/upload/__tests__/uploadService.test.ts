@@ -49,6 +49,9 @@ vi.mock("@/features/files/upload/uploadStore", () => ({
 }));
 
 vi.mock("@/shared/crypto/storageEncryption", () => ({
+  ENCRYPTION_SEED_MISSING_EVENT: "seed-missing",
+  ENCRYPTION_WIPING_EVENT: "wiping",
+  forgetStorageKey: vi.fn(),
   isStorageEncryptionReady: () => mocks.encryptionReady,
 }));
 
@@ -476,17 +479,18 @@ describe("uploadService enqueue ownership", () => {
     expect(mocks.deleteRecords).toHaveBeenCalledWith([handle.id]);
   });
 
-  it("stores the bytes only while storage encryption is ready", async () => {
+  it("stores an upload only while storage encryption is ready", async () => {
     const { uploadService } = await loadService();
     await uploadService.recover(SCOPE);
 
     mocks.encryptionReady = false;
     uploadService.enqueue([input(100)]);
-    expect(mocks.putRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.putRecord).not.toHaveBeenCalled();
     expect(mocks.putBlob).not.toHaveBeenCalled();
 
     mocks.encryptionReady = true;
     const [handle] = uploadService.enqueue([input(100)]);
+    expect(mocks.putRecord).toHaveBeenCalledWith(expect.objectContaining({ id: handle.id }));
     expect(mocks.putBlob).toHaveBeenCalledWith(
       expect.objectContaining({ id: handle.id, userId: "user-1", organizationId: "org-1" }),
       expect.any(Blob),

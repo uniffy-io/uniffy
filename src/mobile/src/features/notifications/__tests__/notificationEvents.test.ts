@@ -5,9 +5,11 @@ import {
   StreamNotificationsResponseSchema,
   StreamNotificationsResponse_EventType as EventType,
 } from "@uniffy/proto/notifications/v1/notifications_pb";
+import { syncStorageSeeds } from "@core/auth/storageKey";
 import { followNotificationEvents } from "@features/notifications/notificationEvents";
 import { allTaskSetsChanged } from "@features/projects/taskSetSync";
 
+vi.mock("@core/auth/storageKey", () => ({ syncStorageSeeds: vi.fn(async () => undefined) }));
 vi.mock("@features/projects/taskSetSync", () => ({
   allTaskSetsChanged: vi.fn(),
   dropTaskSet: vi.fn(),
@@ -78,4 +80,16 @@ it("changes only the notification queries for a new notification", () => {
   events.apply(event(EventType.NEW_NOTIFICATION));
 
   expect(invalidated()).toEqual(STREAMED.slice(0, 2));
+});
+
+it("checks the storage key when it changed, or may have changed before a READY", () => {
+  vi.mocked(syncStorageSeeds).mockClear();
+  const events = followNotificationEvents(ORG, new QueryClient());
+  const ready = create(StreamNotificationsResponseSchema, { eventType: EventType.READY });
+  events.apply(ready);
+  expect(syncStorageSeeds).toHaveBeenCalledTimes(1);
+  events.apply(
+    create(StreamNotificationsResponseSchema, { eventType: EventType.STORAGE_KEY_CHANGED }),
+  );
+  expect(syncStorageSeeds).toHaveBeenCalledTimes(2);
 });

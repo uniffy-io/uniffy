@@ -22,6 +22,10 @@ _ORGANIZATION_CHANNEL_TYPES = frozenset({
     EVENT_TAG_ASSIGNMENT_CHANGED,
 })
 
+# These concern the account itself, so every stream of the user carries them.
+_ACCOUNT_TYPES = frozenset({NotificationPayloadType.STORAGE_KEY_CHANGED})
+_UNSCOPED_TYPES = _ORGANIZATION_CHANNEL_TYPES | _ACCOUNT_TYPES
+
 
 class NotificationOrganizationFilter:
     """Admits payloads of the stream organization; `notifications:{user_id}` carries every org.
@@ -33,6 +37,6 @@ class NotificationOrganizationFilter:
         self._organization_id = str(organization_id)
 
     def admits(self, payload: dict[str, Any]) -> bool:
-        if payload.get("_type") in _ORGANIZATION_CHANNEL_TYPES:
+        if payload.get("_type") in _UNSCOPED_TYPES:
             return True
         return payload.get("organization_id") == self._organization_id

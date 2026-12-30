@@ -1,10 +1,11 @@
 """Organization membership model."""
 
+import os
 from datetime import UTC, datetime
 from enum import Enum
 from uuid import UUID
 
-from sqlalchemy import Column, DateTime, UniqueConstraint
+from sqlalchemy import Column, DateTime, LargeBinary, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from uniffy.core.types import generate_id
@@ -62,6 +63,17 @@ class OrganizationMember(SQLModel, table=True):
     )
     removed_by_user_id: UUID | None = Field(
         default=None, foreign_key="login_users.id", ondelete="SET NULL", nullable=True
+    )
+
+    cache_key_seed: bytes = Field(
+        default_factory=lambda: os.urandom(32),
+        sa_column=Column(LargeBinary(32), nullable=False),
+        description="Part of the key for what this person's devices store of this organization.",
+    )
+    cache_key_version: int = Field(
+        default=0,
+        nullable=False,
+        description="Counts the replaced seeds, so a device knows when to delete what it stored.",
     )
 
     def __repr__(self) -> str:

@@ -55,3 +55,11 @@ class TokenPair:
 
     access_token: str
     refresh_token: str
+
+
+@dataclass(frozen=True)
+class RevokedOtherSessions:
+    """The seed goes to the kept device, whose stored data is wrapped with the replaced one."""
+
+    count: int
+    cache_key_seed: bytes

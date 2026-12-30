@@ -17,6 +17,7 @@ export const ACTION_GROUPS: readonly ActionGroup[] = [
       { value: "auth.login_failure", label: "Login failure" },
       { value: "auth.token_refreshed", label: "Token refreshed" },
       { value: "auth.token_revoked", label: "Token revoked" },
+      { value: "auth.storage_key_rotated", label: "Device caches invalidated" },
       { value: "auth.password_changed", label: "Password changed" },
       { value: "auth.session_terminated", label: "Session terminated" },
       { value: "auth.register_rejected", label: "Registration rejected" },

@@ -9,6 +9,6 @@ export {
   setEnrollmentToken,
   clearEnrollmentToken,
   getEnrollmentToken,
-  initStorageEncryptionFromApi,
+  syncStorageEncryption,
 } from "@/config/api";
 export { friendlyErrorMessage } from "@/config/errorMessages";

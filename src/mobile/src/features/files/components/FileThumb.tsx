@@ -101,7 +101,7 @@ export function FileThumb({
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           transition={120}
-          cachePolicy="memory-disk"
+          cachePolicy="memory"
           onError={handleError}
         />
       </View>

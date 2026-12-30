@@ -6,6 +6,27 @@ const nativeStorage = vi.hoisted(() => ({
   calls: { get: 0, set: 0, delete: 0, sql: 0, encrypt: 0, decrypt: 0 },
   failInsert: false,
   failDelete: false,
+  /** What the server answers to GetCacheKeySeed; null while it cannot be reached. */
+  seed: new Uint8Array(32).fill(1) as Uint8Array | null,
+  /** The seed this phone's own request replaced, as the server remembers it. */
+  replacedSeed: new Uint8Array(),
+  /** Seeds of the user's memberships; null like the answer of an older server. */
+  organizations: null as { organizationId: string; seed: Uint8Array; version: number }[] | null,
+  seedDelay: null as Promise<void> | null,
+}));
+
+vi.mock("@core/auth/authApi", () => ({
+  authApi: {
+    getCacheKeySeed: async () => {
+      await nativeStorage.seedDelay;
+      if (!nativeStorage.seed) throw new Error("Network unavailable");
+      return {
+        cacheKeySeed: nativeStorage.seed,
+        replacedCacheKeySeed: nativeStorage.replacedSeed,
+        organizations: nativeStorage.organizations && { keys: nativeStorage.organizations },
+      };
+    },
+  },
 }));
 
 vi.mock("expo-secure-store", () => ({
@@ -99,10 +120,22 @@ vi.mock("expo-crypto", async () => {
       return Buffer.from(await webcrypto.subtle.exportKey("raw", this.value)).toString(encoding);
     }
   }
+  const { createHash } = await import("node:crypto");
   return {
+    CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+    digest: (algorithm: string, data: Uint8Array<ArrayBuffer>) =>
+      webcrypto.subtle.digest(algorithm, data),
+    digestStringAsync: async (_algorithm: string, text: string) =>
+      createHash("sha256").update(text).digest("hex"),
     randomUUID: () => webcrypto.randomUUID(),
     AESEncryptionKey: Key,
-    AESSealedData: { fromCombined: (input: Uint8Array) => input },
+    AESSealedData: {
+      // The Android module takes only bytes here, unlike the documented signature.
+      fromCombined: (input: Uint8Array) => {
+        if (typeof input === "string") throw new TypeError("Cannot convert String to ByteArray");
+        return input;
+      },
+    },
     aesEncryptAsync: async (
       input: Uint8Array,
       key: Key,
@@ -115,12 +148,16 @@ vi.mock("expo-crypto", async () => {
         key.value,
         bytes(input),
       );
-      return { combined: async () => new Uint8Array([...iv, ...new Uint8Array(encrypted)]) };
+      const combined = new Uint8Array([...iv, ...new Uint8Array(encrypted)]);
+      return {
+        combined: async (encoding?: "base64") =>
+          encoding ? Buffer.from(combined).toString("base64") : combined,
+      };
     },
     aesDecryptAsync: async (
       input: Uint8Array,
       key: Key,
-      options: { additionalData: Uint8Array },
+      options: { additionalData: Uint8Array; output?: "base64" },
     ) => {
       nativeStorage.calls.decrypt++;
       const plain = await webcrypto.subtle.decrypt(
@@ -128,7 +165,7 @@ vi.mock("expo-crypto", async () => {
         key.value,
         input.slice(12),
       );
-      return Buffer.from(plain).toString("base64");
+      return options.output ? Buffer.from(plain).toString("base64") : new Uint8Array(plain);
     },
   };
 });

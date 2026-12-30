@@ -107,7 +107,9 @@ type AuthServiceClient interface {
 	RevokeOtherSessions(context.Context, *connect.Request[v1.RevokeOtherSessionsRequest]) (*connect.Response[v1.RevokeOtherSessionsResponse], error)
 	// Get the cache key seed for client-side storage encryption (called once per session)
 	GetCacheKeySeed(context.Context, *connect.Request[v1.GetCacheKeySeedRequest]) (*connect.Response[v1.GetCacheKeySeedResponse], error)
-	// Rotate cache key seed (invalidates all device caches)
+	// Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+	// all of it, or only what belongs to the organization the request names. Open streams of the
+	// account get STORAGE_KEY_CHANGED.
 	RotateCacheKeySeed(context.Context, *connect.Request[v1.RotateCacheKeySeedRequest]) (*connect.Response[v1.RotateCacheKeySeedResponse], error)
 	// Public auth configuration (e.g. whether registration is open).
 	GetAuthConfig(context.Context, *connect.Request[v1.GetAuthConfigRequest]) (*connect.Response[v1.GetAuthConfigResponse], error)
@@ -385,7 +387,9 @@ type AuthServiceHandler interface {
 	RevokeOtherSessions(context.Context, *connect.Request[v1.RevokeOtherSessionsRequest]) (*connect.Response[v1.RevokeOtherSessionsResponse], error)
 	// Get the cache key seed for client-side storage encryption (called once per session)
 	GetCacheKeySeed(context.Context, *connect.Request[v1.GetCacheKeySeedRequest]) (*connect.Response[v1.GetCacheKeySeedResponse], error)
-	// Rotate cache key seed (invalidates all device caches)
+	// Rotate a cache key seed, which makes data stored on every device of that account unreadable:
+	// all of it, or only what belongs to the organization the request names. Open streams of the
+	// account get STORAGE_KEY_CHANGED.
 	RotateCacheKeySeed(context.Context, *connect.Request[v1.RotateCacheKeySeedRequest]) (*connect.Response[v1.RotateCacheKeySeedResponse], error)
 	// Public auth configuration (e.g. whether registration is open).
 	GetAuthConfig(context.Context, *connect.Request[v1.GetAuthConfigRequest]) (*connect.Response[v1.GetAuthConfigResponse], error)

@@ -1,19 +1,15 @@
-"""HTTP routes for user avatars.
-
-Auth is handled via service worker token injection - <img> tags cannot send
-Authorization headers, so we rely on the SW to attach them per request.
-"""
+"""HTTP routes for user avatars."""
 
 from functools import partial
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from loguru import logger
 from sqlalchemy import select
 
-from uniffy.core.auth.http import get_current_user_id
+from uniffy.core.auth.http import ASSET_CACHE_CONTROL, get_current_user_id
 from uniffy.core.models.login.user import User
 from uniffy.core.storage import ObjectStorage
 from uniffy.domains.users.avatars import AVATAR_SIZES
@@ -27,8 +23,7 @@ async def get_avatar(
     user_id: UUID,
     size: str,
     _current_user_id: Annotated[UUID, Depends(get_current_user_id)],
-    if_none_match: Annotated[str | None, Header()] = None,
-) -> StreamingResponse | Response:
+) -> StreamingResponse:
     if size not in AVATAR_SIZES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -50,19 +45,6 @@ async def get_avatar(
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Avatar not available",
-                )
-
-            # avatar_key format: '{prefix}/{entity_id}/{hash}'. Hash is the ETag.
-            content_hash = user.avatar_key.rsplit("/", 1)[-1]
-            etag = f'"{content_hash}"'
-
-            if if_none_match and if_none_match.strip() == etag:
-                return Response(
-                    status_code=status.HTTP_304_NOT_MODIFIED,
-                    headers={
-                        "ETag": etag,
-                        "Cache-Control": "public, max-age=600, must-revalidate",
-                    },
                 )
 
             s3_key = f"{user.avatar_key}/{size}.webp"
@@ -87,8 +69,7 @@ async def get_avatar(
 
             headers = {
                 "Content-Type": "image/webp",
-                "ETag": etag,
-                "Cache-Control": "public, max-age=600, must-revalidate",
+                "Cache-Control": ASSET_CACHE_CONTROL,
             }
 
             if content_length:
@@ -116,6 +97,5 @@ def create_avatars_router(storage: ObjectStorage) -> APIRouter:
         "/{user_id}/{size}",
         partial(get_avatar, storage),
         methods=["GET"],
-        response_model=None,
     )
     return router

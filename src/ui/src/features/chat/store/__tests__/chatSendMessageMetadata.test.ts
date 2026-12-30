@@ -3,6 +3,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   prepare: vi.fn(),
+  pending: vi.fn(),
+  clear: vi.fn(),
 }));
 
 vi.mock("@/features/chat/api/chatApi", () => ({
@@ -12,9 +14,15 @@ vi.mock("@/features/chat/api/chatApi", () => ({
 vi.mock("@/features/chat/utils/pendingSends", () => ({
   preparePendingSend: mocks.prepare,
   forgetPendingSend: vi.fn().mockResolvedValue(undefined),
+  pendingSends: mocks.pending,
+  clearPendingSends: mocks.clear,
 }));
 
-import { sendMessage } from "@/features/chat/store/chatThunks";
+import {
+  discardPendingSends,
+  resolvePendingSend,
+  sendMessage,
+} from "@/features/chat/store/chatThunks";
 import type { RootState } from "@/app/store";
 import { matchLeadingSkillCommand } from "@/features/agents/utils/slashCommands";
 
@@ -47,6 +55,35 @@ beforeEach(() => {
     request,
   }));
   mocks.sendMessage.mockResolvedValue({ message: protoMessage() });
+});
+
+describe("giving up unsent messages", () => {
+  it("takes the message off the screen even when this browser no longer stores it", async () => {
+    mocks.pending.mockResolvedValue([]);
+    const dispatch = vi.fn();
+    const send = { clientMessageId: "send-1", channelId: "ch-1", rootId: null };
+    await resolvePendingSend({ ...send, discard: true })(dispatch, getState, undefined);
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "chatMessages/removeMessage",
+        payload: expect.objectContaining({ channelId: "ch-1" }),
+      }),
+    );
+  });
+
+  it("deletes those of every organization and clears the open one's screen", async () => {
+    mocks.clear.mockResolvedValue(undefined);
+    mocks.pending.mockResolvedValue([
+      { request: { channelId: "ch-1", clientMessageId: "send-1" } },
+      { request: { channelId: "ch-1", clientMessageId: "send-2", rootId: "root" } },
+    ]);
+    const dispatch = vi.fn();
+    await discardPendingSends()(dispatch, getState, undefined);
+    expect(mocks.clear).toHaveBeenCalledExactlyOnceWith("u1");
+    const types = dispatch.mock.calls.map(([action]) => action.type);
+    expect(types).toContain("chatMessages/removeMessage");
+    expect(types).toContain("chatThreads/removePendingThreadMessage");
+  });
 });
 
 describe("sendMessage metadata pass-through", () => {

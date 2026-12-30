@@ -1,7 +1,9 @@
 import { createChatRecovery } from "@features/chat/chatRecovery";
 import { StreamPosition } from "@features/chat/recoveryQueue";
 import {
+  isSendSettled,
   pendingSends,
+  resumePendingSends,
   clearPendingSends,
   pendingSendOrganizations,
 } from "@features/chat/pendingSends";
@@ -12,6 +14,7 @@ import {
   onUserSignOut,
   onUnsyncedEditsCheck,
   onAuthBoundary,
+  onOrganizationDataDropped,
   onOrganizationLost,
 } from "@core/auth/sessionEvents";
 import { applyUnreadCount, type UnreadMap } from "@features/chat/unreadCounts";
@@ -161,6 +164,7 @@ export function useChatStream() {
     if (++storageSubscribers === 1)
       storageUnsubs = [
         onUserSignOut(clearPendingSends),
+        onOrganizationDataDropped(clearPendingSends),
         onUnsyncedEditsCheck(pendingSendOrganizations),
       ];
     return () => {
@@ -215,6 +219,7 @@ function start(orgId: string, userId: string, queryClient: QueryClient) {
       void clearPendingSends(userId, orgId).catch(() => {});
     }),
   ];
+  resumePendingSends(userId);
   void runLoop(orgId, userId, queryClient, ctl);
 }
 
@@ -323,6 +328,8 @@ async function restoreSends(
     for (const record of await pendingSends(userId, orgId)) {
       if (signal.aborted) return;
       const request = record.request;
+      // The list is as old as the sends before this one took.
+      if (isSendSettled(request.clientMessageId)) continue;
       const key = request.rootId
         ? ["chat", "threadMessages", orgId, request.channelId, request.rootId]
         : messagesKey(orgId, request.channelId);
@@ -338,7 +345,7 @@ async function restoreSends(
             mergeSendRows(old ?? [], [messageToPlain(response.message!)]),
           );
       } catch {
-        if (!signal.aborted)
+        if (!signal.aborted && !isSendSettled(request.clientMessageId))
           client.setQueryData<SerializedMessage[]>(key, (old) => {
             if (
               old?.some(

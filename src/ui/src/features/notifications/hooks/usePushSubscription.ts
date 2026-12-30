@@ -1,21 +1,11 @@
 import { useCallback, useMemo } from "react";
+import { useAppSelector } from "@/app/hooks";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
-
-/** Decode VAPID base64url public key into the Uint8Array `applicationServerKey` expects. */
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; i++) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray as Uint8Array<ArrayBuffer>;
-}
-
-function isPushSupported(): boolean {
-  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-}
+import {
+  createPushSubscription,
+  isPushSupported,
+  MissingPushConfigurationError,
+} from "@/features/notifications/utils/pushRegistration";
 
 function getPermissionState(): NotificationPermission | "unsupported" {
   if (!isPushSupported()) return "unsupported";
@@ -35,6 +25,7 @@ export interface UsePushSubscriptionResult {
 }
 
 export function usePushSubscription(): UsePushSubscriptionResult {
+  const userId = useAppSelector((state) => state.auth.user?.id);
   const permissionState = useMemo(() => getPermissionState(), []);
   const isSupported = useMemo(() => isPushSupported(), []);
 
@@ -44,6 +35,7 @@ export function usePushSubscription(): UsePushSubscriptionResult {
         success: false,
         error: "Push notifications are not supported in this browser.",
       };
+    if (!userId) return { success: false, error: "Sign in to enable notifications." };
 
     try {
       const permission = await Notification.requestPermission();
@@ -51,47 +43,14 @@ export function usePushSubscription(): UsePushSubscriptionResult {
         return { success: false, error: "Notification permission was denied." };
       }
 
-      const { publicKey } = await notificationsApi.getVapidPublicKey({});
-      if (!publicKey)
-        return {
-          success: false,
-          error: "Could not retrieve push configuration from server.",
-        };
-
-      // Dedicated notification-only worker (no auth/fetch); registered on demand when the user opts in.
-      const registration = await navigator.serviceWorker.register("/notification-worker.js");
-      await navigator.serviceWorker.ready;
-
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-
-      const rawKey = subscription.getKey("p256dh");
-      const rawAuth = subscription.getKey("auth");
-      if (!rawKey || !rawAuth)
-        return { success: false, error: "Failed to extract push subscription keys." };
-
-      const p256dhKey = btoa(String.fromCharCode(...new Uint8Array(rawKey)))
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=+$/, "");
-      const authKey = btoa(String.fromCharCode(...new Uint8Array(rawAuth)))
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=+$/, "");
-
-      await notificationsApi.registerPushSubscription({
-        endpoint: subscription.endpoint,
-        p256dhKey,
-        authKey,
-        userAgent: navigator.userAgent,
-      });
+      await createPushSubscription(userId);
 
       return { success: true };
     } catch (error) {
       console.error("[usePushSubscription] subscribe failed:", error);
 
+      if (error instanceof MissingPushConfigurationError)
+        return { success: false, error: error.message };
       if (error instanceof DOMException && error.name === "AbortError") {
         return {
           success: false,
@@ -108,7 +67,7 @@ export function usePushSubscription(): UsePushSubscriptionResult {
         error: "Could not enable notifications. Please try again later.",
       };
     }
-  }, []);
+  }, [userId]);
 
   const unsubscribe = useCallback(async (): Promise<boolean> => {
     if (!isPushSupported()) return false;

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Column, DateTime, Index, String
+from sqlalchemy import Column, DateTime, Index, LargeBinary, String
 from sqlmodel import Field, SQLModel
 
 from uniffy.core.types import generate_id
@@ -55,6 +55,12 @@ class UserSession(SQLModel, table=True):
     previous_refresh_rotated_at: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime(timezone=True), nullable=True),
+    )
+    replaced_cache_key_seed: bytes | None = Field(
+        default=None,
+        sa_column=Column(LargeBinary(32), nullable=True),
+        description="The storage seed this session replaced when it signed the others out. "
+        "Any other rotation clears it.",
     )
 
     def __repr__(self) -> str:

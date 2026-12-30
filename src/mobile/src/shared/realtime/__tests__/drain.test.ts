@@ -182,7 +182,7 @@ function viewDenial(): Uint8Array {
 async function openEditor(server: Y.Doc, epoch?: string) {
   const { realtimeMultiplexer, REMOTE_ORIGIN } = await import("@shared/realtime/multiplexer");
   const { saveDraft } = await import("@shared/realtime/draftStorage");
-  const { retainCoverage } = await import("@shared/realtime/drain");
+  const { replayRetainedUpdates, retainCoverage } = await import("@shared/realtime/drain");
   (await import("@core/auth/auth")).setAccessToken("token");
   const doc = new Y.Doc();
   const awareness = new Awareness(doc);
@@ -199,6 +199,7 @@ async function openEditor(server: Y.Doc, epoch?: string) {
     ydoc: doc,
     awareness,
     onCoverage: (events) => writes.push(retain(events)),
+    onSync: () => writes.push(replayRetainedUpdates(KEY, NAME)),
   });
   const socket = FakeSocket.sockets.at(-1)!;
   serve(socket, server, epoch);
@@ -461,6 +462,32 @@ it("waits for the checkpoint before sign-out, then deletes only that user's draf
   expect(await listDraftKeys("bob")).toEqual(["realtime.bob.org.NOTE.note"]);
   bystander.destroy();
   stop();
+});
+
+it("names an organization whose edits the device could not store", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { SIGN_OUT_SETTLE_MS, settleUnsyncedEdits } = await import("@shared/realtime/drain");
+  const seed = nativeStorage.seed;
+  nativeStorage.seed = null;
+  const editor = await openEditor(serverDoc("base"), "E1");
+  editor.text.insert(4, " in memory only");
+  await editor.stored().catch(() => {});
+  const checking = settleUnsyncedEdits("user");
+  vi.advanceTimersByTime(SIGN_OUT_SETTLE_MS);
+  expect(await checking).toEqual(["org"]);
+  nativeStorage.seed = seed;
+});
+
+it("names an organization whose stored draft cannot be read before sign-out deletes it", async () => {
+  const { settleUnsyncedEdits } = await import("@shared/realtime/drain");
+  const { saveTextDraft } = await import("@shared/realtime/draftStorage");
+  const editor = await openEditor(serverDoc("base"), "E1");
+  await editor.stored();
+  expect(await settleUnsyncedEdits("user")).toEqual([]);
+  await saveTextDraft(KEY, "typed before the first sync", "base", "typing");
+  nativeStorage.databases.get("realtime-user.db")!.exec("UPDATE drafts SET ciphertext = x'00'");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await settleUnsyncedEdits("user")).toEqual(["org"]);
 });
 
 it("reports accepted edits still unsaved after one checkpoint window and keeps them", async () => {

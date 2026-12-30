@@ -42,8 +42,10 @@ import { calendarReducer, calendarUiReducer } from "@/features/calendar/store";
 import { calendarConnectionsReducer } from "@/features/calendar/store/calendarConnectionsSlice";
 import { zenModeReducer } from "@/app/zenModeSlice";
 import { filesReducer } from "@/features/files/store/filesSlice";
+import { filesFilterMiddleware } from "@/features/files/store/filesFilterMiddleware";
 import { filesTreeReducer } from "@/features/files/store/filesTreeSlice";
 import { uploadReducer } from "@/features/files/store/uploadSlice";
+import { openUploadDatabase } from "@/features/files/upload/uploadStore";
 import { savedFiltersReducer } from "@/features/files/store/savedFiltersSlice";
 import { viewerReducer } from "@/features/files/store/viewerSlice";
 import { trashReducer } from "@/features/files/store/trashSlice";
@@ -56,6 +58,7 @@ import { commentsReducer } from "@/features/comments/store/commentsSlice";
 import { projectsReducer } from "@/features/projects/store/projectsSlice";
 import { projectsUiReducer } from "@/features/projects/store/projectsUiSlice";
 import { projectsUiTransform } from "@/features/projects/store/projectsUiPersist";
+import { viewDraftsMiddleware } from "@/features/projects/store/viewDraftsMiddleware";
 import { agentsUiReducer } from "@/features/agents/store/agentsUiSlice";
 import { agentsReducer } from "@/features/agents/store/agentsSlice";
 import { agentSessionsReducer } from "@/features/agents/store/agentSessionsSlice";
@@ -120,27 +123,38 @@ const calendarUiTransform = createTransform(retainedCalendarUi, retainedCalendar
 });
 
 /** Keys older clients wrote beside the redux store; the version 5 migration deletes them. */
-const LEGACY_PROJECTS_STORAGE_KEYS = [
+const LEGACY_PROJECTS_STORAGE_PREFIXES = [
   "uniffy-projects-column-widths",
   "uniffy-projects-hidden-columns",
-];
-const LEGACY_PROJECTS_STORAGE_PREFIXES = [
   "projects:table:outline-expanded:",
   "projects:board:lane-collapse:",
 ];
 
-function removeLegacyProjectsStorage(): void {
+/** Entries that live in the sealed stores. */
+const MOVED_KEY_PREFIXES = [
+  "uniffy:recent-items:",
+  "uniffy:time:recent-picks:",
+  "uniffy-files-view:filter:",
+];
+
+function removeStoredKeys(prefixes: readonly string[]): void {
   try {
-    const stale = Object.keys(localStorage).filter(
-      (key) =>
-        LEGACY_PROJECTS_STORAGE_KEYS.includes(key) ||
-        LEGACY_PROJECTS_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix)),
-    );
+    const stale: string[] = [];
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key && prefixes.some((prefix) => key.startsWith(prefix))) stale.push(key);
+    }
     for (const key of stale) localStorage.removeItem(key);
   } catch {
-    // Storage can be unavailable (private mode); the stale keys are harmless there.
+    // Storage can be unavailable (private mode); nothing was stored then.
   }
 }
+
+// On every start rather than in a migration: a tab still running an older client can write one
+// after this browser migrated, and a browser without a persisted store never migrates.
+removeStoredKeys(MOVED_KEY_PREFIXES);
+// Opening it upgrades it, and only a start does so where no storage key ever arrives.
+void openUploadDatabase();
 
 /** Force `idle` on rehydrate - MediaRecorder/MediaStream can't survive a reload. Picker prefs persist. */
 const recordingTransform = createTransform(
@@ -305,7 +319,7 @@ const migrations: MigrationManifest = {
     return state;
   },
   5: (state: PersistedState) => {
-    removeLegacyProjectsStorage();
+    removeStoredKeys(LEGACY_PROJECTS_STORAGE_PREFIXES);
     return state;
   },
   6: (state: PersistedState) => {
@@ -318,23 +332,6 @@ const migrations: MigrationManifest = {
       return { ...s, recording };
     }
     return state;
-  },
-  7: (state: PersistedState) => {
-    // Column widths left the view definition; a draft that still carries them reads as unsaved.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const s = state as any;
-    if (!s?.projectsUi?.viewDrafts) return state;
-    const viewDrafts = Object.fromEntries(
-      Object.entries(s.projectsUi.viewDrafts).map(([projectId, drafts]) => [
-        projectId,
-        Object.fromEntries(
-          Object.entries(drafts as Record<string, Record<string, unknown>>).map(
-            ([viewId, { columnWidths: _widths, ...draft }]) => [viewId, draft],
-          ),
-        ),
-      ]),
-    );
-    return { ...s, projectsUi: { ...s.projectsUi, viewDrafts } };
   },
 };
 
@@ -380,7 +377,13 @@ export const store = configureStore({
       },
     })
       .prepend(sessionScopeMiddleware)
-      .concat(credentialMiddleware, errorToastMiddleware, contentAccessMiddleware),
+      .concat(
+        credentialMiddleware,
+        errorToastMiddleware,
+        contentAccessMiddleware,
+        filesFilterMiddleware,
+        viewDraftsMiddleware,
+      ),
 });
 
 setStoreRef(store);

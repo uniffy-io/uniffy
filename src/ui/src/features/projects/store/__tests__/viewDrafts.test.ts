@@ -4,7 +4,6 @@ import {
   FilterLogic,
   RoadmapZoom,
   SortDirection,
-  TaskFilterOperator,
   TaskPseudoField,
   ViewVisibility,
 } from "@uniffy/proto/projects/v1/projects_pb";
@@ -18,6 +17,7 @@ import {
   copyColumnWidths,
   openView,
   projectsUiReducer,
+  restoreViewDrafts,
   setColumnWidth,
   setSearchQuery,
 } from "@/features/projects/store/projectsUiSlice";
@@ -227,22 +227,31 @@ describe("column widths", () => {
 });
 
 describe("draft persistence", () => {
-  it("restores drafts and open views after a reload and drops transient state", () => {
+  it("restores open views after a reload and keeps drafts and search out of the persisted blob", () => {
     const { dispatch, state } = makeStore();
     dispatch(openView({ projectId: "a", viewId: "view_table" }));
-    dispatch(setDraftFilter("a", setQuickFilter(null, "taskType", ["bug"])));
+    dispatch(setDraftFilter("a", setQuickFilter(null, "taskType", ["secret-type"])));
     dispatch(setSearchQuery("crash"));
 
-    const stored = JSON.parse(JSON.stringify(persistedProjectsUi(state().projectsUi)));
-    expect(stored.searchQuery).toBeUndefined();
+    const stored = JSON.stringify(persistedProjectsUi(state().projectsUi));
+    expect(stored).not.toContain("secret-type");
+    expect(stored).not.toContain("crash");
 
-    const restored = rehydrateProjectsUi(stored);
+    const restored = rehydrateProjectsUi(JSON.parse(stored));
     expect(restored.activeViewIds).toEqual({ a: "view_table" });
-    expect(restored.viewDrafts.a.view_table.filter?.nodes[0]).toMatchObject({
-      kind: "condition",
-      condition: { operator: TaskFilterOperator.IS },
-    });
+    expect(restored.viewDrafts).toEqual({});
     expect(restored.searchQuery).toBe("");
+  });
+
+  it("restores a draft beside the ones the tab holds", () => {
+    const { dispatch, state } = makeStore();
+    dispatch(openView({ projectId: "a", viewId: "view_table" }));
+    dispatch(setDraftSort("a", []));
+    dispatch(restoreViewDrafts({ a: { view_board: emptyDefinition("graph") } }));
+    expect(state().projectsUi.viewDrafts.a).toEqual({
+      view_table: { ...SORTED_TABLE, sort: [] },
+      view_board: emptyDefinition("graph"),
+    });
   });
 
   it("starts clean from state persisted before views held drafts", () => {

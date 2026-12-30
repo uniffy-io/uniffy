@@ -1,6 +1,11 @@
 import { getAuthGeneration } from "@core/auth/sessionEvents";
 import { localSend, mergeSendRows } from "@features/chat/sendState";
-import { pendingSends, forgetPendingSend } from "@features/chat/pendingSends";
+import {
+  clearPendingSends,
+  forgetPendingSend,
+  pendingSends,
+  resumePendingSends,
+} from "@features/chat/pendingSends";
 import { deliverSend } from "@features/chat/sendDelivery";
 import { randomUUID } from "expo-crypto";
 import type { UnreadMap } from "@features/chat/unreadCounts";
@@ -117,6 +122,22 @@ export function useSendMessage(channelId: string) {
       });
     },
   });
+}
+
+/** Gives up every unsent message of a user who stays signed in, on screen too. */
+export async function discardPendingSends(userId: string, queryClient: QueryClient): Promise<void> {
+  try {
+    await clearPendingSends(userId);
+  } finally {
+    resumePendingSends(userId);
+  }
+  queryClient.setQueriesData<SerializedMessage[]>(
+    {
+      predicate: ({ queryKey: [domain, list] }) =>
+        domain === "chat" && (list === "messages" || list === "threadMessages"),
+    },
+    (rows) => rows?.filter((row) => row.metadata.optimistic !== "1"),
+  );
 }
 
 /** Remove a failed optimistic message from the cache (discard, or clear before retry). */

@@ -22,7 +22,7 @@ export async function deliverSend(
   if (generation !== getAuthGeneration() || server !== getServerUrl())
     throw new Error("Session changed");
   prepared?.(pending);
-  const sendKey = `${pending.key}:${pending.request.clientMessageId}`;
+  const sendKey = `${server}:${organizationId}:${pending.request.clientMessageId}`;
   let sendingRequest = sending.get(sendKey);
   if (!sendingRequest) {
     sendingRequest = chatApi.sendMessage({ organizationId, ...pending.request });

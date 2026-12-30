@@ -103,7 +103,7 @@ async function closeDatabase(): Promise<void> {
   (await open?.catch(() => undefined))?.close();
 }
 
-registerEncryptedDatabase(DATABASE, closeDatabase);
+registerEncryptedDatabase(DATABASE, closeDatabase, deleteOrganization);
 function openDatabase(): Promise<IDBPDatabase<TaskDatabase>> {
   database ??= openDB<TaskDatabase>(DATABASE, 1, {
     upgrade(db) {
@@ -186,8 +186,9 @@ async function deleteSets(
 }
 
 async function readSet(
-  key: string,
+  scope: TaskCacheScope,
 ): Promise<{ stored: StoredTaskSet; row: SetRow } | "unusable" | null> {
+  const key = setKey(scope);
   const db = await openDatabase();
   const tx = db.transaction(["sets", "chunks"]);
   const [row, chunks] = await Promise.all([
@@ -206,7 +207,11 @@ async function readSet(
       await nextTask();
       sliceEnd = performance.now() + DECODE_SLICE_MS;
     }
-    const page = await decryptFromStorage<TaskCachePage>(chunk.data, additionalData(key));
+    const page = await decryptFromStorage<TaskCachePage>(
+      scope.organizationId,
+      chunk.data,
+      additionalData(key),
+    );
     for (const task of page.tasks) tasks.set(task.id, task);
     for (const tag of page.tags) tags.set(tag.id, tag);
     for (const taskId of page.removedTaskIds) tasks.delete(taskId);
@@ -220,8 +225,9 @@ async function readSet(
   };
 }
 
-function encrypted(key: string, pages: readonly TaskCachePage[]): Promise<ArrayBuffer[]> {
-  return Promise.all(pages.map((page) => encryptForStorage(page, additionalData(key))));
+function encrypted(scope: TaskCacheScope, pages: readonly TaskCachePage[]): Promise<ArrayBuffer[]> {
+  const bound = additionalData(setKey(scope));
+  return Promise.all(pages.map((page) => encryptForStorage(scope.organizationId, page, bound)));
 }
 
 /** The whole set as plain chunks. The cursor of the last one counts, so the others carry it too. */
@@ -251,7 +257,7 @@ async function writePages(
   const key = setKey(scope);
   const expected = revisions.get(key);
   if (!replace && expected === undefined) return null;
-  const data = await encrypted(key, pages);
+  const data = await encrypted(scope, pages);
   const db = await openDatabase();
   if (clearCount(scope) !== clearedBefore || !isStorageEncryptionReady()) return null;
 
@@ -291,7 +297,7 @@ async function writePages(
 
 async function fold(scope: TaskCacheScope): Promise<void> {
   const clearedBefore = clearCount(scope);
-  const read = await readSet(setKey(scope));
+  const read = await readSet(scope);
   if (!read || read === "unusable" || read.row.revision !== revisions.get(setKey(scope))) return;
   await writePages(scope, chunksOf(read.stored), { replace: true, clearedBefore });
 }
@@ -307,7 +313,7 @@ export async function loadStoredTasks(scope: TaskCacheScope): Promise<StoredTask
         const oldest = IDBKeyRange.upperBound(Date.now() - MAX_AGE_MS);
         await deleteSets((db) => db.getAllKeysFromIndex("sets", "savedAt", oldest));
       }
-      const read = await readSet(key);
+      const read = await readSet(scope);
       if (read === null) return null;
       if (read === "unusable") {
         await deleteSets(async () => [key]);
@@ -367,8 +373,14 @@ export function clearStoredTasks(userId: string, organizationId?: string): Promi
   if (!organizationId) {
     return clear(userId, (db) => db.getAllKeysFromIndex("sets", "userId", userId));
   }
+  return deleteOrganization(userId, organizationId).catch((error) => warn("clear", error));
+}
+
+async function deleteOrganization(userId: string, organizationId: string): Promise<void> {
   const organization = organizationKey({ userId, organizationId });
-  return clear(organization, (db) => db.getAllKeysFromIndex("sets", "organization", organization));
+  noteClear(organization);
+  if (!isSupported()) return;
+  await deleteSets((db) => db.getAllKeysFromIndex("sets", "organization", organization));
 }
 
 /** Drops the copies of projects the person can no longer open. */

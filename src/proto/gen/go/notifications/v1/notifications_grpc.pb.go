@@ -50,7 +50,8 @@ type NotificationsServiceClient interface {
 	MarkAllAsRead(ctx context.Context, in *MarkAllAsReadRequest, opts ...grpc.CallOption) (*MarkAllAsReadResponse, error)
 	// Delete a notification
 	DeleteNotification(ctx context.Context, in *DeleteNotificationRequest, opts ...grpc.CallOption) (*DeleteNotificationResponse, error)
-	// Register a Web Push subscription for the current user
+	// Register this browser's Web Push subscription for the current login session. Pushes stop with
+	// the session, so a client registers again after every sign in.
 	RegisterPushSubscription(ctx context.Context, in *RegisterPushSubscriptionRequest, opts ...grpc.CallOption) (*RegisterPushSubscriptionResponse, error)
 	// Unregister a Web Push subscription
 	UnregisterPushSubscription(ctx context.Context, in *UnregisterPushSubscriptionRequest, opts ...grpc.CallOption) (*UnregisterPushSubscriptionResponse, error)
@@ -231,7 +232,8 @@ type NotificationsServiceServer interface {
 	MarkAllAsRead(context.Context, *MarkAllAsReadRequest) (*MarkAllAsReadResponse, error)
 	// Delete a notification
 	DeleteNotification(context.Context, *DeleteNotificationRequest) (*DeleteNotificationResponse, error)
-	// Register a Web Push subscription for the current user
+	// Register this browser's Web Push subscription for the current login session. Pushes stop with
+	// the session, so a client registers again after every sign in.
 	RegisterPushSubscription(context.Context, *RegisterPushSubscriptionRequest) (*RegisterPushSubscriptionResponse, error)
 	// Unregister a Web Push subscription
 	UnregisterPushSubscription(context.Context, *UnregisterPushSubscriptionRequest) (*UnregisterPushSubscriptionResponse, error)

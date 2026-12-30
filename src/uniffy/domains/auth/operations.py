@@ -1,6 +1,5 @@
 """Authentication operations - login, register, refresh token, session management."""
 
-import os
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -50,12 +49,14 @@ from uniffy.domains.auth.mfa.enforcement import (
 )
 from uniffy.domains.auth.reauth import second_factor_required
 from uniffy.domains.auth.restore import create_account_restore_token
+from uniffy.domains.auth.storage_key import stage_cache_key_seed_rotation
 from uniffy.domains.auth.types import (
     AccountDeletionPending,
     AuthOutcome,
     AuthResult,
     MfaChallengeRequired,
     MfaEnrollmentRequired,
+    RevokedOtherSessions,
 )
 from uniffy.domains.calls.lifecycle import CallEvictionReason, CallRevocationLifecycle
 
@@ -631,18 +632,16 @@ class AuthOperations:
         signal - either the attacker or the legitimate client is racing the
         other on the next refresh, so the safe move is to kill both.
         """
-        revoked_ids = await stage_revoke_user_sessions(self._session, user.id)
-
+        # The user row is locked before any session row, in the order every rotation takes them, so
+        # the touched session must not be written first.
+        with self._session.no_autoflush:
+            await stage_cache_key_seed_rotation(self._session, user.id)
         user.token_version = (user.token_version or 0) + 1
         new_version = user.token_version
         await self._session.execute(
-            update(User)
-            .where(User.id == user.id)
-            .values(
-                token_version=new_version,
-                cache_key_seed=os.urandom(32),
-            )
+            update(User).where(User.id == user.id).values(token_version=new_version)
         )
+        revoked_ids = await stage_revoke_user_sessions(self._session, user.id)
 
         await write_audit_event(
             self._session,
@@ -710,6 +709,7 @@ class AuthOperations:
 
         session_record.is_revoked = True
         session_record.revoked_at = datetime.now(UTC)
+        session_record.replaced_cache_key_seed = None
 
         await write_audit_event(
             self._session,
@@ -737,8 +737,8 @@ class AuthOperations:
         self,
         user_id: UUID,
         current_session_id: UUID,
-    ) -> int:
-        """Revoke all sessions except `current_session_id`; returns the count.
+    ) -> RevokedOtherSessions:
+        """Revoke all sessions except `current_session_id`.
 
         Each revoked session publishes its own Valkey ``revoked_sid``
         marker so the matching access tokens stop working within a
@@ -747,6 +747,9 @@ class AuthOperations:
         asked for.
         """
         now = datetime.now(UTC)
+        new_seed = await stage_cache_key_seed_rotation(
+            self._session, user_id, kept_session_id=current_session_id
+        )
         target_rows = (
             await self._session.execute(
                 select(UserSession.id).where(
@@ -764,11 +767,6 @@ class AuthOperations:
                 .where(UserSession.id.in_(target_session_ids))
                 .values(is_revoked=True, revoked_at=now)
             )
-
-        # Rotate cache_key_seed so device-side caches invalidate.
-        await self._session.execute(
-            update(User).where(User.id == user_id).values(cache_key_seed=os.urandom(32))
-        )
 
         revoked_count = len(target_session_ids)
         await write_audit_event(
@@ -800,32 +798,7 @@ class AuthOperations:
             f"Revoked {revoked_count} other sessions for user {user_id}, "
             f"kept session {current_session_id}"
         )
-        return revoked_count
-
-    async def get_cache_key_seed(self, user_id: UUID) -> bytes:
-        """Return the 32-byte cache_key_seed for the authenticated user."""
-        result = await self._session.execute(select(User.cache_key_seed).where(User.id == user_id))
-        seed = result.scalar_one_or_none()
-        if seed is None:
-            raise AuthenticationError("User not found")
-        return seed
-
-    async def rotate_cache_key_seed(
-        self,
-        user_id: UUID,
-        target_user_id: UUID | None = None,
-    ) -> bytes:
-        """Generate and store a fresh 32-byte cache_key_seed."""
-        effective_user_id = target_user_id or user_id
-        new_seed = os.urandom(32)
-
-        await self._session.execute(
-            update(User).where(User.id == effective_user_id).values(cache_key_seed=new_seed)
-        )
-        await self._session.commit()
-
-        logger.info(f"Cache key seed rotated for user {effective_user_id}")
-        return new_seed
+        return RevokedOtherSessions(count=revoked_count, cache_key_seed=new_seed)
 
     async def logout_session(self, user_id: UUID, session_id: UUID) -> None:
         """Revoke the current session on logout; publishes the Valkey marker too."""
@@ -840,6 +813,7 @@ class AuthOperations:
         if session_record:
             session_record.is_revoked = True
             session_record.revoked_at = datetime.now(UTC)
+            session_record.replaced_cache_key_seed = None
             await write_audit_event(
                 self._session,
                 organization_id=None,

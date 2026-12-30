@@ -18,6 +18,7 @@ import {
   setRefreshToken,
   getRefreshToken,
   setStoredOrgId,
+  getStoredOrgId,
   clearStoredOrgId,
   clearAuthStorage,
 } from "@core/auth/auth";
@@ -29,12 +30,26 @@ import {
   onSessionExpired,
   onOrganizationLost,
   clearUserSessionData,
+  dropOrganizationData,
   emitAuthBoundary,
   findUnsyncedOrganizations,
+  settleDeviceWrites,
 } from "@core/auth/sessionEvents";
 import { resetSessionScope } from "@core/auth/sessionScope";
 import { clearSignInNotice, readSignInNotice, storeSignInNotice } from "@core/auth/signInNotice";
-import { hydrateServerUrl } from "@core/config/serverUrl";
+import {
+  discardSeedTags,
+  forgetStorageKeys,
+  openStorageSeed,
+  syncStorageSeeds,
+} from "@core/auth/storageKey";
+import {
+  getServerUrl,
+  hasStoredServerUrl,
+  hydrateServerUrl,
+  setServerUrl,
+} from "@core/config/serverUrl";
+import { deleteTemporaryFiles } from "@core/storage/temporaryFiles";
 
 type AuthTokens = {
   accessToken: string;
@@ -163,24 +178,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const REHYDRATE_RETRY_BASE_MS = 3000;
 const REHYDRATE_RETRY_MAX_MS = 15000;
-
-/** Cache subdirectory that holds downloaded files, as `<userId>/<organizationId>/<name>`. */
-export const DOWNLOADS_CACHE_DIRECTORY = "downloads";
-
-// A download lives only until its share or copy settles; this removes any a crash or a share
-// still open left behind. A build without the native module never stored one.
-function deleteDownloads(): void {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const FileSystem = require("expo-file-system/legacy");
-    if (!FileSystem.cacheDirectory) return;
-    void FileSystem.deleteAsync(`${FileSystem.cacheDirectory}${DOWNLOADS_CACHE_DIRECTORY}`, {
-      idempotent: true,
-    }).catch(() => {});
-  } catch {
-    // No module, no downloads.
-  }
-}
+/** Time for the editors on screen to unmount and store their last keystrokes. */
+const EDITOR_CLOSE_MS = 500;
 
 // Wiping caches on every auth boundary keeps one user's content (query data,
 // decoded images and downloaded files on disk) from surviving into another session on the device.
@@ -189,7 +188,7 @@ function clearSessionCaches(): void {
   queryClient.clear();
   void Image.clearMemoryCache();
   void Image.clearDiskCache();
-  deleteDownloads();
+  deleteTemporaryFiles();
 }
 
 async function handleAuthResponse(
@@ -199,6 +198,8 @@ async function handleAuthResponse(
   clearSessionCaches();
   setAccessToken(response.accessToken);
   setAssetCookie(response.assetCookie ?? null);
+  // The token belongs to this server, so the address is stored with it.
+  await setServerUrl(getServerUrl());
   await setRefreshToken(response.refreshToken);
 
   if (response.organizationId) {
@@ -252,13 +253,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
 
     async function rehydrate() {
+      // Whatever a killed app had no chance to delete.
+      deleteTemporaryFiles();
+      void Image.clearDiskCache();
       let retryDelayMs = REHYDRATE_RETRY_BASE_MS;
       while (!cancelled) {
         try {
           // Load the persisted server before any request so refreshSession and
           // the first queries hit the deployment the user last signed in to.
           await hydrateServerUrl();
+          // iOS keeps the keychain when the app is removed. A token found there without the
+          // address of its server must not go to the default one.
+          if (!(await hasStoredServerUrl())) await clearAuthStorage();
 
+          const heldOrganizationId = await getStoredOrgId();
           const refreshToken = await getRefreshToken();
           if (!refreshToken) {
             dispatch({ type: "SET_REHYDRATING", value: false });
@@ -282,6 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           if (cancelled) return;
 
+          if (heldOrganizationId && !orgId) void dropOrganizationData(user.id, heldOrganizationId);
           dispatch({
             type: "SET_AUTHENTICATED",
             user: toCurrentUser(user),
@@ -317,6 +326,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return onSessionExpired(() => {
       clearSessionCaches();
       dispatch({ type: "LOGOUT" });
+      // Unsaved edits stay as ciphertext; the same user's next sign-in opens and sends them.
+      setTimeout(() => void settleDeviceWrites().finally(forgetStorageKeys), EDITOR_CLOSE_MS);
     });
   }, []);
 
@@ -335,6 +346,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const signedInUserId = state.user?.id;
+  useEffect(() => {
+    if (signedInUserId) void openStorageSeed(signedInUserId);
+  }, [signedInUserId]);
+
   // Returning to the foreground after a long background stay: refresh before
   // the first queries and images fire so they do not race an expired token.
   useEffect(() => {
@@ -344,6 +360,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (token && isTokenExpiring(token)) {
         void refreshSession().catch(() => {});
       }
+      // The user or an admin may have cleared this phone while it was away.
+      void syncStorageSeeds();
     });
     return () => subscription.remove();
   }, []);
@@ -454,8 +472,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Non-fatal: clear local state even if server revocation fails
         }
       }
-      await clearAuthStorage();
+      // Before the storage is cleared, so a refresh still under way cannot fill it again.
       clearSessionCaches();
+      forgetStorageKeys();
+      if (userId) await discardSeedTags(userId).catch(console.warn);
+      await clearAuthStorage();
       dispatch({ type: "LOGOUT" });
       emitAuthBoundary(null);
       return { status: "signed_out" };

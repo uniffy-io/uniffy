@@ -27,9 +27,16 @@ import {
   writeLastOrganization,
 } from "@/features/auth/store/lastOrganizationStorage";
 import { readTabOrganization } from "@/features/auth/store/tabOrganizationStorage";
-import { clearStoredFilesFilters } from "@/features/files/store/filesFilterStorage";
-import { clearRecentItemsForUser } from "@/features/search/utils/recentItems";
-import { initStorageEncryption } from "@/shared/crypto/storageEncryption";
+import {
+  ENCRYPTION_SEED_MISSING_EVENT,
+  ENCRYPTION_WIPING_EVENT,
+  forgetStorageKey,
+  isStorageEncryptionReady,
+  isStorageEncryptionSupported,
+  keepStorageKey,
+  syncStorageKey,
+  type StorageSeeds,
+} from "@/shared/crypto/storageEncryption";
 
 // Access token lives in memory only - never persisted, to reduce XSS surface.
 let memoryAccessToken: string | null = null;
@@ -192,18 +199,20 @@ function updateAuthState(response: IssuedSession, requested: OrganizationRef, he
 const SESSION_CLEANUP_TIMEOUT_MS = 2_000;
 
 /**
- * An ended session's device stores go with it. The storage key and pending realtime rows stay:
- * the same user's next sign-in drains those edits, and another account's sign-in wipes them.
+ * An ended session's copies of server data go with it. The storage key, pending realtime rows,
+ * unsent messages and sealed values stay as ciphertext nobody can open without a session: the same
+ * user's next sign-in picks them up, and another account's sign-in wipes them.
  */
 async function clearEndedSessionStores(userId: string): Promise<void> {
-  clearRecentItemsForUser(userId);
-  clearStoredFilesFilters(userId);
   // Imported on demand: the upload engine imports this module for its transport, and registers
   // its database with storage encryption when it loads.
   const uploads = import("@/features/files/upload").then(({ uploadService }) =>
     uploadService.purgeUser(userId),
   );
-  const cleanup = Promise.allSettled([uploads]);
+  const tasks = import("@/features/projects/sync/taskCache").then(({ clearStoredTasks }) =>
+    clearStoredTasks(userId),
+  );
+  const cleanup = Promise.allSettled([uploads, tasks]);
   await Promise.race([
     cleanup,
     new Promise((resolve) => setTimeout(resolve, SESSION_CLEANUP_TIMEOUT_MS)),
@@ -279,6 +288,8 @@ function isTokenExpiring(token: string, bufferSeconds = 60): boolean {
 interface RefreshOptions {
   /** The organization this tab is in when Redux does not know it yet, such as on reload. */
   organization?: OrganizationRef;
+  /** The reload of a signed-in tab, whose store does not name the user yet. */
+  rehydrating?: boolean;
 }
 
 // Singleton in-flight refresh so concurrent callers share one network round-trip.
@@ -286,14 +297,19 @@ let refreshPromise: Promise<RefreshTokenResponse | null> | null = null;
 
 async function refreshSession({
   organization,
+  rehydrating = false,
 }: RefreshOptions): Promise<RefreshTokenResponse | null> {
   if (refreshPromise) {
     return refreshPromise;
   }
 
   const initial = readStoredAuth();
-  const local = getStoreRef()?.getState().auth;
+  const store = getStoreRef();
+  const local = store?.getState().auth;
   if (local?.user && initial?.user?.id !== local.user.id) return null;
+  // A signed-out tab has nowhere to put the rotated token. The session another tab opened would
+  // be left with a spent one, and the server takes its next use for a theft.
+  if (store && !local?.user && !rehydrating) return null;
 
   if (!initial?.refreshToken || !initial.user) {
     return null;
@@ -403,17 +419,102 @@ async function refreshAccessToken(options: RefreshOptions = {}): Promise<string 
   return response?.accessToken ?? null;
 }
 
-/** Fetch cache key seed and seed client-side storage encryption. Called once per session. */
-async function initStorageEncryptionFromApi(userId: string): Promise<void> {
-  try {
-    const client = createClient(AuthService, transport);
-    const response = await client.getCacheKeySeed({});
-    if (response.cacheKeySeed.length > 0) {
-      await initStorageEncryption(new Uint8Array(response.cacheKeySeed), userId);
-    }
-  } catch (err) {
-    console.warn("Failed to fetch cache key seed:", err);
+const KEY_RETRY_MIN_MS = 1_000;
+const KEY_RETRY_MAX_MS = 60_000;
+
+interface KeySync {
+  userId: string;
+  /** The seed may have changed since the last answer, so the server is asked once more. */
+  stale: boolean;
+  /** Ends the wait after a failed attempt; null while none is waiting. */
+  tryNow: (() => void) | null;
+  done: Promise<void>;
+}
+let keySync: KeySync | null = null;
+
+async function fetchStorageSeeds(): Promise<StorageSeeds> {
+  const response = await createClient(AuthService, unaryTransport).getCacheKeySeed({});
+  return {
+    current: new Uint8Array(response.cacheKeySeed),
+    replaced: new Uint8Array(response.replacedCacheKeySeed),
+    organizations:
+      response.organizations?.keys.map(({ organizationId, seed, version }) => ({
+        organizationId,
+        seed: new Uint8Array(seed),
+        version,
+      })) ?? null,
+  };
+}
+
+/** The stored record alone can belong to a sign-in in another tab, which is not this tab's to use. */
+function isSignedIn(userId: string): boolean {
+  if (readStoredAuth()?.user?.id !== userId) return false;
+  const store = getStoreRef();
+  return !store || store.getState().auth?.user?.id === userId;
+}
+
+/** Runs `changeSeed`, which shuts the other devices out, without losing what rests in this one. */
+export function keepStorageEncryption(
+  userId: string,
+  changeSeed: () => Promise<Uint8Array>,
+): Promise<void> {
+  const kept = keepStorageKey(userId, fetchStorageSeeds, changeSeed, () => isSignedIn(userId));
+  // A wipe that another tab holds up leaves this one without a key.
+  return kept.finally(() => {
+    if (!isStorageEncryptionReady()) void syncStorageEncryption(userId);
+  });
+}
+
+/**
+ * Opens the storage key with the seed the server holds now: once per session, and again when the
+ * seed may have been replaced. Until it works nothing is kept on the device, so a failure is
+ * retried for as long as the user stays signed in.
+ */
+export function syncStorageEncryption(userId: string): Promise<void> {
+  if (!isStorageEncryptionSupported()) return Promise.resolve();
+  if (keySync?.userId === userId) {
+    keySync.stale = true;
+    keySync.tryNow?.();
+    return keySync.done;
   }
+  const sync: KeySync = { userId, stale: true, tryNow: null, done: Promise.resolve() };
+  keySync = sync;
+  sync.done = runKeySync(sync).finally(() => {
+    if (keySync === sync) keySync = null;
+  });
+  return sync.done;
+}
+
+async function runKeySync(sync: KeySync): Promise<void> {
+  const { userId } = sync;
+  let delay = KEY_RETRY_MIN_MS;
+  while (sync.stale && keySync === sync && isSignedIn(userId)) {
+    sync.stale = false;
+    try {
+      await syncStorageKey(userId, fetchStorageSeeds, () => isSignedIn(userId));
+    } catch (error) {
+      console.warn("Storage key setup failed, trying again:", error);
+      sync.stale = true;
+      const waitedOut = await waitToRetry(sync, delay);
+      delay = waitedOut ? Math.min(delay * 2, KEY_RETRY_MAX_MS) : KEY_RETRY_MIN_MS;
+    }
+  }
+}
+
+/** False when something says the server can be reached again before the delay is over. */
+function waitToRetry(sync: KeySync, delayMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = (waitedOut: boolean) => {
+      clearTimeout(timer);
+      window.removeEventListener("online", tryNow);
+      sync.tryNow = null;
+      resolve(waitedOut);
+    };
+    const tryNow = () => settle(false);
+    const timer = setTimeout(() => settle(true), delayMs);
+    window.addEventListener("online", tryNow);
+    sync.tryNow = tryNow;
+  });
 }
 
 /** Where a reload lands: this tab's org, else the device's last one for a fresh tab, else the persisted one. */
@@ -457,6 +558,7 @@ export async function rehydrateAuth(): Promise<boolean> {
     store.dispatch(createStartRehydratingAction());
 
     const response = await refreshSession({
+      rehydrating: true,
       organization: reloadOrganization(user.id, persisted),
     });
 
@@ -492,9 +594,7 @@ export async function rehydrateAuth(): Promise<boolean> {
         }),
       );
 
-      initStorageEncryptionFromApi(persistedUser.id).catch((err) => {
-        console.warn("Storage encryption init failed:", err);
-      });
+      void syncStorageEncryption(persistedUser.id);
 
       return true;
     } else {
@@ -663,7 +763,6 @@ export function getAccessToken(): string | null {
 }
 
 export { refreshAccessToken };
-export { initStorageEncryptionFromApi };
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("storage", (event) => {
@@ -683,5 +782,18 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     clearMemoryAccessToken();
     window.dispatchEvent(new Event("uniffy:auth:revoked"));
     store.dispatch({ ...createLogoutAction(), meta: { external: true } });
+    forgetStorageKey();
+  });
+  // The wiping tab announces the new key itself, unless it is closed before it has one.
+  window.addEventListener(ENCRYPTION_WIPING_EVENT, () => {
+    const userId = getStoreRef()?.getState().auth?.user?.id;
+    if (!userId || !isSignedIn(userId)) return;
+    // A tab that waits to retry keeps its pace, or two of them would wake each other forever.
+    if (keySync?.userId === userId) keySync.stale = true;
+    else void syncStorageEncryption(userId);
+  });
+  window.addEventListener(ENCRYPTION_SEED_MISSING_EVENT, () => {
+    const userId = getStoreRef()?.getState().auth?.user?.id;
+    if (userId && isSignedIn(userId)) void syncStorageEncryption(userId);
   });
 }

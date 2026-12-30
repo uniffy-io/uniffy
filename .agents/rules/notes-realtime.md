@@ -767,7 +767,9 @@ for the user; it scans storage and then rechecks live state.
 `hasUnsyncedEdits(userId, organizationId?)` narrows the live and registry check to one organization,
 such as before a switch, and `listPendingOrganizations(userId)` names every organization holding
 such work, recovered drafts included. Callers confirm with "Discard and sign out" and call again
-with `discardUnsynced`, which clears the user's registry entries before `teardownStorageEncryption`.
+with `discardUnsynced`, which clears the user's registry entries before `teardownStorageEncryption`. Rows that rest here
+before the key arrives count as unsynced (`hasLockedRows`), since nobody can tell what they hold.
+`purgeCleanSnapshots` waits for the key the same way.
 
 ## Persistence chip
 
@@ -922,13 +924,15 @@ unavailable, Saving delayed (once coverage is known), Syncing (held one second),
 Saved. Mobile task and event descriptions save through ordinary RPC with an explicit Save button and
 keep that indicator.
 
-Draft payloads use AES-256-GCM ciphertext in per-user Expo SQLite databases. SecureStore holds the
-device-only key. AAD binds user/organization/document key, record ID and generation. Fresh nonces come
-from expo-crypto. WAL and FULL synchronous commits publish a replacement and retire its predecessors
-in one transaction. Per-user transaction serialization also bounds concurrent document writers.
-SecureStore chunked drafts stay readable. A same-generation save merges readable source bytes, commits
-the encrypted replacement, then retires old chunk records. Unreadable chunks and ciphertext remain
-recoverable records; a missing key never silently resets a populated database.
+Draft payloads use AES-256-GCM ciphertext in per-user Expo SQLite databases. SecureStore holds their
+key wrapped by the server's seed (`core/auth/storageKey.ts`, see `mobile.md`). AAD binds
+user/organization/document key, record ID and generation. Fresh nonces come from expo-crypto. WAL and
+FULL synchronous commits publish a replacement and retire its predecessors in one transaction. Every
+write takes the user's turn (`inTurn`) from its encryption to its commit, and so does a wipe, so no row
+lands under a key that is gone. `importChunkedDrafts` moves SecureStore chunks
+into the database, one record at a time, and drops one with a missing chunk. A damaged row stays a recoverable record. Rows whose key is gone or
+belongs to a replaced seed are wiped, since nothing can read them again; a SecureStore read error or an
+unreachable server wipes nothing.
 
 An `updates` table keeps every own update from its first local event until a checkpoint covers it
 or view access is lost; a receipt changes nothing on the device. After sync a session or drain
@@ -968,8 +972,9 @@ Sign-out goes through `useSignOut`. `settleUnsyncedEdits` flushes batches and wa
 for attached documents to checkpoint, then names the organizations whose stored drafts are more
 than a cache of an open, fully checkpointed document. If any, the "Unsaved edits" prompt names them
 and offers a switch to one of them or "Discard and sign out", which calls
-`logout({ discardUnsynced: true })`. Sign-out stops drains and deletes the user's drafts, SQLite
-database and key.
+`logout({ discardUnsynced: true })`. Sign-out stops drains and deletes the user's key, then the drafts
+and their SQLite database. A session that ends by itself settles queued writes, forgets the key in
+memory and keeps the ciphertext, so the same user's next sign-in drains it.
 
 `useNoteCoEditing` is a thin wrapper over `createTextBinding` (`textBinding.ts`). The binding
 keeps the text the native input grew from together with the remote delta that text has not seen;
