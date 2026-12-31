@@ -919,7 +919,7 @@ class AuthOperations:
 
         Per-email is the must-have bucket; per-IP is a defense in depth that
         only applies when the IP is actually a client identifier (public
-        address, or ``TRUSTED_PROXY_HOPS`` configured). Behind an
+        address, or ``UNIFFY_TRUSTED_PROXY_HOPS`` configured). Behind an
         unconfigured reverse proxy the per-IP bucket would collapse every
         request onto the proxy's socket address and lock out everyone, so
         we skip it rather than DoS the whole tenant.

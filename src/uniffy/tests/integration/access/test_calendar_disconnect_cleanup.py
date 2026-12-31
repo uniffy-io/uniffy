@@ -49,7 +49,7 @@ async def provider(monkeypatch) -> NS:
     """No provider app is configured: withdrawing a grant must not depend on one."""
     fakes = FakeProviders()
     monkeypatch.setattr(provider_base, "TRANSPORT_FACTORY", fakes.transport)
-    for name in ("GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET"):
+    for name in ("UNIFFY_GOOGLE_CALENDAR_CLIENT_ID", "UNIFFY_GOOGLE_CALENDAR_CLIENT_SECRET"):
         monkeypatch.delenv(name, raising=False)
     queue = AsyncMock(return_value=JobEnqueueResult(job=None, outcome=JobEnqueueOutcome.ENQUEUED))
     monkeypatch.setattr(cleanup_module, "enqueue_job_reconnecting", queue)

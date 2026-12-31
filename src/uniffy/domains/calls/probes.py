@@ -1,7 +1,6 @@
 """Bounded media checks without creating calls or publishing media."""
 
 import asyncio
-import os
 import ssl
 from contextlib import suppress
 from dataclasses import dataclass
@@ -12,6 +11,7 @@ from uuid import UUID
 from aioice import stun
 from aioice.turn import TurnClientTcpProtocol, TurnClientUdpProtocol
 
+from uniffy.core import env
 from uniffy.domains.calls.config import LiveKitConfigError, get_turn_config
 from uniffy.domains.calls.livekit import get_livekit_admin_client
 from uniffy.domains.calls.turn import mint_turn_credentials
@@ -113,7 +113,12 @@ async def probe_turn(endpoint: TurnEndpoint, username: str | None, password: str
 
 async def probe_media() -> int:
     if not any(
-        os.getenv(name) for name in ("LIVEKIT_HOST", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
+        env.text(name)
+        for name in (
+            "UNIFFY_LIVEKIT_URL",
+            "UNIFFY_LIVEKIT_API_KEY",
+            "UNIFFY_LIVEKIT_API_SECRET",
+        )
     ):
         return -1
     await get_livekit_admin_client().list_rooms(names=["uniffy-health-check"])
@@ -130,11 +135,7 @@ async def probe_relay(*, allocation: bool) -> int:
         credentials = mint_turn_credentials(UUID(int=0), config)
         username, password = credentials.username, credentials.credential
     else:
-        urls = tuple(
-            value.strip()
-            for value in os.getenv("CALLS_TURN_PROBE_URLS", "").split(",")
-            if value.strip()
-        )
+        urls = env.items("UNIFFY_CALLS_TURN_PROBE_URLS")
         if not urls:
             return -1
         username, password = None, None

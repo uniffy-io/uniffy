@@ -39,7 +39,7 @@ def _free_port() -> int:
 @pytest_asyncio.fixture(loop_scope="session")
 async def realtime_url(database, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[str]:
     """The realtime route served by Granian on a local port, in this test's loop."""
-    monkeypatch.setenv("CORS_ORIGINS", ALLOWED_ORIGIN)
+    monkeypatch.setenv("UNIFFY_CORS_ORIGINS", ALLOWED_ORIGIN)
     app = FastAPI()
     buffer = UpdateBuffer(namespace=f"test:{generate_id().hex}:")
     app.include_router(create_realtime_router(YDocManager(buffer=buffer)))

@@ -388,8 +388,8 @@ async def relayed(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[ValkeyRelay]
     relay = ValkeyRelay()
     port = await relay.start()
     await close_binary_client()
-    monkeypatch.setenv("VALKEY_HOST", "127.0.0.1")
-    monkeypatch.setenv("VALKEY_PORT", str(port))
+    monkeypatch.setenv("UNIFFY_VALKEY_HOST", "127.0.0.1")
+    monkeypatch.setenv("UNIFFY_VALKEY_PORT", str(port))
     try:
         await init_binary_client()
         yield relay

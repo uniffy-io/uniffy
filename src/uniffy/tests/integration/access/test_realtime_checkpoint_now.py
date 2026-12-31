@@ -1,4 +1,4 @@
-"""The checkpoint-now operator entry on live PostgreSQL and Valkey, in a disposable namespace."""
+"""The checkpoint an operator runs, on live PostgreSQL and Valkey, in a disposable namespace."""
 
 import io
 from collections.abc import AsyncIterator
@@ -8,7 +8,7 @@ import pytest_asyncio
 
 from uniffy.core.realtime.adapter import get_realtime_adapter, register_realtime_adapter
 from uniffy.core.types import ContentType
-from uniffy.main import checkpoint_now
+from uniffy.oneshot.checkpoint import checkpoint_now
 from uniffy.tests.integration.access.realtime_documents import discard
 from uniffy.tests.integration.access.realtime_live import (
     BufferedDocument,

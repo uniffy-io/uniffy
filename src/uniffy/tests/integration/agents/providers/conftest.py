@@ -9,11 +9,11 @@ import os
 import pytest
 
 PROVIDER_ENV_KEYS = {
-    "anthropic": "CLAUDE_API_KEY",
-    "openai": "OPENAI_API_KEY",
-    "google": "GOOGLE_GENAI_API_KEY",
-    "openrouter": "OPENROUTER_API_KEY",
-    "xai": "XAI_API_KEY",
+    "anthropic": "UNIFFY_DEV_CLAUDE_API_KEY",
+    "openai": "UNIFFY_DEV_OPENAI_API_KEY",
+    "google": "UNIFFY_DEV_GOOGLE_GENAI_API_KEY",
+    "openrouter": "UNIFFY_DEV_OPENROUTER_API_KEY",
+    "xai": "UNIFFY_DEV_XAI_API_KEY",
 }
 
 # Cheapest sensible model per provider; override any of them with

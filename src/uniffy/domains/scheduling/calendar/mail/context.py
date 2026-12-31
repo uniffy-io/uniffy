@@ -1,11 +1,11 @@
 """Complete template context for the strict mail renderer."""
 
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from uniffy.core import env
 from uniffy.core.content.references import MENTION_PATTERN
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.models.shared import DayOfWeek, RecurrencePattern
@@ -44,7 +44,7 @@ class RespondLinks:
 
 
 def base_url() -> str:
-    return os.getenv("UNIFFY_BASE_URL", _DEFAULT_BASE_URL).rstrip("/")
+    return env.text("UNIFFY_BASE_URL", _DEFAULT_BASE_URL).rstrip("/")
 
 
 def event_url(event_id) -> str:

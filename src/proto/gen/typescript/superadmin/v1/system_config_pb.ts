@@ -471,14 +471,14 @@ export type RealtimeBufferStatus = Message<"superadmin.v1.RealtimeBufferStatus">
   verdict: RealtimeBufferVerdict;
 
   /**
-   * REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
+   * UNIFFY_REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
    *
    * @generated from field: string preflight_mode = 2;
    */
   preflightMode: string;
 
   /**
-   * True when REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
+   * True when UNIFFY_REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
    *
    * @generated from field: bool pending_budget_from_env = 3;
    */

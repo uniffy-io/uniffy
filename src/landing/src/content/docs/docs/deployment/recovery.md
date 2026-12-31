@@ -21,19 +21,19 @@ Run the command in a backend pod:
 
 ```bash
 kubectl exec -n uniffy -it deploy/uniffy-backend \
-  -- env ENABLE_BREAK_GLASS_CLI=1 \
-     python -m uniffy --mfa-reset \
+  -- env UNIFFY_BREAK_GLASS_ENABLED=1 \
+     python -m uniffy mfa reset \
        --user-email alice@example.com \
        --operator bob@example.com \
        --reason "device lost, ticketed as INC-4821"
 ```
 
 - `--user-email` is the account that you reset.
-- `--operator` identifies you, for example with your email address. The command refuses to run without it.
+- `--operator` identifies you, for example with your email address. Without it, the command uses `UNIFFY_BREAK_GLASS_OPERATOR`. If both are missing, it refuses to run.
 - `--reason` explains the reset.
 - `--yes` skips the confirmation, for use in a script.
 
-The command runs only if `ENABLE_BREAK_GLASS_CLI=1` is set. Otherwise it exits with status 2. Set the variable for this one command, as shown, and not in the values file.
+The command runs only if `UNIFFY_BREAK_GLASS_ENABLED=1` is set. Otherwise it exits with status 2. Set the variable for this one command, as shown, and not in the values file.
 
 ### If no backend pod is running
 
@@ -51,8 +51,8 @@ kubectl -n uniffy get deployment uniffy-backend -o json | jq '
         | del(.spec.topologySpreadConstraints)
         | .spec.containers[0] |= (
             del(.startupProbe, .readinessProbe, .livenessProbe, .lifecycle)
-            | .env += [{ name: "ENABLE_BREAK_GLASS_CLI", value: "1" }]
-            | .args = ["python", "-m", "uniffy", "--mfa-reset", "--yes",
+            | .env += [{ name: "UNIFFY_BREAK_GLASS_ENABLED", value: "1" }]
+            | .args = ["python", "-m", "uniffy", "mfa", "reset", "--yes",
                 "--user-email", "alice@example.com",
                 "--operator", "bob@example.com",
                 "--reason", "device lost, ticketed as INC-4821"]))

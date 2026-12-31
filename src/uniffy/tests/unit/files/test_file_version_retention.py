@@ -89,21 +89,21 @@ class TestClampKeepVersions:
 
 class TestEnvDefault:
     def test_unset_uses_coded_default(self, monkeypatch):
-        monkeypatch.delenv("FILE_VERSION_RETENTION", raising=False)
+        monkeypatch.delenv("UNIFFY_FILE_VERSION_RETENTION", raising=False)
         assert env_default_keep_versions() == DEFAULT_KEEP_VERSIONS
 
     def test_env_value_wins(self, monkeypatch):
-        monkeypatch.setenv("FILE_VERSION_RETENTION", "25")
+        monkeypatch.setenv("UNIFFY_FILE_VERSION_RETENTION", "25")
         assert env_default_keep_versions() == 25
 
     def test_env_value_is_clamped(self, monkeypatch):
-        monkeypatch.setenv("FILE_VERSION_RETENTION", "0")
+        monkeypatch.setenv("UNIFFY_FILE_VERSION_RETENTION", "0")
         assert env_default_keep_versions() == MIN_KEEP_VERSIONS
 
     def test_garbage_falls_back_to_default(self, monkeypatch):
-        monkeypatch.setenv("FILE_VERSION_RETENTION", "many")
+        monkeypatch.setenv("UNIFFY_FILE_VERSION_RETENTION", "many")
         assert env_default_keep_versions() == DEFAULT_KEEP_VERSIONS
 
     def test_blank_falls_back_to_default(self, monkeypatch):
-        monkeypatch.setenv("FILE_VERSION_RETENTION", "  ")
+        monkeypatch.setenv("UNIFFY_FILE_VERSION_RETENTION", "  ")
         assert env_default_keep_versions() == DEFAULT_KEEP_VERSIONS

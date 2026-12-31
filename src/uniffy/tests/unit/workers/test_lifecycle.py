@@ -12,6 +12,7 @@ from uniffy.core.jobs import QueueName
 from uniffy.domains.files.jobs.slots import MEDIA_SLOTS_CTX_KEY
 from uniffy.domains.files.jobs import slots as slots_mod
 from uniffy.domains.notifications.delivery import DELIVERY_ADAPTERS_CTX_KEY
+from uniffy.infrastructure.database.schema import SchemaNotReadyError
 from uniffy.vendor.arq.constants import job_start_delay_ctx_key
 from uniffy.vendor.arq.typing import JobRejectionReason
 from uniffy.workers import lifecycle
@@ -33,6 +34,7 @@ def queues_of(mock: AsyncMock) -> set[QueueName]:
 def _patch_shared_resources(monkeypatch):
     monkeypatch.setattr(slots_mod, "_available_bytes", lambda *args: 64 * 1024**3)
     functions = (
+        "require_schema",
         "init_db",
         "init_queue",
         "init_pubsub",
@@ -85,7 +87,6 @@ async def test_core_lifecycle_opens_and_closes_its_runtime_resources(monkeypatch
     assert ctx["queue"] is QueueName.CORE
     assert ready(QueueName.CORE) == 0
     resources["init_db"].assert_awaited_once_with(
-        skip_migrations=True,
         application_name="uniffy-worker-core",
     )
     resources["storage_factory"].assert_called_once_with()
@@ -129,7 +130,6 @@ async def test_egress_lifecycle_owns_provider_and_integration_subscribers(monkey
     assert ctx["queue"] is QueueName.EGRESS
     assert ready(QueueName.EGRESS) == 0
     resources["init_db"].assert_awaited_once_with(
-        skip_migrations=True,
         application_name="uniffy-worker-egress",
     )
     assert queues_of(resources["init_queue"]) == set(QueueName)
@@ -153,14 +153,35 @@ async def test_media_lifecycle_owns_its_queue_without_delivery_or_provider_subsc
     await lifecycle.media_on_shutdown(ctx)
 
     assert ready(QueueName.MEDIA) == 0
-    resources["init_db"].assert_awaited_once_with(
-        skip_migrations=True, application_name="uniffy-worker-media"
+    resources["init_db"].assert_awaited_once_with( application_name="uniffy-worker-media"
     )
     assert queues_of(resources["init_queue"]) == set(QueueName)
     assert queues_of(resources["close_queue"]) == set(QueueName)
     resources["storage"].shutdown.assert_awaited_once_with()
     delivery.assert_not_called()
     providers.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("startup", "queue"),
+    [
+        (lifecycle.core_on_startup, QueueName.CORE),
+        (lifecycle.egress_on_startup, QueueName.EGRESS),
+        (lifecycle.media_on_startup, QueueName.MEDIA),
+    ],
+)
+async def test_worker_opens_nothing_on_a_schema_that_is_not_ready(
+    monkeypatch, startup, queue
+) -> None:
+    resources = _patch_shared_resources(monkeypatch)
+    resources["require_schema"].side_effect = SchemaNotReadyError("run migrate")
+
+    with pytest.raises(SchemaNotReadyError):
+        await startup({})
+
+    assert ready(queue) == 0
+    resources["init_db"].assert_not_awaited()
+    resources["init_queue"].assert_not_awaited()
 
 
 async def test_worker_does_not_start_without_a_queue_pool(monkeypatch) -> None:

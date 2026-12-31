@@ -77,10 +77,10 @@ async def backend(drain_seconds: float) -> AsyncGenerator[Backend]:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     settings = {
-        "HOST": "127.0.0.1",
-        "PORT": str(port),
-        "WORKERS": "1",
-        "STREAM_DRAIN_SECONDS": str(drain_seconds),
+        "UNIFFY_BACKEND_HOST": "127.0.0.1",
+        "UNIFFY_BACKEND_PORT": str(port),
+        "UNIFFY_BACKEND_PROCESSES": "1",
+        "UNIFFY_BACKEND_DRAIN_SECONDS": str(drain_seconds),
     }
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-m", _MODULE, env={**environ, **settings}, stdout=PIPE

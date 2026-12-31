@@ -1,7 +1,6 @@
 """Transcode WebM screen recordings and atomically swap the live storage object."""
 
 import asyncio
-import os
 import tempfile
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -12,6 +11,7 @@ from uuid import UUID
 from loguru import logger
 from sqlalchemy import select, update
 
+from uniffy.core import env
 from uniffy.core.events.realtime import NotificationPayloadType, publish_notification
 from uniffy.core.jobs.locks import acquire_owned_job_lock, release_owned_job_lock
 from uniffy.core.models.files.file import File, PlaybackStatus, TranscodeStatus
@@ -37,10 +37,10 @@ from uniffy.vendor.arq import Retry
 logger = logger.bind(component="files.jobs.transcode")
 
 _LOCK_KEY_TEMPLATE = "transcode_lock:{file_id}"
-_FFMPEG_TIMEOUT_SECONDS = int(os.getenv("TRANSCODE_FFMPEG_TIMEOUT", "1800"))
+_FFMPEG_TIMEOUT_SECONDS = env.integer("UNIFFY_TRANSCODE_FFMPEG_TIMEOUT_SECONDS", 1800)
 TRANSCODE_JOB_TIMEOUT_SECONDS = MEDIA_SETTINGS.job_timeout
 _LOCK_TTL_SECONDS = TRANSCODE_JOB_TIMEOUT_SECONDS
-_DELAYED_DELETE_SECONDS = int(os.getenv("TRANSCODE_OLD_KEY_DELETE_DELAY", "86400"))
+_DELAYED_DELETE_SECONDS = env.integer("UNIFFY_TRANSCODE_OLD_KEY_DELETE_DELAY_SECONDS", 86400)
 
 
 async def _acquire_lock(file_id: UUID) -> str | None:

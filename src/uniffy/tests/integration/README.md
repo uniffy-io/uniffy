@@ -74,11 +74,11 @@ Keys are read from the environment, falling back to the repo-root `.env`:
 
 | Provider | Env var |
 |---|---|
-| anthropic | `CLAUDE_API_KEY` |
-| openai | `OPENAI_API_KEY` |
-| google | `GOOGLE_GENAI_API_KEY` |
-| openrouter | `OPENROUTER_API_KEY` |
-| xai | `XAI_API_KEY` |
+| anthropic | `UNIFFY_DEV_CLAUDE_API_KEY` |
+| openai | `UNIFFY_DEV_OPENAI_API_KEY` |
+| google | `UNIFFY_DEV_GOOGLE_GENAI_API_KEY` |
+| openrouter | `UNIFFY_DEV_OPENROUTER_API_KEY` |
+| xai | `UNIFFY_DEV_XAI_API_KEY` |
 
 Each provider runs its cheapest sensible model (see `DEFAULT_MODELS` in
 `agents/providers/conftest.py`); override with `UNIFFY_ITEST_MODEL_<PROVIDER>`,

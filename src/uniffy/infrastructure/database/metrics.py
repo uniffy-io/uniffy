@@ -28,7 +28,7 @@ DB_POOL_CHECKED_IN = Gauge(
 
 DB_POOL_TIMEOUT_TOTAL = Counter(
     "uniffy_db_pool_timeout_total",
-    "SQLAlchemy pool checkout timeouts (request waited past DB_POOL_TIMEOUT)",
+    "SQLAlchemy pool checkout timeouts (request waited past UNIFFY_POSTGRES_POOL_TIMEOUT_SECONDS)",
 )
 
 _db_pool: Any = None

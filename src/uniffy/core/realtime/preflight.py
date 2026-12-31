@@ -1,6 +1,5 @@
 """Valkey deployment facts that decide whether buffered realtime edits are safe to accept."""
 
-import os
 from collections.abc import Awaitable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -10,6 +9,7 @@ from typing import Any, Protocol
 from loguru import logger
 from valkey.exceptions import ResponseError
 
+from uniffy.core import env
 from uniffy.core.realtime.metrics import REALTIME_VALKEY_PREFLIGHT
 from uniffy.infrastructure.valkey.binary import (
     get_binary_client,
@@ -67,12 +67,12 @@ class PreflightResult:
 
 
 def _env_budget() -> int | None:
-    raw = os.getenv("REALTIME_PENDING_BUDGET_BYTES", "").strip()
-    return int(raw) if raw else None
+    name = "UNIFFY_REALTIME_PENDING_BUDGET_BYTES"
+    return None if env.optional(name) is None else env.integer(name, 0)
 
 
 PREFLIGHT_MODE = PreflightMode(
-    (os.getenv("REALTIME_VALKEY_PREFLIGHT") or PreflightMode.STRICT).strip().lower()
+    (env.optional("UNIFFY_REALTIME_VALKEY_PREFLIGHT") or PreflightMode.STRICT).lower()
 )
 PENDING_BUDGET_OVERRIDE = _env_budget()
 
@@ -219,13 +219,13 @@ def _log(result: PreflightResult) -> None:
         logger.error(
             "Valkey maxmemory-policy {policy} can evict pending realtime edits; buffered "
             "acceptance is disabled. Set maxmemory-policy to noeviction or volatile-*, or "
-            "REALTIME_VALKEY_PREFLIGHT=warn to accept that loss",
+            "UNIFFY_REALTIME_VALKEY_PREFLIGHT=warn to accept that loss",
             policy=result.policy,
         )
     elif result.policy and result.policy.startswith(_EVICTING_POLICY_PREFIX):
         logger.warning(
             "Valkey maxmemory-policy {policy} can evict pending realtime edits; "
-            "REALTIME_VALKEY_PREFLIGHT=warn keeps buffered acceptance enabled",
+            "UNIFFY_REALTIME_VALKEY_PREFLIGHT=warn keeps buffered acceptance enabled",
             policy=result.policy,
         )
     logger.info(

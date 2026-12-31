@@ -1,18 +1,18 @@
 """Stripe billing settings read once from the environment; unset leaves billing dormant."""
 
-import os
 from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import lru_cache
 from uuid import UUID
 
+from uniffy.core import env
 from uniffy.domains.billing.errors import BillingDisabledError
 
-API_KEY_ENV = "STRIPE_API_KEY"
-WEBHOOK_SECRET_ENV = "STRIPE_WEBHOOK_SECRET"
-TAX_MODE_ENV = "STRIPE_TAX_MODE"
-PORTAL_CONFIGURATION_ENV = "STRIPE_PORTAL_CONFIGURATION_ID"
-FREE_ORGS_PER_USER_ENV = "BILLING_FREE_ORGS_PER_USER"
+API_KEY_ENV = "UNIFFY_STRIPE_API_KEY"
+WEBHOOK_SECRET_ENV = "UNIFFY_STRIPE_WEBHOOK_SECRET"
+TAX_MODE_ENV = "UNIFFY_STRIPE_TAX_MODE"
+PORTAL_CONFIGURATION_ENV = "UNIFFY_STRIPE_PORTAL_CONFIGURATION_ID"
+FREE_ORGS_PER_USER_ENV = "UNIFFY_BILLING_FREE_ORGS_PER_USER"
 
 BILLING_PAGE_PATH = "/admin/billing"
 ONBOARDING_PAGE_PATH = "/onboarding"
@@ -153,8 +153,8 @@ def _free_orgs_per_user() -> int:
 
 
 def _env(name: str) -> str:
-    return os.getenv(name, "").strip()
+    return env.text(name).strip()
 
 
 def _base_url() -> str:
-    return os.getenv("UNIFFY_BASE_URL", _DEFAULT_BASE_URL).rstrip("/")
+    return env.text("UNIFFY_BASE_URL", _DEFAULT_BASE_URL).rstrip("/")

@@ -79,10 +79,10 @@ class Process:
 @pytest.mark.parametrize("executable", ["ffmpeg", "ffprobe"])
 async def test_decoder_does_not_inherit_worker_environment(monkeypatch, executable):
     inherited = {
-        "S3_SECRET_KEY",
-        "POSTGRES_PASSWORD",
-        "JWT_SECRET_KEY",
-        "APP_MASTER_KEY",
+        "UNIFFY_S3_SECRET_KEY",
+        "UNIFFY_POSTGRES_PASSWORD",
+        "UNIFFY_JWT_SECRET_KEY",
+        "UNIFFY_MASTER_KEY",
         "UNRECOGNIZED_FUTURE_SECRET",
         "LD_PRELOAD",
         "LD_LIBRARY_PATH",

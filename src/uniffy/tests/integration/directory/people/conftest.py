@@ -7,7 +7,7 @@ through the application's own engine and asserts on results.
 
 ``init_db`` binds a pooled engine to the event loop that created it, so every
 fixture and test here shares one session-scoped loop. The schema is expected to
-be at head already; the dev stack migrates on boot.
+be at head already; the dev stack runs `migrate` first.
 """
 
 from types import SimpleNamespace as NS
@@ -33,7 +33,7 @@ from uniffy.infrastructure.database.session import get_database_url
 async def database():
     """Bring up the real engine once, or skip the suite when nothing answers."""
     try:
-        await init_db(skip_migrations=True)
+        await init_db()
     except Exception as exc:
         pytest.skip(f"no database at {get_database_url()}: {exc}")
     try:

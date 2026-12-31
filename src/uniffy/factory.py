@@ -1,6 +1,5 @@
 """Application factory wiring ConnectRPC services and HTTP routes."""
 
-import os
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 
@@ -89,8 +88,9 @@ from uniffy_proto.support.v1.support_consent_connect import (
 from uniffy_proto.tags.v1.tags_connect import TagsServiceASGIApplication
 from uniffy_proto.users.v1.users_connect import UsersServiceASGIApplication
 
+from uniffy.core import env
+from uniffy.core.cache.operations import cache_invalidate_by_tag
 from uniffy.core.crypto import (
-    DeploymentCipher,
     close_dek_invalidation_subscriber,
     close_deployment_dek_invalidation_subscriber,
     subscribe_dek_invalidations,
@@ -111,6 +111,7 @@ from uniffy.core.webhooks import register_webhook_provider, webhooks_router
 from uniffy.domains.agents.agents.routes import create_agent_avatars_router
 from uniffy.domains.agents.agents.service import AgentsServiceImpl
 from uniffy.domains.agents.budgets.handlers import BudgetsHandlers
+from uniffy.domains.agents.cache import BUNDLED_SKILLS_TAG
 from uniffy.domains.agents.cron.service import CronServiceImpl
 from uniffy.domains.agents.limits.handlers import RateLimitsHandlers
 from uniffy.domains.agents.memories.handlers import MemoriesHandlers
@@ -120,14 +121,13 @@ from uniffy.domains.agents.providers.clients import (
 )
 from uniffy.domains.agents.providers.handlers import ProvidersHandlers
 from uniffy.domains.agents.registration import register_agent_content
-from uniffy.domains.agents.rules.bundled import sync_bundled_rules
 from uniffy.domains.agents.rules.handlers import RulesHandlers
+from uniffy.domains.agents.rules.resolution import invalidate_rules
 from uniffy.domains.agents.runtime.service import RuntimeServiceImpl
 from uniffy.domains.agents.runtime.settings.handlers import (
     RuntimeSettingsServiceImpl,
 )
 from uniffy.domains.agents.sessions.handlers import SessionsHandlers
-from uniffy.domains.agents.skills.bundled import sync_bundled_skills
 from uniffy.domains.agents.skills.evaluations.handlers import SkillEvaluationHandlers
 from uniffy.domains.agents.skills.handlers import SkillsHandlers
 from uniffy.domains.audit.service import AuditServiceImpl
@@ -139,7 +139,6 @@ from uniffy.domains.billing.config import billing_enabled, load_billing_config
 from uniffy.domains.billing.handlers import BillingHandlers
 from uniffy.domains.billing.platform.handlers import PlatformBillingHandlers
 from uniffy.domains.billing.routes import create_billing_router
-from uniffy.domains.billing.terms import ensure_plan_terms
 from uniffy.domains.bookmarks.service import BookmarksServiceImpl
 from uniffy.domains.calls.channels import CallsLifecycle
 from uniffy.domains.calls.config import LiveKitConfigError
@@ -168,7 +167,6 @@ from uniffy.domains.notifications.handlers import NotificationsHandlers
 from uniffy.domains.organizations.service import OrganizationsServiceImpl
 from uniffy.domains.permissions.service import MembersServiceImpl
 from uniffy.domains.platform.audit.service import PlatformAuditServiceImpl
-from uniffy.domains.platform.bootstrap import bootstrap_deployment
 from uniffy.domains.platform.config.service import SystemConfigServiceImpl
 from uniffy.domains.platform.directory.service import (
     SystemOrganizationsServiceImpl,
@@ -201,6 +199,7 @@ from uniffy.domains.users.routes import create_avatars_router
 from uniffy.domains.users.service import UsersServiceImpl
 from uniffy.infrastructure.database import close_db, init_db, open_session
 from uniffy.infrastructure.database.metrics import update_pool_metrics
+from uniffy.infrastructure.database.schema import SchemaNotReadyError, require_schema
 from uniffy.infrastructure.observability.config import LoggingConfig
 from uniffy.infrastructure.observability.logger import configure_logging
 from uniffy.infrastructure.observability.prometheus import get_metrics
@@ -226,19 +225,6 @@ CALENDAR_RPC_READ_MAX_BYTES = 16 * 1024**2
 FILES_RPC_READ_MAX_BYTES = 72 * 1024**2
 
 
-def _setup_logging() -> None:
-    log_level = os.getenv("LOG_LEVEL", "info").upper()
-
-    configure_logging(
-        config=LoggingConfig(
-            app_name="uniffy",
-            app_version="0.1.0",
-            console_log_level=log_level,
-            console_log_type=os.getenv("LOG_FORMAT", "console").lower(),
-        )
-    )
-
-
 def _get_cors_origins() -> list[str]:
     """Resolve the CORS allowlist; refuses ``*`` outside ``development``.
 
@@ -248,32 +234,37 @@ def _get_cors_origins() -> list[str]:
     deployment that disables Origin-based defenses entirely, so we require an
     explicit list.
     """
-    raw = os.getenv("CORS_ORIGINS", "")
-    environment = os.getenv("ENVIRONMENT", "development").lower()
-    if not raw:
+    origins = env.items("UNIFFY_CORS_ORIGINS")
+    environment = env.text("UNIFFY_ENVIRONMENT", "development").lower()
+    if not origins:
         if environment == "development":  # noqa: PLR2004
             return ["http://localhost:5173", "http://localhost:3000", "http://localhost:8080"]
         raise RuntimeError(
-            "CORS_ORIGINS must be set to an explicit comma-separated list "
+            "UNIFFY_CORS_ORIGINS must be set to an explicit comma-separated list "
             "outside development (e.g. https://app.example.com)"
         )
-    if raw.strip() == "*":  # noqa: PLR2004
+    if origins == ("*",):
         if environment == "development":  # noqa: PLR2004
             return ["*"]
         raise RuntimeError(
-            "CORS_ORIGINS='*' is not permitted with allow_credentials=True; "
+            "UNIFFY_CORS_ORIGINS='*' is not permitted with allow_credentials=True; "
             "set an explicit origin list."
         )
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return list(origins)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     storage: ObjectStorage = app.state.object_storage
     search: WorkspaceSearch = app.state.workspace_search
-    search_indexer: SearchIndexer = app.state.search_indexer
     realtime: YDocManager = app.state.realtime
     logger.info("Starting UNIFFY application...")
+
+    try:
+        await require_schema()
+    except SchemaNotReadyError as exc:
+        logger.error("The backend cannot start. {}", exc)
+        raise
 
     try:
         await init_db()
@@ -368,36 +359,9 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Stream revoke coordinator not available: {e}")
 
-    # The bootstrapped default agent resolves bundled skills by id, so those
-    # rows must exist before the first organization is created.
-    try:
-        await sync_bundled_skills()
-        await sync_bundled_rules()
-    except Exception as e:
-        logger.exception(f"Failed to sync bundled skills: {e}")
-        raise
-
-    # The first organization pins its Free terms, so they must be stored before it exists.
-    try:
-        await ensure_plan_terms()
-    except Exception as e:
-        logger.exception(f"Billing plan terms seed failed: {e}")
-        raise
-
-    try:
-        await bootstrap_deployment(search_indexer)
-        logger.info("Deployment bootstrap completed successfully")
-    except Exception as e:
-        logger.exception(f"Deployment bootstrap failed: {e}")
-        raise
-
-    try:
-        async with open_session() as session:
-            version = await DeploymentCipher(session).provision_if_missing()
-            logger.info(f"Deployment DEK active at v{version}")
-    except Exception as e:
-        logger.exception(f"Deployment DEK provisioning failed: {e}")
-        raise
+    # A release changes the bundled skills and rules through `migrate`, which reaches no Valkey.
+    await cache_invalidate_by_tag(BUNDLED_SKILLS_TAG)
+    await invalidate_rules(None)
 
     try:
         from uniffy.core.config.push import load_vapid_config
@@ -456,7 +420,7 @@ def create_app(
     register_project_content()
     register_agent_content()
     register_room_content()
-    _setup_logging()
+    configure_logging(LoggingConfig.from_env("uniffy"))
 
     app = FastAPI(
         title="Uniffy",

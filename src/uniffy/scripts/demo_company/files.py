@@ -31,7 +31,7 @@ async def seed_files(
 
     folder_ops = FolderOperations(ctx.session, ctx.storage, ctx.search_indexer)
     file_ops = FileOperations(ctx.session, ctx.storage, ctx.search_indexer)
-    await ctx.storage.ensure_bucket_exists()
+    await ctx.storage.prepare()
 
     root_id = await _ensure_folder(ctx, folder_ops, root_folder, None, result)
     folder_ids: dict[str, UUID | None] = {}

@@ -7,11 +7,11 @@ python -m uniffy.scripts.org_scale load --members 200 --duration 300 --report /t
 
 import argparse
 import asyncio
-import os
 from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
 
+from uniffy.core import env
 from uniffy.scripts.org_scale.load import LoadPlan, run_load
 from uniffy.scripts.org_scale.profile import run_profile
 from uniffy.scripts.org_scale.seed import lab_slug, seed
@@ -43,10 +43,10 @@ def _profile(args: argparse.Namespace) -> Coroutine[Any, Any, None]:
 
 def _require_development() -> None:
     # The lab adds thousands of passwordless members and simulator sessions.
-    environment = os.getenv("ENVIRONMENT", "production").strip().lower()
+    environment = env.text("UNIFFY_ENVIRONMENT", "production").strip().lower()
     if environment != "development":  # noqa: PLR2004
         raise SystemExit(
-            f"org_scale refuses ENVIRONMENT={environment!r}; it runs on development only"
+            f"org_scale refuses UNIFFY_ENVIRONMENT={environment!r}; it runs on development only"
         )
 
 

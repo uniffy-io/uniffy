@@ -310,6 +310,7 @@ class TestLiveSearch:
         self, buffer, session, access
     ) -> None:
         search = WorkspaceSearch(MeiliSearchEngine())
+        await search.prepare()
         await search.startup()
         calendar = await _calendar(session, access)
         share = _member(access, calendar.id, SubjectType.USER, access.peer_id, ContentRole.VIEWER)

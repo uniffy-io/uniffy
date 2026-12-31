@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from enum import StrEnum
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.auth.membership import has_active_membership
 from uniffy.core.config.settings import DeploymentSettingsOperations
 from uniffy.core.config.source import SettingSource
@@ -18,7 +18,7 @@ logger = logger.bind(component="core.config.org_creation")
 
 ORG_CREATION_NAMESPACE = "system"
 ORG_CREATION_KEY = "org_creation"
-_ORG_CREATION_ENV = "ALLOW_ORG_CREATION"
+_ORG_CREATION_ENV = "UNIFFY_ALLOW_ORG_CREATION"
 
 # Every ListMyOrganizations resolves the policy, so a bad value warns once per process.
 _warned_values: set[tuple[SettingSource, str]] = set()
@@ -68,8 +68,8 @@ async def resolve_org_creation(session: AsyncSession) -> OrgCreationState:
         if policy is not None:
             return OrgCreationState(policy=policy, source=SettingSource.DEPLOYMENT)
 
-    raw = os.getenv(_ORG_CREATION_ENV)
-    if raw is not None and raw.strip():
+    raw = env.optional(_ORG_CREATION_ENV)
+    if raw is not None:
         policy = _parse_policy(raw, source=SettingSource.ENV)
         if policy is not None:
             return OrgCreationState(policy=policy, source=SettingSource.ENV)

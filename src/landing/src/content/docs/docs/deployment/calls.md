@@ -284,7 +284,7 @@ This setting allows LiveKit to send media to any address in the pod network. The
 To send media through a TURN server that you operate, for example [coturn](https://github.com/coturn/coturn):
 
 1. Set `calls.turn.urls` in the values file.
-2. Add its shared secret to `uniffy-secret` as `TURN_SHARED_SECRET`.
+2. Add its shared secret to `uniffy-secret` as `UNIFFY_TURN_SHARED_SECRET`.
 3. Allow the server to reach the LiveKit pods on 7882/udp. Add its namespace or address to `networkPolicy.callMedia.peers`.
 
 This replaces `calls.hostname`, `calls.tls` and `calls.media.externalIP`.
@@ -294,7 +294,7 @@ This replaces `calls.hostname`, `calls.tls` and `calls.media.externalIP`.
 To use a LiveKit server that you operate:
 
 1. Set `livekit.enabled: false` and fill in `livekit.external`.
-2. Add its API secret to `uniffy-secret` as `LIVEKIT_API_SECRET`.
+2. Add its API secret to `uniffy-secret` as `UNIFFY_LIVEKIT_API_SECRET`.
 3. Add the webhook settings that `helm upgrade` prints to the LiveKit configuration.
 
 If the server runs in another namespace, create a `ReferenceGrant` there for the route.

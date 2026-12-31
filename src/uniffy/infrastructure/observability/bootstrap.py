@@ -10,6 +10,8 @@ import os
 import shutil
 from pathlib import Path
 
+from uniffy.core import env
+
 _DEFAULT_BASE = "/tmp/uniffy_prom_metrics"
 
 
@@ -24,7 +26,7 @@ def bootstrap_multiproc_metrics(component: str) -> str:
     if explicit:
         target = explicit
     else:
-        base = os.environ.get("PROMETHEUS_MULTIPROC_BASE_DIR", _DEFAULT_BASE)
+        base = env.text("UNIFFY_PROMETHEUS_MULTIPROC_BASE_DIR", _DEFAULT_BASE)
         target = str(Path(base) / component)
         os.environ["PROMETHEUS_MULTIPROC_DIR"] = target
 

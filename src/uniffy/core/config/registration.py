@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.config.settings import DeploymentSettingsOperations
 from uniffy.core.config.source import SettingSource
 
 PUBLIC_REGISTRATION_NAMESPACE = "system"
 PUBLIC_REGISTRATION_KEY = "public_registration"
-_PUBLIC_REGISTRATION_ENV = "ALLOW_PUBLIC_REGISTRATION"
+_PUBLIC_REGISTRATION_ENV = "UNIFFY_ALLOW_PUBLIC_REGISTRATION"
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,10 +32,8 @@ def _parse_bool(value: object, *, default: bool) -> bool:
 
 
 def _env_public_registration() -> bool | None:
-    raw = os.getenv(_PUBLIC_REGISTRATION_ENV)
-    if raw is None or raw.strip() == "":
-        return None
-    return raw.strip().lower() in ("1", "true", "yes")
+    raw = env.optional(_PUBLIC_REGISTRATION_ENV)
+    return None if raw is None else _parse_bool(raw, default=False)
 
 
 async def resolve_public_registration(session: AsyncSession) -> PublicRegistrationState:

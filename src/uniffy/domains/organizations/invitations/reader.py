@@ -33,7 +33,7 @@ from uniffy.domains.organizations.operations import OrganizationOperations
 # bounds how many times one specific token can be confirmed, which
 # matters when an attacker has somehow seen the token (mail log,
 # referrer) but is not sure it is still valid. Per-IP is best-effort
-# and skipped when IP is not trustable (proxy without TRUSTED_PROXY_HOPS).
+# and skipped when IP is not trustable (proxy without UNIFFY_TRUSTED_PROXY_HOPS).
 INVITE_PREVIEW_LIMIT_IP = 60
 INVITE_PREVIEW_LIMIT_TOKEN = 10
 INVITE_PREVIEW_WINDOW_SECONDS = 15 * 60

@@ -8,7 +8,7 @@ class CryptoError(UNIFFYError):
 
 
 class MasterKeyMissingError(CryptoError):
-    """``APP_MASTER_KEY`` is unset or not a valid Fernet key; fatal at startup."""
+    """``UNIFFY_MASTER_KEY`` is unset or not a valid Fernet key; fatal at startup."""
 
 
 class OrgDekNotFoundError(CryptoError):

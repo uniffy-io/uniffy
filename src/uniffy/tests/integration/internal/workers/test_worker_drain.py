@@ -31,7 +31,7 @@ from uniffy.vendor.arq.constants import (
 _MODULE = "uniffy.tests.integration.internal.workers.fleet_process"
 # Only stops a hung test.
 HANG_SECONDS = 30
-_DRAIN = "EGRESS_WORKER_DRAIN_SECONDS"
+_DRAIN = "UNIFFY_WORKER_EGRESS_DRAIN_SECONDS"
 
 
 class Deployment:
@@ -179,7 +179,7 @@ async def test_the_dev_reloaders_interrupt_does_not_wait_for_running_jobs(deploy
 
 async def test_a_worker_that_loses_its_queue_while_stopping_does_not_start_over(deployment):
     await deployment.enqueue(HELD_JOB, "endless")
-    async with deployment.worker(**{_DRAIN: "3", "WORKER_HEALTH_CHECK_INTERVAL": "1"}) as process:
+    async with deployment.worker(**{_DRAIN: "3", "UNIFFY_WORKER_HEALTH_CHECK_INTERVAL_SECONDS": "1"}) as process:
         await deployment.logs("endless started")
         process.send_signal(signal.SIGTERM)
         # Every read of the queue fails from here on, in this process and in a restarted worker.

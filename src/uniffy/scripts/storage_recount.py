@@ -28,7 +28,7 @@ async def _org_bytes(organization_id: UUID) -> int:
 
 
 async def recount() -> int:
-    await init_db(skip_migrations=True)
+    await init_db()
     try:
         async with open_session() as session:
             organization_ids = (

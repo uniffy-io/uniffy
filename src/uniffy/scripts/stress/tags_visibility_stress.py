@@ -6,7 +6,6 @@ Pass ``--reseed`` to wipe and reseed.
 
 import argparse
 import asyncio
-import os
 import random
 import statistics
 import time
@@ -17,6 +16,8 @@ from loguru import logger
 from sqlalchemy import delete, select
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.expression import ClauseElement, Executable
+
+from uniffy.core import env
 
 LOGGER_COMPONENT = "stress.tags_visibility"
 
@@ -38,11 +39,11 @@ class StressConfig:
 async def _resolve_org_and_users(session) -> tuple[object, list[object]]:
     from uniffy.core.models import Organization, User
 
-    org_slug = os.environ.get("DEFAULT_ORG_SLUG")
+    org_slug = env.optional("UNIFFY_INITIAL_ORG_SLUG")
     if not org_slug:
         from uniffy.core.types import slugify
 
-        org_name = os.environ.get("DEFAULT_ORG_NAME", "Default")
+        org_name = env.text("UNIFFY_INITIAL_ORG_NAME", "Default")
         org_slug = slugify(org_name)
 
     org = (
@@ -358,13 +359,16 @@ async def run_visibility_stress(config: StressConfig) -> None:
     from dotenv import load_dotenv
 
     from uniffy.core.search import SearchIndexer, WorkspaceSearch
+    from uniffy.infrastructure.database.schema import require_schema
     from uniffy.infrastructure.database.session import close_db, init_db, open_session
     from uniffy.infrastructure.search import MeiliSearchEngine
     from uniffy.infrastructure.valkey.ops import close_ops_client, init_ops_client
 
     load_dotenv()
+    await require_schema()
     await init_db()
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     search_indexer = SearchIndexer(search)
     await init_ops_client()

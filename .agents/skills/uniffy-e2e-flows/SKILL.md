@@ -16,9 +16,9 @@ This skill turns the Playwright MCP browser into a disciplined E2E tester for th
 3. **Do NOT edit backend or frontend source while a flow is running.** The dev backend auto-reloads on any file save and will drop your auth session mid-test (you bounce to `/auth`). The Vite dev server HMRs frontend edits the same way. If you must change code, expect to re-login afterward.
 4. **Never `docker restart uniffy-dev-backend` to pick up a code change** - it auto-reloads, and a manual restart drops every session (and can 500 in-flight requests during the reload window). Only restart for a genuinely stuck container.
 
-## Fixtures (dev seed - `src/uniffy/db/seed_dev.py`)
+## Fixtures (demo seeder - `src/uniffy/scripts/demo_company/`)
 
-All users share the password `admin` (or `$INITIAL_ADMIN_PASSWORD` if set). Org is **"Uniffy"** (the workspace card on `/welcome`).
+All users share the password `admin` (or `$UNIFFY_INITIAL_ADMIN_PASSWORD` if set). Org is **"Uniffy"** (the workspace card on `/welcome`).
 
 | Email | Org role | Groups | Use as |
 |---|---|---|---|

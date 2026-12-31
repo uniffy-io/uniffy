@@ -19,13 +19,13 @@ Hierarchy seeded:
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 from uuid import UUID
 
 from loguru import logger
 from sqlalchemy import select
 
+from uniffy.core import env
 from uniffy.core.models.login.organization_member import OrganizationMember
 from uniffy.core.models.login.user import User
 from uniffy.core.models.projects.project import DEFAULT_PROJECT_ICON, Project
@@ -46,7 +46,7 @@ PROJECT_NAME = "Hierarchy QA"
 async def _resolve_admin(session, email: str) -> tuple[UUID, UUID]:
     user_row = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
     if user_row is None:
-        raise SystemExit(f"User {email!r} not found. Set ADMIN_EMAIL env var to override.")
+        raise SystemExit(f"User {email!r} not found. Set UNIFFY_INITIAL_ADMIN_EMAIL to override.")
 
     membership = (
         (
@@ -274,13 +274,14 @@ async def _seed(
 
 
 async def main() -> None:
-    email = os.getenv("ADMIN_EMAIL", ADMIN_EMAIL_DEFAULT)
+    email = env.text("UNIFFY_INITIAL_ADMIN_EMAIL", ADMIN_EMAIL_DEFAULT)
     logger.info(f"Seeding {PROJECT_NAME!r} for {email}")
 
-    await init_db(skip_migrations=True)
+    await init_db()
     # Deleting the previous project retires the buffered edits of its tasks.
     await ensure_buffer_ready()
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     try:
         await _seed(S3Storage(), SearchIndexer(search), UpdateBuffer(), email)

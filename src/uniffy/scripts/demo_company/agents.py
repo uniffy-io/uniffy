@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import os
 from uuid import UUID
 
 from loguru import logger
 from sqlalchemy import select
 
+from uniffy.core import env
 from uniffy.core.crypto import OrgCipher
 from uniffy.core.models.agents.agent import Agent
 from uniffy.core.models.agents.provider_key import ProviderKey
@@ -28,7 +28,7 @@ async def seed_agents(ctx: DemoContext, content: AgentsContent) -> DomainResult:
         return result
 
     for spec in content.agents:
-        credential = os.getenv(spec.env_var, "").strip()
+        credential = env.text(spec.env_var).strip()
         if not credential:
             logger.warning(f"{spec.env_var} not set, skipping {spec.name}")
             result.skipped += 1

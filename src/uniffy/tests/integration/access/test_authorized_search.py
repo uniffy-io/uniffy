@@ -42,6 +42,7 @@ def _document(*, urn: str, organization_id, owner_id, title: str, shared_user_id
 
 async def test_stale_meili_allows_never_cross_the_postgres_gate(session, access) -> None:
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     suffix = generate_id().hex[:12]
     stale_title = f"StaleAllow{suffix}"

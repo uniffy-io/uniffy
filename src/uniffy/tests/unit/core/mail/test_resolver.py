@@ -42,8 +42,8 @@ def _miss():
 
 class TestResolveFromOrgRows:
     async def test_org_rows_win_over_env(self, monkeypatch) -> None:
-        monkeypatch.setenv("MAIL_FROM_ADDRESS", "env@uniffy.local")
-        monkeypatch.setenv("SMTP_HOST", "env-smtp")
+        monkeypatch.setenv("UNIFFY_MAIL_FROM_ADDRESS", "env@uniffy.local")
+        monkeypatch.setenv("UNIFFY_SMTP_HOST", "env-smtp")
 
         org_id = generate_id()
         rows = [
@@ -84,8 +84,8 @@ class TestResolveFromOrgRows:
         assert cfg.source == "org"
 
     async def test_partial_org_rows_fall_back_to_env(self, monkeypatch) -> None:
-        monkeypatch.setenv("MAIL_FROM_ADDRESS", "sys@uniffy.local")
-        monkeypatch.setenv("SMTP_HOST", "smtp.local")
+        monkeypatch.setenv("UNIFFY_MAIL_FROM_ADDRESS", "sys@uniffy.local")
+        monkeypatch.setenv("UNIFFY_SMTP_HOST", "smtp.local")
 
         rows = [
             _Row("from_address", value="org@acme.com"),
@@ -106,9 +106,9 @@ class TestResolveFromOrgRows:
         assert cfg.from_address == "sys@uniffy.local"
 
     async def test_no_rows_falls_back_to_env(self, monkeypatch) -> None:
-        monkeypatch.setenv("MAIL_FROM_ADDRESS", "sys@uniffy.local")
-        monkeypatch.setenv("SMTP_HOST", "smtp.local")
-        monkeypatch.setenv("SMTP_PORT", "2525")
+        monkeypatch.setenv("UNIFFY_MAIL_FROM_ADDRESS", "sys@uniffy.local")
+        monkeypatch.setenv("UNIFFY_SMTP_HOST", "smtp.local")
+        monkeypatch.setenv("UNIFFY_SMTP_PORT", "2525")
 
         session = _session_returning([])
         with (
@@ -126,8 +126,8 @@ class TestResolveFromOrgRows:
         assert cfg.source == "env"
 
     async def test_no_rows_no_env_raises(self, monkeypatch) -> None:
-        monkeypatch.delenv("MAIL_FROM_ADDRESS", raising=False)
-        monkeypatch.delenv("SMTP_HOST", raising=False)
+        monkeypatch.delenv("UNIFFY_MAIL_FROM_ADDRESS", raising=False)
+        monkeypatch.delenv("UNIFFY_SMTP_HOST", raising=False)
 
         session = _session_returning([])
         with (
@@ -147,8 +147,8 @@ class TestResolveFromOrgRows:
         # through to env. The deployment query is one ``session.execute``
         # call -- we assert source is env, not the call count, since the
         # deployment tier inserts one DB hit between org-skip and env.
-        monkeypatch.setenv("MAIL_FROM_ADDRESS", "sys@uniffy.local")
-        monkeypatch.setenv("SMTP_HOST", "smtp.local")
+        monkeypatch.setenv("UNIFFY_MAIL_FROM_ADDRESS", "sys@uniffy.local")
+        monkeypatch.setenv("UNIFFY_SMTP_HOST", "smtp.local")
 
         session = _session_returning([])  # empty for deployment query
         with (

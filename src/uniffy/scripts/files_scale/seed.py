@@ -121,6 +121,7 @@ async def _lab_user(session: AsyncSession, index: int) -> User:
 async def _lab_organization(owner_email: str) -> tuple[UUID, UUID, list[UUID]]:
     """The lab organization with ``owner_email`` as OWNER and the synthetic members added."""
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     try:
         indexer = SearchIndexer(search)
@@ -284,7 +285,7 @@ async def _seed_content(
 
 
 async def seed(*, owner_email: str, file_count: int, seed_value: int, reset: bool) -> None:
-    await init_db(skip_migrations=True, application_name="files-scale-seed")
+    await init_db(application_name="files-scale-seed")
     try:
         organization_id, owner_id, member_ids = await _lab_organization(owner_email)
         async with open_session() as session:

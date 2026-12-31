@@ -45,8 +45,8 @@ for the model list, pricing, capabilities, and image-gen support (see
    ./manage.py deps run -s backend --stack local run python .agents/skills/model-catalog-audit/scripts/audit_models.py
    ```
 
-   It loads provider keys from `.env` (`CLAUDE_API_KEY`, `OPENAI_API_KEY`,
-   `GOOGLE_GENAI_API_KEY`, `XAI_API_KEY`), lists each provider's live models,
+   It loads provider keys from `.env` (`UNIFFY_DEV_CLAUDE_API_KEY`, `UNIFFY_DEV_OPENAI_API_KEY`,
+   `UNIFFY_DEV_GOOGLE_GENAI_API_KEY`, `UNIFFY_DEV_XAI_API_KEY`), lists each provider's live models,
    and diffs against the catalog. A provider with no key in `.env` is skipped.
    OpenRouter uses a public endpoint and needs no key, so it always runs. It is
    read-only - it never edits the catalog.
@@ -66,7 +66,7 @@ for the model list, pricing, capabilities, and image-gen support (see
      deprecation), **PRICE DRIFT** (catalog `cost_per_1m_*` vs live per-token
      prices times 1M, beyond a small tolerance), and **CONTEXT DRIFT** (catalog
      `context_window` vs live `context_length`).
-   - **xai** - standard NEW/UNSEEN via `XAI_API_KEY`. When the richer
+   - **xai** - standard NEW/UNSEEN via `UNIFFY_DEV_XAI_API_KEY`. When the richer
      `/v1/language-models` endpoint responds with pricing, the same PRICE DRIFT
      report runs; otherwise the plain `/v1/models` list is used.
 

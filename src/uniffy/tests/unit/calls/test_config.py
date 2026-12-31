@@ -10,9 +10,9 @@ REAL_SECRET = "9f2c41ab7d0e5386c1b4a97f2e6d085b3c7a1f49e2d86b05a7c3f194e60d2b8a"
 @pytest.fixture
 def livekit_env(monkeypatch):
     def apply(secret: str):
-        monkeypatch.setenv("LIVEKIT_HOST", "http://livekit:7880")
-        monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
-        monkeypatch.setenv("LIVEKIT_API_SECRET", secret)
+        monkeypatch.setenv("UNIFFY_LIVEKIT_URL", "http://livekit:7880")
+        monkeypatch.setenv("UNIFFY_LIVEKIT_API_KEY", "devkey")
+        monkeypatch.setenv("UNIFFY_LIVEKIT_API_SECRET", secret)
 
     return apply
 

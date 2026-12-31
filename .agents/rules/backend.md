@@ -49,8 +49,8 @@ Adding a new domain:
   enforces the live package-graph rules from `pyproject.toml` with no exceptions. Additional
   dependency rules land only when they describe a universal ownership boundary.
 - Transport is a generic delivery layer: core, domains, and infrastructure never import it, and it
-  never imports product domains. `main.py`, `factory.py`, and `workers/` are process roots; reusable
-  core, domain, infrastructure, and transport modules never import them.
+  never imports product domains. `cli/`, `oneshot/`, `factory.py`, `main.py` and `workers/` are
+  process roots; reusable core, domain, infrastructure, and transport modules never import them.
 - Domain-to-domain imports target a narrow owner-defined capability boundary named for what it
   provides, not a filename allowlist. Current examples include `directory.projection`,
   `scheduling.rooms.events`, and `chat.access`. Another domain's handlers, services, converters,
@@ -80,7 +80,7 @@ Adding a new domain:
   executable and separate arguments; never construct a shell command.
 - **A URL a person typed is fetched only through `infrastructure/outbound.fetch_public`, on a worker, never
   in the API process.** It refuses private, loopback, link-local and metadata addresses (operators
-  open ranges with `OUTBOUND_ALLOWED_PRIVATE_NETWORKS`), pins the connection to the address it
+  open ranges with `UNIFFY_OUTBOUND_ALLOWED_PRIVATE_NETWORKS`), pins the connection to the address it
   checked, re-checks every redirect, caps the body and never puts the URL in an error. Hosts an
   admin configures (an integration `base_url`, SMTP) are trusted configuration and stay outside it.
 - **Fixed provider APIs (Google Calendar, Microsoft Graph, their OAuth endpoints) go through
@@ -159,7 +159,7 @@ meaningful contract.
   together with that code.
 - Work that reads or deletes whole tables runs on `open_maintenance_session` and calls
   `allow_long_statements` in each transaction. On a pooled session the driver still ends the
-  statement after `DB_COMMAND_TIMEOUT`, so the caller bounds the work with its own time budget.
+  statement after `UNIFFY_POSTGRES_COMMAND_TIMEOUT_SECONDS`, so the caller bounds the work with its own time budget.
 
 ## Integration tests
 
@@ -206,7 +206,7 @@ When a migration introduces a brand new enum type, create it explicitly inside `
 
 ## Logging (loguru)
 
-Configured in `infrastructure/observability/`; console by default, structured JSON when `LOG_FORMAT=json`.
+Configured in `infrastructure/observability/`; console by default, structured JSON when `UNIFFY_LOG_FORMAT=json`.
 
 - **Every module binds a `component` once, right after the import:**
   ```python
@@ -230,6 +230,23 @@ Configured in `infrastructure/observability/`; console by default, structured JS
   database error quotes the conflicting key, the failing row or the value that did not parse, and that
   text reaches logs, job results and stored failures. The constraint, the SQLSTATE and the statement stay.
 - **Per-request lines use `AccessLog`** (`infrastructure/observability/logger.py`). It writes the INFO line in either format without building a loguru record: about 27 µs inside a request against 110 µs through loguru. Output is identical, and it hands the line to loguru whenever a sink was added after `configure_logging` or a `logger.contextualize` block is active. Core and domains cannot import it (import contract), so per-request lines stay in transport.
+
+## Processes and commands
+
+Everything starts through `python -m uniffy`, a click group in `src/uniffy/cli/`. A new process or operator command is a click command there, never a new `argparse` parser, a flag or a second entry module.
+
+- One module per command group, registered in `cli/root.py`. A command that ends by itself keeps its logic in `oneshot/`, so the CLI module only parses, checks and reports.
+- A command imports what it runs inside its function. `--help` stays fast that way, and `start` sets up the metrics directory before anything imports `prometheus_client`.
+- `migrate` (`oneshot/deployment.py::prepare_deployment`) does everything that must exist before a process serves: extensions, migrations, index settings, bucket, shipped rows, first organization and, last, the deployment key. Each step is safe to repeat and to run from several processes at once. It has no Valkey, so an effect that needs a queue, a cache or pub/sub does not belong there.
+- Serving processes never create or alter schema, index settings or bucket. The one exception is the core worker, which adds the monthly audit partitions (`core/audit/partitions.py`). Each process calls `require_schema` (`infrastructure/database/schema.py`) once at start: the backend refuses to start on an old schema, a worker checks again with backoff. They sign in with the normal PostgreSQL login and the limited search key; only `migrate` uses `UNIFFY_POSTGRES_MIGRATION_USER` and the Meilisearch master key.
+- A renamed or new command changes the compose files, `manage.py`, the Helm chart and the deployment guide with it.
+
+## Environment variables
+
+- **Reads go through `uniffy.core.env`** (`text`, `optional`, `integer`, `number`, `flag`, `items`), never `os.getenv` or `os.environ`. A malformed value then fails with the name of the variable and without its value. Two exceptions: migrations are frozen and read `os.environ` themselves, and so does the metrics bootstrap, which also sets the variable of `prometheus_client`.
+- **Every name we own starts with `UNIFFY_`**, followed by its group (`UNIFFY_POSTGRES_*`, `UNIFFY_WORKER_CORE_*`). A duration ends in its unit (`_MS`, `_SECONDS`, `_MINUTES`, `_HOURS`, `_DAYS`), a size in `_BYTES`. A name that a library or another image reads keeps its own spelling (`PGSSLMODE`, `AWS_CA_BUNDLE`, `PROMETHEUS_MULTIPROC_DIR`, `POSTGRES_*` of the postgres image).
+- **A new name goes in three places with the same default as the code:** `.env.example`, the configure page (`src/landing/src/content/docs/docs/deployment/configure.md`), and the chart in the `uniffy-io/charts` repo when the chart sets it itself or it is a secret (`files/process-access.yaml`).
+- An environment value is the deployment default. A setting that an admin changes at runtime belongs in a settings store, with the variable as its fallback.
 
 ## Settings and configuration
 
@@ -271,10 +288,12 @@ Two consumption shapes. Pick by whether other rows must reference the content:
 
 - **Read at import into a module constant** - the default. `WORKSPACE_PROMPT`, `AGENT_TEMPLATES`, the model catalog. No table, no migration, no seeding, no lifecycle. Editing the file and restarting is the whole update path.
 - **Project into rows** only when other tables key on it (bundled skills: agents store skill ids in `enabled_skills`, usages record `skill_id`). Then the file stays the source of truth and the rows are its projection, which carries four obligations:
-  - Sync on **every** boot from its own entry point with its own advisory lock, **before** `bootstrap_deployment`. Never inside the "no organizations exist" guard - that block runs once on a virgin DB, so anything seeded there never reaches an existing deployment again.
+  - Sync on **every** run of `migrate` (`oneshot/deployment.py::_seed`) with its own advisory lock, **before** `bootstrap_deployment`. Never inside the "no organizations exist" guard - that block runs once on a virgin DB, so anything seeded there never reaches an existing deployment again. `migrate` reaches no Valkey, so a cache over such rows is dropped when the backend starts (`factory.py::lifespan`).
   - The file declares a **fixed id** (v7 literal, generated once and committed - `generate_id = uuid7`, there is no uuid5 anywhere). Generating ids at install time makes the same content a different entity per deployment and breaks every cross-deployment reference.
   - Upsert by that id so content edits propagate; insert-if-absent silently freezes old text forever.
   - Content removed from the repo is **retired** (a status flag the list/picker paths filter), never deleted - deleting cascades child rows and silently strips the id out of whatever referenced it.
+
+Editing a file that is read at import needs a restart. Editing one that is projected into rows needs `./manage.py db migrate` too.
 
 Do not duplicate shipped content in the frontend. Expose it over an RPC (`ListAgentTemplates` is the reference) - a hand-synced TS mirror drifts the first time someone edits one side.
 
@@ -307,12 +326,12 @@ Five physical clients per process; importing the right tier matters (mismatches 
 |---|---|---|---|
 | Pubsub | `infrastructure/valkey/pubsub.py` | PUBLISH / SUBSCRIBE / PSUBSCRIBE transport | 5s socket timeout, retries, long-lived connections |
 | Ops | `infrastructure/valkey/ops.py` | Fail-fast non-blocking commands | 200ms connect, 100ms read, zero retries, 150ms `ops_call` deadline |
-| Binary | `infrastructure/valkey/binary.py` | Raw bytes of the realtime update buffer | 200ms connect, 150ms read, zero retries, `VALKEY_BINARY_MAX_CONNECTIONS` pool; each new connection verifies the server `run_id` |
+| Binary | `infrastructure/valkey/binary.py` | Raw bytes of the realtime update buffer | 200ms connect, 150ms read, zero retries, `UNIFFY_VALKEY_BINARY_MAX_CONNECTIONS` pool; each new connection verifies the server `run_id` |
 | Streams | `infrastructure/valkey/streams.py` | Blocking XREAD for agent-run replay | 30s socket timeout, zero retries |
 | Queue | `infrastructure/valkey/queue.py` | ARQ pools | 10s timeout, 5 retries |
 
 Channel subscriptions of all streams in a process share a few connections (`subscribers.py`,
-`VALKEY_PUBSUB_CONNECTIONS`), so connections do not grow with people online:
+`UNIFFY_VALKEY_PUBSUB_CONNECTIONS`), so connections do not grow with people online:
 
 - Subscribe through `subscribe_channels`, never with a client per stream or a wildcard over users.
 - A payload is decoded once and shared by every stream on the channel. A consumer copies before it
@@ -322,7 +341,7 @@ Channel subscriptions of all streams in a process share a few connections (`subs
   `SubscriptionLostError`.
 - The server runs the lifespan shutdown only after every response has ended, so nothing there can
   end a stream. `core/streaming/drain.py` does it on `SIGTERM`: it sets the disconnect event of each
-  stream in turn over `STREAM_DRAIN_SECONDS` and cancels what is left. A streaming service goes
+  stream in turn over `UNIFFY_BACKEND_DRAIN_SECONDS` and cancels what is left. A streaming service goes
   through `add_streaming_rpc` to get this, and its handler checks `get_disconnect_event()` at least
   once a second.
 
@@ -335,7 +354,7 @@ Conventions:
   underscore-prefixed adapter state remains private to infrastructure.
 - Tag-based bulk invalidation via `tag:{name}` sets (`cache_invalidate_by_tag`) when the blast radius isn't cheaply enumerable.
 - Stampede control via `cache_get_or_set_locked` on the hottest helpers.
-- Per-namespace kill-switch: `CACHE_DISABLED_NAMESPACES` env var (misses still counted).
+- Per-namespace kill-switch: `UNIFFY_CACHE_DISABLED_NAMESPACES` env var (misses still counted).
 - Soft-deleted rows are NOT seeded into caches whose read path filters `is_deleted=false`.
 - **The fail-fast contract is load-bearing:** a cache call returns within ~150ms or returns `CACHE_MISS`. Holding a request thread on Valkey beyond that budget is a bug.
 - The realtime update buffer is the one Valkey store whose loss loses user data. Its keys carry no
@@ -349,7 +368,7 @@ JWT access/refresh pattern; users authenticate globally, then select an org cont
 - `auth.v1.AuthService` is **authentication only** (Register, Login, RefreshToken, GetCurrentUser, Logout). User / org / group management live on their own services.
 - Access token carries `user_id`, `org_id`, `token_version`; refresh token has no org context.
 - `User.token_version` revokes: incrementing it invalidates all existing tokens; validated on every refresh.
-- Access-token revocation is read from PostgreSQL (`core/auth/revocation.py::token_revocation`), never from Valkey. Ordinary unary RPCs and asset GETs go through `recent_token_revocation`, which reuses a not-revoked answer in process for at most `AUTH_REVOCATION_CACHE_SECONDS` (default 60, capped at 300, 0 disables); revoked answers and outages are never reused, every `mark_*_revoked` call drops the local entries at once, and `core/streaming/revoke_coordinator.py` drops them in every other process when the matching `publish_token_revoke` / `publish_session_revoke` arrives, so a revoke path calls both after its commit. Public methods, every `auth.v1` method (they mint or change credentials) and every stream open read fresh (`domains/auth/interceptors.py::_needs_fresh_revocation`), as do realtime connect and reauth and calls. Content access is unaffected: `effective_role` still checks membership in PostgreSQL on every request.
+- Access-token revocation is read from PostgreSQL (`core/auth/revocation.py::token_revocation`), never from Valkey. Ordinary unary RPCs and asset GETs go through `recent_token_revocation`, which reuses a not-revoked answer in process for at most `UNIFFY_AUTH_REVOCATION_CACHE_SECONDS` (default 60, capped at 300, 0 disables); revoked answers and outages are never reused, every `mark_*_revoked` call drops the local entries at once, and `core/streaming/revoke_coordinator.py` drops them in every other process when the matching `publish_token_revoke` / `publish_session_revoke` arrives, so a revoke path calls both after its commit. Public methods, every `auth.v1` method (they mint or change credentials) and every stream open read fresh (`domains/auth/interceptors.py::_needs_fresh_revocation`), as do realtime connect and reauth and calls. Content access is unaffected: `effective_role` still checks membership in PostgreSQL on every request.
 - The ConnectRPC interceptor decodes a protected request once and publishes an immutable
   `AuthenticatedPrincipal` through `core/auth/principal.py`; handlers consume that request-scoped identity.
 - Key files: `domains/auth/operations.py`, `domains/auth/interceptors.py`, `core/auth/principal.py`,

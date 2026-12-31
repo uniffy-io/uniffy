@@ -43,7 +43,7 @@ class DeploymentSettingsStore:
 
 @pytest.fixture
 def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[DeploymentSettingsStore]:
-    for name in ("ALLOW_ORG_CREATION", "ALLOW_PUBLIC_REGISTRATION", "ACCOUNT_DELETION_GRACE_DAYS"):
+    for name in ("UNIFFY_ALLOW_ORG_CREATION", "UNIFFY_ALLOW_PUBLIC_REGISTRATION", "UNIFFY_ACCOUNT_DELETION_GRACE_DAYS"):
         monkeypatch.delenv(name, raising=False)
     fake = DeploymentSettingsStore()
     with (

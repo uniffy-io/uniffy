@@ -12,7 +12,7 @@ You need three things to restore Uniffy:
 
 - **PostgreSQL** contains notes, messages, tasks, permissions and settings.
 - **Object storage** contains uploaded files, file versions, thumbnails and playback copies.
-- **The master key** `APP_MASTER_KEY` decrypts stored secrets, such as mail passwords and API keys.
+- **The master key** `UNIFFY_MASTER_KEY` decrypts stored secrets, such as mail passwords and API keys.
 
 Other data needs no backup:
 
@@ -26,7 +26,7 @@ The key does not change after the installation. Print it once and store it in a 
 
 ```bash
 kubectl -n uniffy get secret uniffy-secret \
-  -o jsonpath='{.data.APP_MASTER_KEY}' | base64 -d
+  -o jsonpath='{.data.UNIFFY_MASTER_KEY}' | base64 -d
 ```
 
 Check that the stored copy is identical.
@@ -131,7 +131,7 @@ The installer creates a new database from the backup.
        # targetTime: "2027-03-14 09:00:00+00"
    ```
 
-2. Create `uniffy-secret` with the original values, including `APP_MASTER_KEY`, and the Secret with the backup credentials.
+2. Create `uniffy-secret` with the original values, including `UNIFFY_MASTER_KEY`, and the Secret with the backup credentials.
 
 3. Run the installer.
 
@@ -141,7 +141,7 @@ The installer creates a new database from the backup.
 
 1. Restore PostgreSQL with the tools of your service or operator.
 2. Set `postgres.external.host` in the values file to the restored database.
-3. Create `uniffy-secret` with the original values, including `APP_MASTER_KEY`.
+3. Create `uniffy-secret` with the original values, including `UNIFFY_MASTER_KEY`.
 4. Install the chart.
 
 If the Helm chart runs PostgreSQL, install the chart first, stop the backend and the workers, and restore the dump. This command replaces the whole database:
@@ -159,7 +159,15 @@ kubectl -n uniffy exec -i uniffy-storage-0 -c storage -- \
 kubectl -n uniffy rollout restart statefulset uniffy-storage
 ```
 
+If the dump comes from an older release, its database schema is older too. Delete the finished setup Job and run `helm upgrade` with the same version and values. The chart creates the Job again, and it updates the schema:
+
+```bash
+kubectl -n uniffy delete job -l app.kubernetes.io/component=migrate
+```
+
 Then start the backend and the workers again.
+
+Without the Helm chart, run [`python -m uniffy migrate`](/docs/deployment/system-architecture/#commands) after each restore, before you start the backend and the workers.
 
 The search index is rebuilt automatically. Search results are incomplete until this is finished.
 

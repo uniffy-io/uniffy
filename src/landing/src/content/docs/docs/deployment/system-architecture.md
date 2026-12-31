@@ -94,7 +94,7 @@ Core and egress workers use the backend image. Media workers use the image `unif
 
 ### PostgreSQL
 
-PostgreSQL contains all permanent data except files. A Job updates its schema before new pods start. See [PostgreSQL](/docs/deployment/postgresql/) for connections and tuning.
+PostgreSQL contains all permanent data except files. The [migrate command](#commands) updates its schema before new pods start. See [PostgreSQL](/docs/deployment/postgresql/) for connections and tuning.
 
 ### Object storage
 
@@ -121,7 +121,7 @@ LiveKit forwards audio and video between the participants of a call. It runs ind
 | Component | Bottleneck | Scaling pattern |
 |---|---|---|
 | Backend | CPU on RPC handlers, Postgres pool, upload bandwidth | Horizontal. Stateless pods. Watch the connection budget. |
-| Core worker | Live edit saves, two at a time per process; local I/O | Horizontal. Add processes when `uniffy_realtime_buffer_oldest_pending_seconds` stays above fifteen seconds; `CORE_WORKER_MAX_JOBS` adds no save slots. |
+| Core worker | Live edit saves, two at a time per process; local I/O | Horizontal. Add processes when `uniffy_realtime_buffer_oldest_pending_seconds` stays above fifteen seconds; `UNIFFY_WORKER_CORE_MAX_JOBS` adds no save slots. |
 | Egress worker | External API latency | Horizontal. The default of 50 parallel jobs is high because most jobs wait for other services. |
 | Media worker | CPU, memory, scratch capacity and disk I/O | Horizontal. Each pod adds its own encode slots. Size resources and scratch for each pod's concurrency. |
 | PostgreSQL | Connections, write throughput | Vertical first, then read replicas. |
@@ -134,7 +134,7 @@ LiveKit forwards audio and video between the participants of a call. It runs ind
 
 A call always runs on one LiveKit pod. The CPU and the network bandwidth of this pod limit the size of the call. More pods allow more calls at the same time.
 
-LiveKit sends the video of each participant to all others, so the traffic grows quickly with the number of cameras. Screen sharing uses the most bandwidth. `CALLS_DEFAULT_SCREEN_SHARE_QUALITY` limits its quality. The default is `BALANCED`. Raise it only if the network has free capacity.
+LiveKit sends the video of each participant to all others, so the traffic grows quickly with the number of cameras. Screen sharing uses the most bandwidth. `UNIFFY_CALLS_DEFAULT_SCREEN_SHARE_QUALITY` limits its quality. The default is `BALANCED`. Raise it only if the network has free capacity.
 
 The [LiveKit benchmarks](https://docs.livekit.io/transport/self-hosting/benchmark/) show typical values. See [Run several LiveKit pods](/docs/deployment/calls/#run-several-livekit-pods) for the configuration.
 
@@ -163,16 +163,37 @@ These ports are used only inside the cluster:
 ## Startup and health checks
 
 1. The Gateway and the data stores must be available first.
-2. A Job updates the database schema. The backend and the workers wait for it.
+2. `python -m uniffy migrate` prepares the data stores. The Helm chart runs it as a Job. The backend and the workers wait for it.
 3. The backend is ready when `GET /healthz` succeeds. The response also contains the result of the [eviction policy check](/docs/deployment/valkey/#eviction-policy) as `realtime_buffer`. A failed check turns off live editing but does not make the pod unhealthy.
-4. The workers connect to Valkey and start to process jobs. They report their state every `WORKER_HEALTH_CHECK_INTERVAL` seconds.
+4. The workers connect to Valkey and start to process jobs. They report their state every `UNIFFY_WORKER_HEALTH_CHECK_INTERVAL_SECONDS` seconds.
 
 LiveKit starts independently.
+
+### Commands
+
+The Helm chart and the VM install run these commands for you. Without them, start each one yourself in its own container:
+
+| Command | Image | Purpose |
+|---|---|---|
+| `python -m uniffy migrate` | `uniffy` | Prepares the data stores and ends. |
+| `python -m uniffy check-schema` | `uniffy` | Reports whether the database is ready for this release. |
+| `python -m uniffy start backend` | `uniffy` | Backend. |
+| `python -m uniffy start worker-core` | `uniffy` | Core worker. |
+| `python -m uniffy start worker-egress` | `uniffy` | Egress worker. |
+| `python -m uniffy start worker-media` | `uniffy-media-worker` | Media worker. |
+
+**`migrate`** creates or updates the database schema, the search index, the bucket and the content that ships with a release, such as agent skills. On an empty database it also creates the first organization, if `UNIFFY_INITIAL_ADMIN_PASSWORD` is set.
+
+Run it before the first start and before each upgrade, with the image of the new release. Start the other processes when it has ended with status 0. You can run it again at any time. It needs PostgreSQL, Meilisearch, the object storage and `UNIFFY_MASTER_KEY`.
+
+**`check-schema`** ends with status 0 if the database is ready, and with status 1 if not. With `--wait 600` it repeats the check for up to 600 seconds. Use it in an init container to hold back a pod until the schema fits. During an upgrade it can succeed while `migrate` still updates the search settings and the shipped content, which takes a few seconds.
+
+The backend and the workers make the same check when they start. If the database is not ready, the backend stops, and the workers repeat the check until it succeeds. Both log a message that names the command.
 
 ## Stateful and stateless services
 
 The backend, the workers, the browser app, the Gateway and LiveKit store no permanent data. You can replace their pods at any time.
 
-PostgreSQL, object storage and `APP_MASTER_KEY` contain data that cannot be recreated. See [Backups and restore](/docs/deployment/backups/).
+PostgreSQL, object storage and `UNIFFY_MASTER_KEY` contain data that cannot be recreated. See [Backups and restore](/docs/deployment/backups/).
 
 Meilisearch can be rebuilt. If Valkey loses its data, queued jobs and some edits of the last seconds can be lost. See [Persistence](/docs/deployment/valkey/#persistence).

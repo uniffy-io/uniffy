@@ -56,7 +56,7 @@ The rule compares the address that the Gateway sees.
 
 Repeat the verification after each change of the network. See [Reverse proxies](/docs/deployment/edges/#client-addresses) for Cloudflare.
 
-`TRUSTED_PROXY_HOPS` does not affect this rule. It applies only to the audit log and the rate limits of the app.
+`UNIFFY_TRUSTED_PROXY_HOPS` does not affect this rule. It applies only to the audit log and the rate limits of the app.
 
 ## Platform pages
 

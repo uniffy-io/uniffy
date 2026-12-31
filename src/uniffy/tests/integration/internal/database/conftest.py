@@ -9,7 +9,7 @@ rather than from an engine built for tests.
 ``init_db`` binds a pooled engine to the event loop that created it, which is
 why every fixture and test in this suite shares one session-scoped loop.
 
-The schema is expected to be at head already; the dev stack migrates on boot.
+The schema is expected to be at head already; the dev stack runs `migrate` first.
 """
 
 import os
@@ -67,7 +67,7 @@ async def database():
     register_room_content()
     register_event_realtime_adapter(MagicMock())
     try:
-        await init_db(skip_migrations=True)
+        await init_db()
     except Exception as exc:
         if os.getenv("REQUIRE_DATABASE_TESTS"):
             raise

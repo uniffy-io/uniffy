@@ -1,6 +1,5 @@
 """Multipart upload lifecycle for files."""
 
-import os
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import NoReturn
@@ -10,6 +9,7 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from uniffy.core import env
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.membership import get_active_membership
@@ -53,16 +53,12 @@ THRESHOLD_MEDIUM = 50 * 1024 * 1024
 THRESHOLD_LARGE = 500 * 1024 * 1024
 THRESHOLD_XLARGE = 2 * 1024 * 1024 * 1024
 
-DEFAULT_UPLOAD_EXPIRY_HOURS = int(os.getenv("UPLOAD_EXPIRY_HOURS", 24))
+DEFAULT_UPLOAD_EXPIRY_HOURS = env.integer("UNIFFY_UPLOAD_EXPIRY_HOURS", 24)
 
 
 def _file_uploaded_audit_enabled() -> bool:
     # Default off; one row per upload swamps the audit table on storage-heavy deployments.
-    return os.getenv("AUDIT_EVENTS_FILE_UPLOADED", "false").lower() in {
-        "1",
-        "true",
-        "yes",
-    }
+    return env.flag("UNIFFY_AUDIT_EVENTS_FILE_UPLOADED", False)
 
 
 def calculate_chunk_size(total_size: int) -> int:

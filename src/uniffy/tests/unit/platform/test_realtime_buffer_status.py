@@ -67,8 +67,8 @@ class PreflightValkey:
 @pytest.fixture(autouse=True)
 def unreachable_valkey(monkeypatch: pytest.MonkeyPatch) -> None:
     # Nothing listens on port 1, so a connect attempt fails at once instead of finding a server.
-    monkeypatch.setenv("VALKEY_HOST", "127.0.0.1")
-    monkeypatch.setenv("VALKEY_PORT", "1")
+    monkeypatch.setenv("UNIFFY_VALKEY_HOST", "127.0.0.1")
+    monkeypatch.setenv("UNIFFY_VALKEY_PORT", "1")
 
 
 @pytest.fixture

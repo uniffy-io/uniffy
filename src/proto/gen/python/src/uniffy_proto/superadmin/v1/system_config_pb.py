@@ -695,13 +695,13 @@ class RealtimeBufferStatus(Message[_RealtimeBufferStatusFields]):
             superadmin.v1.RealtimeBufferVerdict verdict = 1;
             ```
         preflight_mode:
-            REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
+            UNIFFY_REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
 
             ```proto
             string preflight_mode = 2;
             ```
         pending_budget_from_env:
-            True when REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
+            True when UNIFFY_REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
 
             ```proto
             bool pending_budget_from_env = 3;

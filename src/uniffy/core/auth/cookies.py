@@ -1,11 +1,11 @@
 """Configuration and issuance for the read-only asset cookie."""
 
-import os
 from dataclasses import dataclass
 from uuid import UUID
 
 from connectrpc.request import RequestContext
 
+from uniffy.core import env
 from uniffy.core.auth.tokens import (
     create_asset_read_token,
     decode_token_unsafe,
@@ -23,23 +23,21 @@ class AssetCookieConfig:
 
 
 def _secure_enabled() -> bool:
-    override = os.getenv("ASSET_COOKIE_SECURE")
-    if override is not None:
-        return override.strip().lower() in ("1", "true", "yes", "on")
-    return os.getenv("ENVIRONMENT", "development").lower() != "development"  # noqa: PLR2004
+    environment = env.text("UNIFFY_ENVIRONMENT", "development").lower()
+    return env.flag("UNIFFY_ASSET_COOKIE_SECURE", environment != "development")  # noqa: PLR2004
 
 
 def resolve_asset_cookie_config() -> AssetCookieConfig:
     secure = _secure_enabled()
-    base = os.getenv("ASSET_COOKIE_NAME", "uniffy_asset")
+    base = env.text("UNIFFY_ASSET_COOKIE_NAME", "uniffy_asset")
     # The __Secure- prefix is only honoured by browsers when the Secure attribute is set, so it is
     # dropped on plain-http self-host deploys (where Secure cookies would never be stored anyway).
     name = f"__Secure-{base}" if secure else base
     return AssetCookieConfig(
         name=name,
         secure=secure,
-        samesite=os.getenv("ASSET_COOKIE_SAMESITE", "Strict"),
-        path=os.getenv("ASSET_COOKIE_PATH", "/api"),
+        samesite=env.text("UNIFFY_ASSET_COOKIE_SAMESITE", "Strict"),
+        path=env.text("UNIFFY_ASSET_COOKIE_PATH", "/api"),
         max_age=get_asset_token_expire_minutes() * 60,
     )
 

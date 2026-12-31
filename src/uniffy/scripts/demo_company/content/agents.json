@@ -3,7 +3,7 @@
   "agents": [
     {
       "provider": "anthropic",
-      "env_var": "CLAUDE_API_KEY",
+      "env_var": "UNIFFY_DEV_CLAUDE_API_KEY",
       "key_label": "anthropic-dev",
       "name": "Uniffy Anthropic",
       "model": "claude-sonnet-4-6",
@@ -12,7 +12,7 @@
     },
     {
       "provider": "openai",
-      "env_var": "OPENAI_API_KEY",
+      "env_var": "UNIFFY_DEV_OPENAI_API_KEY",
       "key_label": "openai-dev",
       "name": "Uniffy OpenAI",
       "model": "gpt-4o",
@@ -21,7 +21,7 @@
     },
     {
       "provider": "google",
-      "env_var": "GOOGLE_GENAI_API_KEY",
+      "env_var": "UNIFFY_DEV_GOOGLE_GENAI_API_KEY",
       "key_label": "google-dev",
       "name": "Uniffy Google",
       "model": "gemini-2.5-flash",
@@ -30,7 +30,7 @@
     },
     {
       "provider": "openrouter",
-      "env_var": "OPENROUTER_API_KEY",
+      "env_var": "UNIFFY_DEV_OPENROUTER_API_KEY",
       "key_label": "openrouter-dev",
       "name": "Uniffy OpenRouter",
       "model": "anthropic/claude-sonnet-5",
@@ -39,7 +39,7 @@
     },
     {
       "provider": "xai",
-      "env_var": "XAI_API_KEY",
+      "env_var": "UNIFFY_DEV_XAI_API_KEY",
       "key_label": "xai-dev",
       "name": "Uniffy xAI",
       "model": "grok-4.5",

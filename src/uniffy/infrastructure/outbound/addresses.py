@@ -2,16 +2,17 @@
 
 import asyncio
 import ipaddress
-import os
 import re
 import socket
 from collections.abc import Awaitable, Callable, Sequence
 from enum import StrEnum
 from urllib.parse import urlsplit, urlunsplit
 
+from uniffy.core import env
+
 MAX_URL_LENGTH = 2000
 
-ALLOWED_PRIVATE_NETWORKS_ENV = "OUTBOUND_ALLOWED_PRIVATE_NETWORKS"
+ALLOWED_PRIVATE_NETWORKS_ENV = "UNIFFY_OUTBOUND_ALLOWED_PRIVATE_NETWORKS"
 
 _SCHEME_ALIASES = {"webcal": "https", "webcals": "https"}
 _FETCHABLE_SCHEMES = frozenset({"http", "https"})
@@ -58,7 +59,7 @@ def _parse_networks(raw: str | None) -> tuple[ipaddress.IPv4Network | ipaddress.
 
 
 # Parsed once so a typo fails the process at startup instead of on the first fetch.
-ALLOWED_PRIVATE_NETWORKS = _parse_networks(os.getenv(ALLOWED_PRIVATE_NETWORKS_ENV))
+ALLOWED_PRIVATE_NETWORKS = _parse_networks(env.text(ALLOWED_PRIVATE_NETWORKS_ENV))
 
 
 def normalize_public_url(raw: str) -> str:

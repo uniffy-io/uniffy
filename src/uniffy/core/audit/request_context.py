@@ -6,11 +6,12 @@ treats that as a system-initiated event.
 """
 
 import ipaddress
-import os
 from contextvars import ContextVar, Token
 from typing import Final
 
 from starlette.types import Scope
+
+from uniffy.core import env
 
 audit_ip_var: ContextVar[str | None] = ContextVar("audit_ip", default=None)
 audit_user_agent_var: ContextVar[str | None] = ContextVar("audit_user_agent", default=None)
@@ -19,20 +20,18 @@ _MAX_UA_LENGTH: Final[int] = 512
 
 
 def _load_trusted_proxy_hops() -> int:
-    """Parse ``TRUSTED_PROXY_HOPS`` env var. Negative or invalid -> 0."""
-    raw = os.getenv("TRUSTED_PROXY_HOPS", "0").strip()
+    """Parse ``UNIFFY_TRUSTED_PROXY_HOPS`` env var. Negative or invalid -> 0."""
     try:
-        value = int(raw)
+        return max(0, env.integer("UNIFFY_TRUSTED_PROXY_HOPS", 0))
     except ValueError:
         return 0
-    return max(0, value)
 
 
 _TRUSTED_PROXY_HOPS: int = _load_trusted_proxy_hops()
 
 
 def _extract_ip(scope: Scope) -> str | None:
-    """Pull the client IP from an ASGI scope, honouring ``TRUSTED_PROXY_HOPS``.
+    """Pull the client IP from an ASGI scope, honouring ``UNIFFY_TRUSTED_PROXY_HOPS``.
 
     With ``N>0`` we take the entry ``N`` from the right of ``X-Forwarded-For``,
     matching how nginx / Caddy / ALB / Cloudflare append the immediate caller.
@@ -59,14 +58,14 @@ def client_ip_for_rate_limit() -> str | None:
     """Return the audit IP only when it can be trusted as a client identifier.
 
     Per-IP rate limits silently turn into "per-proxy" buckets the moment a
-    reverse proxy sits in front of the backend without ``TRUSTED_PROXY_HOPS``
+    reverse proxy sits in front of the backend without ``UNIFFY_TRUSTED_PROXY_HOPS``
     set: every request shares the proxy's socket IP, so one user's brute-force
     fills the bucket for every other user behind the same proxy. The same
     failure mode shows up on a LAN where every client shares a CGNAT egress.
 
     We treat an IP as trustworthy for rate limiting when either:
 
-    * the operator has explicitly configured ``TRUSTED_PROXY_HOPS`` and we
+    * the operator has explicitly configured ``UNIFFY_TRUSTED_PROXY_HOPS`` and we
       parsed an entry out of ``X-Forwarded-For`` (so the value really is a
       client, not a proxy); or
     * the resolved IP is a public address (so even without a proxy it

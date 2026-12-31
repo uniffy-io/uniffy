@@ -1,12 +1,14 @@
 name: uniffy-local
 
 # Modular compose. Each domain in its own file under .docker/compose/.
-# Run any subset directly:  docker compose -f .docker/compose/<name>.yaml up
-# Or all at once:           docker compose up
+# The core, admin and dev-tools files also run on their own:
+#                           docker compose -f .docker/compose/<name>.yaml up
+# dev.yaml waits for services of core.yaml, so it runs only through this file.
+# Or all at once:           docker compose --profile all up
 #
 # Profiles (independent building blocks - stack them as needed):
 #   --profile core       infra: postgres, valkey, meilisearch, livekit, rustfs
-#   --profile dev        app stack: edge (caddy), backend, workers, ui, landing, mcp-playwright
+#   --profile dev        app stack: edge (caddy), migrate, backend, workers, ui, landing, mcp-playwright
 #   --profile mobile     expo/metro dev server for the mobile app (port 8081)
 # The deps-manager toolbox (pnpm, uv, buf) rides the dev and mobile profiles
 # as an init step: it syncs all dependency trees, exits, and app services
@@ -26,4 +28,4 @@ include:
   - .docker/compose/core.yaml          # profile core:     postgres, valkey, meilisearch, livekit, rustfs
   - .docker/compose/admin.yaml         # profile adminuis: pgadmin, redisinsight
   - .docker/compose/dev-tools.yaml     # profile dev:      mcp-playwright
-  - .docker/compose/dev.yaml           # profile dev:      edge, backend, workers, ui, landing; profile mobile: expo/metro
+  - .docker/compose/dev.yaml           # profile dev:      edge, migrate, backend, workers, ui, landing; profile mobile: expo/metro

@@ -25,7 +25,7 @@ from uniffy.tests.integration.access.recording_storage import RecordingStorage
 from uniffy.workers.erasers import register_account_erasers
 
 PASSWORD = "integration-test-password-1"
-GRACE_ENV = "ACCOUNT_DELETION_GRACE_DAYS"
+GRACE_ENV = "UNIFFY_ACCOUNT_DELETION_GRACE_DAYS"
 OUTAGE = "storage is down"
 # Unique per process: these rows belong to no organization, so teardown finds them by this alone.
 MAIL_MARKER_PREFIX = f"erasure-mail-{generate_id()}-"
@@ -45,7 +45,7 @@ def domain_erasers() -> Iterator[None]:
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def accounts(session, access, monkeypatch, default_deletion_grace) -> AsyncIterator[None]:
-    monkeypatch.setenv("JWT_SECRET_KEY", "account-erasure-test-secret-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "account-erasure-test-secret-at-least-32-bytes")
     monkeypatch.setenv(GRACE_ENV, "0")
     # A request without grace queues the erasure; these tests run it themselves.
     monkeypatch.setattr(

@@ -6,10 +6,10 @@ python -m uniffy.scripts.files_scale explain --as-email admin@uniffy.io --plans
 
 import argparse
 import asyncio
-import os
 from collections.abc import Coroutine
 from typing import Any
 
+from uniffy.core import env
 from uniffy.scripts.files_scale.explain import explain
 from uniffy.scripts.files_scale.seed import seed
 
@@ -36,10 +36,10 @@ def _explain(args: argparse.Namespace) -> Coroutine[Any, Any, None]:
 def _require_development() -> None:
     # The lab adds passwordless members and file rows without stored bytes, so it never
     # runs where people work.
-    environment = os.getenv("ENVIRONMENT", "production").strip().lower()
+    environment = env.text("UNIFFY_ENVIRONMENT", "production").strip().lower()
     if environment != "development":  # noqa: PLR2004
         raise SystemExit(
-            f"files_scale refuses ENVIRONMENT={environment!r}; it runs on development only"
+            f"files_scale refuses UNIFFY_ENVIRONMENT={environment!r}; it runs on development only"
         )
 
 

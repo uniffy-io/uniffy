@@ -27,7 +27,7 @@ from uniffy.domains.auth.mfa.challenge import (
 )
 from uniffy.core.auth.tokens import create_access_token
 
-# Tests must not depend on the CI environment carrying ``JWT_SECRET_KEY``.
+# Tests must not depend on the CI environment carrying ``UNIFFY_JWT_SECRET_KEY``.
 # ``get_secret_key`` reads the env at call time, so an autouse fixture
 # that sets it via ``monkeypatch`` is enough -- and it isolates the value
 # per test so individual cases can override it (e.g. the wrong-secret
@@ -37,7 +37,7 @@ _TEST_SECRET = "test-32-byte-secret-padding-for-mfa-tests-0123"
 
 @pytest.fixture(autouse=True)
 def _set_jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", _TEST_SECRET)
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", _TEST_SECRET)
 
 
 class TestChallengeTokenRoundtrip:
@@ -127,6 +127,6 @@ class TestSignatureRejection:
         # Issue the token with the current secret, then change the
         # secret before decoding. The signature check must reject.
         token = create_mfa_challenge_token(generate_id())
-        monkeypatch.setenv("JWT_SECRET_KEY", "a-completely-different-secret-here-pad")
+        monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "a-completely-different-secret-here-pad")
         with pytest.raises(jwt.InvalidSignatureError):
             decode_mfa_challenge_token(token)

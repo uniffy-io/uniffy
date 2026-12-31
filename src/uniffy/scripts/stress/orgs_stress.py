@@ -203,9 +203,10 @@ async def stress_seed(
     rng = random.Random(seed)
     password_hash = await hash_password(password)
 
-    await init_db(skip_migrations=True)
+    await init_db()
     search = WorkspaceSearch(MeiliSearchEngine())
     search_indexer = SearchIndexer(search)
+    await search.prepare()
     await search.startup()
 
     logger.info(

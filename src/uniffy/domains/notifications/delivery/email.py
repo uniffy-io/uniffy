@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -13,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.database import SessionFactory
 from uniffy.core.events.types import NotificationEvent
 from uniffy.core.jobs import enqueue_job
@@ -54,7 +54,7 @@ class EmailAdapter(DeliveryAdapter):
         return NotificationChannel.EMAIL
 
     async def startup(self) -> None:
-        if os.getenv("ENVIRONMENT", "development").lower() != "production":  # noqa: PLR2004
+        if env.text("UNIFFY_ENVIRONMENT", "development").lower() != "production":  # noqa: PLR2004
             return
         if MailConfig.from_env() is not None:
             return
@@ -69,7 +69,8 @@ class EmailAdapter(DeliveryAdapter):
                 return
 
         logger.warning(
-            "Notification email is disabled: configure MAIL_* defaults or per-org mail settings"
+            "Notification email is disabled: configure UNIFFY_MAIL_* defaults or per-org mail "
+            "settings"
         )
 
     async def stage_with_session(

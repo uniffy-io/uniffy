@@ -1,8 +1,8 @@
 """ARQ configuration for media processing."""
 
-import os
 from datetime import UTC
 
+from uniffy.core import env
 from uniffy.core.jobs import QueueName
 from uniffy.core.jobs.codec import deserialize_job_payload, serialize_job_payload
 from uniffy.infrastructure.valkey.config import ValkeyConfig
@@ -34,9 +34,9 @@ class MediaWorkerSettings:
     valkey_settings = ValkeyConfig.from_env().to_arq_valkey_settings()
     job_serializer = serialize_job_payload
     job_deserializer = deserialize_job_payload
-    max_jobs = max(1, int(os.getenv("MEDIA_WORKER_MAX_JOBS", "2")))
-    job_timeout = int(os.getenv("MEDIA_WORKER_JOB_TIMEOUT", "300"))
+    max_jobs = max(1, env.integer("UNIFFY_WORKER_MEDIA_MAX_JOBS", 2))
+    job_timeout = env.integer("UNIFFY_WORKER_MEDIA_JOB_TIMEOUT_SECONDS", 300)
     keep_result = 0
-    poll_delay = float(os.getenv("MEDIA_WORKER_POLL_DELAY", "0.5"))
-    max_tries = int(os.getenv("WORKER_MAX_TRIES", "3"))
-    health_check_interval = int(os.getenv("WORKER_HEALTH_CHECK_INTERVAL", "30"))
+    poll_delay = env.number("UNIFFY_WORKER_MEDIA_POLL_DELAY_SECONDS", 0.5)
+    max_tries = env.integer("UNIFFY_WORKER_MAX_TRIES", 3)
+    health_check_interval = env.integer("UNIFFY_WORKER_HEALTH_CHECK_INTERVAL_SECONDS", 30)

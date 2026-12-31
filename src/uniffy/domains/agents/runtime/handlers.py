@@ -1,7 +1,6 @@
 """Agent runtime RPC handlers and egress-run stream coordination."""
 
 import asyncio
-import os
 import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -33,6 +32,7 @@ from uniffy_proto.agents.v1.runtime_pb import (
     UsageScope,
 )
 
+from uniffy.core import env
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
 from uniffy.core.errors import (
     BudgetExceededError,
@@ -92,7 +92,7 @@ SUBSCRIBE_TRANSPORT_GRACE_SECONDS = 10.0
 # back to the loop. Each blocking round pins one streams-pool connection
 # for that duration, so smaller values let a pod multiplex more
 # concurrent subscribers at the cost of more empty round-trips.
-SUBSCRIBE_BLOCK_MS = int(os.getenv("AGENT_RUN_SUBSCRIBE_BLOCK_MS", "1000"))
+SUBSCRIBE_BLOCK_MS = env.integer("UNIFFY_AGENT_RUN_SUBSCRIBE_BLOCK_MS", 1000)
 SUBSCRIBE_BATCH_COUNT = 100
 SUBSCRIBE_TIMEOUT_MESSAGE = "subscribe_timeout"
 

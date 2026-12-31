@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import secrets
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -13,6 +12,7 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from uniffy.core import env
 from uniffy.core.audit import client_ip_for_rate_limit, write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.emails import normalize_email
@@ -82,7 +82,7 @@ class AcceptVia(StrEnum):
 
 
 def _frontend_base_url() -> str:
-    return os.getenv("UNIFFY_BASE_URL", "http://localhost:5173").rstrip("/")
+    return env.text("UNIFFY_BASE_URL", "http://localhost:5173").rstrip("/")
 
 
 def _accept_url(raw_token: str) -> str:

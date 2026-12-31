@@ -175,7 +175,7 @@ def _price_matches(price: Mapping[str, Any], terms: PlanTerms, product_id: str) 
 
 
 async def _run(config: BillingConfig) -> list[str]:
-    await init_db(skip_migrations=True)
+    await init_db()
     try:
         return await provision(config)
     finally:
@@ -190,7 +190,10 @@ def main() -> int:
         print(exc, file=sys.stderr)
         return 2
     if config is None:
-        print("Billing is off: set STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET.", file=sys.stderr)
+        print(
+            "Billing is off: set UNIFFY_STRIPE_API_KEY and UNIFFY_STRIPE_WEBHOOK_SECRET.",
+            file=sys.stderr,
+        )
         return 2
     try:
         lines = asyncio.run(_run(config))

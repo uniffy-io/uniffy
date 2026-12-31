@@ -225,6 +225,7 @@ async def test_moderators_reach_neither_the_channel_nor_its_messages(session, ac
 
 async def test_search_finds_a_self_conversation_message_only_for_its_owner(session, access) -> None:
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     channel = await _operations(session).open_self_dm(access.member_id, access.org_id)
     token = f"SelfNote{generate_id().hex[:12]}"

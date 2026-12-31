@@ -15,8 +15,8 @@ LEEWAY = tokens.JWT_DECODE_LEEWAY.total_seconds()
 
 @pytest.fixture(autouse=True)
 def fresh_cache(monkeypatch):
-    monkeypatch.setenv("JWT_SECRET_KEY", SECRET)
-    monkeypatch.delenv("JWT_VERIFY_CACHE_SIZE", raising=False)
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", SECRET)
+    monkeypatch.delenv("UNIFFY_JWT_VERIFY_CACHE_SIZE", raising=False)
     tokens._verified_tokens.cache_clear()
     yield
     tokens._verified_tokens.cache_clear()
@@ -79,7 +79,7 @@ def test_a_tampered_signature_never_hits():
 def test_a_secret_change_drops_every_verified_token(monkeypatch):
     access = tokens.create_access_token(generate_id(), token_version=1)
     tokens.decode_access_token(access)
-    monkeypatch.setenv("JWT_SECRET_KEY", OTHER_SECRET)
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", OTHER_SECRET)
     with pytest.raises(jwt.InvalidSignatureError):
         tokens.decode_access_token(access)
     assert len(cached()) == 0
@@ -109,7 +109,7 @@ def test_invalid_tokens_are_never_stored():
 
 
 def test_zero_size_verifies_every_call(monkeypatch, verifications):
-    monkeypatch.setenv("JWT_VERIFY_CACHE_SIZE", "0")
+    monkeypatch.setenv("UNIFFY_JWT_VERIFY_CACHE_SIZE", "0")
     tokens._verified_tokens.cache_clear()
     access = tokens.create_access_token(generate_id(), token_version=1)
     tokens.decode_access_token(access)

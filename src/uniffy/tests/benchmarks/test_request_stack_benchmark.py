@@ -91,8 +91,8 @@ def loop() -> Iterator[asyncio.AbstractEventLoop]:
 @pytest.fixture(scope="module")
 def app() -> EdgeMiddleware:
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("CORS_ORIGINS", ORIGIN.decode())
-        patch.setenv("LOG_FORMAT", "json")
+        patch.setenv("UNIFFY_CORS_ORIGINS", ORIGIN.decode())
+        patch.setenv("UNIFFY_LOG_FORMAT", "json")
         edge = create_app(
             storage=MagicMock(spec=ObjectStorage),
             search_engine=MagicMock(spec=SearchEngine),
@@ -121,7 +121,7 @@ def bearer(app: EdgeMiddleware) -> Iterator[bytes]:
 
     service = dict(app.app.api.services)["/settings.v1.SettingsService"]
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("JWT_SECRET_KEY", "request-stack-benchmark-" + "k" * 40)
+        patch.setenv("UNIFFY_JWT_SECRET_KEY", "request-stack-benchmark-" + "k" * 40)
         patch.setattr(interceptors, "recent_token_revocation", not_revoked)
         patch.setattr(service._service, "get_profile", constant_profile)
         token = create_access_token(

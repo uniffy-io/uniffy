@@ -1,7 +1,6 @@
 """Ends the open streams of a process that was told to stop, so clients move to another replica."""
 
 import asyncio
-import os
 import signal
 import threading
 from collections.abc import AsyncGenerator, Callable, Generator
@@ -12,10 +11,12 @@ from types import FrameType
 
 from loguru import logger
 
+from uniffy.core import env
+
 logger = logger.bind(component="core.streaming.drain")
 
 # Clients load state when they reconnect, so the streams of a stopping process end in turns.
-STREAM_DRAIN_SECONDS = max(0.0, float(os.getenv("STREAM_DRAIN_SECONDS", "10")))
+STREAM_DRAIN_SECONDS = max(0.0, env.number("UNIFFY_BACKEND_DRAIN_SECONDS", 10))
 # Handlers look at their disconnect event about once a second.
 _LAST_LOOK_SECONDS = 2.0
 

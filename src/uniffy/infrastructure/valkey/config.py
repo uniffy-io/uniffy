@@ -1,14 +1,15 @@
-"""Per-tier Valkey connection profiles. Host/port/password/database come
-from env; timeouts are constants.
+"""Per-tier Valkey connection profiles. The server and the login come from env; timeouts are
+constants.
 """
 
-import os
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 from valkey.exceptions import ConnectionError as ValkeyConnectionError
 from valkey.exceptions import TimeoutError as ValkeyTimeoutError
 
+from uniffy.core import env
 from uniffy.vendor.arq.connections import ValkeySettings
 
 _PUBSUB_SOCKET_CONNECT_TIMEOUT = 5
@@ -22,24 +23,24 @@ _PUBSUB_RETRY_ERRORS = (
 )
 
 # Channel subscriptions of all streams in a process share this many connections.
-PUBSUB_CONNECTIONS = max(1, int(os.getenv("VALKEY_PUBSUB_CONNECTIONS", "4")))
+PUBSUB_CONNECTIONS = max(1, env.integer("UNIFFY_VALKEY_PUBSUB_CONNECTIONS", 4))
 # Short enough for a second attempt before the streams of a dropped connection are ended.
 _SUBSCRIBER_SOCKET_CONNECT_TIMEOUT = 2
 
 _OPS_SOCKET_CONNECT_TIMEOUT = 0.2
 _OPS_SOCKET_TIMEOUT = 0.1
-_OPS_MAX_CONNECTIONS = int(os.getenv("VALKEY_OPS_MAX_CONNECTIONS", "10"))
+_OPS_MAX_CONNECTIONS = env.integer("UNIFFY_VALKEY_OPS_MAX_CONNECTIONS", 10)
 
 _BINARY_SOCKET_CONNECT_TIMEOUT = 0.2
 _BINARY_SOCKET_TIMEOUT = 0.15
-_BINARY_MAX_CONNECTIONS = int(os.getenv("VALKEY_BINARY_MAX_CONNECTIONS", "10"))
+_BINARY_MAX_CONNECTIONS = env.integer("UNIFFY_VALKEY_BINARY_MAX_CONNECTIONS", 10)
 
 _STREAMS_SOCKET_CONNECT_TIMEOUT = 2.0
 _STREAMS_SOCKET_TIMEOUT = 30.0
 _STREAMS_HEALTH_CHECK_INTERVAL = 30
 # Each concurrent agent-run subscriber pins one connection for up to SUBSCRIBE_BLOCK_MS;
 # sizes the pool to the expected concurrent active runs per pod.
-_STREAMS_MAX_CONNECTIONS = int(os.getenv("VALKEY_STREAMS_MAX_CONNECTIONS", "50"))
+_STREAMS_MAX_CONNECTIONS = env.integer("UNIFFY_VALKEY_STREAMS_MAX_CONNECTIONS", 50)
 
 _ARQ_CONN_TIMEOUT = 10
 _ARQ_CONN_RETRIES = 5
@@ -54,24 +55,29 @@ class ValkeyConfig:
     port: int
     password: str
     database: int = 0
+    # An ACL user. Without one the server signs in its default user.
+    username: str | None = None
 
     @classmethod
     def from_env(cls) -> ValkeyConfig:
         return cls(
-            host=os.getenv("VALKEY_HOST", "localhost"),
-            port=int(os.getenv("VALKEY_PORT", "6380")),
-            password=os.getenv("VALKEY_PASSWORD", "uniffy-valkey-dev"),
-            database=int(os.getenv("VALKEY_DATABASE", "0")),
+            host=env.text("UNIFFY_VALKEY_HOST", "localhost"),
+            port=env.integer("UNIFFY_VALKEY_PORT", 6380),
+            password=env.text("UNIFFY_VALKEY_PASSWORD", "uniffy-valkey-dev"),
+            database=env.integer("UNIFFY_VALKEY_DATABASE", 0),
+            username=env.optional("UNIFFY_VALKEY_USERNAME"),
         )
 
     def to_url(self) -> str:
-        return f"valkey://:{self.password}@{self.host}:{self.port}/{self.database}"
+        login = f"{quote(self.username or '', safe='')}:{quote(self.password, safe='')}"
+        return f"valkey://{login}@{self.host}:{self.port}/{self.database}"
 
     def to_arq_valkey_settings(self) -> ValkeySettings:
         """ARQ ``ValkeySettings`` for the worker queue pool."""
         return ValkeySettings(
             host=self.host,
             port=self.port,
+            username=self.username,
             password=self.password,
             database=self.database,
             conn_timeout=_ARQ_CONN_TIMEOUT,

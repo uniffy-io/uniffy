@@ -36,9 +36,9 @@ def call_publication(monkeypatch):
 @pytest.fixture(autouse=True)
 def livekit(monkeypatch):
     monkeypatch.setattr(calls_config, "_config", None)
-    monkeypatch.setenv("LIVEKIT_HOST", "http://livekit:7880")
-    monkeypatch.setenv("LIVEKIT_API_KEY", "devkey")
-    monkeypatch.setenv("LIVEKIT_API_SECRET", "e" * 48)
+    monkeypatch.setenv("UNIFFY_LIVEKIT_URL", "http://livekit:7880")
+    monkeypatch.setenv("UNIFFY_LIVEKIT_API_KEY", "devkey")
+    monkeypatch.setenv("UNIFFY_LIVEKIT_API_SECRET", "e" * 48)
     client = MagicMock()
     client.stop_after_unavailable.side_effect = lambda: nullcontext(MediaAvailability())
     client.remove_participant = AsyncMock()

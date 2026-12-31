@@ -10,7 +10,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from uniffy.core.streaming.disconnect import StreamDisconnectMiddleware, get_disconnect_event
 from uniffy.core.streaming.drain import stream_drain
-from uniffy.main import backend_server
+from uniffy.transport.server import backend_server
 
 READY_LINE = "ready"
 SHUT_DOWN_LINE = "shut down"

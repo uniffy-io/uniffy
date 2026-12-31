@@ -41,7 +41,7 @@ All project commands go through `./manage.py`, a PEP 723 uv script (click). Ever
 ./manage.py stack rebuild [services...]      # --no-cache image rebuild, then recreate them + image-siblings
 ./manage.py stack recreate <services...>     # force-recreate just these (apply an edited command/env, no data loss)
 ./manage.py stack recreate                   # no args = DESTRUCTIVE full reset: down --volumes ALL profiles, then up
-./manage.py stack reset-data                 # wipe only data volumes (pg/valkey/meili/rustfs), restart backend + demo seeder
+./manage.py stack reset-data                 # wipe only data volumes (pg/valkey/meili/rustfs), migrate, restart backend + workers + demo seeder
 
 # Logs
 ./manage.py logs                             # tail all docker services
@@ -49,8 +49,8 @@ All project commands go through `./manage.py`, a PEP 723 uv script (click). Ever
 ./manage.py logs --stack local               # tail .logs/*.log written by `serve all`
 
 # Host dev processes (native hot reload; infra stays in docker)
-./manage.py serve all                        # backend + both workers + vite
-./manage.py serve backend|worker-core|worker-egress|ui|landing|mobile
+./manage.py serve all                        # migrate, then backend + all workers + vite
+./manage.py serve backend|worker-core|worker-egress|worker-media|ui|landing|mobile
 
 # Dependencies (per workspace; -s backend|ui|mobile|landing)
 ./manage.py deps install -s all              # sync from lockfiles (backend sync also resyncs the workers)
@@ -74,8 +74,15 @@ All project commands go through `./manage.py`, a PEP 723 uv script (click). Ever
 
 # Database
 ./manage.py db shell                         # psql into postgres
-./manage.py db migrate                       # alembic upgrade head (also runs automatically on startup)
+./manage.py db migrate                       # python -m uniffy migrate (also part of `stack up`, `reset-data` and `serve all`)
 ./manage.py realtime checkpoint-now          # save every buffered live edit to PostgreSQL (run before wiping Valkey)
+
+# Application CLI (click, src/uniffy/cli); run it in a backend container, production uses the same commands
+python -m uniffy start backend|worker-core|worker-egress|worker-media
+python -m uniffy migrate                     # schema, search index, bucket, shipped content, first org; safe to repeat
+python -m uniffy check-schema [--wait SECONDS]   # exit 0 when the database is ready for this build, 1 when not
+python -m uniffy realtime checkpoint
+python -m uniffy mfa reset --user-email A --reason R [--operator O] [--yes]
 
 # unictl (Go CLI)
 ./manage.py cli build|install|run|lint|test
@@ -89,6 +96,7 @@ Before committing: `./manage.py proto` (if protos changed) and `./manage.py lint
 Stack and container invariants:
 
 - `--stack local` never auto-creates `.venv`/`node_modules` on the host; `serve` and `cli` are host-only. Docker deps live in per-container `.venv`/`node_modules` volumes the entrypoint syncs on restart - never hand-edit a `package.json` then `deps install` (the frozen lockfile refuses).
+- Only `python -m uniffy migrate` changes the schema, the index settings and the bucket, never the backend or the workers. They only check the schema at start: the backend refuses to run on an old one and the workers wait. So run `./manage.py db migrate` after you add or pull a migration while the stack is up, then restart the backend or save a Python file.
 - Supply-chain: `pnpm-workspace.yaml` `minimumReleaseAge` (5d) refuses too-fresh versions on host and in containers - do not bypass. Surface a blocked deliberate upgrade to the user.
 - Containers that run third-party code use `cap_drop: ALL` + read-only rootfs (`<<: *contained` in `dev.yaml`); a new code-running service gets that anchor. Writes stay host-owned via `HOST_UID`/`setpriv`, so never chown `/app` from inside a container.
 

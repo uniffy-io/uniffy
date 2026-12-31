@@ -37,7 +37,7 @@ async def scratch_database(
     finally:
         await conn.close()
 
-    monkeypatch.setenv("POSTGRES_DB", name)
+    monkeypatch.setenv("UNIFFY_POSTGRES_DATABASE", name)
     try:
         yield name
     finally:

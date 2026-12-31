@@ -43,7 +43,7 @@ def billing_unconfigured(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 @pytest.fixture
 def enable_billing(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
     """Turns billing on for one case, from the point the case calls it; keyword arguments set
-    further variables such as STRIPE_TAX_MODE.
+    further variables such as UNIFFY_STRIPE_TAX_MODE.
     """
 
     def enable(**extra: str) -> None:

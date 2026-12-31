@@ -25,6 +25,7 @@ from uniffy.core.types import generate_id
 @pytest_asyncio.fixture
 async def range_source(video_samples):
     storage = S3Storage()
+    await storage.prepare()
     await storage.startup()
     bridge = MediaSourceServer(storage)
     await bridge.startup()
@@ -218,6 +219,7 @@ async def test_eight_gib_mov_seeks_to_tail_without_downloading_padding(video_sam
 
 async def test_corrupt_range_source_error_hides_temporary_url():
     storage = S3Storage()
+    await storage.prepare()
     await storage.startup()
     key = f"test/media-range/{generate_id()}"
     bridge = MediaSourceServer(storage)
@@ -239,6 +241,7 @@ async def test_corrupt_range_source_error_hides_temporary_url():
 
 async def test_object_replacement_cannot_mix_range_bytes():
     storage = S3Storage()
+    await storage.prepare()
     await storage.startup()
     key = f"test/media-range/{generate_id()}"
     bridge = MediaSourceServer(storage)

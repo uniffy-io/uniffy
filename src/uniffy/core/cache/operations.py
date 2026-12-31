@@ -1,7 +1,6 @@
 """Application cache policy with fail-fast degradation and stampede control."""
 
 import asyncio
-import os
 import time
 from collections.abc import Awaitable, Callable
 from enum import Enum, auto
@@ -9,6 +8,7 @@ from typing import Any
 
 from loguru import logger
 
+from uniffy.core import env
 from uniffy.core.cache.metrics import (
     CACHE_HIT_TOTAL,
     CACHE_INVALIDATE_TOTAL,
@@ -26,9 +26,7 @@ _SENTINEL = "__none__"
 _DEFAULT_TTL_SECONDS = 900
 _LOCK_TTL_SECONDS = 5
 _LOCK_POLL_INTERVAL_SECONDS = 0.1
-_DISABLED_NAMESPACES: frozenset[str] = frozenset(
-    ns.strip() for ns in os.getenv("CACHE_DISABLED_NAMESPACES", "").split(",") if ns.strip()
-)
+_DISABLED_NAMESPACES: frozenset[str] = frozenset(env.items("UNIFFY_CACHE_DISABLED_NAMESPACES"))
 
 
 class _CacheMiss(Enum):

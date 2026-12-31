@@ -6,9 +6,8 @@ version-bumped row and retires the previous one. The wrapped DEK is
 unwrapped on first use, cached in process memory, and used to encrypt
 deployment-scope secrets such as the system SMTP password.
 
-The table is empty by default. The cipher self-provisions the v1 row
-on the first encrypt call, so a fresh deployment doesn't need a
-bootstrap step.
+`migrate` provisions the v1 row, and the cipher does so itself when something is
+encrypted earlier. An active row marks a complete first run of `migrate`.
 """
 
 from datetime import UTC, datetime

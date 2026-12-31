@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.data_files import DATA_DIR, load_documents
 from uniffy.core.models.agents.rule import AgentRule, RuleSource, RuleStatus
-from uniffy.domains.agents.rules.resolution import invalidate_rules
 from uniffy.domains.agents.rules.validation import clean_rule_fields
 from uniffy.domains.agents.rules.versions import stage_rule_version
 from uniffy.infrastructure.database.session import open_session, startup_advisory_lock
@@ -19,12 +18,12 @@ BUNDLED_RULE_LOCK_ID = 0x756E_6966_6679_5231
 
 
 async def sync_bundled_rules() -> None:
-    async with startup_advisory_lock(BUNDLED_RULE_LOCK_ID, "bundled rules sync"):
-        async with open_session() as session:
-            changed = await sync_rule_documents(session)
-            await session.commit()
-        if changed:
-            await invalidate_rules(None)
+    async with (
+        startup_advisory_lock(BUNDLED_RULE_LOCK_ID, "bundled rules sync"),
+        open_session() as session,
+    ):
+        await sync_rule_documents(session)
+        await session.commit()
 
 
 async def sync_rule_documents(session: AsyncSession) -> bool:

@@ -445,7 +445,7 @@ def _summary_row(item: Measured) -> str:
 async def explain(
     *, actor_email: str, deep_rows: int, runs: int, print_plans: bool, only: str | None
 ) -> None:
-    await init_db(skip_migrations=True, application_name="files-scale-explain")
+    await init_db(application_name="files-scale-explain")
     try:
         async with open_session() as session:
             lab = await _lab(session, actor_email)

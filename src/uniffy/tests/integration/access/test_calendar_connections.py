@@ -149,12 +149,12 @@ def providers(monkeypatch):
     fakes = FakeProviders()
     monkeypatch.setattr(provider_base, "TRANSPORT_FACTORY", fakes.transport)
     for name, value in {
-        "GOOGLE_CALENDAR_CLIENT_ID": "google-client",
-        "GOOGLE_CALENDAR_CLIENT_SECRET": "google-secret",
-        "MICROSOFT_CALENDAR_CLIENT_ID": "microsoft-client",
-        "MICROSOFT_CALENDAR_CLIENT_SECRET": "microsoft-secret",
-        "MICROSOFT_CALENDAR_TENANT": "common",
-        "CALENDAR_PUSH_BASE_URL": "",
+        "UNIFFY_GOOGLE_CALENDAR_CLIENT_ID": "google-client",
+        "UNIFFY_GOOGLE_CALENDAR_CLIENT_SECRET": "google-secret",
+        "UNIFFY_MICROSOFT_CALENDAR_CLIENT_ID": "microsoft-client",
+        "UNIFFY_MICROSOFT_CALENDAR_CLIENT_SECRET": "microsoft-secret",
+        "UNIFFY_MICROSOFT_CALENDAR_TENANT": "common",
+        "UNIFFY_CALENDAR_PUSH_BASE_URL": "",
         "UNIFFY_BASE_URL": "http://localhost:5173",
     }.items():
         monkeypatch.setenv(name, value)
@@ -1964,7 +1964,7 @@ class TestEgressLifecycle:
     async def test_channel_stop_runs_only_when_cleanup_job_executes(
         self, session, access, providers, monkeypatch, provider
     ):
-        monkeypatch.setenv("CALENDAR_PUSH_BASE_URL", "https://calendar.example.com")
+        monkeypatch.setenv("UNIFFY_CALENDAR_PUSH_BASE_URL", "https://calendar.example.com")
         connection, _ = await _connect(session, access, providers, provider)
         await _sync(session, connection)
         connected = await _primary(session, connection)

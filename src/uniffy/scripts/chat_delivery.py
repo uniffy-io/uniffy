@@ -51,7 +51,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 async def run(args: argparse.Namespace) -> None:
-    await init_db(skip_migrations=True)
+    await init_db()
     try:
         async with open_session() as session:
             if args.command == Command.RETRY:

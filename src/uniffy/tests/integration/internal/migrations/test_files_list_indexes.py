@@ -7,7 +7,8 @@ from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from uniffy.core.models.files.file import File
-from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
+from uniffy.infrastructure.database.schema import ALEMBIC_INI_PATH
+from uniffy.infrastructure.database.session import get_database_url
 from uniffy.tests.integration.internal.migrations.test_files_updated_at_required import (
     CREATED,
     _insert_file,

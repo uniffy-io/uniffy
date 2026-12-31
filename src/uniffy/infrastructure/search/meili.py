@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import os
 import re
 import time
 from collections.abc import Awaitable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypeVar
 
 from loguru import logger
 from meilisearch_python_sdk import AsyncClient
-from meilisearch_python_sdk.errors import MeilisearchApiError
+from meilisearch_python_sdk.errors import MeilisearchApiError, MeilisearchTimeoutError
 from meilisearch_python_sdk.models.settings import (
     Faceting,
     MeilisearchSettings,
@@ -20,6 +19,7 @@ from meilisearch_python_sdk.models.settings import (
     TypoTolerance,
 )
 
+from uniffy.core import env
 from uniffy.core.search.engine import (
     SearchAll,
     SearchAny,
@@ -53,6 +53,8 @@ _PERMANENT_ERROR_CODES = {
 _INDEX_NOT_FOUND = "index_not_found"
 _SUCCEEDED = "succeeded"
 _DEFAULT_INDEX_NAME = "uniffy"
+# New settings rebuild the index, which takes long on a large one. The old settings serve meanwhile.
+_SETTINGS_TIMEOUT_MS = 300_000
 
 T = TypeVar("T")
 
@@ -60,17 +62,22 @@ T = TypeVar("T")
 @dataclass(frozen=True, slots=True)
 class MeiliConfig:
     url: str
-    master_key: str
+    # What the process works with. It may be limited to the documents of one index.
+    api_key: str = field(repr=False)
+    # Only `prepare` signs in with it.
+    master_key: str = field(repr=False)
     index_name: str = _DEFAULT_INDEX_NAME
     timeout_seconds: int = 30
 
     @classmethod
     def from_env(cls) -> MeiliConfig:
+        master_key = env.text("UNIFFY_MEILISEARCH_MASTER_KEY", "uniffy-dev-master-key")
         return cls(
-            url=os.getenv("MEILISEARCH_URL", "http://localhost:7700"),
-            master_key=os.getenv("MEILISEARCH_MASTER_KEY", "uniffy-dev-master-key"),
-            index_name=os.getenv("MEILISEARCH_INDEX_NAME", _DEFAULT_INDEX_NAME),
-            timeout_seconds=int(os.getenv("MEILISEARCH_TIMEOUT", "30")),
+            url=env.text("UNIFFY_MEILISEARCH_URL", "http://localhost:7700"),
+            api_key=env.optional("UNIFFY_MEILISEARCH_API_KEY") or master_key,
+            master_key=master_key,
+            index_name=env.text("UNIFFY_MEILISEARCH_INDEX_NAME", _DEFAULT_INDEX_NAME),
+            timeout_seconds=env.integer("UNIFFY_MEILISEARCH_TIMEOUT_SECONDS", 30),
         )
 
 
@@ -159,30 +166,50 @@ class MeiliSearchEngine:
             raise RuntimeError("Search engine is not initialized")
         return self._client
 
-    async def startup(self, schema: SearchSchema) -> None:
-        self._client = AsyncClient(
-            self.config.url,
-            self.config.master_key,
-            timeout=self.config.timeout_seconds,
-        )
-        try:
-            index = await self.client.get_index(self.config.index_name)
-        except MeilisearchApiError as exc:
-            if exc.code != _INDEX_NOT_FOUND:
-                raise _translate_error(exc) from exc
-            await self.client.create_index(
-                self.config.index_name,
-                primary_key=schema.primary_key,
-                settings=_settings(schema),
-            )
-        except Exception as exc:
-            raise _translate_error(exc) from exc
-        else:
+    async def prepare(self, schema: SearchSchema) -> None:
+        async with self._open_client(self.config.master_key) as admin:
             try:
-                await index.update_settings(_settings(schema))
+                await self._prepare_index(admin, schema)
             except Exception as exc:
                 raise _translate_error(exc) from exc
+        logger.info("Meilisearch index is ready", index=self.config.index_name)
+
+    async def _prepare_index(self, admin: AsyncClient, schema: SearchSchema) -> None:
+        name = self.config.index_name
+        try:
+            index = await admin.get_index(name)
+        except MeilisearchApiError as exc:
+            if exc.code != _INDEX_NOT_FOUND:
+                raise
+            index = await admin.create_index(name, primary_key=schema.primary_key)
+        update = await index.update_settings(_settings(schema))
+        try:
+            result = await admin.wait_for_task(update.task_uid, timeout_in_ms=_SETTINGS_TIMEOUT_MS)
+        except MeilisearchTimeoutError:
+            logger.warning("Meilisearch still applies the settings of index {}", name)
+            return
+        if result.status != _SUCCEEDED:
+            raise SearchEngineError(f"Meilisearch refused the settings of index {name}")
+
+    async def startup(self) -> None:
+        name = self.config.index_name
+        client = self._open_client(self.config.api_key)
+        try:
+            await client.get_index(name)
+        except Exception as exc:
+            await client.aclose()
+            if getattr(exc, "code", None) == _INDEX_NOT_FOUND:
+                # Meilisearch would create it with the first document, and without any settings.
+                raise SearchEngineError(
+                    f"Search index {name} does not exist. Run `python -m uniffy migrate`.",
+                    code=_INDEX_NOT_FOUND,
+                ) from exc
+            raise _translate_error(exc) from exc
+        self._client = client
         logger.info("Meilisearch engine initialized", url=self.config.url)
+
+    def _open_client(self, key: str) -> AsyncClient:
+        return AsyncClient(self.config.url, key, timeout=self.config.timeout_seconds)
 
     async def shutdown(self) -> None:
         if self._client is not None:

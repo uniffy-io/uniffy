@@ -38,7 +38,7 @@ _TEST_SECRET = "test-32-byte-secret-padding-for-rsvp-tokens-1"
 
 @pytest.fixture(autouse=True)
 def _set_jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", _TEST_SECRET)
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", _TEST_SECRET)
 
 
 class TestToken:

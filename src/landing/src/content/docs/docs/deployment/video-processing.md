@@ -22,11 +22,11 @@ LiveKit calls do not use the media workers.
 
 By default Uniffy converts videos up to 8 GiB and two hours, and creates copies up to 4 GiB. Videos above a limit are not converted. They can still be downloaded, and played if the browser supports the format.
 
-[Environment variables](/docs/deployment/configure/#video-processing) lists the settings. To turn off playback copies, set `MEDIA_RENDITIONS_ENABLED=false`. Existing copies stay available, and screen recordings are still converted.
+[Environment variables](/docs/deployment/configure/#video-processing) lists the settings. To turn off playback copies, set `UNIFFY_MEDIA_RENDITIONS_ENABLED=false`. Existing copies stay available, and screen recordings are still converted.
 
 ## Parallel conversions
 
-`TRANSCODE_MAX_CONCURRENT` sets the number of conversions that one media worker runs at the same time. It cannot be higher than `MEDIA_WORKER_MAX_JOBS`. Each additional pod adds its own conversions, so three pods with two conversions each run six.
+`UNIFFY_TRANSCODE_MAX_CONCURRENT` sets the number of conversions that one media worker runs at the same time. It cannot be higher than `UNIFFY_WORKER_MEDIA_MAX_JOBS`. Each additional pod adds its own conversions, so three pods with two conversions each run six.
 
 Additional videos wait in the queue. Raise the number of conversions only together with CPU, memory and disk space. Run one media worker process in each pod.
 
@@ -52,6 +52,8 @@ Set your object storage to cancel incomplete multipart uploads after one day. Th
 
 ## Deployment without the Helm chart
 
+Prepare the data stores with `python -m uniffy migrate` before you start a worker. See [Commands](/docs/deployment/system-architecture/#commands).
+
 This example shows the media settings for a Deployment that you write yourself. It runs four jobs and two conversions at the same time. Add the same configuration and Secret references as for the backend, and replace `RELEASE_VERSION` with the version of the backend.
 
 ```yaml
@@ -70,20 +72,20 @@ spec:
       containers:
         - name: worker-media
           image: ghcr.io/uniffy-io/uniffy-media-worker:RELEASE_VERSION
-          command: [python, -m, uniffy, --worker-media]
+          command: [python, -m, uniffy, start, worker-media]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           env:
-            - name: MEDIA_WORKER_MAX_JOBS
+            - name: UNIFFY_WORKER_MEDIA_MAX_JOBS
               value: "4"
-            - name: TRANSCODE_MAX_CONCURRENT
+            - name: UNIFFY_TRANSCODE_MAX_CONCURRENT
               value: "2"
-            - name: MEDIA_SCRATCH_MAX_BYTES
+            - name: UNIFFY_MEDIA_SCRATCH_MAX_BYTES
               value: "17179869184"
-            - name: MEDIA_SCRATCH_DIRECTORY
+            - name: UNIFFY_MEDIA_SCRATCH_DIRECTORY
               value: /var/lib/uniffy/media
             - name: TMPDIR
               value: /var/lib/uniffy/media
@@ -108,6 +110,6 @@ spec:
             sizeLimit: 16Gi
 ```
 
-Set both `MEDIA_SCRATCH_DIRECTORY` and `TMPDIR` to the volume. Set `MEDIA_SCRATCH_MAX_BYTES` to its size.
+Set both `UNIFFY_MEDIA_SCRATCH_DIRECTORY` and `TMPDIR` to the volume. Set `UNIFFY_MEDIA_SCRATCH_MAX_BYTES` to its size.
 
 Media workers open files from users. Restrict their network access to DNS and the data stores with a [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/). FFmpeg runs without access to the credentials of the worker, but it uses the same user, file system and network.

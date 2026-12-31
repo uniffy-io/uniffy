@@ -42,7 +42,7 @@ const VERDICT_COPY: Partial<Record<RealtimeBufferVerdict, VerdictCopy>> = {
     tone: "bad",
     hint: (status) =>
       `maxmemory-policy ${status.preflight?.evictionPolicy ?? ""} can evict pending edits. ` +
-      "Set noeviction or volatile-*, or REALTIME_VALKEY_PREFLIGHT=warn to accept that risk. " +
+      "Set noeviction or volatile-*, or UNIFFY_REALTIME_VALKEY_PREFLIGHT=warn to accept that risk. " +
       "Editors keep their changes on their devices meanwhile.",
   },
   [RealtimeBufferVerdict.UNKNOWN]: {
@@ -144,7 +144,7 @@ function Readings({ status }: { status: RealtimeBufferStatus }) {
               label="Pending budget"
               value={`${formatFileSize(Number(preflight.pendingBudgetBytes))}, ${
                 status.pendingBudgetFromEnv
-                  ? "set by REALTIME_PENDING_BUDGET_BYTES"
+                  ? "set by UNIFFY_REALTIME_PENDING_BUDGET_BYTES"
                   : "from maxmemory"
               }`}
             />

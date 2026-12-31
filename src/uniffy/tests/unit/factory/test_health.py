@@ -27,7 +27,7 @@ class EvictingValkey:
 def test_health_reports_a_disabled_realtime_buffer_and_stays_up(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CORS_ORIGINS", "http://testserver")
+    monkeypatch.setenv("UNIFFY_CORS_ORIGINS", "http://testserver")
     app = create_app(
         storage=MagicMock(spec=ObjectStorage),
         search_engine=MagicMock(spec=SearchEngine),

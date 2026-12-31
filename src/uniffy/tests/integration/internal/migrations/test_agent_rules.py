@@ -15,7 +15,8 @@ from uniffy.core.models.settings.org_setting import OrgSetting
 from uniffy.core.types import generate_id
 from uniffy.domains.agents.rules import bundled, resolution
 from uniffy.domains.agents.rules.versions import stage_rule_version
-from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
+from uniffy.infrastructure.database.schema import ALEMBIC_INI_PATH
+from uniffy.infrastructure.database.session import get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_organization,
     _insert_user,

@@ -58,6 +58,9 @@ DOCKER_SOCKET = "/var/run/docker.sock"
 
 PASSTHROUGH = {"ignore_unknown_options": True}
 
+# The command line of the application itself, run through uv.
+UNIFFY = ["python", "-m", "uniffy"]
+
 
 # Injected into every command so container entrypoints can drop to the host
 # user - bind-mounted writes then stay host-owned instead of root-owned.
@@ -471,7 +474,7 @@ def stack_recreate(ctx, services, profiles, detach, no_build, yes):
 
 @stack.command("reset-data")
 def stack_reset_data():
-    """Wipe postgres/valkey/meilisearch/rustfs volumes and restart the backend."""
+    """Wipe postgres/valkey/meilisearch/rustfs volumes, migrate and start the app again."""
     prefix = compose_project()
     volumes = [
         f"{prefix}_{suffix}"
@@ -486,16 +489,17 @@ def stack_reset_data():
     click.echo("This will WIPE these docker volumes (data is gone):")
     for volume in volumes:
         click.echo(f"  {volume}")
-    click.echo("UI and landing stay running; backend + workers restart to re-run migrations.")
+    click.echo("UI and landing stay running; backend + workers stop until the migration has ended.")
     click.confirm("Continue?", abort=True)
+    apps = [name for name, _ in BACKEND_COMPOSE_SERVICES]
     infra = ["postgres", "valkey", "meilisearch", "rustfs"]
-    sh(compose("stop", *infra))
+    sh(compose("stop", *apps, *infra))
     sh(compose("rm", "-f", *infra))
     sh(["docker", "volume", "rm", *volumes])
-    sh(compose("up", "-d", *infra))
-    sh(compose("restart", "backend", "worker-core", "worker-egress", "worker-media"))
-    sh(compose("up", "-d", "--no-deps", "seeder"))
-    click.echo("Done. Tail migrations with: ./manage.py logs -s backend")
+    # Valkey is no dependency of the app services, so it is named here. They pull in the
+    # migrate service and start only after it has succeeded.
+    sh(compose("up", "-d", *infra, *apps, "seeder", profiles=["core", "dev"]))
+    click.echo("Done. The migration log: ./manage.py logs -s migrate")
     click.echo("Demo data reseeds in the background: ./manage.py logs -s seeder")
 
 
@@ -505,55 +509,51 @@ def serve():
 
 
 # A reload ends open streams at once instead of over several seconds.
-RELOAD_ENV = {"STREAM_DRAIN_SECONDS": "0"}
+RELOAD_ENV = {"UNIFFY_BACKEND_DRAIN_SECONDS": "0"}
 
 
-def _watch(target: str) -> list[str]:
+def _watch(process: str) -> list[str]:
     return [
         "uv",
         "run",
         "watchfiles",
         "--filter",
         "python",
-        f"python -m uniffy --{target}",
+        f"python -m uniffy start {process}",
         "src/uniffy/",
         "src/proto/gen/python/",
     ]
 
 
+def _serve_process(process: str, reload: bool) -> None:
+    if reload:
+        sh(_watch(process), env=RELOAD_ENV)
+    else:
+        sh(["uv", "run", *UNIFFY, "start", process])
+
+
 @serve.command("backend")
 @click.option("--reload/--no-reload", default=True, show_default=True)
 def serve_backend(reload):
-    if reload:
-        sh(_watch("backend"), env=RELOAD_ENV)
-    else:
-        sh(["uv", "run", "python", "-m", "uniffy", "--backend"])
+    _serve_process("backend", reload)
 
 
 @serve.command("worker-core")
 @click.option("--reload/--no-reload", default=True, show_default=True)
 def serve_worker_core(reload):
-    sh(_watch("worker-core") if reload else ["uv", "run", "python", "-m", "uniffy", "--worker-core"])
+    _serve_process("worker-core", reload)
 
 
 @serve.command("worker-egress")
 @click.option("--reload/--no-reload", default=True, show_default=True)
 def serve_worker_egress(reload):
-    sh(
-        _watch("worker-egress")
-        if reload
-        else ["uv", "run", "python", "-m", "uniffy", "--worker-egress"]
-    )
+    _serve_process("worker-egress", reload)
 
 
 @serve.command("worker-media")
 @click.option("--reload/--no-reload", default=True, show_default=True)
 def serve_worker_media(reload):
-    sh(
-        _watch("worker-media")
-        if reload
-        else ["uv", "run", "python", "-m", "uniffy", "--worker-media"]
-    )
+    _serve_process("worker-media", reload)
 
 
 @serve.command("ui")
@@ -575,7 +575,8 @@ def serve_mobile(web):
 
 @serve.command("all")
 def serve_all():
-    """Backend, workers and Vite with hot reload."""
+    """Migrate, then backend, workers and Vite with hot reload."""
+    sh(["uv", "run", *UNIFFY, "migrate"])
     LOG_DIR.mkdir(exist_ok=True)
     click.echo("Backend :8000, Frontend :5173, workers core + egress + media")
     click.echo(
@@ -623,6 +624,8 @@ def start(ctx, stack, profiles):
     if not (ROOT / ".venv").exists() or not (ROOT / "node_modules").exists():
         ctx.invoke(deps_install, service="all", stack="local")
     sh(compose("up", "-d", profiles=["core", *profiles]))
+    # Only what the migration needs. LiveKit stays unhealthy until it has a secret.
+    sh(compose("up", "-d", "--wait", "postgres", "meilisearch", "rustfs", profiles=["core"]))
     ctx.invoke(serve_all)
 
 
@@ -986,9 +989,8 @@ def db_shell():
 @db.command("migrate")
 @stack_option
 def db_migrate(stack):
-    workspace_cmd(
-        "backend", stack, ["run", "alembic", "-c", "src/uniffy/alembic.ini", "upgrade", "head"]
-    )
+    """Bring the schema, the search index, the bucket and the shipped content up to date."""
+    workspace_cmd("backend", stack, ["run", *UNIFFY, "migrate"])
 
 
 @cli.group()
@@ -1003,7 +1005,7 @@ def realtime_checkpoint_now(stack):
 
     Exits non-zero when a buffered stream could not be read; its edits stay in Valkey.
     """
-    workspace_cmd("backend", stack, ["run", "python", "-m", "uniffy", "--realtime-checkpoint-now"])
+    workspace_cmd("backend", stack, ["run", *UNIFFY, "realtime", "checkpoint"])
 
 
 @cli.group("cli")

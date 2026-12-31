@@ -40,7 +40,7 @@ def reads(monkeypatch) -> AsyncMock:
 
 @pytest.fixture(autouse=True)
 def isolated_reuse(monkeypatch):
-    monkeypatch.delenv("AUTH_REVOCATION_CACHE_SECONDS", raising=False)
+    monkeypatch.delenv("UNIFFY_AUTH_REVOCATION_CACHE_SECONDS", raising=False)
     monkeypatch.setattr(revocation, "get_ops_client", lambda: None)
     revocation._recent_allows.clear()
     yield
@@ -81,7 +81,7 @@ async def test_an_outage_after_the_window_still_denies(clock, reads):
 
 
 async def test_zero_reads_every_call(clock, reads, monkeypatch):
-    monkeypatch.setenv("AUTH_REVOCATION_CACHE_SECONDS", "0")
+    monkeypatch.setenv("UNIFFY_AUTH_REVOCATION_CACHE_SECONDS", "0")
     user_id = generate_id()
     for _ in range(3):
         await revocation.recent_token_revocation(user_id, 1, None)
@@ -207,7 +207,7 @@ def _rpc_context(
 
 
 async def test_rpc_and_asset_authentication_share_the_reuse(clock, reads, monkeypatch):
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes-long-value")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes-long-value")
     token = create_access_token(
         generate_id(), generate_id(), token_version=1, session_id=generate_id()
     )
@@ -231,7 +231,7 @@ async def test_rpc_and_asset_authentication_share_the_reuse(clock, reads, monkey
 async def test_credential_methods_and_stream_opens_ignore_a_reused_allow(
     clock, reads, monkeypatch, qualified, stream_type
 ):
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes-long-value")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes-long-value")
     monkeypatch.setattr(interceptors, "token_revocation", reads)
     token = create_access_token(
         generate_id(), generate_id(), token_version=1, session_id=generate_id()
@@ -251,7 +251,7 @@ async def test_credential_methods_and_stream_opens_ignore_a_reused_allow(
     [("inf", 60.0), ("nan", 60.0), ("1e9", 300.0), ("-5", 0.0), ("junk", 60.0), ("45", 45.0)],
 )
 def test_the_window_is_bounded(monkeypatch, configured, window):
-    monkeypatch.setenv("AUTH_REVOCATION_CACHE_SECONDS", configured)
+    monkeypatch.setenv("UNIFFY_AUTH_REVOCATION_CACHE_SECONDS", configured)
     assert revocation._reuse_seconds() == window
 
 

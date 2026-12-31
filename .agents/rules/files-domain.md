@@ -115,7 +115,7 @@ read-only JWT whose type claim is `asset_read`, a distinct type, NOT the access 
 NO service-worker auth proxy.
 
 - Cookie: minted by `create_asset_read_token` (`core/auth/tokens.py`); built + configured + attached by
-  `core/auth/cookies.py::attach_asset_cookie` (env `ASSET_COOKIE_SECURE` / `SAMESITE` / `TTL_MINUTES`;
+  `core/auth/cookies.py::attach_asset_cookie` (env `UNIFFY_ASSET_COOKIE_*`;
   `__Secure-` name prefix when secure; self-host http LAN sets Secure off). Set on every session-issuing RPC -
   Login/Register/RefreshToken/SwitchOrg/AcceptInvitation/VerifyMfa/ConfirmEnrollment - cleared on Logout
   (ConnectRPC CAN set response headers). TTL ~1h, refreshed every RefreshToken; carries `tkv`/`sid` so it

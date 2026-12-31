@@ -187,9 +187,9 @@ message RealtimeBufferTotals {
 
 message RealtimeBufferStatus {
   RealtimeBufferVerdict verdict = 1;
-  // REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
+  // UNIFFY_REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
   string preflight_mode = 2;
-  // True when REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
+  // True when UNIFFY_REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
   bool pending_budget_from_env = 3;
   // Unset until the answering backend has read the serving Valkey instance.
   RealtimeBufferPreflight preflight = 4;

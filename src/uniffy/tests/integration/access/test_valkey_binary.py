@@ -80,8 +80,8 @@ async def test_buffer_calls_bring_the_client_back_after_a_failed_start_at_a_boun
     await close_binary_client()
     try:
         with monkeypatch.context() as unreachable:
-            unreachable.setenv("VALKEY_HOST", "127.0.0.1")
-            unreachable.setenv("VALKEY_PORT", "1")
+            unreachable.setenv("UNIFFY_VALKEY_HOST", "127.0.0.1")
+            unreachable.setenv("UNIFFY_VALKEY_PORT", "1")
             with pytest.raises(BufferUnavailable):
                 await buffer.bucket_usage(0)
         # Valkey is reachable again, but the next attempt waits for the retry spacing.

@@ -1,7 +1,6 @@
 """Async S3-compatible object-storage adapter."""
 
 import asyncio
-import os
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
@@ -14,6 +13,7 @@ from botocore.exceptions import ClientError
 from loguru import logger
 from types_aiobotocore_s3.client import S3Client as S3ClientType
 
+from uniffy.core import env
 from uniffy.core.storage import DEFAULT_CHUNK_SIZE, ObjectDeletionError, ObjectNotFoundError
 from uniffy.infrastructure.storage.metrics import (
     S3_BYTES_TRANSFERRED,
@@ -26,6 +26,9 @@ logger = logger.bind(component="infrastructure.storage.s3")
 
 # S3 answers a GET of a missing key with NoSuchKey; some compatible stores send a bare 404.
 _MISSING_OBJECT_CODES = frozenset({"NoSuchKey", "404"})
+# A HEAD answer has no body, so botocore reports the status as the code.
+_MISSING_BUCKET_CODES = frozenset({"NoSuchBucket", "404"})
+_REFUSED_BUCKET_CODES = frozenset({"AccessDenied", "403"})
 
 
 def _raise_for_refused_keys(response: dict[str, Any]) -> None:
@@ -54,16 +57,16 @@ class S3Config:
     @classmethod
     def from_env(cls) -> S3Config:
         return cls(
-            endpoint_url=os.getenv("S3_ENDPOINT_URL", "http://localhost:9000"),
-            access_key=os.getenv("S3_ACCESS_KEY", "minioadmin"),
-            secret_key=os.getenv("S3_SECRET_KEY", "minioadmin"),
-            bucket_name=os.getenv("S3_BUCKET_NAME", "uniffy-files"),
-            region=os.getenv("S3_REGION", "us-east-1"),
-            use_ssl=os.getenv("S3_USE_SSL", "false").lower() == "true",  # noqa: PLR2004
-            connect_timeout=int(os.getenv("S3_CONNECT_TIMEOUT", "10")),
-            read_timeout=int(os.getenv("S3_READ_TIMEOUT", "30")),
-            max_retries=int(os.getenv("S3_MAX_RETRIES", "3")),
-            max_pool_connections=int(os.getenv("S3_MAX_POOL_CONNECTIONS", "64")),
+            endpoint_url=env.text("UNIFFY_S3_ENDPOINT_URL", "http://localhost:9000"),
+            access_key=env.text("UNIFFY_S3_ACCESS_KEY", "minioadmin"),
+            secret_key=env.text("UNIFFY_S3_SECRET_KEY", "minioadmin"),
+            bucket_name=env.text("UNIFFY_S3_BUCKET_NAME", "uniffy-files"),
+            region=env.text("UNIFFY_S3_REGION", "us-east-1"),
+            use_ssl=env.flag("UNIFFY_S3_USE_SSL", False),
+            connect_timeout=env.integer("UNIFFY_S3_CONNECT_TIMEOUT_SECONDS", 10),
+            read_timeout=env.integer("UNIFFY_S3_READ_TIMEOUT_SECONDS", 30),
+            max_retries=env.integer("UNIFFY_S3_MAX_RETRIES", 3),
+            max_pool_connections=env.integer("UNIFFY_S3_MAX_POOL_CONNECTIONS", 64),
         )
 
 
@@ -91,9 +94,33 @@ class S3Storage:
     def bucket_name(self) -> str:
         return self.config.bucket_name
 
+    async def prepare(self) -> None:
+        bucket = self.config.bucket_name
+        if await self._bucket_is_missing():
+            logger.info(f"Creating bucket {bucket}")
+            async with self._get_client() as client:
+                await client.create_bucket(Bucket=bucket)
+        logger.info(f"Bucket {bucket} is ready")
+
     async def startup(self) -> None:
-        await self.ensure_bucket_exists()
+        if await self._bucket_is_missing():
+            raise RuntimeError(
+                f"Bucket {self.config.bucket_name} does not exist. Run `python -m uniffy migrate`."
+            )
         logger.info("S3 storage initialized")
+
+    async def _bucket_is_missing(self) -> bool:
+        async with self._get_client() as client:
+            try:
+                await client.head_bucket(Bucket=self.config.bucket_name)
+            except ClientError as error:
+                code = error.response.get("Error", {}).get("Code")
+                if code in _MISSING_BUCKET_CODES:
+                    return True
+                # A login limited to the objects may be refused here and still do its work.
+                if code not in _REFUSED_BUCKET_CODES:
+                    raise
+        return False
 
     async def shutdown(self) -> None:
         stack, loop = self._client_stack, self._client_loop
@@ -144,15 +171,6 @@ class S3Storage:
         # gets its own client and can never starve the shared pool.
         async with self._open_client() as client:
             yield client
-
-    async def ensure_bucket_exists(self) -> None:
-        async with self._get_client() as client:
-            try:
-                await client.head_bucket(Bucket=self.config.bucket_name)
-                logger.debug(f"Bucket {self.config.bucket_name} exists")
-            except client.exceptions.ClientError:
-                logger.info(f"Creating bucket {self.config.bucket_name}")
-                await client.create_bucket(Bucket=self.config.bucket_name)
 
     async def upload_bytes(
         self,

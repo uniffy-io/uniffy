@@ -7,8 +7,9 @@ protocol name, never the bearer entry, so the token never appears in
 ``WebSocket.protocol``. Mobile clients can use the ``Authorization`` header instead.
 """
 
-import os
 from urllib.parse import unquote
+
+from uniffy.core import env
 
 _BEARER_PREFIX = "bearer."
 
@@ -69,8 +70,8 @@ def origin_is_allowed(origin: str | None, allowlist: list[str]) -> bool:
 
 
 def get_ws_origin_allowlist() -> list[str]:
-    """WS origin allowlist from env (reuses ``CORS_ORIGINS``)."""
-    raw = os.getenv("CORS_ORIGINS", "*")
+    """WS origin allowlist from env (reuses ``UNIFFY_CORS_ORIGINS``)."""
+    raw = env.text("UNIFFY_CORS_ORIGINS", "*")
     if raw == "*":  # noqa: PLR2004
         return ["*"]
-    return [entry.strip() for entry in raw.split(",") if entry.strip()]
+    return list(env.items("UNIFFY_CORS_ORIGINS"))

@@ -75,6 +75,7 @@ async def _set_mark(session: AsyncSession, organization_id: UUID, value: dict[st
 async def _lab(owner_email: str, slug: str) -> tuple[UUID, UUID, dict[str, Any]]:
     """The lab organization with ``owner_email`` as OWNER, created on the first run."""
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     try:
         async with open_session() as session:
@@ -178,7 +179,7 @@ def lab_slug(size: Size) -> str:
 async def seed(*, owner_email: str, size: Size, seed_value: int) -> None:
     scale = PRESETS[size]
     slug = lab_slug(size)
-    await init_db(skip_migrations=True, application_name="org-scale-seed")
+    await init_db(application_name="org-scale-seed")
     await init_ops_client()
     try:
         organization_id, owner_id, mark = await _lab(owner_email, slug)

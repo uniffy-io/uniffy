@@ -38,7 +38,7 @@ Membership = tuple[UUID, str, str, list[str]]
 @pytest.fixture(autouse=True)
 def _jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     # The unit tier reads nothing from .env; the tokens minted here need a signing key.
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
 
 
 def _scalar(value: object) -> MagicMock:
