@@ -3,47 +3,41 @@ title: Uniffy licensing and self hosting
 description: Understand Uniffy's Functional Source License, free self hosting with no user limit, and each release's conversion to Apache 2.0 after two years.
 sidebar:
   label: Licensing
-  order: 12
+  order: 18
 ---
 
-Uniffy is open source and free to run on your own hardware. Full product, any number of users, forever. This page explains the one thing the license does not allow, and the date on which each release becomes plain Apache 2.0.
+Uniffy is open source and free to run on your own servers, with all features and any number of users. This page explains the license in plain language. The license text in the repository is binding.
 
-If you are a cloud tenant, none of this applies to you. Plans on `cloud.uniffy.io` are billing for a service we host. The license governs the code, and the code is free to run. The [FAQ](/faq) covers the short versions of the questions this page answers in full.
+This page does not apply to customers of `cloud.uniffy.io`. The plans there are fees for a hosted service.
 
-## One product, one license
+## License
 
-Every line of Uniffy ships under the Functional Source License, FSL-1.1-Apache-2.0. The backend, the browser app, the mobile app, and the command line tool all carry the same license text. There is no open core split, no enterprise directory with a different header, no private repository for paying customers.
+Uniffy uses the Functional Source License, `FSL-1.1-Apache-2.0`. It applies to the backend, the browser app, the mobile app and the command line tool. There is no separate edition with additional features.
 
-We call Uniffy open source because the rights that matter are yours. Read every line. Run it in production at any size. Modify it. Redistribute your changes. Purists will point out that the FSL is not on the OSI's approved list, because of the single restriction below. Fair point. Read the restriction and judge for yourself. It also expires. Two years after each release, nothing but Apache 2.0 remains.
+The Functional Source License is not on the list of the Open Source Initiative, because it contains one restriction. See [What is not allowed](#what-is-not-allowed). The restriction ends two years after each release.
 
-## Every release becomes Apache 2.0
+## What is allowed
 
-Two years after we publish a release, that release converts to the Apache License 2.0. The conversion is an irrevocable grant written into the license text itself. If Uniffy Labs disappears, the code converts on schedule anyway.
+- Use Uniffy in production, in an organization of any size.
+- Read and change the source code.
+- Distribute your changes.
+- Offer paid services for Uniffy, such as installation, operation and customization for a customer.
 
-The conversion runs per release. A version published in August 2026 becomes Apache 2.0 in August 2028. Each later release converts two years after its own publish date. At any moment, everything older than two years is plain Apache 2.0.
+## What is not allowed
 
-## What is free
+You cannot offer Uniffy, or a product that replaces it, to others as a commercial product or service. The license calls this a **competing use**. An example is a company that hosts Uniffy for its customers and charges for it.
 
-Production use, for any organization, at any size. Self host Uniffy for 5 people or 5,000 and you owe us nothing.
+## Conversion to Apache 2.0
 
-There is no "Community Edition" and no trial. The build you run free is the build our paying cloud customers run.
+Each release changes to the Apache License 2.0 two years after its publication. For example, a version from August 2026 is available under Apache 2.0 from August 2028.
 
-A five person startup installs Uniffy on one server and never thinks about licensing again.
+The license text grants this irrevocably. It does not depend on the further existence of Uniffy Labs.
 
-A two thousand person company rolls Uniffy out to everyone on their own Kubernetes. Still free. They might buy a support contract. They do not need a license.
+## Paid services
 
-## The one thing you cannot do
+Uniffy Labs offers two paid services:
 
-You cannot sell Uniffy as Uniffy. The license bars a **competing use**: offering Uniffy, or a product that substitutes for it, to third parties as a commercial product or service. Hosting Uniffy for your customers and charging them for it is the thing this license exists to prevent.
+- **Hosting** on `cloud.uniffy.io`. It is free for up to 5 users.
+- **Support** for self hosted deployments, with help for upgrades and incidents. The price is per deployment and year. See [pricing](/#pricing).
 
-Everything else stands. Run it internally at any scale. Modify it for your own use. A consultancy can charge you for installing, operating, and customizing your Uniffy. The license explicitly permits professional services, and we think a healthy market of people who help you run Uniffy is good for everyone.
-
-## How we make money
-
-Two ways, and only two.
-
-We run `cloud.uniffy.io` for teams that do not want to operate servers. Free for up to 5 users, paid above that. You are paying for hosting, storage, backups, and the service levels on the pricing page, never for features.
-
-We sell support for self hosted deployments. Upgrade help, incident response, a human who knows the codebase on the other end of a ticket. The [pricing page](/#pricing) lists three subscriptions, priced per deployment per year. The software stays free either way.
-
-When you compare us to another vendor, ask them two questions. Can I run the full product myself, free, at any size? And what happens to the code if you disappear?
+Self hosted deployments have all features without a support contract. The [FAQ](/faq) answers more questions.

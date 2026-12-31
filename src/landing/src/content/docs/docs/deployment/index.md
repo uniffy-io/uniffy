@@ -1,42 +1,74 @@
 ---
 title: Self host Uniffy
-description: Deploy Uniffy on Kubernetes or a single VM with k3s. Find installation, configuration, backup, upgrade, and security guides for self hosted operators.
+description: Deploy Uniffy on a virtual machine or a Kubernetes cluster. Find installation, configuration, operations, and security guides for self hosted deployments.
 sidebar:
   label: Overview
   order: 0
 ---
 
-Uniffy self hosted runs on Kubernetes. There are two supported paths, and both end in the same product our cloud runs.
+Uniffy runs on Kubernetes. You can install it on a single virtual machine or add it to a cluster you already operate. Both methods install the same release with the same features.
 
-**The VM path.** One machine, one command. The installer brings [k3s](https://k3s.io), every component, and Uniffy itself, makes the opinionated choices for you, and prints your admin password at the end. Start at [Install on a VM](/docs/deployment/install-k3s/).
+## Installation methods
 
-**The cluster path.** You already run Kubernetes and a platform team. You install a Helm chart, bring your own object storage, and decide a short list of things like where Postgres lives. Start at [Install on Kubernetes](/docs/deployment/install-kubernetes/).
+**[Virtual machine](/docs/deployment/install-k3s/).** An installer sets up k3s, the data stores and Uniffy on one Ubuntu server. Choose this method if you do not run Kubernetes yet.
 
-## What we support
+**[Kubernetes](/docs/deployment/install-kubernetes/).** A Helm chart installs Uniffy into one namespace of your cluster. You provide a Gateway, PostgreSQL, S3 compatible object storage and Meilisearch. For small installations, the chart can run the data stores itself.
 
-Every release ships a **pinset**: the chart version, the image digests, and the component versions we tested together. Install from the pinset and you are running a combination that passed our release checks. Assemble your own combination and you are your own test lab.
+## Components
 
-Every image in the pinset is signed, and the pinset file itself is signed. You can refuse anything we did not build, by hand or with an admission policy in your cluster. [Verify a Release](/docs/deployment/verify/) has the commands.
+A deployment consists of these parts:
 
-The edge that fronts Uniffy has a strict contract. It must speak HTTP/2 in cleartext to the backend, pass websockets untouched, and carry streams that never time out and never buffer. We ship and test that contract as Envoy Gateway resources, and media for calls relays through STUNner. Other Gateway API implementations may meet the contract on paper. We do not test them and we do not support them. If calls are off, STUNner is optional; Envoy Gateway is not.
+- The backend, which serves the API.
+- Three groups of workers for background jobs, agents and media.
+- The browser app.
+- PostgreSQL, object storage, Meilisearch and Valkey for data.
+- LiveKit for calls. This part is optional.
 
-## Fully isolated deployments
+[Architecture](/docs/deployment/system-architecture/) describes each part, its ports and how it scales.
 
-Uniffy never calls home, fetches nothing from third party CDNs at runtime, and keeps telemetry off by default. A deployment that is fully isolated from the internet is a supported configuration. The VM installer takes an offline bundle, and the cluster path ships a mirror script for your private registry.
+## Releases
 
-## What is here
+Every release includes a **pinset**. It lists the chart version, the image digests and the component versions that were tested together. Install and upgrade from the pinset to run a tested combination.
 
-- [Install on a VM](/docs/deployment/install-k3s/): one command on a fresh Ubuntu machine.
-- [Install on Kubernetes](/docs/deployment/install-kubernetes/): the Helm chart on your cluster.
-- [Upgrades](/docs/deployment/upgrades/): pinsets, forward only migrations, and the honest rollback story.
-- [Verify a Release](/docs/deployment/verify/): check the signatures on the pinset, the images, and the SBOM before you trust them.
-- [Backups and Restore](/docs/deployment/backups/): continuous Postgres backups to S3, point in time recovery, the master key ritual, and what a restore does to deleted accounts.
-- [Configure Uniffy](/docs/deployment/configure/): every environment variable.
-- [System Architecture](/docs/deployment/system-architecture/): services, data stores, scaling, and ports.
-- [Admins and Operators](/docs/deployment/admins-and-operators/): the two admin jobs, the wall between them, one account or two, and deleting an account on request.
-- [Harden the Edge](/docs/deployment/hardening/): lock the operator API to your private network.
-- [Behind an Edge](/docs/deployment/edges/): Cloudflare, CDNs, and corporate load balancers in front of Uniffy.
-- [Account Recovery](/docs/deployment/recovery/): the break glass command for a locked out admin, and [unsaved edits after a Valkey restart](/docs/deployment/recovery/#unsaved-edits-after-a-valkey-restart), including planned Valkey maintenance.
-- [Licensing](/docs/deployment/licensing/): what open source means here.
+The pinset and all images are signed. [Release signatures](/docs/deployment/verify/) explains how to check them.
 
-When you evaluate Uniffy against anything else, ask the other vendor one question. If I run this on my own hardware, fully isolated, do I get the same product you sell in your cloud? Our answer is yes.
+## Internet access
+
+Uniffy sends no telemetry and does not check for updates. It can run on a network without internet access. The VM installer accepts an offline bundle, and the cluster method includes a script that copies all images into a private registry.
+
+Features that you connect to outside services, such as mail, calendar sync and hosted AI providers, need access to those services.
+
+## Guides
+
+**Installation**
+
+- [Virtual machine](/docs/deployment/install-k3s/)
+- [Kubernetes](/docs/deployment/install-kubernetes/)
+- [Calls](/docs/deployment/calls/)
+- [Reverse proxies](/docs/deployment/edges/)
+
+**Configuration**
+
+- [Environment variables](/docs/deployment/configure/)
+- [PostgreSQL](/docs/deployment/postgresql/)
+- [Valkey and live editing](/docs/deployment/valkey/)
+- [Video processing](/docs/deployment/video-processing/)
+- [Calendar sync](/docs/deployment/calendar-sync/)
+
+**Operations**
+
+- [Upgrades](/docs/deployment/upgrades/)
+- [Backups and restore](/docs/deployment/backups/)
+- [Admins and operators](/docs/deployment/admins-and-operators/)
+- [Account deletion](/docs/deployment/account-deletion/)
+- [Account recovery](/docs/deployment/recovery/)
+
+**Security**
+
+- [Operator API](/docs/deployment/hardening/)
+- [Release signatures](/docs/deployment/verify/)
+
+**Reference**
+
+- [Architecture](/docs/deployment/system-architecture/)
+- [Licensing](/docs/deployment/licensing/)

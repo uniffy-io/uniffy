@@ -1,89 +1,91 @@
 ---
-title: Configure reverse proxies and Cloudflare
-description: Run Uniffy behind Cloudflare, a WAF, or a load balancer. Configure DNS, TLS, streaming, WebSockets, client addresses, and TURN routing.
+title: Run Uniffy behind a reverse proxy
+description: Configure Cloudflare, a load balancer, or a web application firewall in front of Uniffy. Covers DNS, TLS, streaming, WebSockets, and client addresses.
 sidebar:
-  label: Behind an Edge
-  order: 10
+  label: Reverse Proxies
+  order: 4
 ---
 
-Plenty of deployments put something in front of Uniffy: Cloudflare for DDoS cover, a corporate WAF because policy says so, a load balancer that terminates all company TLS. All of that can work. This page is the contract an edge has to honor, the Cloudflare specifics, and the two mistakes that produce an app that looks healthy while parts of it quietly die.
+This page describes what a proxy, load balancer or web application firewall in front of Uniffy must support, and how to configure Cloudflare.
 
-## The rules for any edge
+## Requirements
 
-Uniffy carries streams, websockets, and calls media on top of plain request and response. Whatever sits in front must:
+A load balancer that forwards TCP connections without changing them (layer 4) needs no special configuration.
 
-1. Pass websockets. The realtime connection rides one.
-2. Stream response bodies without buffering. Agent replies arrive token by token; an edge that collects the response before forwarding it holds the whole answer back until the agent finishes.
-3. Keep idle timeouts generous on `/api` paths. A stream can go quiet while it is still working.
-4. Never inject scripts into pages. Uniffy ships a content security policy locked to its own origin, so any edge feature that rewrites HTML to add its own JavaScript breaks the app instantly.
-5. Never challenge API clients. Browser challenges and bot interstitials on `/api` lock out the mobile app, which cannot solve them.
-6. Leave port 3478 out of it. Calls media is TURN over UDP and TCP, not HTTP. No HTTP edge can carry it.
+A proxy that terminates TLS (layer 7) must:
 
-The friendliest edge is a layer 4 passthrough. It forwards connections without touching them, so everything above survives. Each layer 7 feature you add after that is something to test against the list.
+- Support WebSockets. Live editing uses one.
+- Forward responses without buffering. Agent answers are streamed.
+- Allow long idle times on `/api`. A stream can be silent for several minutes.
+- Leave page content unchanged. The content security policy of Uniffy blocks scripts that a proxy adds.
+- Send no browser challenges on `/api`. The mobile app cannot solve them.
+- Forward the client address. See [Client addresses](#client-addresses).
+
+A proxy that terminates TLS can read all traffic, including messages, files and passwords.
+
+Call media does not pass through an HTTP proxy. It uses port 443/udp and goes directly to the server. See [Calls](/docs/deployment/calls/).
 
 ## Cloudflare
 
 :::caution
-We do not recommend the Cloudflare proxy. Proxied mode means Cloudflare terminates your TLS. Every request is decrypted on their servers before it reaches you: every note, every message, every file, every credential. Every HTTP proxy works this way, Cloudflare included. It also puts a third party inside a product you chose to run on your own hardware. Turn it on only if you accept that Cloudflare can read everything your organization puts in Uniffy. DNS only mode avoids all of this and still gives you Cloudflare DNS.
+We do not recommend the Cloudflare proxy. In proxied mode Cloudflare decrypts every request and can read all content of your deployment. Use the mode **DNS only** to avoid this.
 :::
 
-If you accept that tradeoff, the proxy works in front of Uniffy with the settings below. Anything not mentioned is fine at its default.
+The following settings are required if you use the proxy. All other settings can keep their defaults.
 
 ### DNS records
 
-| Record | Mode | Why |
-|---|---|---|
-| `uniffy.example.com` | DNS only recommended | Proxied works for HTTP traffic, at the cost in the warning above. |
-| `turn.example.com` | DNS only, always | TURN is not HTTP. Proxied mode makes the record resolve to Cloudflare, which will never answer a TURN allocation, and calls fail with a working app. |
+- `uniffy.example.com`, the app: DNS only is recommended. Proxied works.
+- `calls.example.com`, the calls hostname: DNS only. Proxied breaks calls.
+- `turn.example.com`, the TLS hostname for calls, if you use one: DNS only.
 
-The TURN record pointing at Cloudflare is the single most common way to break calls behind an edge. A DNS only record does reveal that address; if hiding your origin matters, give media its own IP rather than proxying it.
-
-On the VM install the app and TURN share a hostname by default. Behind the Cloudflare proxy that stops working, so give media its own name:
+With the proxy on, calls need their own hostname. On Kubernetes, set `calls.hostname`. On a virtual machine, use the installer option:
 
 ```bash
 sudo bash uniffy-k3s.sh install \
   --hostname uniffy.example.com \
-  --turn-hostname turn.example.com \
+  --calls-hostname calls.example.com \
   --acme-email admin@example.com
 ```
 
+The record for calls makes the address of your server public. If the address must stay hidden, give calls their own public address.
+
 ### TLS mode
 
-Full (strict), nothing else. Uniffy's gateway terminates its own certificate, so strict verification costs nothing. Flexible mode sends plain HTTP to the origin and is not supported, because secure cookies and the gateway's listeners both assume TLS.
+Use **Full (strict)**. Flexible mode is not supported, because it sends unencrypted HTTP to your server and secure cookies require TLS.
 
-### Switch off anything that edits HTML
+### Page modifications
 
-Rocket Loader, email obfuscation, Zaraz, and any feature described as injecting or rewriting page content. Each one adds script the content security policy rejects, and the app breaks in ways that look like our bug. If the browser console shows CSP violations naming Cloudflare scripts, this is why.
+Turn off Rocket Loader, email obfuscation, Zaraz and all other features that change HTML. If they are on, the browser console reports content security policy errors and the app does not load correctly.
 
-### Keep challenges away from the API
+### Bot protection
 
-Bot Fight Mode, managed challenges, and Under Attack mode must exclude `/api`. A browser might pass a challenge invisibly; the mobile app cannot pass one at all. If you want bot protection, scope it to `/` and leave the API to rate limits, which Uniffy applies per IP on its own.
+Exclude `/api` from Bot Fight Mode, managed challenges and Under Attack mode. Uniffy applies its own rate limits per IP address.
 
-WAF managed rules can stay on. Watch the WAF event log during the first week. RPC bodies carrying code snippets or markdown occasionally trip generic injection rules. When one does, add an exclusion for the matched rule on `/api` and leave the WAF on.
+Managed rules of the web application firewall can stay on. They sometimes block requests that contain code or Markdown. If this happens, add an exception for the reported rule on `/api`.
 
-### Limits that do not bite, and one that might
+### Limits and caching
 
-File uploads travel as chunks of at most 50 MB, safely under the 100 MB request body cap on Cloudflare's free plan.
+- File uploads are sent in parts of up to 50 MB, which is below the 100 MB limit of the free plan.
+- Do not create a cache rule that includes `/api`.
+- Cloudflare closes a request if the first byte takes longer than 100 seconds. Uniffy streams start earlier, but your own integrations can reach this limit.
 
-Caching defaults are safe. Cloudflare does not cache API responses unless you force it, so do not create a cache everything rule that covers `/api`.
+## Client addresses
 
-The one to remember is the 100 second first byte timeout. Everything Uniffy streams sends bytes early, but if a custom automation of yours produces a single silent long call, that is where it will die.
+Behind a proxy, the Gateway sees the address of the proxy instead of the address of the client. This affects the audit log, rate limits and the operator API.
 
-## Client addresses behind an edge
+**Audit log and rate limits.** Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the backend. With Cloudflare and a Gateway this is `2`. See [Audit log](/docs/deployment/configure/#audit-log).
 
-Cloudflare terminates the connection, so the gateway sees Cloudflare's addresses. Two things depend on the real client address and both need telling:
+**Operator API.** The [allowlist for the operator API](/docs/deployment/hardening/) uses the address that the Gateway sees. Configure the Gateway to trust one forwarded hop. First make sure that your server accepts connections only from Cloudflare. Otherwise a client can connect directly and send a forged address. As a second barrier, add a Cloudflare rule that blocks `/api/superadmin.v1.` for all addresses outside your VPN.
 
-- Set `TRUSTED_PROXY_HOPS=2`, one hop for Cloudflare and one for the gateway, so audit logs and per IP rate limits record the person, not the proxy. The row in [Configure Uniffy](/docs/deployment/configure/) explains the count.
-- The operator API allowlist from [Harden the Edge](/docs/deployment/hardening/) evaluates the address the gateway sees. Behind Cloudflare, configure the gateway to trust one forwarded hop. Do that only after you lock the origin down so traffic cannot reach it around Cloudflare. On an origin anyone can reach directly, a client can forge the forwarded header. For belt and suspenders, mirror the same block as a Cloudflare WAF rule that denies the path prefix `/api/superadmin.v1.` unless the source is your VPN.
+**Proxies that terminate TCP.** If the proxy does not send HTTP headers with the client address, turn on the PROXY protocol on the proxy and on the Gateway.
 
-A corporate edge that terminates TCP instead has the same problem with a different fix. Enable proxy protocol on both the edge and the gateway, and the original address survives the hop.
+## Troubleshooting
 
-## Other edges in one paragraph each
+If a problem affects only people behind the proxy, connect to the Gateway without the proxy and compare. Then check these points:
 
-**A passthrough network load balancer** in front of the gateway needs nothing from this page. Client addresses, TLS, streams, and websockets all arrive intact. This is the recommended shape for a corporate edge.
-
-**A terminating layer 7 edge** such as an ALB, F5, or HAProxy in HTTP mode gets measured against the six rules at the top: websockets on, buffering off, idle timeouts up, no body rewriting, no challenges, and the client address delivered by forwarded headers with the hop count set accordingly. The decryption fact from the Cloudflare warning applies here too. Whoever terminates TLS reads everything, though trusting your own appliance is a different decision than trusting a third party.
-
-**A CDN other than Cloudflare** follows the Cloudflare section in spirit, warning included: the proxy reads your traffic, never proxy the TURN hostname, cache nothing under `/api`, and inject nothing.
-
-Uniffy assumes the pipe between the browser and the gateway is dumb. When something breaks only for users behind the edge, take the edge out of the path first and let the difference tell you which feature to go look at.
+- **Agent answers appear all at once.** The proxy buffers responses.
+- **Live editing disconnects or shows Saving unavailable.** The proxy blocks WebSockets or closes idle connections. See [Close codes](/docs/deployment/valkey/#close-codes).
+- **The app loads without styles or does not start.** The proxy changes HTML.
+- **The mobile app cannot connect.** The proxy sends browser challenges on `/api`.
+- **Calls do not connect.** The calls hostname is proxied.

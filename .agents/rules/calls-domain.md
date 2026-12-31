@@ -29,11 +29,17 @@ display it. SetCallMode rejects changes, while speaker grants remain mutable wit
 
 Signaling rides a WebSocket to LiveKit (`ws_url`: an edge path the client resolves against
 `window.location`, or an absolute `ws(s)://` override for split-origin). Media and TURN go over UDP.
-In direct-media deployments (VM/compose, embedded TURN) they are negotiated by LiveKit and the
-join-shaped responses carry no ICE config. In relayed deployments (k8s/STUNner, `TURN_SERVER_URLS`
-set) join-shaped responses also carry `ice_servers` (per-user ephemeral TURN credentials, TURN REST
-spec: `username = "{expiry}:{user_id}"`, `credential = base64(HMAC-SHA1(shared_secret, username))`,
-minted in `domains/calls/turn.py`) plus `ice_transport_policy = RELAY`. Credentials cannot rotate
+In direct-media deployments (compose) they are negotiated by LiveKit and the join-shaped responses
+carry no ICE config. In relayed deployments join-shaped responses also carry `ice_servers` (per-user
+ephemeral credentials minted in `domains/calls/turn.py`) plus `ice_transport_policy = RELAY`. There
+are two relays, and only one may be set. `LIVEKIT_TURN_URLS` names the TURN server inside LiveKit,
+which is the default of the Helm chart. LiveKit itself can give clients only its IP address for UDP,
+so the backend sends the DNS name. Its login format is LiveKit's own and no public API
+(`base62("{api_key}|{id}|{expiry}")`, `base62(sha256("{api_secret}|{id}|{expiry}"))`), so test a real
+call when LiveKit is upgraded. `TURN_SERVER_URLS` names an external TURN server (TURN REST spec:
+`username = "{expiry}:{user_id}"`, `credential = base64(HMAC-SHA1(shared_secret, username))`).
+Test media changes in Chromium, not only with the LiveKit CLI: browsers drop candidates below port
+1024 on private addresses and all media from an address they know as a STUN server. Credentials cannot rotate
 mid-connection, so the TTL (default 8h) must outlive the longest call; every reconnect issues a
 fresh JoinCall and therefore fresh credentials - `RefreshCallToken` stays token-only. Join-shaped
 RPCs return `ws_url` + a single-room-scoped `livekit_token` (short-lived user token; admin actions

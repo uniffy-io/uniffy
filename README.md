@@ -198,8 +198,10 @@ uniffy/
 - **Note on Valkey:** While Redis should in theory work as a drop-in replacement for Valkey, this has not been tested and is not recommended by us. We only support and test against Valkey.
 
 - **Note on Calls:** LiveKit is the SFU for audio/video/screen. It reuses the existing Valkey on a separate database (DB 1; the app uses DB 0) for its room registry. All app traffic and call signaling enter through the same reverse proxy on a single TLS endpoint; the proxy routes `/livekit/*` to the LiveKit signaling port (7880). The backend calls LiveKit's admin REST API server-to-server, and LiveKit posts signed webhooks back to the backend at `/internal/webhooks/livekit`. WebRTC media cannot ride HTTP and takes one of two paths depending on the deployment:
-  - **Direct media** (default): clients send media straight to LiveKit on UDP 7882. LiveKit's embedded TURN (UDP 3478) handles NAT traversal, so there is no separate coturn service. Join responses carry no ICE configuration.
-  - **Relayed media** (Kubernetes / STUNner; `TURN_SERVER_URLS` set): all media relays through a STUNner TURN gateway into LiveKit inside the cluster. The backend mints per-user ephemeral TURN credentials (TURN REST spec: HMAC of `TURN_SHARED_SECRET`, default TTL 8 hours), and join responses carry the `ice_servers` list plus a relay-only ICE policy.
+  - **Direct media** (default, and the development stack): clients send media straight to the IP address of LiveKit on UDP 7882. Join responses carry no ICE configuration.
+  - **Relayed media** (`LIVEKIT_TURN_URLS` set, as the Helm chart does): clients reach the TURN server inside LiveKit by DNS name on UDP 443, so LiveKit needs no fixed IP address and can run on several pods. Networks that block UDP can use TLS on 443/tcp. The backend mints per-user logins that LiveKit accepts (default TTL 8 hours), and join responses carry the `ice_servers` list plus a relay-only ICE policy.
+  - `TURN_SERVER_URLS` does the same with a TURN server of your own, such as coturn (TURN REST spec: HMAC of `TURN_SHARED_SECRET`).
+  - [Configure calls](https://uniffy.io/docs/deployment/calls/) describes the port, DNS and the setup for cloud providers, MetalLB and networks that block UDP.
 
 Direct media mode (default):
 
@@ -211,12 +213,12 @@ Direct media mode (default):
                |                  |              |
                +---------+--------+-------+------+
                          |                |
-     HTTP/2 + WebSocket (443/tcp)         |  7882/udp  WebRTC media (direct)
-                         |                |  3478/udp  embedded TURN (NAT fallback)
+     HTTP/2 + WebSocket (443/tcp)         |  443/udp  WebRTC media
+                         |                |  7882/udp in development
                          v                |
                +--------------------+     |
                | Reverse Proxy      |     |
-               | (Caddy / Envoy)    |     |
+               | or Gateway         |     |
                +--+--------------+--+     |
                   |              |        |
                   | h2c          | /livekit/* (signaling ws -> :7880)
@@ -244,12 +246,12 @@ Direct media mode (default):
                               +-----------+
 ```
 
-Relayed media mode (Kubernetes / STUNner) changes the live call path:
+Relayed media with a TURN server of your own changes the live call path:
 
 ```text
 Clients -> Reverse Proxy -> Backend  RPCs, streams, and files on TCP 443
                          -> LiveKit  Call signaling on the same TLS endpoint
-Clients -> STUNner -> LiveKit         Calls through TURN on UDP/TCP 3478
+Clients -> TURN server -> LiveKit     Calls through your TURN server
                                      Backend issues temporary TURN credentials
 ```
 
@@ -287,4 +289,4 @@ Each release publishes three images. Use versions from the same release, or thei
 
 FFmpeg belongs to the media image. PDF and Office parsers also stay in the backend image because agents can read documents directly. LiveKit carries live calls separately from these background jobs.
 
-Media scratch needs no persistent volume. Kubernetes can use a disk backed `emptyDir`; Compose uses a disk volume. With default limits, one encode can need 8 GiB for source and output, plus space for concurrent thumbnail work. Set CPU, memory, and ephemeral storage budgets in the Deployment. See [media storage and limits](https://uniffy.io/docs/deployment/configure/#media-scratch-on-kubernetes) before sizing nodes.
+Media scratch needs no persistent volume. Kubernetes can use a disk backed `emptyDir`; Compose uses a disk volume. With default limits, one encode can need 8 GiB for source and output, plus space for concurrent thumbnail work. Set CPU, memory, and ephemeral storage budgets in the Deployment. See [media storage and limits](https://uniffy.io/docs/deployment/video-processing/) before sizing nodes.
