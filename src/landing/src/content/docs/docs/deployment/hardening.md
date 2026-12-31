@@ -1,22 +1,18 @@
 ---
-title: Restrict platform API and metrics access
-description: Keep Uniffy's platform operator API and metrics private. Configure network restrictions, verify blocked routes, and account for proxy client addresses.
+title: Restrict the operator API
+description: Limit access to the platform operator API and the metrics of self hosted Uniffy to your private network. Covers Envoy Gateway, other Gateways, and verification.
 sidebar:
-  label: Harden the Edge
-  order: 9
+  label: Operator API
+  order: 15
 ---
 
-This page is for someone running Uniffy themselves who wants the operator surface unreachable from the internet. One value in your chart configuration gets you there.
+The platform pages use an API that manages all organizations and accounts of the deployment. All its requests start with `/api/superadmin.v1.`. By default this path is reachable from the internet and protected by sign in and two factor authentication.
 
-## What you are blocking
+We recommend that you allow access only from your private network or VPN. The admin pages of organizations and the approval of support sessions use other paths and continue to work.
 
-Every platform operator RPC lives under one path prefix: `/api/superadmin.v1.`. Cross tenant organization and user administration, operator support session requests, the platform audit feed, system mail, system encryption, system configuration, and operator two factor resets all sit behind it. Nothing tenant facing does.
+## Envoy Gateway
 
-Block `/api/superadmin.v1.` from public sources and the operator API is gone from the internet, while every org admin surface keeps working. The single highest value RPC behind the rule is `SetSystemAdmin`, which grants platform operator rights to a user account.
-
-Tenant consent for support sessions is deliberately outside the prefix, on `/api/support.v1.SupportConsentService`. Org admins approve, reject, and revoke operator access from their admin pages, so that path must stay publicly reachable. Blocking the superadmin prefix does not touch it.
-
-## The one value
+This includes the VM install. Set the allowed networks in the values file:
 
 ```yaml
 operatorApi:
@@ -24,68 +20,48 @@ operatorApi:
     - 10.0.0.0/8        # your private range or VPN subnet
 ```
 
-On a cluster, add it to your values and run the same `helm upgrade` you installed with. On the VM, add it to `/etc/uniffy/values.yaml` and run `sudo uniffy-k3s upgrade`, which reapplies your values even when you are already on the newest release.
+Apply the change with `helm upgrade`, or with `sudo uniffy-k3s upgrade` on a virtual machine.
 
-Unset, the operator API is reachable from anywhere, which is the correct default for a first install where the operator has not built a VPN yet. Set it the same week you go live.
+The chart creates a `SecurityPolicy` for the operator path. Requests from other addresses receive the status 403 and do not reach the backend.
 
-## What it renders
+## Other Gateways
 
-The chart's HTTPRoute carries a named rule for the operator prefix. When `allowedCIDRs` is set, the chart attaches an Envoy Gateway SecurityPolicy to exactly that rule:
+`operatorApi.allowedCIDRs` works only with Envoy Gateway. With another Gateway, leave it empty and create a rule with the functions of that Gateway. The rule must refuse all requests whose path starts with `/api/superadmin.v1.`, except from your private network.
 
-```yaml
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: SecurityPolicy
-metadata:
-  name: uniffy-operator-api
-  namespace: uniffy
-spec:
-  targetRefs:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      name: uniffy
-      sectionName: operator-api
-  authorization:
-    defaultAction: Deny
-    rules:
-      - action: Allow
-        principal:
-          clientCIDRs:
-            - 10.0.0.0/8
+A `PathPrefix` match of the Gateway API does not work here, because it compares complete path segments. Use a regular expression:
+
+```text
+/api/superadmin\.v1\..*
 ```
 
-Requests to the operator prefix from outside the list get a 403 at the gateway and never reach the backend. Requests from inside the list flow through the normal path. Every other route is untouched.
+## Verify the restriction
 
-## Verify it
-
-From a machine outside the allowed range:
+Run this command from an address outside the allowed networks:
 
 ```bash
-curl -i -X POST https://uniffy.example.com/api/superadmin.v1.SystemAdminService/ListOrganizations
-# expect: HTTP/2 403
+curl -i -X POST https://uniffy.example.com/api/superadmin.v1.SystemOrganizationsService/ListOrganizations
 ```
 
-From inside the range, the same request returns an authentication error from the backend instead of a 403 from the gateway. Run both checks. The outside request should die at the edge. The inside request should reach the app and still need operator credentials.
+The response must have the status 403.
 
-## The client IP is only as real as your topology
+Run it again from an allowed address. The status must now differ from 403, because the request reaches the backend, which reports that you are not signed in.
 
-The allow decision runs against the client address the gateway sees. When the gateway's LoadBalancer faces clients directly, that is the real peer address and the rule means what it says.
+## Client addresses
 
-Put anything in front and you owe it a thought. A passthrough load balancer that preserves source addresses changes nothing. An edge that terminates TCP replaces every client with its own address, and the allowlist collapses into all or nothing. Enable proxy protocol on both the edge and the gateway so the original address survives the hop.
+The rule compares the address that the Gateway sees.
 
-If your edge speaks HTTP and forwards with `X-Forwarded-For` headers instead, you must tell the gateway how many hops to trust before the rule can use that header. Get this wrong in the permissive direction and the rule allows everyone; get it wrong in the strict direction and it blocks your own VPN. Test from both sides after any edge change.
+- If clients connect directly to the Gateway, no further configuration is needed.
+- If a load balancer in front of it replaces the client address, turn on the PROXY protocol on both.
+- If a proxy sends `X-Forwarded-For`, configure how many proxies the Gateway trusts. If this number is too high, clients can forge their address. If it is too low, the rule blocks your own network.
 
-Inside the app, `TRUSTED_PROXY_HOPS` controls which forwarded address Uniffy records in the audit log and uses for per IP rate limits. It is a hop count, not a trust list, and it does not participate in the gateway rule at all. The row in [Configure Uniffy](/docs/deployment/configure/) has the full behavior. For the Cloudflare and corporate edge specifics, see [Behind an Edge](/docs/deployment/edges/).
+Repeat the verification after each change of the network. See [Reverse proxies](/docs/deployment/edges/#client-addresses) for Cloudflare.
 
-## Blocking the platform pages is cosmetic
+`TRUSTED_PROXY_HOPS` does not affect this rule. It applies only to the audit log and the rate limits of the app.
 
-The `/platform` routes in the browser app are client side. An edge block on them stops cold deep links and nothing else, because the JavaScript bundle routes without asking the server. The API rule above is the security boundary. Add a `/platform` block if you like tidy 403s.
+## Platform pages
 
-## Keep metrics private too
+Blocking the path `/platform` does not protect the platform pages, because the browser app loads them without a separate request. Only the rule for the API restricts access.
 
-The backend serves an unauthenticated Prometheus endpoint at `/metrics`. The chart never routes it through the gateway; scraping happens inside the cluster through the shipped ServiceMonitors. Keep it that way. If you add custom routes, `/metrics` does not belong on the public listener.
+## Metrics
 
-## See also
-
-- [Admins and Operators](/docs/deployment/admins-and-operators/)
-- [Configure Uniffy](/docs/deployment/configure/)
-- [System Architecture](/docs/deployment/system-architecture/)
+The backend serves metrics on `/metrics` without authentication. The chart does not create a public route for this path. If you write your own routes, do not include it.

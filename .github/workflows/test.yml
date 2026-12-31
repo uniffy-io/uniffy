@@ -432,16 +432,17 @@ jobs:
           --health-cmd "valkey-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
       rustfs:
-        image: rustfs/rustfs:1.0.0-beta.11
+        image: rustfs/rustfs:1.1.0
         env:
           RUSTFS_ROOT_USER: rustfsadmin
           RUSTFS_ROOT_PASSWORD: rustfsadmin
+          RUSTFS_CHECK_UPDATES: "false"
         ports: ["9000:9000"]
         options: >-
           --health-cmd "curl -f http://localhost:9000/health"
           --health-interval 5s --health-timeout 5s --health-retries 12
       meilisearch:
-        image: getmeili/meilisearch:v1.54
+        image: getmeili/meilisearch:v1.60.2
         env:
           MEILI_ENV: development
           MEILI_NO_ANALYTICS: "true"

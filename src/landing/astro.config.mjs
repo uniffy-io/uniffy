@@ -44,11 +44,55 @@ export default defineConfig({
         },
         {
           label: "Administration Guide",
-          items: [{ autogenerate: { directory: "docs/administration" } }],
+          items: [
+            "docs/administration",
+            { label: "Access", items: [{ autogenerate: { directory: "docs/administration/access" } }] },
+            { label: "Security", items: [{ autogenerate: { directory: "docs/administration/security" } }] },
+            { label: "Workspace", items: [{ autogenerate: { directory: "docs/administration/workspace" } }] },
+          ],
         },
         {
           label: "Deployment Guide",
-          items: [{ autogenerate: { directory: "docs/deployment" } }],
+          items: [
+            "docs/deployment",
+            {
+              label: "Installation",
+              items: [
+                "docs/deployment/install-k3s",
+                "docs/deployment/install-kubernetes",
+                "docs/deployment/calls",
+                "docs/deployment/edges",
+              ],
+            },
+            {
+              label: "Configuration",
+              items: [
+                "docs/deployment/configure",
+                "docs/deployment/postgresql",
+                "docs/deployment/valkey",
+                "docs/deployment/video-processing",
+                "docs/deployment/calendar-sync",
+              ],
+            },
+            {
+              label: "Operations",
+              items: [
+                "docs/deployment/upgrades",
+                "docs/deployment/backups",
+                "docs/deployment/admins-and-operators",
+                "docs/deployment/account-deletion",
+                "docs/deployment/recovery",
+              ],
+            },
+            {
+              label: "Security",
+              items: ["docs/deployment/hardening", "docs/deployment/verify"],
+            },
+            {
+              label: "Reference",
+              items: ["docs/deployment/system-architecture", "docs/deployment/licensing"],
+            },
+          ],
         },
         {
           label: "Legal",

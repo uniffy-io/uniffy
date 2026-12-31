@@ -1,0 +1,148 @@
+---
+import DocsSearchButton from "@/components/docs/DocsSearchButton.astro";
+
+type Entry = (typeof Astro.locals.starlightRoute.sidebar)[number];
+type Link = Extract<Entry, { type: "link" }>;
+
+const linksOf = (entry: Entry): Link[] => (entry.type === "link" ? [entry] : entry.entries.flatMap(linksOf));
+
+const guides = Astro.locals.starlightRoute.sidebar.map((entry) => {
+  const links = linksOf(entry);
+  const entries = entry.type === "link" ? [entry] : entry.entries;
+  return {
+    label: entry.label,
+    isOpen: links.some((link) => link.isCurrent),
+    links: entries.filter((child): child is Link => child.type === "link"),
+    groups: entries.filter((child) => child.type === "group").map((child) => ({ label: child.label, links: linksOf(child) })),
+  };
+});
+const hasOpenGuide = guides.some((guide) => guide.isOpen);
+---
+
+<div class="docs-menu__search">
+  <DocsSearchButton />
+</div>
+
+<nav aria-label="Documentation">
+  {
+    guides.map((guide, index) => (
+      <details class="docs-menu__guide" open={guide.isOpen || (!hasOpenGuide && index === 0)} style={`--i: ${index}`}>
+        <summary>
+          {guide.label}
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"></path></svg>
+        </summary>
+        <div class="docs-menu__pages">
+          {[{ label: undefined, links: guide.links }, ...guide.groups].map((group) => (
+            <>
+              {group.label && <p>{group.label}</p>}
+              <ul>
+                {group.links.map((link) => (
+                  <li>
+                    <a href={link.href} aria-current={link.isCurrent ? "page" : undefined}>{link.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ))}
+        </div>
+      </details>
+    ))
+  }
+</nav>
+
+<style>
+  .docs-menu__search {
+    --docs-search-bg: rgba(21, 27, 35, 0.72);
+    --docs-search-border: var(--color-night-hairline);
+    --docs-search-border-hover: var(--color-night-hairline-strong);
+    --docs-search-text: var(--color-night-muted);
+    --docs-search-text-hover: var(--color-night-text);
+    --docs-search-height: 3rem;
+    --docs-search-radius: 0.875rem;
+    --docs-search-font: 500 0.9375rem var(--font-sans);
+
+    margin-bottom: 0.75rem;
+  }
+
+  .docs-menu__guide {
+    overflow: hidden;
+    border: 1px solid var(--color-night-hairline);
+    border-radius: 1.125rem;
+    background: rgba(21, 27, 35, 0.72);
+  }
+  .docs-menu__guide + .docs-menu__guide {
+    margin-top: 0.625rem;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 3.5rem;
+    padding: 0 1rem;
+    color: var(--color-night-text);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:active {
+    background: rgba(155, 138, 255, 0.12);
+  }
+  summary svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: var(--color-night-muted);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5;
+    transition: transform 200ms ease;
+  }
+  details[open] > summary svg {
+    transform: rotate(180deg);
+  }
+
+  .docs-menu__pages {
+    padding: 0 0.5rem 0.5rem;
+  }
+  .docs-menu__pages p {
+    margin: 0;
+    padding: 0.875rem 0.75rem 0.25rem;
+    color: var(--color-night-faint);
+    font: 700 0.6875rem var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .docs-menu__pages a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.625rem;
+    color: #b6bec8;
+    font-size: 0.9688rem;
+    line-height: 1.35;
+  }
+  .docs-menu__pages a:active {
+    background: rgba(155, 138, 255, 0.12);
+    color: var(--color-night-text);
+  }
+  .docs-menu__pages a[aria-current="page"] {
+    background: rgba(105, 74, 255, 0.24);
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  @media (hover: hover) {
+    .docs-menu__pages a:not([aria-current]):hover {
+      background: rgba(155, 138, 255, 0.08);
+      color: var(--color-night-text);
+    }
+  }
+</style>

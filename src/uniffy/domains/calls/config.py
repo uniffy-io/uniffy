@@ -64,21 +64,33 @@ def _validate_api_secret(api_secret: str) -> None:
 
 @dataclass(frozen=True)
 class TurnConfig:
-    """External TURN settings are optional for direct-media deployments."""
+    """The relay clients must use. Direct-media deployments have none."""
 
     server_urls: tuple[str, ...]
     shared_secret: str
     credential_ttl_seconds: int
+    # Set when LiveKit itself is the relay. Its logins name the API key they are signed with.
+    livekit_api_key: str | None = None
 
     @classmethod
     def from_env(cls) -> TurnConfig | None:
-        raw_urls = os.getenv("TURN_SERVER_URLS", "")
-        urls = tuple(url.strip() for url in raw_urls.split(",") if url.strip())
-        if not urls:
+        urls = _turn_urls("TURN_SERVER_URLS")
+        livekit_urls = _turn_urls("LIVEKIT_TURN_URLS")
+        if urls and livekit_urls:
+            raise LiveKitConfigError("Set TURN_SERVER_URLS or LIVEKIT_TURN_URLS, not both")
+        livekit_api_key = None
+        if livekit_urls:
+            livekit = LiveKitConfig.from_env()
+            urls, shared_secret = livekit_urls, livekit.api_secret
+            livekit_api_key = livekit.api_key
+        elif urls:
+            shared_secret = os.getenv("TURN_SHARED_SECRET", "")
+            if not shared_secret:
+                raise LiveKitConfigError(
+                    "TURN_SHARED_SECRET is required when TURN_SERVER_URLS is set"
+                )
+        else:
             return None
-        shared_secret = os.getenv("TURN_SHARED_SECRET", "")
-        if not shared_secret:
-            raise LiveKitConfigError("TURN_SHARED_SECRET is required when TURN_SERVER_URLS is set")
         try:
             ttl = int(os.getenv("TURN_CREDENTIAL_TTL_SECONDS", "28800"))
         except ValueError as exc:
@@ -91,7 +103,12 @@ class TurnConfig:
             server_urls=urls,
             shared_secret=shared_secret,
             credential_ttl_seconds=ttl,
+            livekit_api_key=livekit_api_key,
         )
+
+
+def _turn_urls(name: str) -> tuple[str, ...]:
+    return tuple(url.strip() for url in os.getenv(name, "").split(",") if url.strip())
 
 
 _config: LiveKitConfig | None = None

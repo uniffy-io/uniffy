@@ -1,67 +1,54 @@
 ---
-title: Install Uniffy on a VM with k3s
-description: Install Uniffy on an Ubuntu VM using the k3s installer. Covers server sizing, DNS, certificates, calls, storage, and checks after installation.
+title: Install Uniffy on a virtual machine
+description: Install Uniffy on an Ubuntu server with the k3s installer. Covers requirements, server size, certificates, settings, and checks after installation.
 sidebar:
-  label: Install on a VM
+  label: Virtual Machine
   order: 1
 ---
 
-One virtual machine, one command, a running Uniffy. This page is for a team that wants the product without taking on a Kubernetes project. The installer makes every infrastructure choice for you. If you want to make those choices yourself, you want [Install on Kubernetes](/docs/deployment/install-kubernetes/) instead.
+The installer sets up a complete Uniffy deployment on one Ubuntu server. It installs k3s, a Gateway, PostgreSQL, Meilisearch, object storage, Valkey, LiveKit and Uniffy.
 
-## What you need
+To use a cluster you already operate, see [Kubernetes](/docs/deployment/install-kubernetes/).
 
-- A fresh VM running Ubuntu 22.04 or newer. Start with 4 vCPU, 8 GB RAM and 60 GB of SSD storage. Use the [machine sizing guide](#choose-a-machine) below before buying capacity for your team.
-- A DNS A record pointing your hostname at the VM, for example `uniffy.example.com`.
-- Inbound ports open: 80 and 443 over TCP, 3478 over UDP and TCP.
-- Optional: SMTP credentials. Without them Uniffy runs, but invitation mail and password resets stay off until you add a mail server in the admin pages.
-- Optional: a TLS certificate you own. Without one the installer gets a free certificate from Let's Encrypt.
+## Requirements
 
-Port 3478 carries calls media. Everything else works without it, and calls quietly do not, which is why the installer probes it and tells you.
+- A new server with Ubuntu 22.04 or later.
+- At least 4 vCPU, 8 GB of RAM and 60 GB of SSD storage. See [Server size](#server-size).
+- A DNS A record that points your hostname at the server, for example `uniffy.example.com`.
+- These ports open to your users:
+  - 80/tcp for certificate requests and the redirect to HTTPS.
+  - 443/tcp for the app.
+  - 443/udp for calls.
 
-## Choose a machine
+Many firewalls have separate rules for TCP and UDP. Check that 443 is open for both.
 
-Size your VM for the work your team does during busy hours. Notes, tasks and messages need less capacity than overlapping video conversions, large imports and calls. Use team size to choose a starting point, then adjust for your workload.
+Two more things are optional. An SMTP account lets Uniffy send invitations and password resets. A TLS certificate of your own replaces the free one from Let's Encrypt.
 
-These are starting budgets for total team size. We have not load tested these user counts. They assume daily notes, tasks, chat and documents, occasional video uploads, small calls and an external AI provider. They do not promise that every member can run heavy work at once.
+## Install
 
-| Team size | vCPU | RAM |
-|---|---|---|
-| 1 to 20 people | 4 | 8 GB |
-| 21 to 100 people | 8 | 16 GB |
-| 101 to 200 people | 8 to 16 | 16 to 32 GB |
+1. Download the installer:
 
-Use the lower end of each budget for lighter workloads. Allow more CPU and RAM when uploads, indexing and calls overlap often, even with a small team. Measure your busiest hours before relying on a size.
+   ```bash
+   curl -fsSLO https://github.com/uniffy-io/uniffy/releases/latest/download/uniffy-k3s.sh
+   ```
 
-These budgets cover the whole host: Uniffy, its workers, data stores, calls service, k3s and the operating system. Use SSD storage. [K3s also recommends SSDs](https://docs.k3s.io/installation/requirements#disks) because database performance matters. A local AI model needs its own CPU, RAM or GPU budget.
+2. Run it with your hostname and an email address for Let's Encrypt:
 
-### Leave room for video and calls
+   ```bash
+   sudo bash uniffy-k3s.sh install \
+     --hostname uniffy.example.com \
+     --acme-email admin@example.com
+   ```
 
-Start with one media worker. The [media configuration example](/docs/deployment/configure/#media-scratch-on-kubernetes) allows four jobs and two video conversions at once per worker. Video conversions share those four job slots with document processing and thumbnails. Long recordings can queue without needing a larger machine for every team member.
+3. Back up the master key with the command that the installer prints. Store the copy outside the server. Stored secrets cannot be decrypted without this key.
 
-Keep CPU and memory available for the rest of the stack while conversions run. Add a second media worker when conversion wait times become a problem and the host has spare capacity. Each worker needs its own CPU, memory and scratch budget. Adding a replica on a saturated host does not add capacity.
+4. Open the printed address, sign in with the printed admin account and change its password.
 
-Size calls separately if large meetings are routine. Simultaneous cameras, screen shares and subscribers drive CPU and network demand. [LiveKit's benchmarking guide](https://docs.livekit.io/transport/self-hosting/benchmark/) explains those factors. Team size alone cannot tell you whether the VM's network connection is enough.
+You can run the installer again at any time. It skips the steps that are already complete.
 
-### Size disk for your files
+### Use your own certificate
 
-The 60 GB starting disk is for a small installation. Grow it with stored files and retained versions. Allow space for playback copies, PostgreSQL, search indexes, container images and logs too.
-
-Within your disk budget, keep 16 GiB free per media worker for temporary work, separate from stored files. That space can live on the same SSD. Originals stay in object storage while conversions write their outputs to scratch. Scratch disappears when the pod is replaced; your stored files must persist. Keep backups off the VM.
-
-### Know when to grow
-
-Watch response times, CPU saturation, memory pressure, disk space, disk latency and how long jobs wait. Resize when those signals show pressure. A large file collection can need more RAM and disk even with a small team. These sizes are planning guidance; the installer does not select a profile from your member count.
-
-## The command
-
-```bash
-curl -fsSLO https://github.com/uniffy-io/uniffy/releases/latest/download/uniffy-k3s.sh
-sudo bash uniffy-k3s.sh install \
-  --hostname uniffy.example.com \
-  --acme-email admin@example.com
-```
-
-With an owned certificate, replace the ACME flag:
+Replace `--acme-email` with the certificate and its key:
 
 ```bash
 sudo bash uniffy-k3s.sh install \
@@ -69,50 +56,100 @@ sudo bash uniffy-k3s.sh install \
   --tls-cert ./fullchain.pem --tls-key ./private.key
 ```
 
-The certificate file must be the full chain, the leaf and the intermediates concatenated. A leaf only file works in one browser and fails on phones and corporate networks, and that failure looks like a Uniffy bug when it is a certificate file bug.
+The certificate file must contain the full chain, which is the server certificate followed by the intermediate certificates. Without the intermediates, phones and some browsers refuse the connection.
 
-## What the installer does
+### What the installer does
 
-1. Checks the machine: CPU, memory, disk, DNS resolution of your hostname, and that ports 80, 443, and 3478 are free. It refuses early rather than failing late.
-2. Installs k3s with its bundled ingress disabled. Envoy Gateway takes that place.
-3. Installs the pinned platform components: Envoy Gateway, the STUNner operator, and CloudNativePG. cert-manager is installed only in ACME mode.
-4. Generates every secret Uniffy needs and stores them in the cluster. Nothing is written to disk in plain text except the backup it tells you to make.
-5. Installs the Uniffy chart from the release pinset: Postgres, Valkey, Meilisearch, object storage, LiveKit, the backend, the workers, and the frontend, one replica each.
-6. Waits for everything to become healthy, probes TURN on port 3478, and prints the result.
+1. Checks CPU, memory, disk, the DNS record, and that ports 80 and 443 are free.
+2. Installs k3s without its bundled ingress controller.
+3. Installs Envoy Gateway and CloudNativePG, and cert-manager if you use Let's Encrypt.
+4. Generates all secrets and stores them in the cluster.
+5. Installs the data stores and Uniffy from the release pinset, with one replica of each part.
+6. Waits until everything is healthy and prints the address and the admin account.
 
-The final output is your URL, your admin login, and a warning to back up the master key. The `APP_MASTER_KEY` encrypts every secret your organization stores in Uniffy. Lose the key and that data is gone. The installer prints the exact backup command; run it and put the copy somewhere that is not this VM.
+## Verify the installation
 
-The command is safe to rerun. Every step detects work already done and skips it, so you fix a failed run by fixing the cause and running the same command again. A failure at the certificate step is almost always DNS that has not propagated yet, so wait and rerun.
+1. Sign in from another computer.
+2. Upload a file and open it.
+3. Start a call with a person on another network, such as a phone on mobile data.
 
-## After the install
+If the app works but calls do not connect, port 443/udp is usually closed. [Calls](/docs/deployment/calls/#troubleshooting) lists other causes.
 
-Sign in with the printed admin credentials and change the password. Then work through the admin pages: mail server, organization defaults, and your first members. The [Administration Guide](/docs/administration/) covers each page.
+## Settings
 
-Two operational habits from day one:
-
-- The master key backup from the install output, stored off the machine.
-- Continuous Postgres backups to an S3 bucket that is not on this VM. Four lines in `/etc/uniffy/values.yaml` turn them on; [Backups and Restore](/docs/deployment/backups/) has them. The local dumps the upgrade command takes are for walking back a bad upgrade, not for surviving a dead machine.
-
-## Renewing an owned certificate
-
-Public certificate authorities cap validity at about 13 months, so a purchased certificate is a yearly ritual. Ten year certificates exist only from a private CA. Either way, renewal is one command with the new files:
-
-```bash
-sudo bash uniffy-k3s.sh tls-update --tls-cert ./new-fullchain.pem --tls-key ./private.key
-```
-
-The installer and the upgrade command both warn when the current certificate expires within 30 days. ACME mode renews itself and none of this applies.
-
-## Calls and the firewall
-
-Media between call participants relays through the STUNner gateway on port 3478, on the same hostname and IP as the app. If the app works but calls connect with no audio or video, the answer is almost always 3478 over UDP blocked somewhere between the participant and the VM. The install output includes the probe command so you can check from any network.
-
-## Upgrading
+The settings of the deployment are in `/etc/uniffy/values.yaml`. Apply a change with:
 
 ```bash
 sudo uniffy-k3s upgrade
 ```
 
-One command, a Postgres dump first, about a minute of downtime while the backend restarts. The full story, including what rollback really means, is on the [Upgrades](/docs/deployment/upgrades/) page.
+This command also installs the newest release. If the newest release is already installed, it only applies your settings.
 
-A single VM keeps operations small, but a host failure takes the whole service down. Move to the [cluster path](/docs/deployment/install-kubernetes/) when you need services on separate machines or availability through a host failure. Plan redundant data stores and backups too.
+Mail, organization defaults and members are managed in the admin pages. See the [Administration Guide](/docs/administration/).
+
+### Calls
+
+Calls are on by default and use port 443/udp of the server. Two installer options cover special networks:
+
+- `--turn-hostname turn.example.com` lets people join from networks that block UDP. It needs a DNS record and opens no additional port.
+- `--calls-hostname calls.example.com` gives calls their own hostname. It is required when the app is behind the Cloudflare proxy.
+
+If the server is behind an office router, see [Servers behind a router](/docs/deployment/calls/#servers-behind-a-router).
+
+## Server size
+
+Use the size of your team as a starting point. These values are estimates and have not been load tested. They assume notes, tasks, chat, documents, occasional video uploads, small calls and an external AI provider.
+
+| Team size | vCPU | RAM |
+|---|---|---|
+| 1 to 20 people | 4 | 8 GB |
+| 21 to 100 people | 8 | 16 GB |
+| 101 to 200 people | 8 to 16 | 16 to 32 GB |
+
+The values cover the whole server, including the data stores, k3s and the operating system. Add CPU and memory if video conversions, large imports and calls often happen at the same time. An AI model on the same server needs its own resources.
+
+**Video.** One media worker is enough to start. Videos that it cannot convert immediately wait in a queue. Add a second media worker only if conversions wait too long and the server has spare CPU. See [Video processing](/docs/deployment/video-processing/).
+
+**Calls.** Large meetings with many cameras need CPU and network bandwidth. The [LiveKit benchmarks](https://docs.livekit.io/transport/self-hosting/benchmark/) show typical values.
+
+**Disk.** Plan space for uploaded files, older file versions, playback copies of videos, the database, search indexes, container images and logs. Keep 16 GiB free for each media worker. Use SSD storage, because the database depends on [disk speed](https://docs.k3s.io/installation/requirements#disks).
+
+Increase the size when you see high CPU load, low memory, slow responses or long job queues.
+
+## Backups
+
+Configure continuous database backups to a bucket outside the server before your team starts to work. See [Backups and restore](/docs/deployment/backups/).
+
+The upgrade command keeps local database dumps in `/var/backups/uniffy/`. They are on the same disk as the database and do not replace a backup.
+
+## Renew your own certificate
+
+Run this command with the new files:
+
+```bash
+sudo bash uniffy-k3s.sh tls-update --tls-cert ./new-fullchain.pem --tls-key ./private.key
+```
+
+The installer and the upgrade command print a warning 30 days before the certificate expires. Certificates from Let's Encrypt renew automatically.
+
+## Upgrade
+
+```bash
+sudo uniffy-k3s upgrade
+```
+
+The command creates a database dump first. Expect about one minute of downtime. See [Upgrades](/docs/deployment/upgrades/).
+
+## Troubleshooting
+
+### The installer stops at the certificate
+
+The DNS record usually does not point at the server yet. Wait until it does and run the same command again.
+
+### The installer stops at another step
+
+Fix the reported problem and run the same command again. Completed steps are skipped.
+
+## Limits of a single server
+
+If the server fails, Uniffy is unavailable until you restore it. To run services on several machines, use the [Kubernetes](/docs/deployment/install-kubernetes/) method with redundant data stores.

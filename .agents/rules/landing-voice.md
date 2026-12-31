@@ -157,6 +157,17 @@ The closing paragraph should leave the reader with one of two things: a sharpene
 
 That question outlives the page. A recap does not.
 
+### Neither rule applies to the Deployment Guide
+
+Pages under `docs/deployment/` are technical documentation. The reader has a task to finish or a value to look up.
+
+- Open with what the page covers. Skip the hook and skip the closing line.
+- Headings name the topic or the task: "Requirements", "Turn on calls", "Troubleshooting". No questions and no slogans, in headings or in text.
+- Order the page as requirements, steps, verification, options, troubleshooting. Put one topic on each page and link to the others.
+- Number the steps of a procedure. Give each command its own step and state the expected result.
+- Use a table only for lookups such as variables, ports and error codes. Do not use one to choose between setups.
+- State facts. Sections 3 and 5 on opinions and mini scenarios do not apply here.
+
 ## 11. House spellings
 
 - `cloud` and `self hosted` are lowercase, two words, no hyphen.
