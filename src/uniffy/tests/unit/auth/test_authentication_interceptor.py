@@ -138,7 +138,7 @@ async def test_a_refresh_token_does_not_authenticate_a_private_method(monkeypatc
     """``current_user_id`` pins ``type == "access"``; refresh and
     access tokens share a secret, so only the type claim separates them.
     """
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
     token = create_refresh_token(generate_id())
     with pytest.raises(ConnectError):
         await AuthenticationInterceptor().on_start(
@@ -147,7 +147,7 @@ async def test_a_refresh_token_does_not_authenticate_a_private_method(monkeypatc
 
 
 async def test_private_request_publishes_one_decoded_principal(monkeypatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
     user_id = generate_id()
     organization_id = generate_id()
     session_id = generate_id()
@@ -192,7 +192,7 @@ async def test_private_request_publishes_one_decoded_principal(monkeypatch) -> N
 
 
 async def test_public_wrong_kind_token_still_obeys_revocation(monkeypatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
     token = create_refresh_token(generate_id(), token_version=2)
 
     with (
@@ -210,7 +210,7 @@ async def test_public_wrong_kind_token_still_obeys_revocation(monkeypatch) -> No
 
 
 async def test_revoked_session_never_publishes_a_principal(monkeypatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
     bearer = create_access_token(generate_id(), session_id=generate_id())
 
     with (
@@ -230,7 +230,7 @@ async def test_revoked_session_never_publishes_a_principal(monkeypatch) -> None:
 
 
 async def test_public_enrollment_rpc_accepts_an_access_principal(monkeypatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
     user_id = generate_id()
     bearer = create_access_token(user_id)
     interceptor = AuthenticationInterceptor()

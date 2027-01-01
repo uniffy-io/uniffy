@@ -1,8 +1,8 @@
 """LiveKit connection settings resolved from env."""
 
-import os
 from dataclasses import dataclass
 
+from uniffy.core import env
 from uniffy.core.models.calls import ScreenShareQuality
 
 
@@ -17,7 +17,7 @@ _MIN_SECRET_LENGTH = 32
 
 def default_screen_share_quality() -> ScreenShareQuality:
     """Default quality policy for Uniffy clients in channel and group calls."""
-    raw = os.getenv("CALLS_DEFAULT_SCREEN_SHARE_QUALITY", "BALANCED").strip().upper()
+    raw = env.text("UNIFFY_CALLS_DEFAULT_SCREEN_SHARE_QUALITY", "BALANCED").strip().upper()
     try:
         return ScreenShareQuality[raw]
     except KeyError:
@@ -35,13 +35,14 @@ class LiveKitConfig:
 
     @classmethod
     def from_env(cls) -> LiveKitConfig:
-        host = os.getenv("LIVEKIT_HOST", "").rstrip("/")
-        api_key = os.getenv("LIVEKIT_API_KEY", "")
-        api_secret = os.getenv("LIVEKIT_API_SECRET", "")
-        ws_url = os.getenv("LIVEKIT_WS_URL", "/livekit")
+        host = env.text("UNIFFY_LIVEKIT_URL").rstrip("/")
+        api_key = env.text("UNIFFY_LIVEKIT_API_KEY")
+        api_secret = env.text("UNIFFY_LIVEKIT_API_SECRET")
+        ws_url = env.text("UNIFFY_LIVEKIT_PUBLIC_URL", "/livekit")
         if not host or not api_key or not api_secret:
             raise LiveKitConfigError(
-                "LIVEKIT_HOST, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required"
+                "UNIFFY_LIVEKIT_URL, UNIFFY_LIVEKIT_API_KEY and UNIFFY_LIVEKIT_API_SECRET "
+                "are required"
             )
         _validate_api_secret(api_secret)
         return cls(host=host, api_key=api_key, api_secret=api_secret, ws_url=ws_url)
@@ -50,13 +51,13 @@ class LiveKitConfig:
 def _validate_api_secret(api_secret: str) -> None:
     if api_secret == _PUBLISHED_SECRET:
         raise LiveKitConfigError(
-            "LIVEKIT_API_SECRET matches a published placeholder. "
+            "UNIFFY_LIVEKIT_API_SECRET matches a published placeholder. "
             "Generate one with `openssl rand -hex 32` and set it on "
             "the backend and the LiveKit server together."
         )
     if len(api_secret) < _MIN_SECRET_LENGTH:
         raise LiveKitConfigError(
-            f"LIVEKIT_API_SECRET must be at least {_MIN_SECRET_LENGTH} characters. "
+            f"UNIFFY_LIVEKIT_API_SECRET must be at least {_MIN_SECRET_LENGTH} characters. "
             "Generate one with `openssl rand -hex 32` and set it on the backend and "
             "the LiveKit server together."
         )
@@ -74,41 +75,37 @@ class TurnConfig:
 
     @classmethod
     def from_env(cls) -> TurnConfig | None:
-        urls = _turn_urls("TURN_SERVER_URLS")
-        livekit_urls = _turn_urls("LIVEKIT_TURN_URLS")
+        urls = env.items("UNIFFY_TURN_URLS")
+        livekit_urls = env.items("UNIFFY_LIVEKIT_TURN_URLS")
         if urls and livekit_urls:
-            raise LiveKitConfigError("Set TURN_SERVER_URLS or LIVEKIT_TURN_URLS, not both")
+            raise LiveKitConfigError("Set UNIFFY_TURN_URLS or UNIFFY_LIVEKIT_TURN_URLS, not both")
         livekit_api_key = None
         if livekit_urls:
             livekit = LiveKitConfig.from_env()
             urls, shared_secret = livekit_urls, livekit.api_secret
             livekit_api_key = livekit.api_key
         elif urls:
-            shared_secret = os.getenv("TURN_SHARED_SECRET", "")
+            shared_secret = env.text("UNIFFY_TURN_SHARED_SECRET")
             if not shared_secret:
                 raise LiveKitConfigError(
-                    "TURN_SHARED_SECRET is required when TURN_SERVER_URLS is set"
+                    "UNIFFY_TURN_SHARED_SECRET is required when UNIFFY_TURN_URLS is set"
                 )
         else:
             return None
         try:
-            ttl = int(os.getenv("TURN_CREDENTIAL_TTL_SECONDS", "28800"))
+            ttl = env.integer("UNIFFY_TURN_CREDENTIAL_TTL_SECONDS", 28800)
         except ValueError as exc:
             raise LiveKitConfigError(
-                "TURN_CREDENTIAL_TTL_SECONDS must be an integer number of seconds"
+                "UNIFFY_TURN_CREDENTIAL_TTL_SECONDS must be an integer number of seconds"
             ) from exc
         if ttl <= 0:
-            raise LiveKitConfigError("TURN_CREDENTIAL_TTL_SECONDS must be positive")
+            raise LiveKitConfigError("UNIFFY_TURN_CREDENTIAL_TTL_SECONDS must be positive")
         return cls(
             server_urls=urls,
             shared_secret=shared_secret,
             credential_ttl_seconds=ttl,
             livekit_api_key=livekit_api_key,
         )
-
-
-def _turn_urls(name: str) -> tuple[str, ...]:
-    return tuple(url.strip() for url in os.getenv(name, "").split(",") if url.strip())
 
 
 _config: LiveKitConfig | None = None

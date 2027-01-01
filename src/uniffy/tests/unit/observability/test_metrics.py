@@ -34,7 +34,7 @@ def test_renderer_runs_lazy_collectors(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_metrics_endpoint_renders_prometheus(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CORS_ORIGINS", "http://testserver")
+    monkeypatch.setenv("UNIFFY_CORS_ORIGINS", "http://testserver")
     monkeypatch.delenv("PROMETHEUS_MULTIPROC_DIR", raising=False)
     app = create_app(
         storage=MagicMock(spec=ObjectStorage),

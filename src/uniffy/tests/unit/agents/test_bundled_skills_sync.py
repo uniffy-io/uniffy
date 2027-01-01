@@ -191,30 +191,3 @@ class TestSync:
         changed, added, snapshots = await _sync([revived] + [_row(entry) for entry in entries[1:]])
         assert changed and not added and not snapshots
         assert revived.status == "active"
-
-
-@pytest.mark.parametrize("commit_fails", [False, True])
-async def test_sync_invalidates_only_after_authoritative_commit(commit_fails) -> None:
-    session = MagicMock()
-    session.commit = AsyncMock(side_effect=RuntimeError("commit failed") if commit_fails else None)
-    context = MagicMock()
-    context.__aenter__ = AsyncMock(return_value=session)
-    context.__aexit__ = AsyncMock(return_value=False)
-
-    async def invalidate(tag):
-        session.commit.assert_awaited_once()
-        assert tag == bundled.BUNDLED_SKILLS_TAG
-
-    with (
-        patch.object(bundled, "startup_advisory_lock", return_value=MagicMock()),
-        patch.object(bundled, "open_session", return_value=context),
-        patch.object(bundled, "sync_skill_documents", AsyncMock(return_value=True)),
-        patch.object(bundled, "cache_invalidate_by_tag", AsyncMock(side_effect=invalidate)) as cache,
-    ):
-        if commit_fails:
-            with pytest.raises(RuntimeError, match="commit failed"):
-                await bundled.sync_bundled_skills()
-            cache.assert_not_awaited()
-        else:
-            await bundled.sync_bundled_skills()
-            cache.assert_awaited_once()

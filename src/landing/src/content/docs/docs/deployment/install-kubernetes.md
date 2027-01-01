@@ -38,7 +38,7 @@ The chart creates the database, the bucket, all logins and their rights. You can
 
 Each store is one pod with one volume. There is no second copy and no backup, and the app is not available while a store restarts. Set up [backups](/docs/deployment/backups/#kubernetes) before you keep important data there. For more people, use your own services.
 
-If the chart runs all three stores, continue with [step 2](#2-create-the-secret). The Secret then needs only `APP_MASTER_KEY` and `JWT_SECRET_KEY`, and the passwords of optional features.
+If the chart runs all three stores, continue with [step 2](#2-create-the-secret). The Secret then needs only `UNIFFY_MASTER_KEY` and `UNIFFY_JWT_SECRET_KEY`, and the passwords of optional features.
 
 ### Your own data stores
 
@@ -77,17 +77,17 @@ Keep the storage on a private network. Browsers never connect to it, because all
 Create an API key with limited permissions for the app:
 
 ```bash
-curl -X POST "$MEILISEARCH_URL/keys" \
-  -H "Authorization: Bearer $MEILISEARCH_MASTER_KEY" -H 'Content-Type: application/json' \
+curl -X POST "$UNIFFY_MEILISEARCH_URL/keys" \
+  -H "Authorization: Bearer $UNIFFY_MEILISEARCH_MASTER_KEY" -H 'Content-Type: application/json' \
   -d '{"name": "uniffy", "indexes": ["uniffy"], "expiresAt": null, "actions": ["search",
        "documents.add", "documents.get", "documents.delete", "indexes.get", "settings.get", "tasks.get"]}'
 ```
 
-Copy the value of `key` from the response. You need it as `MEILISEARCH_API_KEY` in the next step. Only the setup Job uses the master key.
+Copy the value of `key` from the response. You need it as `UNIFFY_MEILISEARCH_API_KEY` in the next step. Only the setup Job uses the master key.
 
 #### Data stores with a single login
 
-If a service offers only one login, set `external.credentials: shared` for that store in the values file and use the Secret key without the process name, for example `POSTGRES_PASSWORD`. All processes then have the same access to that store.
+If a service offers only one login, set `external.credentials: shared` for that store in the values file and use the Secret key without the process name, for example `UNIFFY_POSTGRES_PASSWORD`. All processes then have the same access to that store.
 
 ## 2. Create the Secret
 
@@ -96,27 +96,27 @@ Create the namespace and a Secret named `uniffy-secret`. Leave out the keys of d
 ```bash
 kubectl create namespace uniffy
 kubectl -n uniffy create secret generic uniffy-secret \
-  --from-literal=APP_MASTER_KEY="$(openssl rand -base64 32)" \
-  --from-literal=JWT_SECRET_KEY="$(openssl rand -hex 32)" \
-  --from-literal=POSTGRES_MIGRATION_PASSWORD='password of uniffy_owner' \
-  --from-literal=POSTGRES_PASSWORD_API='...' \
-  --from-literal=POSTGRES_PASSWORD_CORE='...' \
-  --from-literal=POSTGRES_PASSWORD_EGRESS='...' \
-  --from-literal=S3_ACCESS_KEY_API='...'     --from-literal=S3_SECRET_KEY_API='...' \
-  --from-literal=S3_ACCESS_KEY_CORE='...'    --from-literal=S3_SECRET_KEY_CORE='...' \
-  --from-literal=S3_ACCESS_KEY_EGRESS='...'  --from-literal=S3_SECRET_KEY_EGRESS='...' \
-  --from-literal=S3_ACCESS_KEY_MEDIA='...'   --from-literal=S3_SECRET_KEY_MEDIA='...' \
-  --from-literal=S3_ACCESS_KEY_MIGRATE='...' --from-literal=S3_SECRET_KEY_MIGRATE='...' \
-  --from-literal=MEILISEARCH_API_KEY='...' \
-  --from-literal=MEILISEARCH_MASTER_KEY='...' \
-  --from-literal=SMTP_PASSWORD='...' \
-  --from-literal=INITIAL_ADMIN_PASSWORD='choose-one'
+  --from-literal=UNIFFY_MASTER_KEY="$(openssl rand -base64 32)" \
+  --from-literal=UNIFFY_JWT_SECRET_KEY="$(openssl rand -hex 32)" \
+  --from-literal=UNIFFY_POSTGRES_MIGRATION_PASSWORD='password of uniffy_owner' \
+  --from-literal=UNIFFY_POSTGRES_PASSWORD_API='...' \
+  --from-literal=UNIFFY_POSTGRES_PASSWORD_CORE='...' \
+  --from-literal=UNIFFY_POSTGRES_PASSWORD_EGRESS='...' \
+  --from-literal=UNIFFY_S3_ACCESS_KEY_API='...'     --from-literal=UNIFFY_S3_SECRET_KEY_API='...' \
+  --from-literal=UNIFFY_S3_ACCESS_KEY_CORE='...'    --from-literal=UNIFFY_S3_SECRET_KEY_CORE='...' \
+  --from-literal=UNIFFY_S3_ACCESS_KEY_EGRESS='...'  --from-literal=UNIFFY_S3_SECRET_KEY_EGRESS='...' \
+  --from-literal=UNIFFY_S3_ACCESS_KEY_MEDIA='...'   --from-literal=UNIFFY_S3_SECRET_KEY_MEDIA='...' \
+  --from-literal=UNIFFY_S3_ACCESS_KEY_MIGRATE='...' --from-literal=UNIFFY_S3_SECRET_KEY_MIGRATE='...' \
+  --from-literal=UNIFFY_MEILISEARCH_API_KEY='...' \
+  --from-literal=UNIFFY_MEILISEARCH_MASTER_KEY='...' \
+  --from-literal=UNIFFY_SMTP_PASSWORD='...' \
+  --from-literal=UNIFFY_INITIAL_ADMIN_PASSWORD='choose-one'
 ```
 
-Leave out `SMTP_PASSWORD` if you do not set `SMTP_USERNAME` in the next step. Leave out `INITIAL_ADMIN_PASSWORD` to create the first account on a setup page instead.
+Leave out `UNIFFY_SMTP_PASSWORD` if you do not set `UNIFFY_SMTP_USERNAME` in the next step. Leave out `UNIFFY_INITIAL_ADMIN_PASSWORD` to create the first account on a setup page instead.
 
 :::caution
-Back up `APP_MASTER_KEY` outside the cluster. Stored secrets cannot be decrypted without it.
+Back up `UNIFFY_MASTER_KEY` outside the cluster. Stored secrets cannot be decrypted without it.
 :::
 
 The chart generates the passwords for everything that it runs itself and keeps them across upgrades. Argo CD renders charts without access to the cluster, so create these Secrets yourself and set `existingSecret` for each component. The [chart README](https://github.com/uniffy-io/charts/tree/main/charts/uniffy#secrets) lists all keys.
@@ -144,13 +144,13 @@ search:
     url: http://meilisearch.data.svc:7700
 
 config:
-  ALLOW_PUBLIC_REGISTRATION: "false"
-  ALLOW_ORG_CREATION: "operators_only"
-  TRUSTED_PROXY_HOPS: "1"
-  SMTP_HOST: "smtp.example.com"
-  SMTP_USERNAME: "uniffy"
-  MAIL_FROM_ADDRESS: "no-reply@example.com"
-  INITIAL_ADMIN_EMAIL: "admin@example.com"
+  UNIFFY_ALLOW_PUBLIC_REGISTRATION: "false"
+  UNIFFY_ALLOW_ORG_CREATION: "operators_only"
+  UNIFFY_TRUSTED_PROXY_HOPS: "1"
+  UNIFFY_SMTP_HOST: "smtp.example.com"
+  UNIFFY_SMTP_USERNAME: "uniffy"
+  UNIFFY_MAIL_FROM_ADDRESS: "no-reply@example.com"
+  UNIFFY_INITIAL_ADMIN_EMAIL: "admin@example.com"
 
 networkPolicy:
   gateway:
@@ -170,7 +170,7 @@ helm upgrade --install uniffy oci://ghcr.io/uniffy-io/charts/uniffy \
   -n uniffy -f values.yaml
 ```
 
-A Job prepares the database. The backend and the workers start when the Job has finished.
+A Job prepares the database, the search index and the bucket. The backend and the workers start when the Job has finished. To follow it, run `kubectl -n uniffy logs -f -l app.kubernetes.io/component=migrate`.
 
 If a value is wrong or unknown, the installation stops and the message names the value.
 
@@ -296,11 +296,11 @@ Settings that are changed on the Server settings page of the app take precedence
 
 ### Registration
 
-`ALLOW_PUBLIC_REGISTRATION: "false"` and `ALLOW_ORG_CREATION: "operators_only"` are the recommended settings for self hosted deployments. People then join by invitation. See [Initial setup and registration](/docs/deployment/configure/#initial-setup-and-registration).
+`UNIFFY_ALLOW_PUBLIC_REGISTRATION: "false"` and `UNIFFY_ALLOW_ORG_CREATION: "operators_only"` are the recommended settings for self hosted deployments. People then join by invitation. See [Initial setup and registration](/docs/deployment/configure/#initial-setup-and-registration).
 
 ### Client addresses
 
-`TRUSTED_PROXY_HOPS` is the number of proxies in front of the backend. Use `"1"` for the Gateway alone, and `"2"` if another proxy such as Cloudflare is in front of it. See [Reverse proxies](/docs/deployment/edges/#client-addresses).
+`UNIFFY_TRUSTED_PROXY_HOPS` is the number of proxies in front of the backend. Use `"1"` for the Gateway alone, and `"2"` if another proxy such as Cloudflare is in front of it. See [Reverse proxies](/docs/deployment/edges/#client-addresses).
 
 ## Scaling
 

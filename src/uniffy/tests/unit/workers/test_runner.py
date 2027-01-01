@@ -10,6 +10,7 @@ from valkey.exceptions import ConnectionError as ValkeyConnectionError
 from valkey.exceptions import TimeoutError as ValkeyTimeoutError
 
 from uniffy.core.jobs import QueueName
+from uniffy.infrastructure.database.schema import SchemaNotReadyError
 from uniffy.infrastructure.valkey import pubsub, queue
 from uniffy.vendor.arq import func
 from uniffy.workers import runner
@@ -41,8 +42,8 @@ class _Pipeline:
 class ValkeyPool:
     """The worker's queue connection: while ``lost`` holds an error, every command raises it."""
 
-    def __init__(self, lost: Exception) -> None:
-        self.lost: Exception | None = lost
+    def __init__(self, lost: Exception | None) -> None:
+        self.lost = lost
 
     def pipeline(self, transaction: bool = True) -> _Pipeline:
         return _Pipeline()
@@ -151,6 +152,36 @@ def test_worker_restarted_after_losing_valkey_reopens_its_clients_on_a_fresh_loo
     assert pauses == [1.0]
     assert sample("uniffy_worker_restarts_total", restarts) == before + 1
     assert sample("uniffy_worker_ready", {"queue": queue_name}) == 0
+
+
+def test_worker_waits_for_a_schema_that_is_not_ready() -> None:
+    restarts = {"queue": QueueName.CORE, "reason": WorkerRestartReason.SCHEMA_NOT_READY}
+    before = sample("uniffy_worker_restarts_total", restarts)
+    refusals = [SchemaNotReadyError("Run `python -m uniffy migrate`.") for _ in range(3)]
+    pool = ValkeyPool(lost=None)
+    settings = fleet(pool, [])
+
+    async def on_startup(ctx: dict[str, Any]) -> None:
+        if refusals:
+            raise refusals.pop()
+
+    settings.on_startup = on_startup
+    lines: list[tuple[str, object]] = []
+    sink = runner.logger.add(
+        lambda line: lines.append((line.record["message"], line.record["exception"])),
+        level="WARNING",
+    )
+    try:
+        pauses = restart_after(settings, pool, QueueName.CORE)
+    finally:
+        runner.logger.remove(sink)
+
+    assert pauses == [1.0, 2.0, 4.0]
+    assert sample("uniffy_worker_restarts_total", restarts) == before + 3
+    assert len(lines) == 3
+    for message, traceback in lines:
+        assert "Run `python -m uniffy migrate`." in message
+        assert traceback is None
 
 
 class QueuePool:

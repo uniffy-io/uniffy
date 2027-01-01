@@ -96,7 +96,7 @@ describe("realtime buffer card", () => {
 
     expect(html).toContain(">Refusing edits<");
     expect(html).toContain("maxmemory-policy allkeys-lru can evict pending edits");
-    expect(html).toContain("REALTIME_VALKEY_PREFLIGHT=warn");
+    expect(html).toContain("UNIFFY_REALTIME_VALKEY_PREFLIGHT=warn");
   });
 
   it("says an unreadable policy is accepted unchecked", () => {
@@ -118,7 +118,7 @@ describe("realtime buffer card", () => {
 
   it("names the budget setting when env sets it", () => {
     expect(render(status({ pendingBudgetFromEnv: true }))).toContain(
-      ">256 MB, set by REALTIME_PENDING_BUDGET_BYTES<",
+      ">256 MB, set by UNIFFY_REALTIME_PENDING_BUDGET_BYTES<",
     );
   });
 

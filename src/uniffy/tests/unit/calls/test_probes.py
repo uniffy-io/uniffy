@@ -147,7 +147,7 @@ async def test_every_configured_relay_must_pass(monkeypatch):
 
 async def test_unconfigured_relay_is_not_reported_healthy(monkeypatch):
     monkeypatch.setattr(probes, "get_turn_config", lambda: None)
-    monkeypatch.delenv("CALLS_TURN_PROBE_URLS", raising=False)
+    monkeypatch.delenv("UNIFFY_CALLS_TURN_PROBE_URLS", raising=False)
     assert await probes.probe_relay(allocation=True) == -1
     assert await probes.probe_relay(allocation=False) == -1
 

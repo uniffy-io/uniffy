@@ -15,7 +15,7 @@ from uniffy.core.config.source import SettingSource
 from uniffy.core.models.settings.deployment_setting import DeploymentSetting
 
 _SETTINGS = "uniffy.core.config.account_deletion.DeploymentSettingsOperations"
-_ENV = "ACCOUNT_DELETION_GRACE_DAYS"
+_ENV = "UNIFFY_ACCOUNT_DELETION_GRACE_DAYS"
 
 
 def _settings(row_value: object | None = None, *, is_secret: bool = False) -> MagicMock:

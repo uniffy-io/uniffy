@@ -1,7 +1,6 @@
-"""ARQ worker runner with exponential-backoff restart on Valkey connection loss."""
+"""ARQ worker runner that restarts with backoff after a lost connection or a schema not ready."""
 
 import asyncio
-import os
 import signal
 import time
 from typing import Any
@@ -14,6 +13,7 @@ from valkey.exceptions import ValkeyError
 from uniffy.core.jobs import QueueName
 from uniffy.core.jobs.shutdown import WORKER_STOPPING_CTX_KEY
 from uniffy.domains.billing.config import load_billing_config
+from uniffy.infrastructure.database.schema import SchemaNotReadyError
 from uniffy.infrastructure.observability.config import LoggingConfig
 from uniffy.infrastructure.observability.logger import configure_logging
 from uniffy.infrastructure.observability.prometheus import start_worker_metrics_server
@@ -38,6 +38,8 @@ def _restart_reason(exc: BaseException) -> WorkerRestartReason:
         return WorkerRestartReason.CONNECTION
     if isinstance(exc, OSError):
         return WorkerRestartReason.OS_ERROR
+    if isinstance(exc, SchemaNotReadyError):
+        return WorkerRestartReason.SCHEMA_NOT_READY
     return WorkerRestartReason.RUNTIME_ERROR
 
 
@@ -65,14 +67,7 @@ def run_worker_with_restart(
     queue: QueueName,
 ) -> None:
     """Run an ARQ worker class with a connection-loss restart loop."""
-    configure_logging(
-        config=LoggingConfig(
-            app_name=app_name,
-            app_version="0.1.0",
-            console_log_level=os.getenv("LOG_LEVEL", "info").upper(),
-            console_log_type=os.getenv("LOG_FORMAT", "console").lower(),
-        )
-    )
+    configure_logging(LoggingConfig.from_env(app_name))
     # Before the restart loop, which would retry a half-configured billing setup forever.
     load_billing_config()
     start_worker_metrics_server(metrics_port)
@@ -105,14 +100,20 @@ def run_worker_with_restart(
                 break
             reason = _restart_reason(exc)
             WORKER_RESTARTS_TOTAL.labels(queue=queue, reason=reason).inc()
-            logger.opt(exception=True).warning(
-                "Worker stopped ({reason}), restarting in "
-                "{delay:.1f}s (uptime was {uptime:.0f}s, app={app})",
-                reason=reason.value,
-                delay=backoff,
-                uptime=uptime,
-                app=app_name,
-            )
+            if isinstance(exc, SchemaNotReadyError):
+                # The message says it all, and it repeats until someone runs `migrate`.
+                logger.warning(
+                    "Worker is not ready. {} Next check in {:.0f}s", exc, backoff, app=app_name
+                )
+            else:
+                logger.opt(exception=True).warning(
+                    "Worker stopped ({reason}), restarting in "
+                    "{delay:.1f}s (uptime was {uptime:.0f}s, app={app})",
+                    reason=reason.value,
+                    delay=backoff,
+                    uptime=uptime,
+                    app=app_name,
+                )
             if uptime >= _STABLE_THRESHOLD:
                 backoff = 1.0
             time.sleep(backoff)

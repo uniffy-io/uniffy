@@ -25,9 +25,9 @@ from uniffy.domains.mail.system.operations import (
 
 class TestSystemSummaryFromEnv:
     def test_returns_unconfigured_when_env_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("MAIL_FROM_ADDRESS", raising=False)
-        monkeypatch.delenv("SMTP_HOST", raising=False)
-        monkeypatch.delenv("SMTP_PASSWORD", raising=False)
+        monkeypatch.delenv("UNIFFY_MAIL_FROM_ADDRESS", raising=False)
+        monkeypatch.delenv("UNIFFY_SMTP_HOST", raising=False)
+        monkeypatch.delenv("UNIFFY_SMTP_PASSWORD", raising=False)
 
         summary = _system_summary_from_env()
 
@@ -38,14 +38,14 @@ class TestSystemSummaryFromEnv:
     def test_returns_configured_summary_when_env_present(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("MAIL_FROM_ADDRESS", "noreply@example.com")
-        monkeypatch.setenv("MAIL_FROM_NAME", "Example")
-        monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
-        monkeypatch.setenv("SMTP_PORT", "2525")
-        monkeypatch.setenv("SMTP_USERNAME", "user")
-        monkeypatch.setenv("SMTP_PASSWORD", "secret")
-        monkeypatch.setenv("SMTP_USE_TLS", "false")
-        monkeypatch.setenv("MAIL_RATE_LIMIT_PER_MIN", "42")
+        monkeypatch.setenv("UNIFFY_MAIL_FROM_ADDRESS", "noreply@example.com")
+        monkeypatch.setenv("UNIFFY_MAIL_FROM_NAME", "Example")
+        monkeypatch.setenv("UNIFFY_SMTP_HOST", "smtp.example.com")
+        monkeypatch.setenv("UNIFFY_SMTP_PORT", "2525")
+        monkeypatch.setenv("UNIFFY_SMTP_USERNAME", "user")
+        monkeypatch.setenv("UNIFFY_SMTP_PASSWORD", "secret")
+        monkeypatch.setenv("UNIFFY_SMTP_USE_TLS", "false")
+        monkeypatch.setenv("UNIFFY_MAIL_RATE_LIMIT_PER_MIN", "42")
 
         summary = _system_summary_from_env()
 
@@ -62,9 +62,9 @@ class TestSystemSummaryFromEnv:
     def test_password_set_flag_only_reads_env_presence(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("MAIL_FROM_ADDRESS", "noreply@example.com")
-        monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
-        monkeypatch.delenv("SMTP_PASSWORD", raising=False)
+        monkeypatch.setenv("UNIFFY_MAIL_FROM_ADDRESS", "noreply@example.com")
+        monkeypatch.setenv("UNIFFY_SMTP_HOST", "smtp.example.com")
+        monkeypatch.delenv("UNIFFY_SMTP_PASSWORD", raising=False)
 
         summary = _system_summary_from_env()
 

@@ -12,7 +12,7 @@ from uniffy.core.crypto.wrapping import generate_dek, unwrap_dek, wrap_dek
 
 @pytest.fixture(autouse=True)
 def _set_master_key(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("APP_MASTER_KEY", Fernet.generate_key().decode("ascii"))
+    monkeypatch.setenv("UNIFFY_MASTER_KEY", Fernet.generate_key().decode("ascii"))
     reset_master_cipher_cache()
     yield
     reset_master_cipher_cache()

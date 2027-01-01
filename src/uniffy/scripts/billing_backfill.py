@@ -36,7 +36,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 async def run(args: argparse.Namespace) -> int:
-    await init_db(skip_migrations=True)
+    await init_db()
     try:
         async with open_session() as session:
             drifts = await find_caps_drift(session)
@@ -138,7 +138,10 @@ def main() -> int:
         print(exc, file=sys.stderr)
         return 2
     if config is None:
-        print("Billing is off: set STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET.", file=sys.stderr)
+        print(
+            "Billing is off: set UNIFFY_STRIPE_API_KEY and UNIFFY_STRIPE_WEBHOOK_SECRET.",
+            file=sys.stderr,
+        )
         return 2
     return asyncio.run(run(args))
 

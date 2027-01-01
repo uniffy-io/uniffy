@@ -4,13 +4,13 @@ deployment default, never loosen.
 
 from __future__ import annotations
 
-import os
 from enum import Enum
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.models.settings.org_setting import OrgSetting
 
 _SUPPORT_NAMESPACE = "support"
@@ -25,7 +25,7 @@ class ConsentMode(str, Enum):
 
 
 def deployment_consent_mode() -> ConsentMode:
-    raw = os.getenv("SUPPORT_SESSION_MODE", "").strip().upper()
+    raw = env.text("UNIFFY_SUPPORT_SESSION_MODE").strip().upper()
     if raw == ConsentMode.OPERATOR_JUSTIFIED.value:
         return ConsentMode.OPERATOR_JUSTIFIED
     return ConsentMode.OWNER_APPROVED
@@ -33,7 +33,7 @@ def deployment_consent_mode() -> ConsentMode:
 
 def deployment_default_duration_minutes() -> int:
     try:
-        value = int(os.getenv("DEFAULT_SUPPORT_SESSION_DURATION_MINUTES", "30"))
+        value = env.integer("UNIFFY_SUPPORT_SESSION_DEFAULT_DURATION_MINUTES", 30)
     except ValueError:
         return 30
     return max(DEFAULT_DURATION_FLOOR_MINUTES, value)
@@ -41,7 +41,7 @@ def deployment_default_duration_minutes() -> int:
 
 def deployment_max_duration_minutes() -> int:
     try:
-        value = int(os.getenv("MAX_SUPPORT_SESSION_DURATION_MINUTES", "120"))
+        value = env.integer("UNIFFY_SUPPORT_SESSION_MAX_DURATION_MINUTES", 120)
     except ValueError:
         return 120
     return max(DEFAULT_DURATION_FLOOR_MINUTES, value)

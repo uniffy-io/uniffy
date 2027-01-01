@@ -36,7 +36,7 @@ This also applies to self hosted deployments. [Support sessions](/docs/deploymen
 
 ### With the setup page
 
-If `INITIAL_ADMIN_PASSWORD` is not set, the first visitor sees the page `/setup`. It creates the first account and the first organization. This account is platform operator and owner of the organization.
+If `UNIFFY_INITIAL_ADMIN_PASSWORD` is not set, the first visitor sees the page `/setup`. It creates the first account and the first organization. This account is platform operator and owner of the organization.
 
 Everyone who can reach the server can complete this page. Complete it before you give others access. Afterwards it is no longer available.
 
@@ -44,7 +44,7 @@ Two factor authentication is not requested during setup. It is required at the n
 
 ### With environment variables
 
-If `INITIAL_ADMIN_PASSWORD` is set, Uniffy creates the first account and the default organization at the first start. The setup page is not shown. See [Initial setup and registration](/docs/deployment/configure/#initial-setup-and-registration).
+If `UNIFFY_INITIAL_ADMIN_PASSWORD` is set, Uniffy creates the first account and the first organization at the first start. The setup page is not shown. See [Initial setup and registration](/docs/deployment/configure/#initial-setup-and-registration).
 
 ### Invite members
 
@@ -52,8 +52,8 @@ After the setup, invite people to the organization. Keep public registration off
 
 ## Use one or two accounts
 
-**One account** for both roles is sufficient for a small team where one person manages everything. The setup page always creates one account. With environment variables, leave `INITIAL_PLATFORM_ADMIN_EMAIL` empty.
+**One account** for both roles is sufficient for a small team where one person manages everything. The setup page always creates one account. With environment variables, leave `UNIFFY_INITIAL_PLATFORM_ADMIN_EMAIL` empty.
 
-**Two accounts** are recommended for companies in which the IT department runs the servers. The operator account is then used only for administration and can be limited to the VPN. Set `INITIAL_PLATFORM_ADMIN_EMAIL` to a different address.
+**Two accounts** are recommended for companies in which the IT department runs the servers. The operator account is then used only for administration and can be limited to the VPN. Set `UNIFFY_INITIAL_PLATFORM_ADMIN_EMAIL` to a different address.
 
 To change from one account to two, create a second account, make it a platform operator in the platform pages, and remove the operator role from the first account.

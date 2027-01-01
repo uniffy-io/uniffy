@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 from loguru import logger
 from sqlalchemy import select
+
+from uniffy.core import env
 
 logger = logger.bind(component="platform.bootstrap")
 
@@ -38,7 +39,7 @@ async def _bootstrap_deployment_locked(
 
     logger.info("Checking deployment state...")
 
-    admin_email = os.getenv("INITIAL_ADMIN_EMAIL", DEFAULT_ADMIN_EMAIL)
+    admin_email = env.text("UNIFFY_INITIAL_ADMIN_EMAIL", DEFAULT_ADMIN_EMAIL)
 
     async with open_session() as session:
         try:
@@ -46,11 +47,11 @@ async def _bootstrap_deployment_locked(
             if result.scalar_one_or_none() is not None:
                 logger.info("Deployment already initialized. Skipping bootstrap.")
                 return
-            admin_password = (os.getenv("INITIAL_ADMIN_PASSWORD") or "").strip()
-            if not admin_password:
+            admin_password = env.optional("UNIFFY_INITIAL_ADMIN_PASSWORD")
+            if admin_password is None:
                 # Setup seeds the push keys with the operator's address instead of this default.
                 logger.info(
-                    "INITIAL_ADMIN_PASSWORD is not set, so no user is seeded. "
+                    "UNIFFY_INITIAL_ADMIN_PASSWORD is not set, so no user is seeded. "
                     "The deployment waits for first-run setup."
                 )
                 return
@@ -82,12 +83,12 @@ async def _seed_accounts(
     from uniffy.core.models.login.organization_member import OrganizationMemberSource
     from uniffy.domains.organizations.operations import OrganizationOperations
 
-    # When INITIAL_ADMIN_EMAIL == INITIAL_PLATFORM_ADMIN_EMAIL (case-insensitive)
+    # When UNIFFY_INITIAL_ADMIN_EMAIL == UNIFFY_INITIAL_PLATFORM_ADMIN_EMAIL (case-insensitive)
     # one user holds both roles - the self-hosted single-tenant default. Otherwise
     # admin owns the org and a separate platform user is sysadmin-only with no
     # org membership.
-    platform_email = os.getenv("INITIAL_PLATFORM_ADMIN_EMAIL", "").strip() or admin_email
-    platform_password = os.getenv("INITIAL_PLATFORM_ADMIN_PASSWORD", "").strip() or admin_password
+    platform_email = env.optional("UNIFFY_INITIAL_PLATFORM_ADMIN_EMAIL") or admin_email
+    platform_password = env.optional("UNIFFY_INITIAL_PLATFORM_ADMIN_PASSWORD") or admin_password
 
     collapsed = admin_email.strip().lower() == platform_email.strip().lower()
 
@@ -122,9 +123,9 @@ async def _seed_accounts(
         await session.refresh(platform_user)
         logger.info("Created platform-admin-only user", user_id=str(platform_user.id))
 
-    org_name = os.getenv("DEFAULT_ORG_NAME", "Default")
-    org_slug = os.getenv("DEFAULT_ORG_SLUG")
-    if not org_slug:
+    org_name = env.text("UNIFFY_INITIAL_ORG_NAME", "Default")
+    org_slug = env.optional("UNIFFY_INITIAL_ORG_SLUG")
+    if org_slug is None:
         from uniffy.domains.organizations.naming import normalize_slug
 
         org_slug = normalize_slug("", fallback_name=org_name)

@@ -21,7 +21,7 @@ from uniffy.core.models.settings.deployment_setting import DeploymentSetting
 from uniffy.core.types import generate_id
 
 _SETTINGS = "uniffy.core.config.org_creation.DeploymentSettingsOperations"
-_ENV = "ALLOW_ORG_CREATION"
+_ENV = "UNIFFY_ALLOW_ORG_CREATION"
 _UNKNOWN_POLICY = "owners"
 _ROLE_COLUMN = "login_organization_members.role"
 _OWNER_ROLE_FILTER = f"{_ROLE_COLUMN} = "

@@ -1,5 +1,1 @@
-"""Operator CLI surface (break-glass and other one-shot commands)."""
-
-from typing import Final
-
-MFA_RESET_FLAG: Final = "--mfa-reset"
+"""Commands of `python -m uniffy`. Each one imports what it runs when it runs, so help stays fast."""

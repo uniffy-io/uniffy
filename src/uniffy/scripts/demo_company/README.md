@@ -8,18 +8,18 @@ tags, permissions and audit rows are real.
 This is THE dev seeding path. `domains/platform/bootstrap.py` provisions only what production
 needs (admin user, default org, docs notes, VAPID keys); everything a dev
 stack wants on top comes from here. The script refuses to run outside
-`ENVIRONMENT=development`.
+`UNIFFY_ENVIRONMENT=development`.
 
 ## The dev stack runs it for you
 
 The `seeder` compose service (dev profile) runs `--fresh-only` on every
-`stack up`: it waits for the backend bootstrap, seeds the whole set once, and
+`stack up`: it waits for the first organization, seeds the whole set once, and
 records a sentinel in `deployment_settings` (`seed/demo_company`). Later
 starts see the sentinel and exit in a second. `./manage.py stack reset-data`
 wipes the sentinel with the rest of the data and starts the seeder again, so
 a fresh database always comes back populated.
 
-With billing on (`STRIPE_API_KEY` set), a new organization starts on the Free
+With billing on (`UNIFFY_STRIPE_API_KEY` set), a new organization starts on the Free
 plan, whose member cap is far below the roster. The seeder then grants the
 organization extra members as special terms, the same way an operator does on
 `/platform/billing`. The organization stays on Free, so Checkout can still be
@@ -79,8 +79,8 @@ worth having in a demo.
 
 `agents.json` declares one provider key and one agent per LLM provider. The
 names, models and colors are content; the credentials come from the env
-(`CLAUDE_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_GENAI_API_KEY`,
-`OPENROUTER_API_KEY`, `XAI_API_KEY` in the repo-root `.env`). An unset var
+(`UNIFFY_DEV_CLAUDE_API_KEY`, `UNIFFY_DEV_OPENAI_API_KEY`, `UNIFFY_DEV_GOOGLE_GENAI_API_KEY`,
+`UNIFFY_DEV_OPENROUTER_API_KEY`, `UNIFFY_DEV_XAI_API_KEY` in the repo-root `.env`). An unset var
 skips that provider with a warning. Keys are stored without the live probe so
 an offline stack still gets working rows; agents get every built-in platform
 tool.

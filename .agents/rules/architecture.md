@@ -51,9 +51,14 @@ algebra belongs to their parent. Tenant audit behavior remains distinct from the
   not import it, and transport does not import product domains.
 - Domains consume core and narrow owner-defined boundaries from other domains. Another domain's
   handlers, services, converters, caches, queries, and general operations are private.
-- `main.py`, `factory.py`, worker lifecycle/registry modules, and explicit scripts are composition
-  roots. They select adapters, install genuine extension points, and inject dependencies; reusable
-  layers never import process roots, and package imports do not perform registration as a side effect.
+- `cli/`, `oneshot/`, `factory.py`, worker lifecycle/registry modules, and explicit scripts are
+  composition roots. They select adapters, install genuine extension points, and inject
+  dependencies; reusable layers never import process roots, and package imports do not perform
+  registration as a side effect.
+- `python -m uniffy` starts every process. `cli/` holds one click command per process or operator
+  task, and `oneshot/` holds what the tasks that end by themselves do. `migrate` alone changes the
+  schema, the search index settings and the bucket; serving processes only check the schema. The one
+  exception is the core worker, which adds the monthly partitions of the audit log.
 - Search and object storage are replaceable capabilities with core-owned ports and
   infrastructure-owned adapters. PostgreSQL/SQLAlchemy, Valkey, and Prometheus are selected platform
   dependencies and do not receive speculative abstraction layers.

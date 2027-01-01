@@ -86,7 +86,7 @@ async def serve(socket: Socket, organization: UUID) -> None:
 async def login(
     session: AsyncSession, access: SimpleNamespace, monkeypatch
 ) -> AsyncIterator[UserSession]:
-    monkeypatch.setenv("JWT_SECRET_KEY", "durable-revocation-test-secret-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "durable-revocation-test-secret-at-least-32-bytes")
     row = UserSession(user_id=access.member_id, organization_id=access.org_id)
     session.add(row)
     await session.commit()

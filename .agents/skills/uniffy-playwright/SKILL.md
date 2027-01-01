@@ -55,7 +55,7 @@ The Vite dev server's `server.allowedHosts` includes `host.docker.internal` (see
 
 ## Default credentials (dev only)
 
-**Every seeded user shares one password** = `$INITIAL_ADMIN_PASSWORD` (default `admin`). All belong to the org **"Uniffy"** (the org card on `/welcome`).
+**Every seeded user shares one password** = `$UNIFFY_INITIAL_ADMIN_PASSWORD` (default `admin`). All belong to the org **"Uniffy"** (the org card on `/welcome`).
 
 | Email | Username | Name | Org role | Notes |
 |---|---|---|---|---|
@@ -68,7 +68,7 @@ The Vite dev server's `server.allowedHosts` includes `host.docker.internal` (see
 
 Groups (org "Uniffy"): **Engineering** {alice, bob(admin), charlie} and **Product** {charlie, diana(admin), eve}. `charlie` is intentionally in both, to exercise multi-group permission resolution.
 
-Source of truth: `src/uniffy/db/seed.py` (admin + org) and `src/uniffy/db/seed_dev.py` (the 5 test users + 2 groups; only seeded when `ENVIRONMENT=development`).
+Source of truth: `src/uniffy/domains/platform/bootstrap.py` (admin + org, created by `python -m uniffy migrate`) and `src/uniffy/scripts/demo_company/content/` (everyone else and the groups; the dev stack seeds them only when `UNIFFY_ENVIRONMENT=development`).
 
 The auth form has two `Sign in` buttons (mode switcher + submit). To submit, target `[data-testid="auth-submit-login"]` directly.
 

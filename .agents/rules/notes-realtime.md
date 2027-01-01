@@ -232,7 +232,7 @@ epoch, and sends no type 13 until a later refresh succeeds. Attach then realigns
 and sends `read only` to a viewer before any sync frame. A later SyncStep1 is a resync: the server
 realigns from checkpoint plus tail and resends 5 and 13 before answering, so missed hints and
 progress frames repair there. Each answer encodes a whole document, so resyncs draw on a socket
-budget of twice `REALTIME_MAX_DOCS_PER_SOCKET` that refills by that limit every 30 seconds; an
+budget of twice `UNIFFY_REALTIME_MAX_DOCS_PER_SOCKET` that refills by that limit every 30 seconds; an
 empty budget delays the socket's next frame instead of dropping it. The attaching SyncStep1 is
 free.
 
@@ -248,8 +248,8 @@ Types 6 and 14 run `admission.admit_update` under the resident session lock and 
 3. `resident.follow` realigns the resident document and broadcasts what changed, including a fresh
    type 13 after an epoch reset, before any receipt of the new epoch.
 4. `resident.check_update` validates against the resident document, never a fresh PostgreSQL decode:
-   generation, merged bytes against `REALTIME_MAX_SNAPSHOT_BYTES`, rendered Markdown against
-   `REALTIME_MAX_DOCUMENT_BYTES`, `doc_meta.generation` and seed claims. It applies the update to a
+   generation, merged bytes against `UNIFFY_REALTIME_MAX_SNAPSHOT_BYTES`, rendered Markdown against
+   `UNIFFY_REALTIME_MAX_DOCUMENT_BYTES`, `doc_meta.generation` and seed claims. It applies the update to a
    shadow copy that takes every update the resident document takes, so its cost follows the update,
    not the document; a refused or unaccepted update drops the shadow, and the next check rebuilds
    it. An ordinary update that adds a seed claim is `seed_conflict`. When the shadow shows no change
@@ -295,9 +295,9 @@ that; resyncs and awareness queries carry the tighter budgets above. Resident do
 `drain_for_shutdown` stops seed timers and gives queued peer hints five seconds. PostgreSQL
 authorization still gates each disclosure and mutation.
 
-Deployment limits use REALTIME_MAX_DOCUMENT_BYTES (524288), REALTIME_MAX_SNAPSHOT_BYTES (8388608),
-REALTIME_MAX_DOCS_PER_SOCKET (32), REALTIME_MAX_SOCKETS_PER_USER (16 per backend process), and
-REALTIME_MAX_MESSAGES_PER_SECOND (120). Awareness has a 64 KiB cap. Awareness identity comes from
+Deployment limits use UNIFFY_REALTIME_MAX_DOCUMENT_BYTES (524288), UNIFFY_REALTIME_MAX_SNAPSHOT_BYTES (8388608),
+UNIFFY_REALTIME_MAX_DOCS_PER_SOCKET (32), UNIFFY_REALTIME_MAX_SOCKETS_PER_USER (16 per backend process), and
+UNIFFY_REALTIME_MAX_MESSAGES_PER_SECOND (120). Awareness has a 64 KiB cap. Awareness identity comes from
 the authenticated account. A connection publishes only its own awareness client ID.
 Socket admission reserves capacity before awaiting acceptance and releases it on every exit,
 including failed acceptance and cancellation. The counter is per global user, across organizations.
@@ -318,7 +318,7 @@ instead of the keyspace. Pending keys carry no TTL and are never trimmed by leng
 checks argument and key types before its first write.
 
 `infrastructure/valkey/binary.py` is the binary-safe client: no retries, 200 ms connect and 150 ms
-socket timeouts, and a pool capped by `VALKEY_BINARY_MAX_CONNECTIONS` (10). A call that finds every
+socket timeouts, and a pool capped by `UNIFFY_VALKEY_BINARY_MAX_CONNECTIONS` (10). A call that finds every
 connection busy waits up to 50 ms, well inside the admission deadline, and
 `uniffy_valkey_binary_pool_waits_total{outcome}` counts waits served and timed out. Each new
 connection reads `INFO server` and refuses to serve when the `run_id` differs from the identity
@@ -409,7 +409,7 @@ record waits at most about ten seconds after its own acceptance.
 `checkpoint_realtime_document` runs once per dispatch (no retries, no kept result, 120 s timeout),
 two at a time per worker process; a busy process requeues after one second without using a try and
 keeps the job's claim. Those two slots bound checkpoint throughput per core worker process, so the
-core fleet's process count, not `CORE_WORKER_MAX_JOBS`, is the capacity lever.
+core fleet's process count, not `UNIFFY_WORKER_CORE_MAX_JOBS`, is the capacity lever.
 
 1. Under the lock, capture a contiguous prefix of at most 1024 records or 4 MiB. A larger single
    first record goes alone.
@@ -467,13 +467,13 @@ and `CONFIG GET` for maxmemory-policy, maxmemory, save and appendfsync. The sing
 eviction policy outside `allkeys-*`. `noeviction` and `volatile-*` are safe because pending keys
 carry no TTL.
 
-With `REALTIME_VALKEY_PREFLIGHT=strict`, the default, a confirmed `allkeys-*` policy disables
+With `UNIFFY_REALTIME_VALKEY_PREFLIGHT=strict`, the default, a confirmed `allkeys-*` policy disables
 buffered acceptance. Admission answers `unavailable`, content writes on documents with an epoch fail
 retryably, clients keep local copies and show Saving unavailable, and the log names the setting.
 `warn` keeps acceptance and logs the risk. A renamed or denied CONFIG yields unknown: the requirement
 is logged and acceptance continues. Persistence never gates; the log states the loss window it
 implies. The verdict is the `uniffy_realtime_valkey_preflight{verdict}` gauge and the `/healthz`
-field `realtime_buffer` (enabled, disabled, unknown or not_run). `REALTIME_PENDING_BUDGET_BYTES`
+field `realtime_buffer` (enabled, disabled, unknown or not_run). `UNIFFY_REALTIME_PENDING_BUDGET_BYTES`
 defaults to a quarter of maxmemory capped at 512 MiB, or 256 MiB when maxmemory is 0 or unreadable.
 
 Platform admins read the buffer through `superadmin.v1.SystemConfigService.GetRealtimeBufferStatus`

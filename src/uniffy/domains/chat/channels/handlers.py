@@ -1,6 +1,5 @@
 """Chat channel RPC handlers."""
 
-import os
 from uuid import UUID
 
 from connectrpc.code import Code
@@ -66,6 +65,7 @@ from uniffy_proto.chat.v1.chat_pb import (
     ChatNotificationLevel as ProtoNL,
 )
 
+from uniffy.core import env
 from uniffy.core.auth.principal import (
     current_sender_info,
     current_user_id,
@@ -1152,7 +1152,7 @@ class ChannelHandlers:
 
                 # Skip typing fan-out for large channels; per-keystroke
                 # N-publish overwhelms the stream.
-                limit = int(os.getenv("CHAT_TYPING_MEMBER_LIMIT", "50"))
+                limit = env.integer("UNIFFY_CHAT_TYPING_MEMBER_LIMIT", 50)
                 if len(member_ids) > limit:
                     return SetTypingResponse()
 

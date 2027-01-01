@@ -11,19 +11,19 @@ Single knob today:
   every ``is_system_admin`` user must enrol TOTP. The requirement is
   immediate: the next sign in routes the user straight to enrollment.
 
-Env tier (``MFA_REQUIRED_FOR_SYSTEM_ADMINS``) seeds the default; once
+Env tier (``UNIFFY_MFA_REQUIRED_FOR_SYSTEM_ADMINS``) seeds the default; once
 a row is written it wins. Self-hosters who never touch the UI keep
 the env behaviour.
 """
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.config.settings import DeploymentSettingsOperations
@@ -33,13 +33,6 @@ MFA_NAMESPACE = "mfa"
 _KEY_REQUIRED_FOR_SYSTEM_ADMINS = "required_for_system_admins"
 
 _DEFAULT_REQUIRED_FOR_SYSTEM_ADMINS = True
-
-
-def _env_bool(name: str, default: bool) -> bool:
-    raw = os.environ.get(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass(frozen=True)
@@ -64,8 +57,8 @@ class MfaPolicyOperations:
             required_for_system_admins=(
                 bool(required_row.value)
                 if required_row is not None and required_row.value is not None
-                else _env_bool(
-                    "MFA_REQUIRED_FOR_SYSTEM_ADMINS",
+                else env.flag(
+                    "UNIFFY_MFA_REQUIRED_FOR_SYSTEM_ADMINS",
                     _DEFAULT_REQUIRED_FOR_SYSTEM_ADMINS,
                 )
             ),

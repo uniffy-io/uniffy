@@ -1127,9 +1127,9 @@ func (x *RealtimeBufferTotals) GetOldestPendingSeconds() float64 {
 type RealtimeBufferStatus struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Verdict RealtimeBufferVerdict  `protobuf:"varint,1,opt,name=verdict,proto3,enum=superadmin.v1.RealtimeBufferVerdict" json:"verdict,omitempty"`
-	// REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
+	// UNIFFY_REALTIME_VALKEY_PREFLIGHT: "strict" or "warn".
 	PreflightMode string `protobuf:"bytes,2,opt,name=preflight_mode,json=preflightMode,proto3" json:"preflight_mode,omitempty"`
-	// True when REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
+	// True when UNIFFY_REALTIME_PENDING_BUDGET_BYTES sets the budget instead of maxmemory.
 	PendingBudgetFromEnv bool `protobuf:"varint,3,opt,name=pending_budget_from_env,json=pendingBudgetFromEnv,proto3" json:"pending_budget_from_env,omitempty"`
 	// Unset until the answering backend has read the serving Valkey instance.
 	Preflight *RealtimeBufferPreflight `protobuf:"bytes,4,opt,name=preflight,proto3" json:"preflight,omitempty"`

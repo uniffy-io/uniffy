@@ -3,7 +3,8 @@ from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from uniffy.core.types import generate_id
-from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
+from uniffy.infrastructure.database.schema import ALEMBIC_INI_PATH
+from uniffy.infrastructure.database.session import get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _insert_organization,

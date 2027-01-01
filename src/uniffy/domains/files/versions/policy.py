@@ -1,12 +1,11 @@
 """Per-org file version retention backed by the generic ``org_settings`` KV store.
 
 One JSON blob under ``namespace='files'``, ``key='version_policy'``. Resolution:
-per-org row -> ``FILE_VERSION_RETENTION`` env -> coded default.
+per-org row -> ``UNIFFY_FILE_VERSION_RETENTION`` env -> coded default.
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
@@ -14,6 +13,7 @@ from uuid import UUID
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.domain_admin import is_domain_admin
@@ -47,13 +47,11 @@ def clamp_keep_versions(value: int) -> int:
 
 
 def env_default_keep_versions() -> int:
-    raw = os.getenv("FILE_VERSION_RETENTION", "").strip()
-    if not raw:
-        return DEFAULT_KEEP_VERSIONS
+    name = "UNIFFY_FILE_VERSION_RETENTION"
     try:
-        return clamp_keep_versions(int(raw))
+        return clamp_keep_versions(env.integer(name, DEFAULT_KEEP_VERSIONS))
     except ValueError:
-        logger.warning(f"Invalid FILE_VERSION_RETENTION value {raw!r}; using default")
+        logger.warning("Invalid {} value {!r}; using default", name, env.text(name))
         return DEFAULT_KEEP_VERSIONS
 
 

@@ -1,9 +1,9 @@
 """Safe notification email copy and application links."""
 
-import os
 import re
 from uuid import UUID
 
+from uniffy.core import env
 from uniffy.core.content.references import parse_urn, strip_mentions_to_labels
 from uniffy.core.models.notifications.email_delivery import NotificationEmailDelivery
 from uniffy.core.types import ContentType, NotificationType
@@ -93,7 +93,7 @@ def notification_preview(value: str, *, limit: int = 500) -> str:
 
 
 def uniffy_base_url() -> str:
-    return os.getenv("UNIFFY_BASE_URL", "http://localhost:5173").rstrip("/")
+    return env.text("UNIFFY_BASE_URL", "http://localhost:5173").rstrip("/")
 
 
 def _delivery_content_target(

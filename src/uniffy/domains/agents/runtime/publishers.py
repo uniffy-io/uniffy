@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
@@ -12,6 +11,7 @@ from uuid import UUID
 from loguru import logger
 from sqlalchemy import select
 
+from uniffy.core import env
 from uniffy.core.json_codec import dumps_str
 from uniffy.core.models.agents.message import AgentMessageRole
 from uniffy.core.models.chat.message import ChatMessage, SenderType
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 
 APPROVAL_TTL_SECONDS = 24 * 60 * 60
-DEFAULT_TOKEN_FLUSH_MS = int(os.getenv("RUN_STREAM_TOKEN_FLUSH_MS", "30"))
+DEFAULT_TOKEN_FLUSH_MS = env.integer("UNIFFY_AGENT_RUN_TOKEN_FLUSH_MS", 30)
 DEFAULT_TOKEN_BUFFER_CAP = 32
 
 # Metadata keys on the trigger message. The first says a person ended the reply, the second that
@@ -428,7 +428,7 @@ class RunStreamPublisher:
 
     Each event lands in ``agent:run:{run_id}`` with a monotonic ``seq``.
     Token bursts are coalesced for up to ``flush_ms`` (default 30ms,
-    configurable via ``RUN_STREAM_TOKEN_FLUSH_MS``) before each XADD so
+    configurable via ``UNIFFY_AGENT_RUN_TOKEN_FLUSH_MS``) before each XADD so
     the publish rate stays bounded; any non-token event flushes the
     buffer first to keep ordering. The state hash is rewritten on each
     publish so a late subscriber sees ``last_seq`` aligned with the

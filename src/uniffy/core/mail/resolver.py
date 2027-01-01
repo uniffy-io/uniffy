@@ -11,12 +11,12 @@ row) through the matching cipher, or read from env.
 
 from __future__ import annotations
 
-import os
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.cache.operations import (
     CACHE_MISS,
     cache_delete,
@@ -94,7 +94,7 @@ class MailConfigResolver:
         if password_source is MailConfigSource.NONE:
             return config
         if password_source is MailConfigSource.ENV:
-            env_password = os.getenv("SMTP_PASSWORD") or None
+            env_password = env.text("UNIFFY_SMTP_PASSWORD") or None
             return config.model_copy(update={"smtp_password": env_password})
         if password_source is MailConfigSource.ORGANIZATION and organization_id is not None:
             password = await self._load_org_password(organization_id)

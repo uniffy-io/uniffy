@@ -4,7 +4,7 @@ from alembic import command
 from alembic.config import Config
 
 from uniffy.core.types import generate_id
-from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH
+from uniffy.infrastructure.database.schema import ALEMBIC_INI_PATH
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _execute,
     _migrate_to,

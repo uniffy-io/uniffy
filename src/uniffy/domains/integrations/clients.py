@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import os
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -13,6 +12,7 @@ from uuid import UUID
 
 from loguru import logger
 
+from uniffy.core import env
 from uniffy.core.json_codec import JSONDecodeError, loads
 from uniffy.infrastructure.valkey.pubsub import subscribe_patterns
 
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from uniffy.domains.integrations.http import IntegrationHttpClient
 
 _TTL_SECONDS = 3600
-_MAX_SIZE = int(os.getenv("INTEGRATION_CLIENT_LRU_SIZE", "5000"))
+_MAX_SIZE = env.integer("UNIFFY_INTEGRATION_CLIENT_LRU_SIZE", 5000)
 _INVALIDATE_PATTERN = "integration_connections:invalidate:*"
 _RECONNECT_BACKOFF_SECONDS = 5.0
 

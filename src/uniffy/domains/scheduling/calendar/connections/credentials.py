@@ -1,7 +1,6 @@
 """The OAuth app a provider uses for an organization: its own, else the deployment's, else none."""
 
 import hashlib
-import os
 from dataclasses import dataclass, field
 from enum import StrEnum
 from uuid import UUID
@@ -9,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.permissions.checker import PermissionChecker
@@ -51,11 +51,15 @@ def client_fingerprint(client_id: str) -> str:
 
 
 _ENV = {
-    CalendarProvider.GOOGLE: ("GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_CLIENT_SECRET", None),
+    CalendarProvider.GOOGLE: (
+        "UNIFFY_GOOGLE_CALENDAR_CLIENT_ID",
+        "UNIFFY_GOOGLE_CALENDAR_CLIENT_SECRET",
+        None,
+    ),
     CalendarProvider.MICROSOFT: (
-        "MICROSOFT_CALENDAR_CLIENT_ID",
-        "MICROSOFT_CALENDAR_CLIENT_SECRET",
-        "MICROSOFT_CALENDAR_TENANT",
+        "UNIFFY_MICROSOFT_CALENDAR_CLIENT_ID",
+        "UNIFFY_MICROSOFT_CALENDAR_CLIENT_SECRET",
+        "UNIFFY_MICROSOFT_CALENDAR_TENANT",
     ),
 }
 
@@ -78,11 +82,11 @@ def _tenant_key(provider: CalendarProvider) -> str:
 
 def deployment_credentials(provider: CalendarProvider) -> ProviderCredentials | None:
     id_var, secret_var, tenant_var = _ENV[provider]
-    client_id = (os.getenv(id_var) or "").strip()
-    client_secret = (os.getenv(secret_var) or "").strip()
-    if not client_id or not client_secret:
+    client_id = env.optional(id_var)
+    client_secret = env.optional(secret_var)
+    if client_id is None or client_secret is None:
         return None
-    tenant = (os.getenv(tenant_var) or "").strip() if tenant_var else ""
+    tenant = env.optional(tenant_var) if tenant_var else None
     return ProviderCredentials(
         provider=provider,
         client_id=client_id,

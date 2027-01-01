@@ -39,10 +39,10 @@ def _session(existing_org_id: object | None = None) -> MagicMock:
 
 @pytest.fixture
 def environment(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    monkeypatch.setenv("INITIAL_ADMIN_EMAIL", "admin@example.com")
-    monkeypatch.setenv("INITIAL_PLATFORM_ADMIN_EMAIL", "admin@example.com")
-    monkeypatch.setenv("DEFAULT_ORG_NAME", "Default")
-    monkeypatch.setenv("DEFAULT_ORG_SLUG", "default")
+    monkeypatch.setenv("UNIFFY_INITIAL_ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setenv("UNIFFY_INITIAL_PLATFORM_ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setenv("UNIFFY_INITIAL_ORG_NAME", "Default")
+    monkeypatch.setenv("UNIFFY_INITIAL_ORG_SLUG", "default")
     monkeypatch.setattr(
         "uniffy.core.auth.passwords.crypto.hash_password",
         AsyncMock(return_value="hashed"),
@@ -72,7 +72,7 @@ def _install(
 async def test_configured_password_seeds_the_owner_and_the_default_organization(
     environment: pytest.MonkeyPatch,
 ) -> None:
-    environment.setenv("INITIAL_ADMIN_PASSWORD", "password")
+    environment.setenv("UNIFFY_INITIAL_ADMIN_PASSWORD", "password")
     session = _session()
     constructor, operations, seed_vapid = _install(environment, session)
 
@@ -99,8 +99,8 @@ async def test_configured_password_seeds_the_owner_and_the_default_organization(
 async def test_seeding_logs_the_accounts_without_their_addresses(
     environment: pytest.MonkeyPatch,
 ) -> None:
-    environment.setenv("INITIAL_ADMIN_PASSWORD", "password")
-    environment.setenv("INITIAL_PLATFORM_ADMIN_EMAIL", "operator@example.com")
+    environment.setenv("UNIFFY_INITIAL_ADMIN_PASSWORD", "password")
+    environment.setenv("UNIFFY_INITIAL_PLATFORM_ADMIN_EMAIL", "operator@example.com")
     session = _session()
     _install(environment, session)
     lines: list[str] = []
@@ -123,9 +123,9 @@ async def test_missing_password_leaves_the_deployment_and_its_push_keys_to_setup
     password: str | None,
 ) -> None:
     if password is None:
-        environment.delenv("INITIAL_ADMIN_PASSWORD", raising=False)
+        environment.delenv("UNIFFY_INITIAL_ADMIN_PASSWORD", raising=False)
     else:
-        environment.setenv("INITIAL_ADMIN_PASSWORD", password)
+        environment.setenv("UNIFFY_INITIAL_ADMIN_PASSWORD", password)
     session = _session()
     constructor, operations, seed_vapid = _install(environment, session)
 
@@ -141,7 +141,7 @@ async def test_missing_password_leaves_the_deployment_and_its_push_keys_to_setup
 async def test_initialized_deployment_seeds_nothing(
     environment: pytest.MonkeyPatch,
 ) -> None:
-    environment.setenv("INITIAL_ADMIN_PASSWORD", "password")
+    environment.setenv("UNIFFY_INITIAL_ADMIN_PASSWORD", "password")
     session = _session(existing_org_id=generate_id())
     constructor, _operations, seed_vapid = _install(environment, session)
 
@@ -156,7 +156,7 @@ async def test_initialized_deployment_seeds_nothing(
 async def test_failed_push_seeding_rolls_back_and_raises(
     environment: pytest.MonkeyPatch,
 ) -> None:
-    environment.setenv("INITIAL_ADMIN_PASSWORD", "password")
+    environment.setenv("UNIFFY_INITIAL_ADMIN_PASSWORD", "password")
     session = _session()
     _constructor, _operations, seed_vapid = _install(environment, session)
     seed_vapid.side_effect = RuntimeError("cipher unavailable")

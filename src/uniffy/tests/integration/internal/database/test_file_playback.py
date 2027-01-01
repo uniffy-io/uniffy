@@ -30,6 +30,7 @@ pytestmark = pytest.mark.asyncio(loop_scope="session")
 @pytest_asyncio.fixture(loop_scope="session")
 async def media_sources():
     storage = S3Storage()
+    await storage.prepare()
     await storage.startup()
     sources = MediaSourceServer(storage)
     await sources.startup()

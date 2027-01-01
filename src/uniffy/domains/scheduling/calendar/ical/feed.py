@@ -1,7 +1,6 @@
 """Token-scoped calendar feeds recheck live access on every fetch."""
 
 import hashlib
-import os
 import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -10,6 +9,7 @@ from loguru import logger
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.crypto import ReEncryptingConsumer, register_consumer
 from uniffy.core.crypto.org_cipher import OrgCipher
 from uniffy.core.errors import NotFoundError
@@ -45,7 +45,7 @@ FEED_REFRESH_INTERVAL = timedelta(hours=1)
 
 
 def feed_url(raw_token: str) -> str:
-    base = os.getenv("UNIFFY_BASE_URL", _DEFAULT_BASE_URL).rstrip("/")
+    base = env.text("UNIFFY_BASE_URL", _DEFAULT_BASE_URL).rstrip("/")
     return f"{base}{FEED_PATH}/{raw_token}{FEED_SUFFIX}"
 
 

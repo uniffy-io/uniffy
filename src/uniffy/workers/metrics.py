@@ -8,6 +8,7 @@ class WorkerRestartReason(StrEnum):
     VALKEY_CONNECTION = "valkey_connection"
     CONNECTION = "connection"
     OS_ERROR = "os_error"
+    SCHEMA_NOT_READY = "schema_not_ready"
     RUNTIME_ERROR = "runtime_error"
 
 

@@ -36,7 +36,7 @@ async def rolled_back_session() -> AsyncGenerator[AsyncSession]:
                 async with AsyncSession(
                     connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
                 ) as session:
-                    # Backend start stores version 1 before any organization exists, so a fresh
+                    # `migrate` stores version 1 before any organization exists, so a fresh
                     # database pins organizations the same way a running deployment does.
                     await stage_default_plan_terms(session)
                     await session.commit()

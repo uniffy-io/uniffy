@@ -2,7 +2,7 @@
 
 Access filters are asserted on the rows they return. ``init_db`` binds its pooled engine to the
 loop that created it, so every fixture and test here shares one session-scoped loop; the schema
-is expected at head because the dev stack migrates on boot.
+is expected at head because the dev stack runs `migrate` first.
 """
 
 import os
@@ -104,7 +104,7 @@ async def database():
     register_event_realtime_adapter(recording_indexer())
     register_calendar_content()
     try:
-        await init_db(skip_migrations=True)
+        await init_db()
     except Exception as exc:
         if os.getenv("REQUIRE_DATABASE_TESTS"):
             raise
@@ -140,7 +140,7 @@ async def unread_job_queues(valkey_backend) -> AsyncIterator[None]:
         yield
         return
     with pytest.MonkeyPatch.context() as env:
-        env.setenv("VALKEY_DATABASE", str(UNREAD_QUEUE_DATABASE))
+        env.setenv("UNIFFY_VALKEY_DATABASE", str(UNREAD_QUEUE_DATABASE))
         pools = {name: await init_queue(name) for name in QueueName}
     try:
         yield

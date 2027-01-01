@@ -100,7 +100,7 @@ The reader of a narrative page is evaluating Uniffy, not reading the source. Str
 **Patterns we skip in narrative pages such as the landing, the principles page, overviews, and intros:**
 
 - URL path conventions like `/admin/*`, `/platform/*`. Say "admin pages" and "platform pages".
-- Environment variable names like `SMTP_HOST`, `APP_MASTER_KEY`. Say "the mail server", "the master key", "the deployment level master key".
+- Environment variable names like `UNIFFY_SMTP_HOST`, `UNIFFY_MASTER_KEY`. Say "the mail server", "the master key", "the deployment level master key".
 - Internal class or symbol names like `OrgCipher`, `PermissionChecker`, `is_system_admin=true`. Say "the permission system", "encrypted with a key that belongs to that organization".
 - Resolver chains, code style flow diagrams (`per-org row → env default → typed error`). Describe the behavior in prose. "A per organization setting wins when present, otherwise the deployment wide default applies."
 - Acronyms without definition. KEK, DEK, DLQ, SLA, SLO are fine on a strictly technical page, never on the landing or in a principles page.

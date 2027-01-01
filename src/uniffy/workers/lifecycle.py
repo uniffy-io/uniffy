@@ -51,6 +51,7 @@ from uniffy.domains.scheduling.calendar.ical.feed import register_calendar_crypt
 from uniffy.domains.scheduling.calendar.realtime import register_event_realtime_adapter
 from uniffy.domains.scheduling.rooms.registration import register_room_content
 from uniffy.infrastructure.database import close_db, init_db, open_session
+from uniffy.infrastructure.database.schema import require_schema
 from uniffy.infrastructure.search import MeiliSearchEngine
 from uniffy.infrastructure.storage import S3Storage
 from uniffy.infrastructure.valkey.binary import close_binary_client
@@ -151,7 +152,8 @@ async def _on_startup_shared(
     ctx["queue"] = queue_name
     logger.info(f"Worker starting up (queue={queue_name})...")
 
-    await init_db(skip_migrations=True, application_name=f"uniffy-worker-{queue_name}")
+    await require_schema()
+    await init_db(application_name=f"uniffy-worker-{queue_name}")
     ctx[SESSION_FACTORY_CTX_KEY] = open_session
     logger.info("Worker: Database initialized")
 

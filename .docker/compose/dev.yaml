@@ -1,6 +1,6 @@
-# Containerized dev stack - edge (Caddy), backend, worker-core,
-# worker-egress, stripe webhook forwarder, ui, landing, plus the mobile
-# metro server under its own `mobile` profile.
+# Containerized dev stack - edge (Caddy), migrate, backend, worker-core,
+# worker-egress, worker-media, demo seeder, stripe webhook forwarder, ui, landing,
+# plus the mobile metro server under its own `mobile` profile.
 # All services bind-mount the repo, watch for changes, and reload.
 # Dependency installs (uv sync, pnpm install) are skipped on subsequent
 # starts when the lockfile hash is unchanged.
@@ -8,8 +8,9 @@
 # Behavior (profiles are independent - stack core with dev for a working stack):
 #   docker compose --profile core --profile dev up   infra + dev services
 #   ./manage.py stack up                              equivalent shortcut
-# Infra depends_on is intentionally omitted: dev services carry no health-gate
-# on postgres/valkey/meilisearch, so they retry on their own until infra is up.
+# The one-shot `migrate` service waits for PostgreSQL, Meilisearch and RustFS and
+# prepares them. The backend, the workers and the seeder start after it has ended.
+# Its infra dependencies are optional, so the dev profile also starts without core.
 #
 # Entry point is the edge at http://localhost - one origin for UI, API,
 # and LiveKit signaling, mirroring the self-host customer topology.
@@ -77,6 +78,8 @@ x-backend-base: &backend-base
     depends_on:
         deps-manager:
             condition: service_completed_successfully
+        migrate:
+            condition: service_completed_successfully
     profiles: [dev, all]
     logging:
         driver: json-file
@@ -104,17 +107,39 @@ services:
                 max-size: "10m"
                 max-file: "3"
 
+    # Creates or updates the schema, the search index, the bucket and the first
+    # organization. Every start of the stack runs it again. Run
+    # `./manage.py db migrate` after you add a migration to a running stack.
+    migrate:
+        <<: *backend-base
+        container_name: uniffy-dev-migrate
+        restart: "no"
+        command: uv run python -m uniffy migrate
+        # Replaces the list of the anchor, so deps-manager is repeated here.
+        depends_on:
+            deps-manager:
+                condition: service_completed_successfully
+            postgres:
+                condition: service_healthy
+                required: false
+            meilisearch:
+                condition: service_healthy
+                required: false
+            rustfs:
+                condition: service_healthy
+                required: false
+
     backend:
         <<: *backend-base
         container_name: uniffy-dev-backend
-        command: uv run watchfiles --filter python "python -m uniffy --backend" src/uniffy/ src/proto/gen/python/
+        command: uv run watchfiles --filter python "python -m uniffy start backend" src/uniffy/ src/proto/gen/python/
         ports:
             - "8000:8000"
 
     worker-core:
         <<: *backend-base
         container_name: uniffy-dev-worker-core
-        command: uv run watchfiles --filter python "python -m uniffy --worker-core" src/uniffy/ src/proto/gen/python/
+        command: uv run watchfiles --filter python "python -m uniffy start worker-core" src/uniffy/ src/proto/gen/python/
         ports:
             - "9091:9091"
 
@@ -122,10 +147,10 @@ services:
         <<: *backend-base
         container_name: uniffy-dev-worker-egress
         # A reload stops the worker with SIGINT, which cancels running jobs at
-        # once. EGRESS_WORKER_DRAIN_SECONDS applies to SIGTERM only, so no edit
+        # once. UNIFFY_WORKER_EGRESS_DRAIN_SECONDS applies to SIGTERM only, so no edit
         # waits for a job. Outside this stack the platform sends SIGTERM and
         # needs a stop grace about ten seconds longer than that wait.
-        command: uv run watchfiles --filter python "python -m uniffy --worker-egress" src/uniffy/ src/proto/gen/python/
+        command: uv run watchfiles --filter python "python -m uniffy start worker-egress" src/uniffy/ src/proto/gen/python/
         ports:
             - "9092:9092"
 
@@ -137,12 +162,12 @@ services:
             target: media-dev
         image: uniffy-dev-media-worker
         container_name: uniffy-dev-worker-media
-        command: uv run watchfiles --filter python "python -m uniffy --worker-media" src/uniffy/ src/proto/gen/python/
+        command: uv run watchfiles --filter python "python -m uniffy start worker-media" src/uniffy/ src/proto/gen/python/
         cpus: 2
         mem_limit: 2g
         environment:
             <<: *backend-environment
-            MEDIA_SCRATCH_DIRECTORY: /var/lib/uniffy/media
+            UNIFFY_MEDIA_SCRATCH_DIRECTORY: /var/lib/uniffy/media
         volumes:
             - ../../:/app
             - uv-cache:/uv-cache
@@ -153,11 +178,11 @@ services:
         ports:
             - "9093:9093"
 
-    # One-shot demo seeder. Runs on every `stack up`: waits for the backend
-    # bootstrap, seeds the demo company into a fresh database, and exits fast
-    # on later starts (a deployment_settings sentinel marks a completed run).
-    # `stack reset-data` starts it again after the volume wipe. Refuses to run
-    # outside ENVIRONMENT=development.
+    # One-shot demo seeder. Runs on every `stack up` after `migrate`, seeds the demo
+    # company into a fresh database, and exits fast on later starts (a
+    # deployment_settings sentinel marks a completed run). `stack reset-data` starts
+    # it again after the volume wipe. Refuses to run outside
+    # UNIFFY_ENVIRONMENT=development.
     seeder:
         <<: *backend-base
         container_name: uniffy-dev-seeder
@@ -165,10 +190,10 @@ services:
         command: uv run python -m uniffy.scripts.demo_company --fresh-only
 
     # Stripe sandbox webhook forwarder. Starts with the stack and idles unless
-    # STRIPE_API_KEY in the repo .env is a sandbox key (sk_test_ or rk_test_), so a
+    # UNIFFY_STRIPE_API_KEY in the repo .env is a sandbox key (sk_test_ or rk_test_), so a
     # stack without billing needs nothing and a live key is never listened on.
     # The key arrives through compose interpolation, so no other variable
-    # reaches this container. To print the STRIPE_WEBHOOK_SECRET the backend
+    # reaches this container. To print the UNIFFY_STRIPE_WEBHOOK_SECRET the backend
     # needs (stable per API key):
     #   docker compose run --rm --no-deps --entrypoint stripe stripe listen --print-secret
     stripe:
@@ -181,7 +206,7 @@ services:
         restart: unless-stopped
         networks: [uniffy-network]
         environment:
-            STRIPE_API_KEY: "${STRIPE_API_KEY:-}"
+            STRIPE_API_KEY: "${UNIFFY_STRIPE_API_KEY:-}"
             STRIPE_CLI_TELEMETRY_OPTOUT: "1"
         entrypoint: ["/bin/sh", "-c"]
         command:
@@ -189,7 +214,7 @@ services:
                 case "$$STRIPE_API_KEY" in
                     sk_test_*|rk_test_*) ;;
                     *)
-                        echo "STRIPE_API_KEY is not a sandbox key, nothing to forward"
+                        echo "UNIFFY_STRIPE_API_KEY is not a sandbox key, nothing to forward"
                         exec sleep infinity
                         ;;
                 esac

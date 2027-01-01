@@ -117,7 +117,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     HOME=/tmp \
-    PROMETHEUS_MULTIPROC_BASE_DIR=/tmp/uniffy_prom_metrics \
+    UNIFFY_PROMETHEUS_MULTIPROC_BASE_DIR=/tmp/uniffy_prom_metrics \
     UNIFFY_VERSION="${VERSION}" \
     UNIFFY_COMMIT="${REVISION}"
 
@@ -129,7 +129,7 @@ STOPSIGNAL SIGTERM
 
 # No ENTRYPOINT: Kubernetes manifests pass the whole `python -m uniffy ...`
 # command as args, and Granian and the worker runner handle SIGTERM themselves.
-CMD ["python", "-m", "uniffy", "--backend"]
+CMD ["python", "-m", "uniffy", "start", "backend"]
 
 
 FROM runtime-base AS media-runtime
@@ -142,7 +142,7 @@ COPY --from=ffmpeg /sources /usr/share/uniffy/media-sources
 COPY --from=ffmpeg /opt/media/share /usr/share/uniffy/media
 
 EXPOSE 9093
-CMD ["python", "-m", "uniffy", "--worker-media"]
+CMD ["python", "-m", "uniffy", "start", "worker-media"]
 
 
 FROM runtime-base AS runtime

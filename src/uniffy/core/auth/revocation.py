@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
 import time
 from collections import OrderedDict
 from collections.abc import Collection, Iterable
@@ -12,6 +11,7 @@ from uuid import UUID
 
 from loguru import logger
 
+from uniffy.core import env
 from uniffy.core.errors import UnavailableError
 from uniffy.infrastructure.database import open_driver_connection
 from uniffy.infrastructure.valkey.ops import get_ops_client, ops_call
@@ -47,7 +47,7 @@ def _session_key(session_id: UUID) -> str:
 def _ttl_seconds() -> int:
     """Keep revocation hints beyond the longest issued access-token lifetime."""
     try:
-        minutes = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "15"))
+        minutes = env.integer("UNIFFY_JWT_ACCESS_TOKEN_TTL_MINUTES", 15)
     except ValueError:
         minutes = 15
     return max(_DEFAULT_TTL_SECONDS, minutes * 60 + 300)
@@ -121,7 +121,7 @@ _recent_allows = _RecentAllows(_REUSE_MAX_ENTRIES)
 
 def _reuse_seconds() -> float:
     try:
-        seconds = float(os.getenv("AUTH_REVOCATION_CACHE_SECONDS", str(_DEFAULT_REUSE_SECONDS)))
+        seconds = env.number("UNIFFY_AUTH_REVOCATION_CACHE_SECONDS", _DEFAULT_REUSE_SECONDS)
     except ValueError:
         return _DEFAULT_REUSE_SECONDS
     if not math.isfinite(seconds):
@@ -181,7 +181,7 @@ async def token_revocation(
 async def recent_token_revocation(
     user_id: UUID, token_version: int | None, session_id: UUID | None
 ) -> TokenRevocation | None:
-    """Reuse a not-revoked answer read within `AUTH_REVOCATION_CACHE_SECONDS` (at most 300).
+    """Reuse a not-revoked answer read within `UNIFFY_AUTH_REVOCATION_CACHE_SECONDS` (at most 300).
 
     Revoked answers and outages are never stored. A revocation issued in this process takes
     effect at once, one announced over pub/sub as soon as it arrives, and the window bounds

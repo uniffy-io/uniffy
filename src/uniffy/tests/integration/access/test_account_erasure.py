@@ -210,7 +210,7 @@ class TestErasure:
         assert interrupted.last_error == _AUDIT_FAILURE
         assert (await load_user(session, access.member_id)).erased_at is None
         monkeypatch.undo()
-        monkeypatch.setenv("JWT_SECRET_KEY", "account-erasure-test-secret-at-least-32-bytes")
+        monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "account-erasure-test-secret-at-least-32-bytes")
 
         assert await erasure(session).run(deletion.id) is True
 

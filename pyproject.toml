@@ -272,7 +272,13 @@ allow_indirect_imports = true
 name = "Reusable layers must not import process roots"
 type = "forbidden"
 source_modules = ["uniffy.core", "uniffy.domains", "uniffy.infrastructure", "uniffy.transport"]
-forbidden_modules = ["uniffy.factory", "uniffy.main", "uniffy.workers"]
+forbidden_modules = [
+  "uniffy.cli",
+  "uniffy.factory",
+  "uniffy.main",
+  "uniffy.oneshot",
+  "uniffy.workers",
+]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

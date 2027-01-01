@@ -7,7 +7,6 @@ here - presence is surfaced via ``smtp_password_set`` only.
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, NamedTuple
@@ -16,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.config.settings import DeploymentSettingsOperations
@@ -125,7 +125,7 @@ def _system_summary_from_env() -> SystemMailConfigSummary:
     if config is None:
         return _empty_summary()
     # Presence-only check via env var so the plaintext never enters scope.
-    smtp_password_set = bool(os.getenv("SMTP_PASSWORD"))
+    smtp_password_set = bool(env.text("UNIFFY_SMTP_PASSWORD"))
     return SystemMailConfigSummary(
         configured=True,
         effective_source="env",

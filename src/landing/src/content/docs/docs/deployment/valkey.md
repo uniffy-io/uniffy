@@ -10,6 +10,12 @@ Valkey holds job queues, live events, caches and live edits that are not saved y
 
 The VM install and the Helm chart run Valkey with suitable settings. Read this page if you operate your own Valkey, plan maintenance, or need to find a problem with live editing.
 
+## Sign in to Valkey
+
+Set the address with `UNIFFY_VALKEY_HOST` and `UNIFFY_VALKEY_PORT`, and the password with `UNIFFY_VALKEY_PASSWORD`. If your Valkey has named users, set `UNIFFY_VALKEY_USERNAME` as well. Without it, Uniffy signs in as the default user.
+
+The Helm chart gives each process its own user with limited rights. This requires Valkey 9.1 or later. The [rules of these users](https://github.com/uniffy-io/charts/tree/main/charts/uniffy/files/valkey) are part of the chart, so you can copy them to your own Valkey.
+
 ## How live edits are saved
 
 1. A person types in a note, a task description or an event description.
@@ -35,8 +41,8 @@ The eviction policy must not be an `allkeys-*` policy. With such a policy, Valke
 
 The backend and the workers check the policy at startup and after each Valkey restart. If they find an `allkeys-*` policy:
 
-- With `REALTIME_VALKEY_PREFLIGHT=strict`, the default, live edits are not accepted and editors show Saving unavailable. Changes through the API to documents with an active edit buffer fail and can be repeated.
-- With `REALTIME_VALKEY_PREFLIGHT=warn`, live edits are accepted and a warning is logged.
+- With `UNIFFY_REALTIME_VALKEY_PREFLIGHT=strict`, the default, live edits are not accepted and editors show Saving unavailable. Changes through the API to documents with an active edit buffer fail and can be repeated.
+- With `UNIFFY_REALTIME_VALKEY_PREFLIGHT=warn`, live edits are accepted and a warning is logged.
 
 Some managed services do not allow Uniffy to read the policy. In this case Uniffy logs a notice and continues. Check the policy yourself.
 
@@ -60,7 +66,7 @@ The Helm chart uses AOF with `appendfsync everysec`. Keep the data volume on rel
 
 ## Memory limit for unsaved edits
 
-`REALTIME_PENDING_BUDGET_BYTES` limits how much memory unsaved edits can use. By default this is a quarter of `maxmemory`, but not more than 512 MiB. If `maxmemory` is not set, it is 256 MiB.
+`UNIFFY_REALTIME_PENDING_BUDGET_BYTES` limits how much memory unsaved edits can use. By default this is a quarter of `maxmemory`, but not more than 512 MiB. If `maxmemory` is not set, it is 256 MiB.
 
 The limit is divided evenly between 16 groups of documents. One document can use a quarter of its group, up to 16 MiB and 4096 edits. One organization can use half of a group.
 
@@ -94,7 +100,7 @@ Save all edits to PostgreSQL before you delete the data or replace the instance:
 
    ```bash
    kubectl exec -n uniffy deploy/uniffy-worker-core \
-     -- python -m uniffy --realtime-checkpoint-now
+     -- python -m uniffy realtime checkpoint
    ```
 
 3. Check the result. The exit status is 0 if all edits are saved. Otherwise the output lists each buffer that is not saved, with one of the reasons below.
@@ -139,9 +145,9 @@ If the backend refuses a live editing connection, it closes the WebSocket with a
 | Code | Reason | Cause | What the editor does |
 |---|---|---|---|
 | 4401 | `invalid token`, `wrong token type` | The access token did not verify, has expired, or is not an access token | Refreshes its sign in and reconnects. After five failed tries in a row it stops until the network comes back, the user retries, or the mobile app returns to the foreground |
-| 4403 | `origin not allowed`, `org mismatch`, `not a member` | The page's origin is missing from `CORS_ORIGINS`, the token belongs to another organization, or the membership is no longer active | Stops, shows Access lost and keeps edits on the device until the user signs in again, refreshes or switches organization |
+| 4403 | `origin not allowed`, `org mismatch`, `not a member` | The page's origin is missing from `UNIFFY_CORS_ORIGINS`, the token belongs to another organization, or the membership is no longer active | Stops, shows Access lost and keeps edits on the device until the user signs in again, refreshes or switches organization |
 | 4410 | `credentials revoked` | The account's tokens or this session were revoked, for example by the reset above | Stops; the app signs the user out on its next request |
-| 1013 | `authentication temporarily unavailable`, `too many connections` | PostgreSQL could not answer the revocation check, or the user already holds `REALTIME_MAX_SOCKETS_PER_USER` connections on that backend process | Reconnects after a pause that grows to fifteen seconds |
+| 1013 | `authentication temporarily unavailable`, `too many connections` | PostgreSQL could not answer the revocation check, or the user already holds `UNIFFY_REALTIME_MAX_SOCKETS_PER_USER` connections on that backend process | Reconnects after a pause that grows to fifteen seconds |
 | 4426 | `upgrade required` | The app does not speak the server's protocol | The browser shows Reload to keep saving; the mobile app shows Update to keep saving |
 
 An open connection is closed with the same codes if a later check fails.

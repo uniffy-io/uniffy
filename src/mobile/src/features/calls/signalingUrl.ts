@@ -1,6 +1,6 @@
 import { getApiBaseUrl } from "@core/config/serverUrl";
 
-// The backend relays LIVEKIT_WS_URL verbatim: either an absolute ws(s):// URL
+// The backend relays UNIFFY_LIVEKIT_PUBLIC_URL verbatim: either an absolute ws(s):// URL
 // for split-origin deployments (returned as-is), or a path (default
 // "/livekit") that web clients resolve against window.location. Native has no
 // window.location, so a path resolves against the chosen server origin - which

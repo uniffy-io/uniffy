@@ -274,7 +274,7 @@ class MfaOperations:
         organization_id = UUID(payload["org_id"]) if payload.get("org_id") else None
         challenge_tkv = payload.get("tkv")
         # client_ip_for_rate_limit returns None when the resolved IP is the
-        # local proxy address with no TRUSTED_PROXY_HOPS configured - in that
+        # local proxy address with no UNIFFY_TRUSTED_PROXY_HOPS configured - in that
         # case the per-IP bucket is skipped and the per-user counter alone
         # gates the attempt. The user-locked counter (5 fails / 15 min) is
         # the must-have; the IP counter is defense in depth.

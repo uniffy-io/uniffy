@@ -6,11 +6,9 @@ from loguru import logger
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from uniffy.core.cache.operations import cache_invalidate_by_tag
 from uniffy.core.data_files import DATA_DIR, load_documents
 from uniffy.core.models.agents.skill import AgentSkill, AgentSkillSource, AgentSkillStatus
 from uniffy.core.models.agents.skill_version import AgentSkillVersion
-from uniffy.domains.agents.cache import BUNDLED_SKILLS_TAG
 from uniffy.domains.agents.skills.operations import SkillOperations
 from uniffy.domains.agents.skills.validation import clean_skill_write, validate_supported_surfaces
 from uniffy.infrastructure.database.session import open_session, startup_advisory_lock
@@ -29,12 +27,12 @@ _METADATA_KEYS = frozenset({
 
 
 async def sync_bundled_skills() -> None:
-    async with startup_advisory_lock(BUNDLED_LOCK_ID, "bundled skills sync"):
-        async with open_session() as session:
-            changed = await sync_skill_documents(session)
-            await session.commit()
-        if changed:
-            await cache_invalidate_by_tag(BUNDLED_SKILLS_TAG)
+    async with (
+        startup_advisory_lock(BUNDLED_LOCK_ID, "bundled skills sync"),
+        open_session() as session,
+    ):
+        await sync_skill_documents(session)
+        await session.commit()
 
 
 async def sync_skill_documents(session: AsyncSession) -> bool:

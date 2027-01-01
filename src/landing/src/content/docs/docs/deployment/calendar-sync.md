@@ -41,13 +41,13 @@ https://your-uniffy-host/calendar/connect/callback
 
 Members give consent themselves. In some organizations an admin must approve the app first.
 
-To allow accounts from one organization only, set `MICROSOFT_CALENDAR_TENANT` to its tenant ID.
+To allow accounts from one organization only, set `UNIFFY_MICROSOFT_CALENDAR_TENANT` to its tenant ID.
 
 ## Credentials
 
-Set the client IDs as `GOOGLE_CALENDAR_CLIENT_ID` and `MICROSOFT_CALENDAR_CLIENT_ID`.
+Set the client IDs as `UNIFFY_GOOGLE_CALENDAR_CLIENT_ID` and `UNIFFY_MICROSOFT_CALENDAR_CLIENT_ID`.
 
-Set the client secrets as `GOOGLE_CALENDAR_CLIENT_SECRET` and `MICROSOFT_CALENDAR_CLIENT_SECRET`. With the Helm chart, put the client IDs under `config` and the client secrets into `uniffy-secret`.
+Set the client secrets as `UNIFFY_GOOGLE_CALENDAR_CLIENT_SECRET` and `UNIFFY_MICROSOFT_CALENDAR_CLIENT_SECRET`. With the Helm chart, put the client IDs under `config` and the client secrets into `uniffy-secret`.
 
 Restart the backend and the workers after a change. If you replace an app, all members of that provider must connect again.
 
@@ -55,7 +55,7 @@ Organization admins decide in the admin pages who can connect an account and whe
 
 ## Change notifications
 
-Providers send change notifications to the public address of Uniffy. To use a different address, set `CALENDAR_PUSH_BASE_URL`. Without a public HTTPS address, Uniffy checks calendars every five minutes.
+Providers send change notifications to the public address of Uniffy. To use a different address, set `UNIFFY_CALENDAR_PUSH_BASE_URL`. Without a public HTTPS address, Uniffy checks calendars every five minutes.
 
 ## What syncs
 

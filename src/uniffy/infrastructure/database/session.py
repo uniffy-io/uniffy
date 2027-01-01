@@ -1,35 +1,40 @@
-"""PostgreSQL engine, migration, and session lifecycle."""
+"""PostgreSQL login, engine, and session lifecycle."""
 
 import asyncio
-import os
 import time
-from collections.abc import AsyncGenerator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Callable, Generator
+from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from typing import Any
+from urllib.parse import quote
 
 import asyncpg
-from alembic import command
-from alembic.config import Config
 from loguru import logger
-from sqlalchemy import Connection, event
+from sqlalchemy import event
 from sqlalchemy import exc as sa_exc
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
 from sqlalchemy.sql import text
 from sqlalchemy.util import await_, greenlet_spawn
 
+from uniffy.core import env
 from uniffy.core.json_codec import dumps_str, loads
 from uniffy.infrastructure.database.errors import withhold_values
 from uniffy.infrastructure.database.metrics import DB_POOL_TIMEOUT_TOTAL
 
 logger = logger.bind(component="infrastructure.database.session")
 
-# Stable 64-bit advisory-lock id for the infrastructure-owned startup step.
-MIGRATION_LOCK_ID = 0x756E_6966_6679_4D31  # "unifyM1"
+_as_migration_user: ContextVar[bool] = ContextVar("as_migration_user", default=False)
 
-ALEMBIC_INI_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "alembic.ini"
-)
+
+@contextmanager
+def migration_login() -> Generator[None]:
+    """Every connection opened inside signs in as the schema owner, when the deployment names one."""
+    token = _as_migration_user.set(env.optional("UNIFFY_POSTGRES_MIGRATION_USER") is not None)
+    try:
+        yield
+    finally:
+        _as_migration_user.reset(token)
 
 
 @asynccontextmanager
@@ -47,9 +52,7 @@ async def startup_advisory_lock(lock_id: int, name: str) -> AsyncGenerator[None]
                     break
                 attempt += 1
                 if attempt == 1:
-                    logger.info(
-                        f"Another worker is running {name}, waiting for the lock",
-                    )
+                    logger.info(f"Another process is running {name}, waiting for the lock")
                 await asyncio.sleep(1)
             try:
                 yield
@@ -108,55 +111,18 @@ class PoolLiveness:
 
 
 def get_database_url() -> str:
-    db_host = os.getenv("POSTGRES_HOST", "localhost")
-    db_port = os.getenv("POSTGRES_PORT", "5432")
-    db_user = os.getenv("POSTGRES_USER", "uniffy")
-    db_password = os.getenv("POSTGRES_PASSWORD", "uniffy")
-    db_name = os.getenv("POSTGRES_DB", "uniffy")
+    db_host = env.text("UNIFFY_POSTGRES_HOST", "localhost")
+    db_port = env.text("UNIFFY_POSTGRES_PORT", "5432")
+    db_name = env.text("UNIFFY_POSTGRES_DATABASE", "uniffy")
+    if _as_migration_user.get():
+        db_user = env.text("UNIFFY_POSTGRES_MIGRATION_USER").strip()
+        db_password = env.text("UNIFFY_POSTGRES_MIGRATION_PASSWORD")
+    else:
+        db_user = env.text("UNIFFY_POSTGRES_USER", "uniffy")
+        db_password = env.text("UNIFFY_POSTGRES_PASSWORD", "uniffy")
 
-    return f"postgresql+asyncpg://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}"
-
-
-async def create_extensions(engine: AsyncEngine) -> None:
-    logger.info("Creating PostgreSQL extensions...")
-
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
-        logger.info("Extension pg_trgm enabled")
-
-        await conn.execute(text('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"'))
-        logger.info("Extension uuid-ossp enabled")
-
-
-async def run_migrations() -> None:
-    logger.info("Running database migrations...")
-
-    if not os.path.exists(ALEMBIC_INI_PATH):
-        raise FileNotFoundError(f"alembic.ini not found at {ALEMBIC_INI_PATH}")
-
-    alembic_cfg = Config(ALEMBIC_INI_PATH)
-
-    # Skip fileConfig so loguru stays in charge.
-    alembic_cfg.attributes["configure_logger"] = False
-
-    def upgrade(connection: Connection) -> None:
-        alembic_cfg.attributes["connection"] = connection
-        command.upgrade(alembic_cfg, "head")
-
-    engine = create_database_engine(
-        poolclass=NullPool,
-        connect_args={"server_settings": {"TimeZone": "UTC"}},
-    )
-    try:
-        async with (
-            startup_advisory_lock(MIGRATION_LOCK_ID, "migrations"),
-            engine.connect() as connection,
-        ):
-            await connection.run_sync(upgrade)
-    finally:
-        await engine.dispose()
-
-    logger.info("Migrations completed successfully")
+    login = f"{quote(db_user, safe='')}:{quote(db_password, safe='')}"
+    return f"postgresql+asyncpg://{login}@{db_host}:{db_port}/{db_name}"
 
 
 def create_database_engine(**options: Any) -> AsyncEngine:
@@ -169,9 +135,9 @@ def create_database_engine(**options: Any) -> AsyncEngine:
 def _create_engine(
     *, application_name: str, command_timeout_seconds: int | None, **options: Any
 ) -> AsyncEngine:
-    statement_timeout_ms = int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "30000"))
+    statement_timeout_ms = env.integer("UNIFFY_POSTGRES_STATEMENT_TIMEOUT_MS", 30000)
     return create_database_engine(
-        echo=os.getenv("SQL_ECHO", "false").lower() == "true",  # noqa: PLR2004
+        echo=env.flag("UNIFFY_POSTGRES_ECHO", False),
         json_serializer=dumps_str,
         json_deserializer=loads,
         poolclass=AsyncAdaptedQueuePool,
@@ -197,8 +163,7 @@ def _create_engine(
     )
 
 
-async def init_db(*, skip_migrations: bool = False, application_name: str = "uniffy") -> None:
-    """Initialize database resources; workers skip migrations owned by backend startup."""
+async def init_db(*, application_name: str = "uniffy") -> None:
     global _engine, _async_session_maker
 
     logger.info("Initializing database...")
@@ -206,16 +171,16 @@ async def init_db(*, skip_migrations: bool = False, application_name: str = "uni
     database_url = get_database_url()
     logger.info(f"Connecting to database: {database_url.split('@')[1]}")
 
-    pool_size = int(os.getenv("DB_POOL_SIZE", "30"))
-    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "70"))
-    pool_recycle_seconds = int(os.getenv("DB_POOL_RECYCLE", "1800"))
-    pool_timeout_seconds = int(os.getenv("DB_POOL_TIMEOUT", "10"))
-    pre_ping = os.getenv("DB_POOL_PRE_PING", "false").lower() == "true"  # noqa: PLR2004
-    idle_ping_seconds = float(os.getenv("DB_POOL_PING_IDLE_SECONDS", "30"))
+    pool_size = env.integer("UNIFFY_POSTGRES_POOL_SIZE", 30)
+    max_overflow = env.integer("UNIFFY_POSTGRES_POOL_MAX_OVERFLOW", 70)
+    pool_recycle_seconds = env.integer("UNIFFY_POSTGRES_POOL_RECYCLE_SECONDS", 1800)
+    pool_timeout_seconds = env.integer("UNIFFY_POSTGRES_POOL_TIMEOUT_SECONDS", 10)
+    pre_ping = env.flag("UNIFFY_POSTGRES_POOL_PRE_PING", False)
+    idle_ping_seconds = env.number("UNIFFY_POSTGRES_POOL_PING_IDLE_SECONDS", 30)
 
     _engine = _create_engine(
         application_name=application_name,
-        command_timeout_seconds=int(os.getenv("DB_COMMAND_TIMEOUT", "30")),
+        command_timeout_seconds=env.integer("UNIFFY_POSTGRES_COMMAND_TIMEOUT_SECONDS", 30),
         pool_pre_ping=pre_ping,
         pool_size=pool_size,
         max_overflow=max_overflow,
@@ -232,10 +197,9 @@ async def init_db(*, skip_migrations: bool = False, application_name: str = "uni
 
     register_db_pool(_engine.pool)
 
-    await create_extensions(_engine)
-
-    if not skip_migrations:
-        await run_migrations()
+    # An unreachable server or a wrong login fails the start instead of the first query.
+    async with _engine.connect():
+        pass
 
     _async_session_maker = async_sessionmaker(
         _engine,
@@ -314,9 +278,10 @@ async def close_db() -> None:
 async def open_maintenance_session() -> AsyncGenerator[AsyncSession]:
     """A session on a connection of its own, for worker jobs that read whole tables by design.
 
-    A pooled connection gives up after `DB_COMMAND_TIMEOUT` whatever the server allows. This one
-    leaves that to the server, whose statement timeout still applies until `allow_long_statements`
-    lifts it, so the caller must bound the work with a time budget of its own.
+    A pooled connection gives up after `UNIFFY_POSTGRES_COMMAND_TIMEOUT_SECONDS` whatever the
+    server allows. This one leaves that to the server, whose statement timeout still applies until
+    `allow_long_statements` lifts it, so the caller must bound the work with a time budget of its
+    own.
     """
     engine = _create_engine(
         application_name=_MAINTENANCE_APPLICATION_NAME,
@@ -336,6 +301,6 @@ async def allow_long_statements(session: AsyncSession) -> None:
     """Lift the server's statement timeout for the rest of this transaction.
 
     Only a session from `open_maintenance_session` gains from it: on any other the driver still
-    ends the statement after `DB_COMMAND_TIMEOUT`.
+    ends the statement after `UNIFFY_POSTGRES_COMMAND_TIMEOUT_SECONDS`.
     """
     await session.execute(text("SET LOCAL statement_timeout = 0"))

@@ -43,16 +43,16 @@ def turn_env(monkeypatch):
     ):
         monkeypatch.setattr(calls_config, "_turn_config", None)
         monkeypatch.setattr(calls_config, "_turn_config_loaded", False)
-        monkeypatch.setenv("TURN_SERVER_URLS", urls)
-        monkeypatch.setenv("TURN_SHARED_SECRET", secret)
-        monkeypatch.setenv("LIVEKIT_TURN_URLS", livekit_urls)
-        monkeypatch.setenv("LIVEKIT_HOST", "http://livekit:7880")
-        monkeypatch.setenv("LIVEKIT_API_KEY", "uniffy")
-        monkeypatch.setenv("LIVEKIT_API_SECRET", livekit_secret)
+        monkeypatch.setenv("UNIFFY_TURN_URLS", urls)
+        monkeypatch.setenv("UNIFFY_TURN_SHARED_SECRET", secret)
+        monkeypatch.setenv("UNIFFY_LIVEKIT_TURN_URLS", livekit_urls)
+        monkeypatch.setenv("UNIFFY_LIVEKIT_URL", "http://livekit:7880")
+        monkeypatch.setenv("UNIFFY_LIVEKIT_API_KEY", "uniffy")
+        monkeypatch.setenv("UNIFFY_LIVEKIT_API_SECRET", livekit_secret)
         if ttl is None:
-            monkeypatch.delenv("TURN_CREDENTIAL_TTL_SECONDS", raising=False)
+            monkeypatch.delenv("UNIFFY_TURN_CREDENTIAL_TTL_SECONDS", raising=False)
         else:
-            monkeypatch.setenv("TURN_CREDENTIAL_TTL_SECONDS", ttl)
+            monkeypatch.setenv("UNIFFY_TURN_CREDENTIAL_TTL_SECONDS", ttl)
 
     yield apply
     calls_config._turn_config = None

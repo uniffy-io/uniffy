@@ -61,7 +61,7 @@ class DeploymentCipher:
         return row.version if row is not None else None
 
     async def provision_if_missing(self) -> int:
-        """Idempotent provision call invoked from the app lifespan; returns active version."""
+        """`migrate` calls it as its last step; returns the active version."""
         existing = await self._load_active()
         if existing is not None:
             return existing.version

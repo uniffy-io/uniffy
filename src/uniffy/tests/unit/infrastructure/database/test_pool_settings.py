@@ -10,14 +10,14 @@ from uniffy.infrastructure.database import session
 
 ROOT = Path(__file__).resolve().parents[6]
 _DOCS = ROOT / "src/landing/src/content/docs/docs/deployment/configure.md"
-_ENV_LINE = re.compile(r"^(DB_\w+)=(\S+)$", re.M)
-_DOCS_ROW = re.compile(r"^\| `(DB_\w+)` \| `([^`]+)` \|", re.M)
+_ENV_LINE = re.compile(r"^(UNIFFY_POSTGRES_(?:POOL|STATEMENT|COMMAND)_\w+)=(\S+)$", re.M)
+_DOCS_ROW = re.compile(r"^\| `(UNIFFY_POSTGRES_(?:POOL|STATEMENT|COMMAND)_\w+)` \| `([^`]+)` \|", re.M)
 _POOL_VARIABLES = {
-    "DB_POOL_SIZE",
-    "DB_MAX_OVERFLOW",
-    "DB_POOL_TIMEOUT",
-    "DB_POOL_RECYCLE",
-    "DB_POOL_PRE_PING",
+    "UNIFFY_POSTGRES_POOL_SIZE",
+    "UNIFFY_POSTGRES_POOL_MAX_OVERFLOW",
+    "UNIFFY_POSTGRES_POOL_TIMEOUT_SECONDS",
+    "UNIFFY_POSTGRES_POOL_RECYCLE_SECONDS",
+    "UNIFFY_POSTGRES_POOL_PRE_PING",
 }
 
 
@@ -58,5 +58,5 @@ async def test_unset_variables_behave_like_the_documented_values(
     assert documented.keys() >= _POOL_VARIABLES
 
     configured = await _engine_options(monkeypatch, documented, set_them=True)
-    assert configured["pool_size"] == int(documented["DB_POOL_SIZE"])
+    assert configured["pool_size"] == int(documented["UNIFFY_POSTGRES_POOL_SIZE"])
     assert await _engine_options(monkeypatch, documented, set_them=False) == configured

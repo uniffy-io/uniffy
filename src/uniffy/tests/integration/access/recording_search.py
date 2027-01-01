@@ -69,7 +69,10 @@ class RecordingSearchEngine:
         found = self.indexed(content_type, content_id)
         return found["content"] if found else None
 
-    async def startup(self, schema: SearchSchema) -> None:
+    async def prepare(self, schema: SearchSchema) -> None:
+        self._reachable()
+
+    async def startup(self) -> None:
         self._reachable()
 
     async def shutdown(self) -> None:

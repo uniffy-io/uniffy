@@ -18,7 +18,7 @@ from uniffy.domains.users.deletion.operations import AccountDeletionOperations
 from uniffy.infrastructure.database import open_session
 
 _PASSWORD = "integration-test-password-1"
-_GRACE_ENV = "ACCOUNT_DELETION_GRACE_DAYS"
+_GRACE_ENV = "UNIFFY_ACCOUNT_DELETION_GRACE_DAYS"
 _DEACTIVATED = "User account is deactivated"
 _OPERATOR_REASON = "Requested by mail"
 
@@ -26,7 +26,7 @@ _OPERATOR_REASON = "Requested by mail"
 @pytest_asyncio.fixture(loop_scope="session")
 async def accounts(session, access, monkeypatch, default_deletion_grace) -> AsyncIterator[None]:
     """Give the seeded users a real password and remove what a deletion adds beside them."""
-    monkeypatch.setenv("JWT_SECRET_KEY", "account-deletion-test-secret-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "account-deletion-test-secret-at-least-32-bytes")
     monkeypatch.delenv(_GRACE_ENV, raising=False)
     # A request without grace queues the erasure; no worker may run it under these tests.
     monkeypatch.setattr(

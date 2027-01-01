@@ -53,7 +53,10 @@ Every piece of information can be referenced from anywhere with a universal `@` 
 git clone git@github.com:uniffy-io/uniffy.git
 cd uniffy
 cp .env.example .env
-# Set JWT_SECRET_KEY (generate with: openssl rand -hex 32)
+# Edit .env before the first start:
+#   UNIFFY_ENVIRONMENT=development
+#   UNIFFY_MASTER_KEY       create it with: openssl rand -base64 32
+#   UNIFFY_JWT_SECRET_KEY   create it with: openssl rand -hex 32
 ```
 
 #### Start Developing
@@ -105,7 +108,7 @@ Quality and codegen, containerized:
 ##### Native on the host (infra stays in docker)
 
 ```bash
-./manage.py start --stack local  # installs host deps if missing, infra up, backend + workers + vite
+./manage.py start --stack local  # installs host deps if missing, infra up, migrate, backend + workers + vite
 ./manage.py serve backend        # or run individual processes in separate terminals:
 ./manage.py serve ui             #   backend, worker-core, worker-egress, worker-media, ui, landing, mobile
 ```
@@ -132,10 +135,16 @@ Manage dependencies with the host toolchains:
 
 ##### Data and profiles
 
-Reset the data services without killing the dev stack. Wipes Postgres, Valkey, Meilisearch, and RustFS volumes; restarts backend + workers so they re-run migrations against the empty Postgres. UI / landing keep running.
+Reset the data services without killing the dev stack. Wipes the Postgres, Valkey, Meilisearch, and RustFS volumes, runs `migrate` on the empty services, then starts the backend, the workers, and the demo seeder again. UI / landing keep running.
 
 ```bash
 ./manage.py stack reset-data    # one-shot helper with confirmation prompt
+```
+
+`python -m uniffy migrate` prepares PostgreSQL, the search index, and the bucket. Every start of the stack runs it first. The backend only checks the schema and does not start on an old one. The workers wait until it is ready. Run it yourself after you add or pull a migration while the stack is running:
+
+```bash
+./manage.py db migrate
 ```
 
 Profiles are independent building blocks. Stack them to compose an environment:
@@ -199,8 +208,8 @@ uniffy/
 
 - **Note on Calls:** LiveKit is the SFU for audio/video/screen. It reuses the existing Valkey on a separate database (DB 1; the app uses DB 0) for its room registry. All app traffic and call signaling enter through the same reverse proxy on a single TLS endpoint; the proxy routes `/livekit/*` to the LiveKit signaling port (7880). The backend calls LiveKit's admin REST API server-to-server, and LiveKit posts signed webhooks back to the backend at `/internal/webhooks/livekit`. WebRTC media cannot ride HTTP and takes one of two paths depending on the deployment:
   - **Direct media** (default, and the development stack): clients send media straight to the IP address of LiveKit on UDP 7882. Join responses carry no ICE configuration.
-  - **Relayed media** (`LIVEKIT_TURN_URLS` set, as the Helm chart does): clients reach the TURN server inside LiveKit by DNS name on UDP 443, so LiveKit needs no fixed IP address and can run on several pods. Networks that block UDP can use TLS on 443/tcp. The backend mints per-user logins that LiveKit accepts (default TTL 8 hours), and join responses carry the `ice_servers` list plus a relay-only ICE policy.
-  - `TURN_SERVER_URLS` does the same with a TURN server of your own, such as coturn (TURN REST spec: HMAC of `TURN_SHARED_SECRET`).
+  - **Relayed media** (`UNIFFY_LIVEKIT_TURN_URLS` set, as the Helm chart does): clients reach the TURN server inside LiveKit by DNS name on UDP 443, so LiveKit needs no fixed IP address and can run on several pods. Networks that block UDP can use TLS on 443/tcp. The backend mints per-user logins that LiveKit accepts (default TTL 8 hours), and join responses carry the `ice_servers` list plus a relay-only ICE policy.
+  - `UNIFFY_TURN_URLS` does the same with a TURN server of your own, such as coturn (TURN REST spec: HMAC of `UNIFFY_TURN_SHARED_SECRET`).
   - [Configure calls](https://uniffy.io/docs/deployment/calls/) describes the port, DNS and the setup for cloud providers, MetalLB and networks that block UDP.
 
 Direct media mode (default):

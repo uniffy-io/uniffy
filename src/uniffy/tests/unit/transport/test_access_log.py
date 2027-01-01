@@ -34,7 +34,7 @@ def records() -> Iterator[list[dict[str, Any]]]:
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    monkeypatch.setenv("JWT_SECRET_KEY", "x" * 64)
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "x" * 64)
     monkeypatch.setattr(auth_http, "recent_token_revocation", AsyncMock(return_value=None))
     app = FastAPI()
     setup_request_logging(app)

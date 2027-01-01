@@ -61,7 +61,7 @@ _XAI_PRICE_KEYS = {
 
 
 def _anthropic_live() -> list[dict] | None:
-    key = os.getenv("CLAUDE_API_KEY") or os.getenv("ANTHROPIC_API_KEY")
+    key = os.getenv("UNIFFY_DEV_CLAUDE_API_KEY") or os.getenv("ANTHROPIC_API_KEY")
     if not key:
         return None
     import anthropic
@@ -74,7 +74,7 @@ def _anthropic_live() -> list[dict] | None:
 
 
 def _openai_live() -> list[dict] | None:
-    key = os.getenv("OPENAI_API_KEY")
+    key = os.getenv("UNIFFY_DEV_OPENAI_API_KEY")
     if not key:
         return None
     import openai
@@ -84,7 +84,7 @@ def _openai_live() -> list[dict] | None:
 
 
 def _google_live() -> list[dict] | None:
-    key = os.getenv("GOOGLE_GENAI_API_KEY")
+    key = os.getenv("UNIFFY_DEV_GOOGLE_GENAI_API_KEY")
     if not key:
         return None
     from google import genai
@@ -154,7 +154,7 @@ def _xai_rich_models(payload: object) -> list[dict] | None:
 
 
 def _xai_live() -> list[dict] | None:
-    key = os.getenv("XAI_API_KEY")
+    key = os.getenv("UNIFFY_DEV_XAI_API_KEY")
     if not key:
         return None
     client = SyncClient()

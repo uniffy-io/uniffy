@@ -15,10 +15,10 @@ On a virtual machine, CloudNativePG runs PostgreSQL. On Kubernetes, you provide 
 Each backend and worker process has its own connection pool. The maximum for one pod is:
 
 ```text
-WORKERS * (DB_POOL_SIZE + DB_MAX_OVERFLOW)
+processes * (UNIFFY_POSTGRES_POOL_SIZE + UNIFFY_POSTGRES_POOL_MAX_OVERFLOW)
 ```
 
-With the default values this is 100 connections. Set `max_connections` in PostgreSQL to at least:
+For the backend, the number of processes is `UNIFFY_BACKEND_PROCESSES`. A worker pod has one process. With the default values this is 100 connections. Set `max_connections` in PostgreSQL to at least:
 
 ```text
 100 * (backend pods + core pods + egress pods + media pods)
@@ -28,9 +28,40 @@ With the default values this is 100 connections. Set `max_connections` in Postgr
 
 The default of PostgreSQL is 100, which is too low. Unused connections cost little, so choose a generous value.
 
-If your provider limits the number of connections, lower `DB_POOL_SIZE` and `DB_MAX_OVERFLOW`. Requests then wait longer under load and fail after `DB_POOL_TIMEOUT` seconds.
+If your provider limits the number of connections, lower `UNIFFY_POSTGRES_POOL_SIZE` and `UNIFFY_POSTGRES_POOL_MAX_OVERFLOW`. Requests then wait longer under load and fail after `UNIFFY_POSTGRES_POOL_TIMEOUT_SECONDS` seconds.
 
-The core worker opens up to three additional connections while it erases accounts. They appear in `pg_stat_activity` as `uniffy-maintenance`. `DB_COMMAND_TIMEOUT` does not apply to them, because some of their statements read whole tables.
+The core worker opens up to three additional connections while it erases accounts. They appear in `pg_stat_activity` as `uniffy-maintenance`. `UNIFFY_POSTGRES_COMMAND_TIMEOUT_SECONDS` does not apply to them, because some of their statements read whole tables.
+
+## Login for migrations
+
+`python -m uniffy migrate` updates the database schema. It can use its own login, so that the backend and the workers only need to read and write rows.
+
+The Helm chart does this with the user `uniffy_owner`. If one login for everything is enough for you, for example on a managed service, set `postgres.external.credentials: shared`.
+
+Without the chart, set this up before the first start:
+
+1. Create a role that owns the database, and a role for the backend and the workers:
+
+   ```sql
+   CREATE ROLE uniffy_owner LOGIN PASSWORD '...';
+   CREATE ROLE uniffy LOGIN PASSWORD '...';
+   CREATE DATABASE uniffy OWNER uniffy_owner;
+   ```
+
+2. Connect to the new database as `uniffy_owner` and allow the second role to use all tables that `migrate` creates:
+
+   ```sql
+   ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO uniffy;
+   ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT ON SEQUENCES TO uniffy;
+   ```
+
+3. Set `UNIFFY_POSTGRES_USER` and `UNIFFY_POSTGRES_PASSWORD` to the second role for all processes.
+
+4. Set `UNIFFY_POSTGRES_MIGRATION_USER` and `UNIFFY_POSTGRES_MIGRATION_PASSWORD` to `uniffy_owner`, only for the `migrate` command.
+
+If the two variables are empty, `migrate` uses the normal login. This role must then own the database.
+
+The core worker creates the monthly tables of the audit log. Without the right to do this, it logs `audit_partitions failed` once a day. No entry is lost, because they all go to a default table.
 
 ## Memory settings
 

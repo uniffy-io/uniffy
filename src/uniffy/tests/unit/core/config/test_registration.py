@@ -37,7 +37,7 @@ class TestPublicRegistrationFlag:
     ) -> None:
         session = MagicMock()
         with (
-            patch.dict(os.environ, {"ALLOW_PUBLIC_REGISTRATION": raw}, clear=False),
+            patch.dict(os.environ, {"UNIFFY_ALLOW_PUBLIC_REGISTRATION": raw}, clear=False),
             patch(
                 "uniffy.core.config.registration.DeploymentSettingsOperations",
                 return_value=_empty_namespace_mock(),
@@ -48,7 +48,7 @@ class TestPublicRegistrationFlag:
         assert state.source is expected_source
 
     async def test_missing_env_defaults_to_false(self) -> None:
-        env = {k: v for k, v in os.environ.items() if k != "ALLOW_PUBLIC_REGISTRATION"}
+        env = {k: v for k, v in os.environ.items() if k != "UNIFFY_ALLOW_PUBLIC_REGISTRATION"}
         session = MagicMock()
         with (
             patch.dict(os.environ, env, clear=True),
@@ -70,7 +70,7 @@ class TestPublicRegistrationFlag:
         deployment_ops.get_namespace = AsyncMock(return_value={"public_registration": row})
         session = MagicMock()
         with (
-            patch.dict(os.environ, {"ALLOW_PUBLIC_REGISTRATION": "false"}, clear=False),
+            patch.dict(os.environ, {"UNIFFY_ALLOW_PUBLIC_REGISTRATION": "false"}, clear=False),
             patch(
                 "uniffy.core.config.registration.DeploymentSettingsOperations",
                 return_value=deployment_ops,

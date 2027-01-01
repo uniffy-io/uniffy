@@ -74,7 +74,7 @@ Managed rules of the web application firewall can stay on. They sometimes block 
 
 Behind a proxy, the Gateway sees the address of the proxy instead of the address of the client. This affects the audit log, rate limits and the operator API.
 
-**Audit log and rate limits.** Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the backend. With Cloudflare and a Gateway this is `2`. See [Audit log](/docs/deployment/configure/#audit-log).
+**Audit log and rate limits.** Set `UNIFFY_TRUSTED_PROXY_HOPS` to the number of proxies in front of the backend. With Cloudflare and a Gateway this is `2`. See [Client addresses](/docs/deployment/configure/#client-addresses).
 
 **Operator API.** The [allowlist for the operator API](/docs/deployment/hardening/) uses the address that the Gateway sees. Configure the Gateway to trust one forwarded hop. First make sure that your server accepts connections only from Cloudflare. Otherwise a client can connect directly and send a forged address. As a second barrier, add a Cloudflare rule that blocks `/api/superadmin.v1.` for all addresses outside your VPN.
 

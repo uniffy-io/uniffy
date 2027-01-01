@@ -260,6 +260,7 @@ async def run_stress_seed(config: StressConfig) -> None:
     from uniffy.core.models import Note, Organization, User
     from uniffy.core.search import SearchIndexer, WorkspaceSearch, build_content_urn
     from uniffy.core.types import AccessMode, ContentRole, ContentType, NodeType
+    from uniffy.infrastructure.database.schema import require_schema
     from uniffy.infrastructure.database.session import close_db, init_db, open_session
     from uniffy.infrastructure.search import MeiliSearchEngine
 
@@ -278,8 +279,10 @@ async def run_stress_seed(config: StressConfig) -> None:
         logger.info(f"  Using {config.tag_count} unique tags")
         return
 
+    await require_schema()
     await init_db()
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     search_indexer = SearchIndexer(search)
 

@@ -13,7 +13,7 @@ People can delete their own account in their settings. Platform operators can sc
 1. Check that the request comes from the owner of the account.
 2. Open the user list in the platform pages and schedule the deletion.
 
-The account is locked and erased after the grace period. The default is 14 days. See `ACCOUNT_DELETION_GRACE_DAYS` in [Environment variables](/docs/deployment/configure/#initial-setup-and-registration).
+The account is locked and erased after the grace period. The default is 14 days. See `UNIFFY_ACCOUNT_DELETION_GRACE_DAYS` in [Environment variables](/docs/deployment/configure/#initial-setup-and-registration).
 
 You can cancel the deletion until the erasure starts. The person can also cancel it by signing in during the grace period. To prevent this, deactivate the account first.
 
@@ -88,7 +88,7 @@ The step took too long. The next run continues from there. Investigate if the sa
 
 ## Monitoring
 
-The core worker provides these metrics on `CORE_WORKER_METRICS_PORT`. They do not contain account data.
+The core worker provides these metrics on `UNIFFY_WORKER_CORE_METRICS_PORT`. They do not contain account data.
 
 | Metric | Type | Meaning |
 |---|---|---|

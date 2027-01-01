@@ -220,12 +220,12 @@ class TestHeldRequest:
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def impatient_driver(accounts, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
-    """The whole process on a driver that `DB_COMMAND_TIMEOUT` makes give up after a second."""
+    """The whole process on a driver that `UNIFFY_POSTGRES_COMMAND_TIMEOUT_SECONDS` makes give up after a second."""
     with monkeypatch.context() as patch:
-        patch.setenv("DB_COMMAND_TIMEOUT", str(_COMMAND_TIMEOUT_SECONDS))
+        patch.setenv("UNIFFY_POSTGRES_COMMAND_TIMEOUT_SECONDS", str(_COMMAND_TIMEOUT_SECONDS))
         patch.setattr(database_module, "_engine", None)
         patch.setattr(database_module, "_async_session_maker", None)
-        await init_db(skip_migrations=True)
+        await init_db()
         try:
             yield
         finally:
@@ -278,7 +278,7 @@ class TestLongStatements:
     async def test_an_ordinary_statement_is_still_bounded_by_the_server(
         self, accounts, monkeypatch
     ) -> None:
-        monkeypatch.setenv("DB_STATEMENT_TIMEOUT_MS", "200")
+        monkeypatch.setenv("UNIFFY_POSTGRES_STATEMENT_TIMEOUT_MS", "200")
         async with open_maintenance_session() as own_session:
             with pytest.raises(Exception, match="statement timeout"):
                 await own_session.execute(text(_SLOW_STATEMENT))

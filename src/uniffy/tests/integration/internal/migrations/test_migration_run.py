@@ -15,12 +15,12 @@ from uniffy.core.json_codec import dumps_str, loads
 from uniffy.core.models.chat.channel import ChannelType
 from uniffy.core.models.login.organization_member import OrganizationRole
 from uniffy.core.types import generate_id
-from uniffy.infrastructure.database.session import (
+from uniffy.infrastructure.database.schema import (
     ALEMBIC_INI_PATH,
     create_extensions,
-    get_database_url,
     run_migrations,
 )
+from uniffy.infrastructure.database.session import get_database_url
 
 
 def _declared_tables() -> set[str]:
@@ -160,16 +160,6 @@ async def _migrate_to(revision: str) -> None:
     await _run_alembic(config, command.upgrade, revision)
 
 
-async def _provision(scratch_database: str) -> None:
-    """Extensions then migrations, the same order `init_db` uses."""
-    engine = create_async_engine(get_database_url())
-    try:
-        await create_extensions(engine)
-    finally:
-        await engine.dispose()
-    await run_migrations()
-
-
 async def _provision_to(scratch_database: str, revision: str) -> None:
     engine = create_async_engine(get_database_url())
     try:
@@ -180,7 +170,7 @@ async def _provision_to(scratch_database: str, revision: str) -> None:
 
 
 async def test_an_empty_database_migrates_to_head(scratch_database: str) -> None:
-    await _provision(scratch_database)
+    await run_migrations()
 
     stamped = await _query("SELECT version_num FROM alembic_version")
     assert [row[0] for row in stamped] == [_head_revision()]
@@ -213,7 +203,7 @@ async def test_alembic_cli_migrates_an_empty_database(scratch_database: str) -> 
 
 async def test_every_declared_table_exists_after_the_upgrade(scratch_database: str) -> None:
     """Catch missing table migrations even when Alembic is at head."""
-    await _provision(scratch_database)
+    await run_migrations()
 
     rows = await _query(
         "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
@@ -224,8 +214,8 @@ async def test_every_declared_table_exists_after_the_upgrade(scratch_database: s
 
 
 async def test_running_the_chain_twice_is_a_no_op(scratch_database: str) -> None:
-    """Every boot calls `run_migrations`, so a second pass must not fail."""
-    await _provision(scratch_database)
+    """Every release runs `migrate`, so a second pass must not fail."""
+    await run_migrations()
     await run_migrations()
 
     stamped = await _query("SELECT version_num FROM alembic_version")

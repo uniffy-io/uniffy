@@ -21,7 +21,7 @@ def _reset_master_cache():
 
 def test_get_master_cipher_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
     key = Fernet.generate_key().decode("ascii")
-    monkeypatch.setenv("APP_MASTER_KEY", key)
+    monkeypatch.setenv("UNIFFY_MASTER_KEY", key)
     cipher = get_master_cipher()
     token = cipher.encrypt(b"hello")
     assert cipher.decrypt(token) == b"hello"
@@ -36,19 +36,19 @@ def test_get_master_cipher_accepts_standard_base64_key(monkeypatch: pytest.Monke
         .replace("-", "+")  # noqa: S105
         .replace("_", "/")
     )
-    monkeypatch.setenv("APP_MASTER_KEY", key)
+    monkeypatch.setenv("UNIFFY_MASTER_KEY", key)
     cipher = get_master_cipher()
     token = cipher.encrypt(b"hello")
     assert cipher.decrypt(token) == b"hello"
 
 
 def test_get_master_cipher_missing_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("APP_MASTER_KEY", raising=False)
+    monkeypatch.delenv("UNIFFY_MASTER_KEY", raising=False)
     with pytest.raises(MasterKeyMissingError):
         get_master_cipher()
 
 
 def test_get_master_cipher_invalid_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("APP_MASTER_KEY", "not-a-valid-fernet-key")
+    monkeypatch.setenv("UNIFFY_MASTER_KEY", "not-a-valid-fernet-key")
     with pytest.raises(MasterKeyMissingError):
         get_master_cipher()

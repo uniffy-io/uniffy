@@ -51,7 +51,7 @@ def _session() -> AsyncMock:
 
 
 async def test_a_sign_in_names_the_account(log: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", "unit-test-secret-of-at-least-32-bytes")
     user = _user()
     operations = AuthOperations(_session(), AsyncMock())
     with (

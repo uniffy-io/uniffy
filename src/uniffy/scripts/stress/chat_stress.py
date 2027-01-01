@@ -2,13 +2,14 @@
 
 import argparse
 import asyncio
-import os
 import random
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from loguru import logger
+
+from uniffy.core import env
 
 
 @dataclass
@@ -185,6 +186,7 @@ async def run_chat_stress(config: ChatStressConfig) -> None:
     from uniffy.core.models.chat.reaction import ChatReaction
     from uniffy.core.search import SearchIndexer, WorkspaceSearch
     from uniffy.core.types import SubjectType, generate_id
+    from uniffy.infrastructure.database.schema import require_schema
     from uniffy.infrastructure.database.session import close_db, init_db, open_session
     from uniffy.infrastructure.search import MeiliSearchEngine
 
@@ -201,18 +203,20 @@ async def run_chat_stress(config: ChatStressConfig) -> None:
         logger.info(f"  Max replies per thread: {config.max_replies}")
         return
 
+    await require_schema()
     await init_db()
     search = WorkspaceSearch(MeiliSearchEngine())
+    await search.prepare()
     await search.startup()
     indexer = SearchIndexer(search)
 
     try:
         async with open_session() as session:
-            org_slug = os.environ.get("DEFAULT_ORG_SLUG")
+            org_slug = env.optional("UNIFFY_INITIAL_ORG_SLUG")
             if not org_slug:
                 from uniffy.core.types import slugify
 
-                org_name = os.environ.get("DEFAULT_ORG_NAME", "Default")
+                org_name = env.text("UNIFFY_INITIAL_ORG_NAME", "Default")
                 org_slug = slugify(org_name)
 
             result = await session.execute(select(Organization).where(Organization.slug == org_slug))

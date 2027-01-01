@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 import uniffy.core.models  # noqa: F401
 from uniffy.core.json_codec import dumps_str
 from uniffy.core.types import generate_id
-from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
+from uniffy.infrastructure.database.schema import ALEMBIC_INI_PATH
+from uniffy.infrastructure.database.session import get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_organization,
     _insert_user,

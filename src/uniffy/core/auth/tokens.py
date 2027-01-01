@@ -1,6 +1,5 @@
 """JWT creation and verification primitives shared by authentication transports."""
 
-import os
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from typing import Any
@@ -8,6 +7,7 @@ from uuid import UUID
 
 import jwt
 
+from uniffy.core import env
 from uniffy.core.auth.verified_tokens import VerifiedTokenCache
 
 # Default token expiration times
@@ -27,50 +27,33 @@ MAX_ASSET_TOKEN_EXPIRE_MINUTES = 240
 
 def get_access_token_expire_minutes() -> int:
     """Access-token TTL, clamped to ``MAX_ACCESS_TOKEN_EXPIRE_MINUTES``."""
-    expire_str = os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES")
-    if expire_str:
-        try:
-            minutes = int(expire_str)
-        except ValueError:
-            return DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES
-        if minutes <= 0:
-            return DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES
-        return min(minutes, MAX_ACCESS_TOKEN_EXPIRE_MINUTES)
-    return DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES
+    minutes = _positive_minutes(
+        "UNIFFY_JWT_ACCESS_TOKEN_TTL_MINUTES", DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+    return min(minutes, MAX_ACCESS_TOKEN_EXPIRE_MINUTES)
 
 
 def get_asset_token_expire_minutes() -> int:
     """Asset-cookie TTL in minutes, clamped to ``MAX_ASSET_TOKEN_EXPIRE_MINUTES``."""
-    expire_str = os.getenv("ASSET_COOKIE_TTL_MINUTES")
-    if expire_str:
-        try:
-            minutes = int(expire_str)
-        except ValueError:
-            return DEFAULT_ASSET_TOKEN_EXPIRE_MINUTES
-        if minutes <= 0:
-            return DEFAULT_ASSET_TOKEN_EXPIRE_MINUTES
-        return min(minutes, MAX_ASSET_TOKEN_EXPIRE_MINUTES)
-    return DEFAULT_ASSET_TOKEN_EXPIRE_MINUTES
+    minutes = _positive_minutes(
+        "UNIFFY_ASSET_COOKIE_TTL_MINUTES", DEFAULT_ASSET_TOKEN_EXPIRE_MINUTES
+    )
+    return min(minutes, MAX_ASSET_TOKEN_EXPIRE_MINUTES)
+
+
+def _positive_minutes(name: str, default: int) -> int:
+    """A malformed or non-positive value counts as unset, so tokens keep a sane lifetime."""
+    try:
+        minutes = env.integer(name, default)
+    except ValueError:
+        return default
+    return minutes if minutes > 0 else default
 
 
 def get_secret_key() -> str:
-    """
-    Get JWT secret key from environment.
-
-    Returns
-    -------
-    str
-        JWT secret key.
-
-    Raises
-    ------
-    ValueError
-        If JWT_SECRET_KEY is not set.
-
-    """
-    secret = os.getenv("JWT_SECRET_KEY")
+    secret = env.text("UNIFFY_JWT_SECRET_KEY")
     if not secret:
-        raise ValueError("JWT_SECRET_KEY environment variable is required")
+        raise ValueError("UNIFFY_JWT_SECRET_KEY environment variable is required")
     return secret
 
 
@@ -102,7 +85,7 @@ def create_access_token(
     avatar_key : str | None
         User's avatar storage key. Embedded for the same reason.
     expires_delta : timedelta | None
-        Token expiration time. Defaults to JWT_ACCESS_TOKEN_EXPIRE_MINUTES env var
+        Token expiration time. Defaults to UNIFFY_JWT_ACCESS_TOKEN_TTL_MINUTES env var
         or 15 minutes if not set.
 
     Returns
@@ -237,7 +220,7 @@ _VERIFY_CACHED_TYPES = frozenset({"access", "asset_read"})
 @cache
 def _verified_tokens() -> VerifiedTokenCache | None:
     try:
-        size = int(os.getenv("JWT_VERIFY_CACHE_SIZE", str(DEFAULT_JWT_VERIFY_CACHE_SIZE)))
+        size = env.integer("UNIFFY_JWT_VERIFY_CACHE_SIZE", DEFAULT_JWT_VERIFY_CACHE_SIZE)
     except ValueError:
         size = DEFAULT_JWT_VERIFY_CACHE_SIZE
     return VerifiedTokenCache(size) if size > 0 else None

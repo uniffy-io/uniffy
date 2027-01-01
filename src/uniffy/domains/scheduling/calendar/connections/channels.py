@@ -1,7 +1,6 @@
 """Provider change notifications: opened, renewed before they lapse, and stopped on disconnect."""
 
 import hashlib
-import os
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -13,6 +12,7 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.models.calendar.connection import CalendarProvider, ConnectedCalendar
 from uniffy.domains.scheduling.calendar.connections.providers.base import (
     ProviderError,
@@ -25,7 +25,7 @@ from uniffy.domains.scheduling.calendar.connections.providers.microsoft import (
 
 logger = logger.bind(component="scheduling.calendar.connections.channels")
 
-PUSH_BASE_ENV = "CALENDAR_PUSH_BASE_URL"
+PUSH_BASE_ENV = "UNIFFY_CALENDAR_PUSH_BASE_URL"
 RENEW_BEFORE = timedelta(hours=24)
 UNSUPPORTED_BACKOFF = timedelta(days=7)
 # Paths inside the calendar router; the full address adds where that router is mounted.
@@ -40,7 +40,7 @@ _PATHS = {
 
 def push_address(provider: CalendarProvider) -> str | None:
     """Providers only deliver to public https; without one, polling alone keeps calendars current."""
-    base = (os.getenv(PUSH_BASE_ENV) or os.getenv("UNIFFY_BASE_URL") or "").strip().rstrip("/")
+    base = (env.optional(PUSH_BASE_ENV) or env.text("UNIFFY_BASE_URL").strip()).rstrip("/")
     parts = urlsplit(base)
     if parts.scheme != "https" or not parts.hostname:  # noqa: PLR2004 - URL scheme
         return None

@@ -1,6 +1,6 @@
 """Short-lived JWTs that gate the two MFA mid-login states.
 
-Two token types, both HS256-signed with ``JWT_SECRET_KEY`` so they
+Two token types, both HS256-signed with ``UNIFFY_JWT_SECRET_KEY`` so they
 share the existing signing key + transport with access / refresh
 tokens:
 

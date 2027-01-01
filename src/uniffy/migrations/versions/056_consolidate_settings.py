@@ -31,9 +31,9 @@ depends_on: str | Sequence[str] | None = None
 
 
 def _master_cipher() -> Fernet:
-    raw = os.environ.get("APP_MASTER_KEY", "").strip()
+    raw = os.environ.get("UNIFFY_MASTER_KEY", "").strip()
     if not raw:
-        raise RuntimeError("APP_MASTER_KEY must be set to migrate VAPID secrets")
+        raise RuntimeError("UNIFFY_MASTER_KEY must be set to migrate VAPID secrets")
     return Fernet(raw.encode("ascii"))
 
 

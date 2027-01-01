@@ -8,12 +8,13 @@ Recognised ``mail.*`` keys (``from_address`` and ``smtp_host`` required, the res
 
 from __future__ import annotations
 
-import os
 from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
+
+from uniffy.core import env
 
 MAIL_NAMESPACE = "mail"
 MAIL_FROM_ADDRESS_KEY = "from_address"
@@ -46,22 +47,22 @@ class MailConfig(BaseModel):
     @classmethod
     def from_env(cls) -> MailConfig | None:
         """System-default config from env. Returns ``None`` when
-        ``MAIL_FROM_ADDRESS``/``SMTP_HOST`` are unset so dev boots without mail.
+        ``UNIFFY_MAIL_FROM_ADDRESS``/``UNIFFY_SMTP_HOST`` are unset so dev boots without mail.
         """
-        from_address = os.getenv("MAIL_FROM_ADDRESS")
-        smtp_host = os.getenv("SMTP_HOST")
-        if not from_address or not smtp_host:
+        from_address = env.optional("UNIFFY_MAIL_FROM_ADDRESS")
+        smtp_host = env.optional("UNIFFY_SMTP_HOST")
+        if from_address is None or smtp_host is None:
             return None
         return cls(
             from_address=from_address,
-            from_name=os.getenv("MAIL_FROM_NAME", "Uniffy"),
-            reply_to=os.getenv("MAIL_REPLY_TO") or None,
+            from_name=env.text("UNIFFY_MAIL_FROM_NAME", "Uniffy"),
+            reply_to=env.optional("UNIFFY_MAIL_REPLY_TO"),
             smtp_host=smtp_host,
-            smtp_port=int(os.getenv("SMTP_PORT", "587")),
-            smtp_username=os.getenv("SMTP_USERNAME") or None,
-            smtp_password=os.getenv("SMTP_PASSWORD") or None,
-            smtp_use_tls=os.getenv("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes"),
-            rate_limit_per_min=int(os.getenv("MAIL_RATE_LIMIT_PER_MIN", "100")),
+            smtp_port=env.integer("UNIFFY_SMTP_PORT", 587),
+            smtp_username=env.optional("UNIFFY_SMTP_USERNAME"),
+            smtp_password=env.text("UNIFFY_SMTP_PASSWORD") or None,
+            smtp_use_tls=env.flag("UNIFFY_SMTP_USE_TLS", True),
+            rate_limit_per_min=env.integer("UNIFFY_MAIL_RATE_LIMIT_PER_MIN", 100),
             source=MailConfigSource.ENV,
         )
 

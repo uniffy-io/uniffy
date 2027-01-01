@@ -115,7 +115,7 @@ class TestSetAccountDeletionGraceDays:
     async def test_environment_default_shows_until_the_operator_edits(
         self, store: DeploymentSettingsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("ACCOUNT_DELETION_GRACE_DAYS", "3")
+        monkeypatch.setenv("UNIFFY_ACCOUNT_DELETION_GRACE_DAYS", "3")
         ops = SystemConfigOperations(_session())
 
         before = await ops.get_state(user_id=generate_id())
@@ -147,7 +147,7 @@ class TestResetAccountDeletionGraceDays:
     async def test_the_environment_setting_applies_again_and_the_change_is_audited(
         self, store: DeploymentSettingsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("ACCOUNT_DELETION_GRACE_DAYS", "3")
+        monkeypatch.setenv("UNIFFY_ACCOUNT_DELETION_GRACE_DAYS", "3")
         actor = generate_id()
         await SystemConfigOperations(_session()).set_account_deletion_grace_days(
             user_id=actor, days=21
@@ -198,7 +198,7 @@ class TestResetAccountDeletionGraceDays:
     async def test_the_operators_value_does_not_hide_what_the_server_would_use(
         self, store: DeploymentSettingsStore, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("ACCOUNT_DELETION_GRACE_DAYS", "3")
+        monkeypatch.setenv("UNIFFY_ACCOUNT_DELETION_GRACE_DAYS", "3")
 
         state = await SystemConfigOperations(_session()).set_account_deletion_grace_days(
             user_id=generate_id(), days=21

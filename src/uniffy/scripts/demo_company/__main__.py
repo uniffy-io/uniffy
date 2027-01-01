@@ -14,6 +14,7 @@ from pathlib import Path
 from loguru import logger
 from sqlalchemy import select
 
+from uniffy.core import env
 from uniffy.core.jobs import QueueName
 from uniffy.core.realtime.buffer import UpdateBuffer
 from uniffy.core.realtime.preflight import ensure_buffer_ready
@@ -81,20 +82,20 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--password",
         help="Password for every login this run creates, replacing the one the "
-        "content declares. Required outside ENVIRONMENT=development. Existing "
+        "content declares. Required outside UNIFFY_ENVIRONMENT=development. Existing "
         "users keep the password they already have",
     )
     parser.add_argument(
         "--allow-non-development",
         action="store_true",
-        help=f"Seed a deployment whose ENVIRONMENT is not 'development'. "
+        help=f"Seed a deployment whose UNIFFY_ENVIRONMENT is not 'development'. "
         f"Accepted on {', '.join(sorted(SEEDABLE_ENVIRONMENTS))} only, and "
         f"--password comes with it",
     )
     parser.add_argument(
         "--fresh-only",
         action="store_true",
-        help="Stack boot mode: wait for the backend bootstrap, run the full "
+        help="Stack boot mode: wait for the first organization, run the full "
         "seed once per database, and record a sentinel so the next start "
         "exits immediately",
     )
@@ -104,7 +105,7 @@ def _parse_args() -> argparse.Namespace:
 async def main() -> None:
     args = _parse_args()
 
-    environment = os.getenv("ENVIRONMENT", "production").strip().lower()
+    environment = env.text("UNIFFY_ENVIRONMENT", "production").strip().lower()
     _check_environment(environment, args)
     _lift_chat_rate_limits()
 
@@ -116,7 +117,7 @@ async def main() -> None:
 
     anchor = datetime.fromisoformat(args.anchor_date) if args.anchor_date else None
 
-    await init_db(skip_migrations=True)
+    await init_db()
 
     if args.fresh_only:
         await _wait_for_bootstrap()
@@ -168,13 +169,13 @@ def _check_environment(environment: str, args: argparse.Namespace) -> None:
 
     if environment not in SEEDABLE_ENVIRONMENTS:
         raise SystemExit(
-            f"Demo seeding refuses ENVIRONMENT={environment!r}; it runs on "
+            f"Demo seeding refuses UNIFFY_ENVIRONMENT={environment!r}; it runs on "
             f"{', '.join(sorted(SEEDABLE_ENVIRONMENTS))} only"
         )
 
     if not args.allow_non_development:
         raise SystemExit(
-            f"ENVIRONMENT={environment!r} needs --allow-non-development. This seeds "
+            f"UNIFFY_ENVIRONMENT={environment!r} needs --allow-non-development. This seeds "
             f"real, active, email-verified logins into a live deployment"
         )
 
@@ -200,7 +201,7 @@ def _lift_chat_rate_limits() -> None:
 
 
 async def _wait_for_bootstrap() -> None:
-    """The backend owns migrations and the initial seed; an org row means both ran."""
+    """`migrate` owns the schema and the initial seed; an org row means both ran."""
     from uniffy.core.models.login.organization import Organization
 
     deadline = time.monotonic() + BOOTSTRAP_TIMEOUT_SECONDS
@@ -215,8 +216,8 @@ async def _wait_for_bootstrap() -> None:
             reason = str(exc)
 
         if time.monotonic() > deadline:
-            raise SystemExit(f"Backend bootstrap never finished: {reason}")
-        logger.info(f"Waiting for backend bootstrap: {reason}")
+            raise SystemExit(f"`python -m uniffy migrate` never finished: {reason}")
+        logger.info(f"Waiting for `python -m uniffy migrate`: {reason}")
         await asyncio.sleep(5)
 
 

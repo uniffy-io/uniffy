@@ -53,8 +53,11 @@ class WorkspaceSearch:
     def __init__(self, engine: SearchEngine) -> None:
         self.engine = engine
 
+    async def prepare(self) -> None:
+        await self.engine.prepare(WORKSPACE_SEARCH_SCHEMA)
+
     async def startup(self) -> None:
-        await self.engine.startup(WORKSPACE_SEARCH_SCHEMA)
+        await self.engine.startup()
 
     async def shutdown(self) -> None:
         await self.engine.shutdown()

@@ -139,7 +139,7 @@ def to_terms_version(row: BillingPlanTerms) -> TermsVersion:
 
 
 async def ensure_plan_terms() -> None:
-    """Runs at backend start and from the provisioning script; with billing off it writes
+    """Runs in `migrate` and from the provisioning script; with billing off it writes
     nothing.
     """
     if not billing_enabled():

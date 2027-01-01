@@ -4,7 +4,6 @@ an actual org OWNER/ADMIN (sysadmin does not bypass).
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 from uuid import UUID
@@ -13,6 +12,7 @@ from loguru import logger
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.errors import (
@@ -905,7 +905,7 @@ class SupportSessionOperations:
             "expires_at": expires_at_str,
             "revoke_reason": extra.get("revoke_reason", ""),
             "revoked_by": revoked_by,
-            "app_url": os.getenv("UNIFFY_BASE_URL", "").rstrip("/"),
+            "app_url": env.text("UNIFFY_BASE_URL").rstrip("/"),
         }
 
         for user_id, email, _ in owners:

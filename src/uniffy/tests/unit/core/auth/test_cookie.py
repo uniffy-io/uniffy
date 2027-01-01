@@ -37,7 +37,7 @@ _TEST_SECRET = "test-32-byte-secret-padding-for-asset-cookie-01"
 
 @pytest.fixture(autouse=True)
 def _set_jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("JWT_SECRET_KEY", _TEST_SECRET)
+    monkeypatch.setenv("UNIFFY_JWT_SECRET_KEY", _TEST_SECRET)
 
 
 def test_asset_read_token_roundtrips_with_its_claims() -> None:
@@ -67,14 +67,14 @@ def test_asset_read_token_is_rejected_on_the_access_path() -> None:
 
 
 def test_asset_cookie_ttl_is_clamped(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ASSET_COOKIE_TTL_MINUTES", "99999")
+    monkeypatch.setenv("UNIFFY_ASSET_COOKIE_TTL_MINUTES", "99999")
     assert get_asset_token_expire_minutes() == 240
 
 
 def test_secure_deploy_uses_prefix_and_secure_attribute(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ASSET_COOKIE_SECURE", "true")
+    monkeypatch.setenv("UNIFFY_ASSET_COOKIE_SECURE", "true")
     config = resolve_asset_cookie_config()
     assert config.name.startswith("__Secure-")
 
@@ -89,7 +89,7 @@ def test_secure_deploy_uses_prefix_and_secure_attribute(
 def test_plain_http_deploy_drops_prefix_and_secure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ASSET_COOKIE_SECURE", "false")
+    monkeypatch.setenv("UNIFFY_ASSET_COOKIE_SECURE", "false")
     config = resolve_asset_cookie_config()
     assert not config.name.startswith("__Secure-")
 
@@ -100,15 +100,15 @@ def test_plain_http_deploy_drops_prefix_and_secure(
 def test_secure_defaults_off_in_development_on_otherwise(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("ASSET_COOKIE_SECURE", raising=False)
-    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("UNIFFY_ASSET_COOKIE_SECURE", raising=False)
+    monkeypatch.setenv("UNIFFY_ENVIRONMENT", "development")
     assert resolve_asset_cookie_config().secure is False
-    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("UNIFFY_ENVIRONMENT", "production")
     assert resolve_asset_cookie_config().secure is True
 
 
 def test_clear_cookie_expires_immediately(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ASSET_COOKIE_SECURE", "true")
+    monkeypatch.setenv("UNIFFY_ASSET_COOKIE_SECURE", "true")
     cookie = build_clear_cookie(resolve_asset_cookie_config())
     assert "Max-Age=0" in cookie
     assert "Path=/api" in cookie
@@ -128,7 +128,7 @@ def test_cookie_authenticates_an_asset_route(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(
         "uniffy.core.auth.http.recent_token_revocation", AsyncMock(return_value=None)
     )
-    monkeypatch.setenv("ASSET_COOKIE_SECURE", "false")
+    monkeypatch.setenv("UNIFFY_ASSET_COOKIE_SECURE", "false")
     user_id = generate_id()
     client = _asset_route_client()
     client.cookies.set("uniffy_asset", create_asset_read_token(user_id))
@@ -160,7 +160,7 @@ def test_asset_token_in_bearer_header_is_rejected() -> None:
 
 
 def test_access_token_in_cookie_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ASSET_COOKIE_SECURE", "false")
+    monkeypatch.setenv("UNIFFY_ASSET_COOKIE_SECURE", "false")
     client = _asset_route_client()
     client.cookies.set("uniffy_asset", create_access_token(generate_id()))
 
@@ -176,8 +176,8 @@ def test_no_credentials_is_rejected() -> None:
 def test_attach_asset_cookie_returns_the_pair_it_sets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("ASSET_COOKIE_SECURE", raising=False)
-    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("UNIFFY_ASSET_COOKIE_SECURE", raising=False)
+    monkeypatch.setenv("UNIFFY_ENVIRONMENT", "development")
 
     headers: list[tuple[str, str]] = []
 

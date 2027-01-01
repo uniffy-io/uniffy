@@ -53,7 +53,7 @@ from uniffy.tests.integration.access.recording_search import recording_indexer
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
-_ORG_CREATION_ENV = "ALLOW_ORG_CREATION"
+_ORG_CREATION_ENV = "UNIFFY_ALLOW_ORG_CREATION"
 _LOCK_WAIT_SECONDS = 0.3
 _DELETE_TIMEOUT_SECONDS = 10
 

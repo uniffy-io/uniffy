@@ -35,7 +35,7 @@ BASE_TIME = datetime(2026, 8, 4, 9, 0, tzinfo=UTC)
 async def database():
     """Bring up the real engine once, or skip the suite when nothing answers."""
     try:
-        await init_db(skip_migrations=True)
+        await init_db()
     except Exception as exc:
         pytest.skip(f"no database at {get_database_url()}: {exc}")
     try:

@@ -51,7 +51,7 @@ services:
       POSTGRES_HOST_AUTH_METHOD: trust
     # Memory defaults fit an 8 GB laptop. On a bigger machine raise them in a
     # .env next to the root compose file, for example
-    # POSTGRES_SHARED_BUFFERS=4GB and POSTGRES_EFFECTIVE_CACHE_SIZE=16GB.
+    # UNIFFY_POSTGRES_SHARED_BUFFERS=4GB and UNIFFY_POSTGRES_EFFECTIVE_CACHE_SIZE=16GB.
     # max_connections covers the pool of 30 that backend and three worker fleets
     # each keep, plus the overflow of 70 in one of them at a time. Raise it when
     # several run at their peak together. random_page_cost assumes the volume
@@ -63,15 +63,15 @@ services:
       - -c
       - track_io_timing=on
       - -c
-      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
+      - shared_buffers=${UNIFFY_POSTGRES_SHARED_BUFFERS:-512MB}
       - -c
-      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-2GB}
+      - effective_cache_size=${UNIFFY_POSTGRES_EFFECTIVE_CACHE_SIZE:-2GB}
       - -c
-      - work_mem=${POSTGRES_WORK_MEM:-16MB}
+      - work_mem=${UNIFFY_POSTGRES_WORK_MEM:-16MB}
       - -c
-      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-256MB}
+      - maintenance_work_mem=${UNIFFY_POSTGRES_MAINTENANCE_WORK_MEM:-256MB}
       - -c
-      - max_connections=${POSTGRES_MAX_CONNECTIONS:-200}
+      - max_connections=${UNIFFY_POSTGRES_MAX_CONNECTIONS:-200}
       - -c
       - random_page_cost=1.1
     # Parallel queries share memory through /dev/shm. Docker's 64 MB default
@@ -137,9 +137,9 @@ services:
     image: livekit/livekit-server:v1.11.0
     container_name: uniffy-livekit
     # 127.0.0.1 suits same-machine browsers and SSH-tunnel dev. A phone on the
-    # LAN needs media candidates it can route to: set LIVEKIT_NODE_IP to the
+    # LAN needs media candidates it can route to: set UNIFFY_LIVEKIT_NODE_IP to the
     # host's LAN IP (e.g. in a .env next to the compose file) before `up`.
-    command: --config /etc/livekit.yaml --node-ip ${LIVEKIT_NODE_IP:-127.0.0.1}
+    command: --config /etc/livekit.yaml --node-ip ${UNIFFY_LIVEKIT_NODE_IP:-127.0.0.1}
     ports:
       - "7880:7880" # signaling (HTTP/WebSocket, proxied by the dev edge)
       - "7881:7881" # ICE/TCP fallback
@@ -183,7 +183,7 @@ configs:
         # the container IP in every dev mode, so loopback is never needed.
 
       keys:
-        ${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-}
+        ${UNIFFY_LIVEKIT_API_KEY:-devkey}: ${UNIFFY_LIVEKIT_API_SECRET:-}
 
       redis:
         address: valkey:6379
@@ -195,7 +195,7 @@ configs:
         udp_port: 3478
 
       webhook:
-        api_key: ${LIVEKIT_API_KEY:-devkey}
+        api_key: ${UNIFFY_LIVEKIT_API_KEY:-devkey}
         urls:
           - http://host.docker.internal:8000/internal/webhooks/livekit
 

@@ -24,7 +24,8 @@ from uniffy.domains.agents.sessions import handlers as sessions
 from uniffy.domains.chat.access import ChatAccessChecker
 from uniffy.domains.chat.messages import handlers as messages
 from uniffy.domains.chat.threads import handlers as threads
-from uniffy.infrastructure.database.session import ALEMBIC_INI_PATH, get_database_url
+from uniffy.infrastructure.database.schema import ALEMBIC_INI_PATH
+from uniffy.infrastructure.database.session import get_database_url
 from uniffy.tests.integration.internal.migrations.test_migration_run import (
     _insert_chat_channel,
     _insert_organization,

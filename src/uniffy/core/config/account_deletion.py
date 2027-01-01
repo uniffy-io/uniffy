@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.config.settings import DeploymentSettingsOperations
 from uniffy.core.config.source import SettingSource
 
@@ -15,7 +15,7 @@ logger = logger.bind(component="core.config.account_deletion")
 
 ACCOUNT_DELETION_NAMESPACE = "system"
 ACCOUNT_DELETION_GRACE_KEY = "account_deletion_grace_days"
-_ACCOUNT_DELETION_GRACE_ENV = "ACCOUNT_DELETION_GRACE_DAYS"
+_ACCOUNT_DELETION_GRACE_ENV = "UNIFFY_ACCOUNT_DELETION_GRACE_DAYS"
 
 DEFAULT_ACCOUNT_DELETION_GRACE_DAYS = 14
 # The erasure run and backup turnover still have to fit inside one month of the request.
@@ -65,8 +65,8 @@ async def resolve_account_deletion_grace(session: AsyncSession) -> AccountDeleti
 
 def server_default_account_deletion_grace() -> AccountDeletionGrace:
     """What applies without an operator's value: the environment, then the built-in default."""
-    raw = os.getenv(_ACCOUNT_DELETION_GRACE_ENV)
-    if raw is not None and raw.strip():
+    raw = env.optional(_ACCOUNT_DELETION_GRACE_ENV)
+    if raw is not None:
         days = parse_grace_days(raw, source=SettingSource.ENV)
         if days is not None:
             return AccountDeletionGrace(days=days, source=SettingSource.ENV)

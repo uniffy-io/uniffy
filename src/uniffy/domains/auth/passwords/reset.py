@@ -24,7 +24,6 @@ SHA256 hex digest. A DB leak is therefore not replayable against the
 from __future__ import annotations
 
 import hashlib
-import os
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -34,6 +33,7 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core import env
 from uniffy.core.audit import client_ip_for_rate_limit, email_hash, write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.passwords.crypto import hash_password
@@ -83,7 +83,7 @@ def _hash_token(raw: str) -> str:
 
 
 def _frontend_base_url() -> str:
-    return os.getenv("UNIFFY_BASE_URL", "http://localhost:5173").rstrip("/")
+    return env.text("UNIFFY_BASE_URL", "http://localhost:5173").rstrip("/")
 
 
 def _reset_url(raw_token: str) -> str:

@@ -27,8 +27,8 @@ async def test_checkpoint_job_requeues_without_spending_a_try_while_both_slots_a
 
 async def test_schedules_skip_while_valkey_is_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
     # Port 1 refuses at once, so neither schedule can reach a live server.
-    monkeypatch.setenv("VALKEY_HOST", "127.0.0.1")
-    monkeypatch.setenv("VALKEY_PORT", "1")
+    monkeypatch.setenv("UNIFFY_VALKEY_HOST", "127.0.0.1")
+    monkeypatch.setenv("UNIFFY_VALKEY_PORT", "1")
     ctx = {UPDATE_BUFFER_CTX_KEY: UpdateBuffer()}
 
     assert await dispatch_realtime_checkpoints(ctx) == {"enqueued": 0}

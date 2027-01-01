@@ -5,7 +5,7 @@ metadataTest:
   user: "10001:10001"
   workdir: /app
   exposedPorts: ["8000", "9091", "9092"]
-  cmd: ["python", "-m", "uniffy", "--backend"]
+  cmd: ["python", "-m", "uniffy", "start", "backend"]
   envVars:
     - key: PYTHONPATH
       value: /app/src
@@ -90,6 +90,10 @@ commandTests:
   - name: app factory imports
     command: python
     args: ["-c", "import uniffy.factory"]
+    exitCode: 0
+  - name: one-shot commands import
+    command: python
+    args: ["-c", "import uniffy.oneshot.checkpoint, uniffy.oneshot.deployment, uniffy.oneshot.mfa"]
     exitCode: 0
   - name: duplicate media libraries absent
     command: python
