@@ -21,6 +21,18 @@ function retryAuthedAsset(el: HTMLImageElement | HTMLMediaElement): void {
   }
   if (!AUTHED_ASSET_RE.test(pathname)) return;
 
+  if (navigator.onLine === false) {
+    // A retry now would fail and use up the only one, so it waits for the network.
+    window.addEventListener(
+      "online",
+      () => {
+        if (el.isConnected && el.getAttribute("src") === src) retryAuthedAsset(el);
+      },
+      { once: true },
+    );
+    return;
+  }
+
   retried.add(el);
   // Coalesce concurrent failures behind a single refresh so a gallery of broken images refreshes once.
   refreshInFlight =

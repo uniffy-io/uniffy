@@ -654,13 +654,21 @@
   max-width: calc(100vw - 32px);
 }
 
+/* A notice has no size of its own, so it takes the width of the text like the sound and video blocks. */
+.crepe-editor .editor-image:has(.media-notice),
+.editor-image-frame:has(.media-notice) {
+  width: 100%;
+}
+
 /* Crepe's unlayered reset must not strip the shared form and button styles. */
 .crepe-editor .editor-image :is(button, input) {
   all: revert-layer;
 }
 
 .crepe-editor .editor-image-controls,
-.crepe-editor .editor-image-controls :where(*) {
+.crepe-editor .editor-image-controls :where(*),
+.crepe-editor .media-notice,
+.crepe-editor .media-notice :where(*) {
   margin: revert-layer;
   padding: revert-layer;
 }
