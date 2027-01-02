@@ -7,6 +7,7 @@ from uniffy.core.content.references import (
     extract_urns_from_content,
 )
 from uniffy.core.types import slugify
+from uniffy.domains.notes.content.fields import strip_markdown
 from uniffy.domains.notes.queries import (
     extract_inline_tags_from_content,
 )
@@ -110,12 +111,30 @@ class TestInlineTagPattern:
             ("[[[tag|my-tag]]]", ["my-tag"]),
             # Tag with numbers
             ("[[[tag|tag123]]]", ["tag123"]),
+            # Table cells hold the pipe escaped
+            ("| [[[tag\\|hotfix]]] | [[[tag|work]]] |", ["hotfix", "work"]),
         ],
     )
     def test_extract_inline_tags(self, content: str, expected_tags: list[str]):
         """Test inline tag extraction from markdown content."""
         result = extract_inline_tags_from_content(content)
         assert result == sorted(expected_tags)
+
+
+class TestStripMarkdown:
+    """Tests for the plain text of a note."""
+
+    @pytest.mark.parametrize(
+        "mention",
+        [
+            "[[[Anna|urn:uniffy:content:USER:a1]]]",
+            "[[[Anna\\|urn:uniffy:content:USER:a1]]]",
+            "\\[\\[\\[Anna|urn:uniffy:content:USER:a1]]]",
+            "\\[\\[\\[Anna\\|urn:uniffy:content:USER:a1\\]\\]\\]",
+        ],
+    )
+    def test_keeps_only_the_label_of_a_mention(self, mention: str):
+        assert strip_markdown(f"| {mention} | Done |") == "Anna Done"
 
 
 class TestSlugify:

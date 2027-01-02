@@ -41,7 +41,7 @@ import { selectRunnableSkillsForAgent } from "@/features/agents/store/agentRunna
 import { parseUrn } from "@/shared/utils/urn";
 import { getContentTypeConfig } from "@/config/theme/contentTypes";
 import { isPeopleTokenType, peopleTokenClasses } from "@/components/mention/mentionConstants";
-import { sanitizeMentionLabel } from "@/shared/utils/mentionUtils";
+import { MENTION_PATTERN, sanitizeMentionLabel } from "@/shared/utils/mentionUtils";
 import { useKeybinding, matchesShortcut } from "@/features/settings";
 import { EmojiPicker } from "@/features/chat/components/compose/EmojiPicker";
 import { AgentModelPicker } from "@/features/chat/components/compose/AgentModelPicker";
@@ -246,13 +246,11 @@ function createMentionElement(label: string, urn: string): HTMLSpanElement {
   return wrapper;
 }
 
-const MENTION_MARKDOWN_PATTERN = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
-
 // Builds the DOM from text nodes + createMentionElement only; draft content is
 // synced from other sessions and must never be assigned as an HTML string.
 function hydrateFromMarkdown(container: HTMLDivElement, markdown: string): void {
   container.innerHTML = "";
-  const parts = markdown.split(MENTION_MARKDOWN_PATTERN);
+  const parts = markdown.split(MENTION_PATTERN);
   for (let i = 0; i < parts.length; i += 3) {
     if (parts[i]) {
       container.appendChild(document.createTextNode(parts[i]));

@@ -416,6 +416,13 @@ class TestReplaceMentionLabel:
         assert "New" in result
         assert self.URN_NOTE in result
 
+    @pytest.mark.parametrize("markup", ["[[[{}|{}]]]", "[[[{}\\|{}]]]", "\\[\\[\\[{}\\|{}\\]\\]\\]"])
+    def test_keeps_the_escaping_it_found(self, markup: str):
+        """An unescaped pipe would split the table row that holds the mention."""
+        row = f"| {markup} | Done |"
+        renamed = replace_mention_label(row.format("Old", self.URN_NOTE), self.URN_NOTE, "New")
+        assert renamed == row.format("New", self.URN_NOTE)
+
     def test_label_with_special_characters(self):
         """Labels with colons, exclamation marks, etc. work correctly."""
         content = f"[[[Doc: Important!|{self.URN_NOTE}]]]"

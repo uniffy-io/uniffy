@@ -9,12 +9,11 @@ from uniffy.core.content.references import (
     CanvasNodeType,
     extract_all_outgoing_references,
     extract_all_outgoing_references_from_canvas,
+    strip_mentions_to_labels,
 )
 from uniffy.core.types import NodeType
 from uniffy.domains.notes import queries
 
-_MENTION_ESCAPED_RE = re.compile(r"\\?\[\\?\[\\?\[([^\[\]|]+)\|[^\]]+\\?\]\\?\]\\?\]")
-_MENTION_RE = re.compile(r"\[\[\[([^\[\]|]+)\|[^\]]+\]\]\]")
 _IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]+\)")
 _LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
@@ -49,8 +48,7 @@ def strip_markdown(text: str) -> str:
     """Return plain text while preserving mention labels."""
     if not text:
         return ""
-    stripped = _MENTION_ESCAPED_RE.sub(r"\1", text)
-    stripped = _MENTION_RE.sub(r"\1", stripped)
+    stripped = strip_mentions_to_labels(text)
     stripped = _IMAGE_RE.sub(r"\1", stripped)
     stripped = _LINK_RE.sub(r"\1", stripped)
     stripped = _HTML_TAG_RE.sub(" ", stripped)

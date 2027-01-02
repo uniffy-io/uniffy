@@ -57,7 +57,14 @@ describe("resolveColdStartFragment", () => {
     const awareness = awarenessWith(10, { 20: { user: { name: "Alice" } } });
     const textBefore = getMarkdownYText(ydoc).toString();
 
-    expect(resolveColdStartFragment(ydoc, awareness, () => false)).toBe("rebuild");
+    expect(
+      resolveColdStartFragment(
+        ydoc,
+        awareness,
+        () => false,
+        () => false,
+      ),
+    ).toBe("rebuild");
 
     replaceProsemirrorFragment(
       ydoc,
@@ -74,7 +81,14 @@ describe("resolveColdStartFragment", () => {
   it("rebuilds after an explicit text write even when a rich peer is attached", () => {
     const ydoc = staleDoc();
     const awareness = awarenessWith(10, { 20: { markdownEditor: "peer" } });
-    expect(resolveColdStartFragment(ydoc, awareness, () => false)).toBe("rebuild");
+    expect(
+      resolveColdStartFragment(
+        ydoc,
+        awareness,
+        () => false,
+        () => false,
+      ),
+    ).toBe("rebuild");
     ydoc.destroy();
   });
 
@@ -83,18 +97,62 @@ describe("resolveColdStartFragment", () => {
     replaceProsemirrorFragment(ydoc, docNode("peer keystrokes"), "ysync");
     getMarkdownYText(ydoc).insert(0, "peer keystroke");
     const richPeer = awarenessWith(10, { 20: { markdownEditor: "peer" } });
-    expect(resolveColdStartFragment(ydoc, richPeer, () => false)).toBe("keep");
+    expect(
+      resolveColdStartFragment(
+        ydoc,
+        richPeer,
+        () => false,
+        () => false,
+      ),
+    ).toBe("keep");
     const nonRichPeer = awarenessWith(10, { 20: { user: { name: "Mobile" } } });
-    expect(resolveColdStartFragment(ydoc, nonRichPeer, () => false)).toBe("keep");
+    expect(
+      resolveColdStartFragment(
+        ydoc,
+        nonRichPeer,
+        () => false,
+        () => false,
+      ),
+    ).toBe("keep");
     ydoc.destroy();
   });
 
   it("keeps the fragment when the mirror wrote last or the forms already match", () => {
     const ydoc = staleDoc();
     const awareness = awarenessWith(10, {});
-    expect(resolveColdStartFragment(ydoc, awareness, () => true)).toBe("keep");
+    expect(
+      resolveColdStartFragment(
+        ydoc,
+        awareness,
+        () => true,
+        () => false,
+      ),
+    ).toBe("keep");
     ydoc.getMap(MARKDOWN_MIRROR_FIELD).set(MIRROR_ACTIVE_KEY, true);
-    expect(resolveColdStartFragment(ydoc, awareness, () => false)).toBe("keep");
+    expect(
+      resolveColdStartFragment(
+        ydoc,
+        awareness,
+        () => false,
+        () => false,
+      ),
+    ).toBe("keep");
+    ydoc.destroy();
+  });
+
+  it("rebuilds a fragment that splits mentions over cells, whatever the mirror flag says", () => {
+    const ydoc = staleDoc();
+    for (const active of [true, false, undefined]) {
+      ydoc.getMap(MARKDOWN_MIRROR_FIELD).set(MIRROR_ACTIVE_KEY, active);
+      expect(
+        resolveColdStartFragment(
+          ydoc,
+          awarenessWith(10, {}),
+          () => false,
+          () => true,
+        ),
+      ).toBe("rebuild");
+    }
     ydoc.destroy();
   });
 
@@ -102,7 +160,14 @@ describe("resolveColdStartFragment", () => {
     const ydoc = new Y.Doc();
     getProsemirrorFragment(ydoc).insert(0, [new Y.XmlElement("paragraph")]);
     getMarkdownYText(ydoc).insert(0, "column text");
-    expect(resolveColdStartFragment(ydoc, awarenessWith(10, {}), () => false)).toBe("seed");
+    expect(
+      resolveColdStartFragment(
+        ydoc,
+        awarenessWith(10, {}),
+        () => false,
+        () => false,
+      ),
+    ).toBe("seed");
     ydoc.destroy();
   });
 });

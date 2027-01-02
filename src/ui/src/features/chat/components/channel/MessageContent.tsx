@@ -7,6 +7,7 @@ import { MentionChip, MentionChipCompact } from "@/components/mention";
 import { peopleTokenClasses } from "@/components/mention/mentionConstants";
 import { getMentionUrl } from "@/components/mention/mentionStateEmitter";
 import { BROADCAST_URN_PREFIX } from "@/features/chat/utils/broadcastMentions";
+import { MENTION_PATTERN } from "@/shared/utils/mentionUtils";
 import { parseUrn, urnToPath, UrnType } from "@/shared/utils/urn";
 import { navigateTo, openInNewTab } from "@/shared/utils/navigation";
 import { cn } from "@/shared/utils/cn";
@@ -15,10 +16,8 @@ import { openViewerWithFetch } from "@/features/files/store/viewerThunks";
 import { openRoomViewer } from "@/features/rooms/store/roomsThunks";
 
 // Rewrite [[[label|urn]]] as markdown links so react-markdown processes them.
-const MENTION_RE = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
-
 function preprocessMentions(content: string): string {
-  return content.replace(MENTION_RE, "[@$1]($2)");
+  return content.replace(MENTION_PATTERN, "[@$1]($2)");
 }
 
 // Promote single newlines to hard breaks so markdown layout matches what users saw mid-stream; leave fenced code untouched.

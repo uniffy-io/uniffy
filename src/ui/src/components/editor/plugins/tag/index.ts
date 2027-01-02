@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import React from "react";
 import { TagChip } from "@/components/editor/plugins/tag/TagChip";
+import { escapeCellPipes } from "@/components/editor/plugins/tableMentions";
 import { navigateTo, openInNewTab } from "@/shared/utils/navigation";
 import { visit, SKIP } from "unist-util-visit";
 import type { Parent, Node as UnistNode } from "unist";
@@ -113,7 +114,8 @@ export const tagRemarkPlugin = $remark("tagRemarkPlugin", () => {
     const toMarkdownExtension = {
       handlers: {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        tag: (node: any) => `[[[tag|${node.name}]]]`,
+        tag: (node: any, _parent: any, state: any) =>
+          escapeCellPipes(`[[[tag|${node.name}]]]`, state),
       },
     };
 

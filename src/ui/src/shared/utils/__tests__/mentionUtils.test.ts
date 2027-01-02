@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   extractMentionsFromMarkdown,
   extractFallbackLabel,
+  MENTION_PATTERN,
   sanitizeMentionLabel,
 } from "@/shared/utils/mentionUtils";
 
@@ -40,6 +41,32 @@ describe("extractMentionsFromMarkdown", () => {
     const md = "[[[John Doe (Admin)|urn:uniffy:content:USER:u1]]]";
     const result = extractMentionsFromMarkdown(md);
     expect(result[0].label).toBe("John Doe (Admin)");
+  });
+});
+
+describe("MENTION_PATTERN", () => {
+  const plain = "[[[Anna|urn:uniffy:content:USER:a1]]]";
+  const escaped = "[[[Anna\\|urn:uniffy:content:USER:a1]]]";
+
+  it("reads the plain and the table form alike", () => {
+    for (const markup of [plain, escaped]) {
+      const text = `| ${markup} | ${markup} |`;
+      const found = [...text.matchAll(MENTION_PATTERN)].map((match) => [match[1], match[2]]);
+      expect(found).toEqual(Array(2).fill(["Anna", "urn:uniffy:content:USER:a1"]));
+      expect(text.replace(MENTION_PATTERN, "$1")).toBe("| Anna | Anna |");
+      expect(text.split(MENTION_PATTERN)).toHaveLength(7);
+    }
+  });
+
+  it("finds the same mentions on every call", () => {
+    for (let call = 0; call < 3; call += 1)
+      expect(extractMentionsFromMarkdown(`${escaped} x`)).toHaveLength(1);
+  });
+
+  it("starts at the innermost opening brackets", () => {
+    expect(extractMentionsFromMarkdown(`[[[x]]] ${plain}`)).toEqual([
+      { label: "Anna", urn: "urn:uniffy:content:USER:a1" },
+    ]);
   });
 });
 

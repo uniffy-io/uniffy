@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { PhoneCall, PhoneX, UserPlus, Info } from "@phosphor-icons/react";
 import { cn } from "@/shared/utils/cn";
+import { MENTION_PATTERN } from "@/shared/utils/mentionUtils";
 import {
   classifySystemMessage,
   type SystemMessageKind,
@@ -11,7 +12,6 @@ import {
 // user mentions. They render as a single self-contained capsule rather than the
 // generic markdown path so the actor, duration, and roster read as one unit.
 
-const MENTION_RE = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
 // Mirrors _format_call_duration: "Xh YYm" | "Xm YYs" | "Xs".
 const DURATION_RE = /(\d+h \d{2}m|\d+m \d{2}s|\d+s)/;
 
@@ -20,7 +20,7 @@ type Part = { text: string } | { mention: string };
 function parseParts(content: string): Part[] {
   const parts: Part[] = [];
   let last = 0;
-  for (const match of content.matchAll(MENTION_RE)) {
+  for (const match of content.matchAll(MENTION_PATTERN)) {
     const offset = match.index ?? 0;
     if (offset > last) parts.push({ text: content.slice(last, offset) });
     parts.push({ mention: match[1] });

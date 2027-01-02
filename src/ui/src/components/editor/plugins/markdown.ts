@@ -9,6 +9,7 @@ import {
   paragraphSchema,
 } from "@milkdown/kit/preset/commonmark";
 import { imageBlockSchema } from "@milkdown/kit/component/image-block";
+import { tableMentionPlugins } from "@/components/editor/plugins/tableMentions";
 import { $node, $remark } from "@milkdown/kit/utils";
 import type { Parent, Node as UnistNode } from "unist";
 import { visit } from "unist-util-visit";
@@ -303,4 +304,9 @@ export const preserveMarkdown = $remark(
     },
 );
 
-export const markdownPlugins = [markdownDocument, frontmatterNode, ...preserveMarkdown];
+export const markdownPlugins = [
+  markdownDocument,
+  frontmatterNode,
+  ...preserveMarkdown,
+  ...tableMentionPlugins,
+];

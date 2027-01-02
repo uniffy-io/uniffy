@@ -5,6 +5,10 @@ export interface ParsedMention {
   urn: string;
 }
 
+/** Label and URN of each mention. A table cell holds the pipe escaped, so both forms match.
+ *  For `matchAll`, `replace` and `split` only: `exec` and `test` keep a position between calls. */
+export const MENTION_PATTERN = /\[\[\[([^[\]|]+?)\\?\|([^\]]+)\]\]\]/g;
+
 const LABEL_UNSAFE = /[[\]|\\]+/g;
 
 /** Strip the characters that would let a label escape its slot.
@@ -19,13 +23,10 @@ export function sanitizeMentionLabel(label: string): string {
 
 /** Returns mentions deduplicated by URN. */
 export function extractMentionsFromMarkdown(markdown: string): ParsedMention[] {
-  const mentionRegex = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
-  const mentions: ParsedMention[] = [];
-  let match;
-
-  while ((match = mentionRegex.exec(markdown)) !== null) {
-    mentions.push({ label: match[1], urn: match[2] });
-  }
+  const mentions = Array.from(markdown.matchAll(MENTION_PATTERN), ([, label, urn]) => ({
+    label,
+    urn,
+  }));
 
   return mentions.filter(
     (mention, index, self) => self.findIndex((m) => m.urn === mention.urn) === index,

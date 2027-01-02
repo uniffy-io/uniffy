@@ -33,6 +33,7 @@ import {
 import type { Icon } from "@phosphor-icons/react";
 import { useAppDispatch } from "@/app/hooks";
 import { cn } from "@/shared/utils/cn";
+import { MENTION_PATTERN } from "@/shared/utils/mentionUtils";
 import { BROADCAST_URN_PREFIX, parseUrn } from "@/shared/utils/urn";
 import { peopleTokenClasses } from "@/components/mention/mentionConstants";
 import { getContentTypeConfig } from "@/config/theme/contentTypes";
@@ -226,15 +227,11 @@ const NOTIFICATION_TYPE_CONFIG: Record<number, NotificationTypeConfig> = {
   },
 };
 
-const MENTION_REGEX = /\[\[\[([^|]+)\|([^\]]+)\]\]\]/g;
-
 function NotificationBody({ text }: { text: string }) {
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
-  let match;
-  const regex = new RegExp(MENTION_REGEX.source, "g");
 
-  while ((match = regex.exec(text)) !== null) {
+  for (const match of text.matchAll(MENTION_PATTERN)) {
     if (match.index > lastIndex) {
       parts.push(text.slice(lastIndex, match.index));
     }
@@ -250,7 +247,7 @@ function NotificationBody({ text }: { text: string }) {
     } else {
       parts.push(<MentionChipCompact key={`${urn}-${match.index}`} urn={urn} label={label} />);
     }
-    lastIndex = regex.lastIndex;
+    lastIndex = match.index + match[0].length;
   }
 
   if (lastIndex < text.length) {

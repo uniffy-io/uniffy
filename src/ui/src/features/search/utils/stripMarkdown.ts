@@ -4,8 +4,8 @@ export function stripMarkdown(text: string): string {
 
   return (
     text
-      .replace(/\\?\[\\?\[\\?\[([^[\]|]+)\|[^\]]+\\?\]\\?\]\\?\]/g, "$1")
-      .replace(/\[\[\[([^[\]|]+)\|[^\]]+\]\]\]/g, "$1")
+      // Unlike MENTION_PATTERN this also takes brackets that were escaped as plain text.
+      .replace(/\\?\[\\?\[\\?\[([^[\]|]+?)\\?\|[^\]]+\]\\?\]\\?\]/g, "$1")
       .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .replace(/<[^>]+>/g, " ")
