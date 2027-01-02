@@ -356,6 +356,17 @@ describe("staying current", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("reads again when access may have changed on any project", async () => {
+    await synced(task("a"));
+    emitContentAccessChanged({
+      contentType: ContentType.PROJECT,
+      contentId: "",
+      action: "access_mode_changed",
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls).toHaveLength(1);
+  });
+
   it("reads again after the event stream reconnects", async () => {
     await synced(task("a"));
     emitContentChanged(null);

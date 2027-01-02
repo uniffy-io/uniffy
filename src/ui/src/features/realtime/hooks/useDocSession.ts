@@ -42,6 +42,9 @@ export interface UseDocSessionOptions {
   contentType: string;
   contentId: string | null;
   enabled: boolean;
+  /** Whether the host lets this person edit. A session the server made view-only starts again when
+   * the host allows it again. */
+  canEdit?: boolean;
   /** Y types whose origin-tagged transactions the UndoManager should track
    * (e.g. the markdown `Y.XmlFragment` the editor binding targets). */
   undoTarget?: Y.AbstractType<unknown> | Y.AbstractType<unknown>[] | null;
@@ -145,6 +148,7 @@ export function useDocSession(opts: UseDocSessionOptions): DocSession | null {
     contentType,
     contentId,
     enabled,
+    canEdit = true,
     undoTarget,
     captureTimeout,
     discardLocalOnCleanClose = false,
@@ -165,9 +169,16 @@ export function useDocSession(opts: UseDocSessionOptions): DocSession | null {
   } | null>(null);
   const [tick, setTick] = useState(0);
   const [generationReset, setGenerationReset] = useState(0);
+  const [accessReturns, setAccessReturns] = useState(0);
   const onGenerationResetRef = useRef(onGenerationReset);
   // eslint-disable-next-line react/react-compiler -- latest-value ref read from a transport callback
   onGenerationResetRef.current = onGenerationReset;
+
+  useEffect(() => {
+    // eslint-disable-next-line react/react-compiler -- a fresh session replaces the view-only one
+    if (canEdit && status === "permission_lost") setAccessReturns((count) => count + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loss itself must not restart it
+  }, [canEdit]);
 
   useEffect(() => {
     if (!enabled || !contentId || !organizationId) {
@@ -297,6 +308,7 @@ export function useDocSession(opts: UseDocSessionOptions): DocSession | null {
           retainDraft();
         }
       },
+      onAccessReturned: () => setAccessReturns((count) => count + 1),
       onGenerationMismatch: () => {
         generationChanged = true;
         onGenerationResetRef.current?.({ hasLocalEdits: persistence.isDirty() });
@@ -372,6 +384,7 @@ export function useDocSession(opts: UseDocSessionOptions): DocSession | null {
     userId,
     discardLocalOnCleanClose,
     generationReset,
+    accessReturns,
   ]);
 
   // Y.Doc / Awareness / UndoManager identities must survive every re-render -

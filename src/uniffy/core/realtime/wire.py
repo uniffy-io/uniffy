@@ -52,6 +52,7 @@ __all__ = [
     "create_update_message",
     "decode_state_vector",
     "handle_sync_message",
+    "is_sync_step1_frame",
     "is_sync_write_frame",
     "parse_accepted_receipt_message",
     "parse_checkpoint_progress_message",
@@ -289,6 +290,10 @@ def peek_sync_sub_type(frame: bytes) -> int | None:
     return frame[1]
 
 
+def is_sync_step1_frame(frame: bytes) -> bool:
+    return peek_sync_sub_type(frame) == YSyncMessageType.SYNC_STEP1
+
+
 def is_sync_write_frame(frame: bytes) -> bool:
     """True iff the SYNC frame mutates server state (SYNC_STEP2 or SYNC_UPDATE).
 
@@ -300,7 +305,7 @@ def is_sync_write_frame(frame: bytes) -> bool:
 
 def sync_step1_state_vector(frame: bytes) -> bytes:
     """The encoded state vector a SYNC_STEP1 frame carries."""
-    if peek_sync_sub_type(frame) != YSyncMessageType.SYNC_STEP1:
+    if not is_sync_step1_frame(frame):
         raise ValueError("not a SyncStep1 frame")
     length, offset = read_var_uint(frame, 2)
     if offset + length != len(frame):

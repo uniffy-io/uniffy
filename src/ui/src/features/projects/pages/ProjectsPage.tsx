@@ -90,7 +90,8 @@ export function ProjectsPage({ fullPage = false }: { fullPage?: boolean }) {
 
   useContentAccessRefetch(ContentType.PROJECT, (changes) => {
     const reachesTask = changes.some(
-      ({ action, contentId }) => movesAccess(action) && (!task || contentId === task.projectId),
+      ({ action, contentId }) =>
+        movesAccess(action) && (!task || !contentId || contentId === task.projectId),
     );
     if (taskId && reachesTask) detail.retry();
   });

@@ -42,6 +42,7 @@ from uniffy.core.realtime.reauth import (
 from uniffy.core.realtime.resident import handshake_messages, holds_unknown_updates
 from uniffy.core.realtime.state import (
     ClientHandle,
+    DocKey,
     TokenBucket,
     WSSession,
     YDocSession,
@@ -70,6 +71,7 @@ from uniffy.core.realtime.wire import (
     create_sync_message,
     create_update_message,
     handle_sync_message,
+    is_sync_step1_frame,
     is_sync_write_frame,
     peek_message_type,
     peek_sync_sub_type,
@@ -207,7 +209,8 @@ async def _drive_inbound(ws: WebSocket, ws_session: WSSession, manager: YDocMana
         payload = frame[payload_offset:]
         if not payload:
             continue
-        if key in ws_session.denied_docs:
+        if key in ws_session.denied_docs and not is_sync_step1_frame(payload):
+            # Frames sent before the client read the denial; only a new attach asks again.
             continue
 
         handle = ws_session.doc_handles.get(key)
@@ -230,7 +233,7 @@ async def _drive_inbound(ws: WebSocket, ws_session: WSSession, manager: YDocMana
 async def _attach_doc(
     ws: WebSocket,
     ws_session: WSSession,
-    key: tuple,
+    key: DocKey,
     doc_name: str,
     manager: YDocManager,
 ) -> ClientHandle | None:
@@ -262,20 +265,14 @@ async def _attach_doc(
             content_type=content_type.value, reason="no_view"
         ).inc()
         logger.info(f"per-doc authorize denied for conn {ws_session.conn_id} on {doc_name}")
-        ws_session.denied_docs.add(key)
-        await ws_session.outbound.put(
-            encode_doc_frame(doc_name, create_auth_denied_message("no view access", no_view=True))
-        )
+        await _refuse_attach(ws_session, key, doc_name)
         return None
 
     can_edit = role_can_edit(role)
     try:
         session, handle = await manager.acquire(key, ws_session, can_edit=can_edit)
     except EditDenied:
-        ws_session.denied_docs.add(key)
-        await ws_session.outbound.put(
-            encode_doc_frame(doc_name, create_auth_denied_message("no view access", no_view=True))
-        )
+        await _refuse_attach(ws_session, key, doc_name)
         return None
     await manager.refresh_fragment_seeder(session)
     await manager.refresh_document(session)
@@ -289,6 +286,15 @@ async def _attach_doc(
     except asyncio.QueueFull:
         logger.warning(f"outbound queue full during attach for conn {ws_session.conn_id}")
     return handle
+
+
+async def _refuse_attach(ws_session: WSSession, key: DocKey, doc_name: str) -> None:
+    """Draws on the resync budget, so asking again never costs a PostgreSQL read per frame."""
+    ws_session.denied_docs.add(key)
+    await ws_session.outbound.put(
+        encode_doc_frame(doc_name, create_auth_denied_message("no view access", no_view=True))
+    )
+    await ws_session.resyncs.wait()
 
 
 async def _dispatch_doc_frame(
@@ -309,11 +315,7 @@ async def _dispatch_doc_frame(
     session = manager.resident(handle.doc_key)
     if session is None:
         return
-    if (
-        kind == YMessageType.SYNC
-        and not attached
-        and peek_sync_sub_type(payload) == YSyncMessageType.SYNC_STEP1
-    ):
+    if not attached and is_sync_step1_frame(payload):
         # The attaching SyncStep1 creates the handle and stays unthrottled.
         await handle.ws_session.resyncs.wait()
     if kind not in (MESSAGE_UPDATE, MESSAGE_DERIVED_UPDATE):
@@ -476,6 +478,11 @@ async def _handle_sync_frame(
             await manager.refresh_document(session)
             for state_frame in handshake_messages(session):
                 await outbound.put(encode_doc_frame(doc_name, state_frame))
+            if not handle.can_edit:
+                # A page can open the document again on the same socket with a stale role.
+                await outbound.put(
+                    encode_doc_frame(doc_name, create_auth_denied_message("read only"))
+                )
         try:
             reply = handle_sync_message(frame[1:], session.ydoc)
             # Clients ignore a server SyncStep1 within their epoch. One attaching after a buffer

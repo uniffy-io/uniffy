@@ -20,6 +20,8 @@ declare module "mdast" {
   }
 }
 
+// Parents that hold blocks. Every other parent of an HTML break holds inline content.
+const BLOCK_PARENTS = new Set(["root", "blockquote", "listItem", "footnoteDefinition"]);
 const IMAGE_RATIO = /^<!--uniffy:image-ratio=(\d+(?:\.\d+)?)-->$/;
 
 export function configureMarkdown(configCtx: Ctx, images = true): void {
@@ -246,6 +248,17 @@ function restoreEmptyParagraphs(tree: Parent, source: string, frontmatterEnd?: n
   tree.children = children;
 }
 
+/** The editor itself completes a table without a body or with short rows. That would count as an
+ * edit of the person who only opened the document, and it puts the missing cells first. */
+function completeTable(table: Parent): void {
+  const rows = table.children as Parent[];
+  if (rows.length === 1) rows.push({ type: "tableRow", children: [] } as Parent);
+  const width = Math.max(...rows.map((row) => row.children.length));
+  for (const row of rows)
+    while (row.children.length < width)
+      row.children.push({ type: "tableCell", children: [] } as Parent);
+}
+
 export const preserveMarkdown = $remark(
   "preserveMarkdown",
   () =>
@@ -275,11 +288,11 @@ export const preserveMarkdown = $remark(
           if (!parent || index === undefined) return;
           const value = (node as { value?: string }).value;
           if (node.type === "html" && /^<br\s*\/?>$/i.test(value ?? "")) {
-            parent.children[index] =
-              parent.type === "paragraph"
-                ? { type: "break" }
-                : ({ type: "paragraph", children: [{ type: "break" }] } as Parent);
+            parent.children[index] = BLOCK_PARENTS.has(parent.type)
+              ? ({ type: "paragraph", children: [{ type: "break" }] } as Parent)
+              : { type: "break" };
           }
+          if (node.type === "table") completeTable(node as Parent);
           if (node.type !== "paragraph") return;
           const paragraph = node as Parent;
           if (paragraph.children.length === 2 && paragraph.children[0].type === "image") {

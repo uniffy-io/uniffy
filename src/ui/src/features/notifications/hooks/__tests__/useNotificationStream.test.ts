@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StreamNotificationsResponse_EventType as EventType } from "@uniffy/proto/notifications/v1/notifications_pb";
+import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { onContentAccessChanged } from "@/features/notifications/contentAccessEmitter";
 import { onContentChanged } from "@/features/notifications/contentChangedEmitter";
 import { useNotificationStream } from "@/features/notifications/hooks/useNotificationStream";
 
@@ -37,7 +39,7 @@ vi.mock("@/features/notifications/api/notificationsApi", () => ({
   },
 }));
 
-type Step = { eventType: EventType } | Error | "end";
+type Step = { eventType: EventType; contentAccessChanged?: object } | Error | "end";
 
 /** One attempt of the client to follow the stream; the test plays the server. */
 class Attempt {
@@ -181,6 +183,29 @@ describe("useNotificationStream", () => {
     await vi.advanceTimersByTimeAsync(5000);
     fire("focus");
     expect(takeDispatched()).toEqual([]);
+  });
+
+  it("recovers once and not at once when the organization changes what types allow by default", async () => {
+    await attempts[0].play(ready);
+    takeDispatched();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const changes: unknown[] = [];
+    cleanups.push(onContentAccessChanged((change) => changes.push(change)));
+    const change = { contentId: "", action: "access_mode_changed" };
+    const notes = { ...change, contentType: ContentType.NOTE };
+    const events = { ...change, contentType: ContentType.CALENDAR_EVENT };
+
+    await attempts[0].play(
+      { eventType: EventType.CONTENT_ACCESS_CHANGED, contentAccessChanged: notes },
+      { eventType: EventType.CONTENT_ACCESS_CHANGED, contentAccessChanged: events },
+      { eventType: EventType.CONTENT_ACCESS_CHANGED, contentAccessChanged: notes },
+    );
+    await vi.advanceTimersByTimeAsync(2400);
+    expect([...changes, ...takeDispatched()]).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(changes).toEqual([notes, events]);
+    expect(takeDispatched()).toEqual(["content"]);
   });
 
   it.each<[string, Step]>([

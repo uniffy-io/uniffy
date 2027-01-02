@@ -1836,8 +1836,7 @@
 
 /*
  * Realtime collaboration cursors + selections (y-prosemirror)
- * Custom builders live in CrepeEditor.tsx (buildRealtimeCursor /
- * buildRealtimeSelection). The label fades out after 2.5s of
+ * The builders live in plugins/peerCursors.ts. The label fades out after 2.5s of
  * inactivity to keep the gutter quiet during typing pauses; it
  * springs back on every awareness ping (cursor move, selection
  * change, awareness state update -- y-prosemirror re-renders the
@@ -1880,6 +1879,12 @@
    * the page -- non-technical users read that as a bug. Figma /
    * Notion / Google Docs all keep peer labels persistent for the
    * same reason. */
+}
+
+/* A code block clips what rises above its first line, so that line gets room for the label. */
+.cm-scroller:has(.cm-line:first-child .uniffy-yjs-cursor) {
+  margin-top: -0.7rem;
+  padding-top: 0.7rem;
 }
 
 .uniffy-yjs-selection {

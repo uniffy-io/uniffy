@@ -83,6 +83,8 @@ class StagedAccessModeChange:
     removed_members: tuple[tuple[SubjectType, UUID], ...]
     previous_effective_mode: AccessMode
     new_effective_mode: AccessMode
+    previous_effective_baseline: ContentRole | None
+    new_effective_baseline: ContentRole | None
 
 
 class ContentMembersOperations:
@@ -547,10 +549,9 @@ class ContentMembersOperations:
 
         previous_access_mode = content.access_mode
         previous_baseline_role = content.baseline_role
-        previous_effective_mode = await self._resolve_effective_mode(
-            organization_id,
-            content_type,
-            previous_access_mode,
+        defaults = await resolve_content_defaults(self.session, organization_id, content_type)
+        previous_effective_mode, previous_effective_baseline = resolve_effective_policy(
+            previous_access_mode, previous_baseline_role, *defaults
         )
 
         content.access_mode = new_access_mode
@@ -561,10 +562,8 @@ class ContentMembersOperations:
         else:
             content.baseline_role = None
 
-        new_effective_mode = await self._resolve_effective_mode(
-            organization_id,
-            content_type,
-            content.access_mode,
+        new_effective_mode, new_effective_baseline = resolve_effective_policy(
+            content.access_mode, content.baseline_role, *defaults
         )
 
         if previous_access_mode != new_access_mode:
@@ -604,6 +603,8 @@ class ContentMembersOperations:
             removed_members=tuple(removed_members),
             previous_effective_mode=previous_effective_mode,
             new_effective_mode=new_effective_mode,
+            previous_effective_baseline=previous_effective_baseline,
+            new_effective_baseline=new_effective_baseline,
         )
 
     async def finish_access_mode_after_commit(self, staged: StagedAccessModeChange) -> None:
@@ -645,13 +646,9 @@ class ContentMembersOperations:
                 action=ContentAccessAction.REVOKED,
             )
 
-        # Crossing the OPEN_TO_ORG boundary changes the org-member-visible set;
-        # tell every member's sidebar to refresh. Transitions that don't touch
-        # org visibility are covered by per-member publishes.
-        if previous_effective_mode != new_effective_mode and (
-            previous_effective_mode == AccessMode.OPEN_TO_ORG
-            or new_effective_mode == AccessMode.OPEN_TO_ORG
-        ):
+        # The effective baseline is the role of the whole organization, None while the item is
+        # closed to it. Per-member publishes cover every other change.
+        if staged.previous_effective_baseline != staged.new_effective_baseline:
             await publish_content_access_changed(
                 content_type=content_type_to_proto(content_type),
                 content_id=content_id,

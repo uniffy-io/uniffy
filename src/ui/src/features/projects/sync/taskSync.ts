@@ -276,7 +276,7 @@ export function watchProjectTasks(dispatch: AppDispatch, projectId: string): () 
     registerOpenProject(projectId, sync),
     // A change of access counts too: the next read tells whether the project is still open.
     onContentAccessChanged(({ contentType, contentId, action }) => {
-      if (contentType !== ContentType.PROJECT || contentId !== projectId) return;
+      if (contentType !== ContentType.PROJECT || (contentId && contentId !== projectId)) return;
       if (action !== "views_changed") syncSoon();
     }),
     // Null follows a reconnect of the stream, which may have missed events.

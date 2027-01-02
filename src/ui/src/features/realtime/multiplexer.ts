@@ -56,6 +56,11 @@ import {
   type CoverageTransition,
   type ReceiptIdentity,
 } from "@/features/realtime/updateCoverage";
+import {
+  movesAccess,
+  onContentAccessChanged,
+  type ContentAccessChange,
+} from "@/features/notifications/contentAccessEmitter";
 
 // y-protocols message-type constants - upstream exposes them only as numeric literals.
 const MESSAGE_SYNC = 0;
@@ -81,6 +86,8 @@ const MAX_LOCAL_BYTES = 8 * 1024 * 1024;
 // y-protocols/awareness GCs peer entries after `outdatedTimeout` (30s);
 // without periodic keep-alive, peer cursors vanish on typing pauses.
 const AWARENESS_KEEPALIVE_MS = 15_000;
+// One share can report many items at once.
+const ACCESS_CHANGE_DELAY_MS = 500;
 
 // Empty updates carry no content or deletions and need no acknowledgment.
 function isNoopSyncStep2(reply: Uint8Array): boolean {
@@ -107,6 +114,8 @@ export interface MultiplexerAttachOptions {
   onCloseCode?: (code: number) => void;
   /** The server downgraded this doc to read-only while the client still believed it could edit. */
   onWriteDenied?: (reason: string, noView: boolean) => void;
+  /** The server serves the doc again after it took view access away. Only a fresh attach syncs. */
+  onAccessReturned?: () => void;
   /** The tab's socket serves another organization, so nothing of the doc went out on it. Its
    * edits stay local: no server answered for the doc. */
   onOrganizationMismatch?: () => void;
@@ -200,6 +209,8 @@ interface DocEntry {
   // Read-only documents retain local drafts but suppress write frames.
   readOnly: boolean;
   denied: boolean;
+  // Denied because view access went, so the server is asked again until it serves the doc.
+  accessLost: boolean;
   // Null until this socket hears message 5; gates every write.
   generation: string | null;
   // Epoch of the latest session state on this socket, null until the first.
@@ -268,6 +279,7 @@ class RealtimeMultiplexer {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private resyncTimer: ReturnType<typeof setInterval> | null = null;
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  private accessChangeTimer: ReturnType<typeof setTimeout> | null = null;
   private awarenessKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private stateListeners = new Map<string, Set<(state: RealtimeDocState) => void>>();
   private coverageListeners = new Map<string, Set<(event: UpdateCoverageEvent) => void>>();
@@ -352,6 +364,7 @@ class RealtimeMultiplexer {
       seederListeners: new Set(),
       readOnly: false,
       denied: false,
+      accessLost: false,
       generation: null,
       socketEpoch: null,
       // An empty state vector encodes as one byte.
@@ -789,7 +802,8 @@ class RealtimeMultiplexer {
       return;
     }
     const entry = this.docs.get(docName);
-    if (!entry || entry.denied || !this.servesOrganization(entry)) return;
+    if (!entry || !this.servesOrganization(entry)) return;
+    if (entry.denied && !entry.accessLost) return;
     // A refused upgrade also opens, then closes before any frame; only a frame proves a session.
     this.authAttempts = 0;
     this.membershipRefreshed = false;
@@ -799,7 +813,12 @@ class RealtimeMultiplexer {
 
     const decoder = decoding.createDecoder(payload);
     const messageType = decoding.readVarUint(decoder);
-    if (messageType === MESSAGE_GENERATION) {
+    if (entry.accessLost) {
+      // Every attach starts with the generation; a refusal answers with another denial.
+      if (messageType !== MESSAGE_GENERATION) return;
+      entry.accessLost = false;
+      entry.options.onAccessReturned?.();
+    } else if (messageType === MESSAGE_GENERATION) {
       const generation = decodeFrame(payload, decodeGeneration);
       if (generation === null) return;
       const local = docGeneration(entry.ydoc) ?? entry.options.heldGeneration ?? null;
@@ -897,7 +916,11 @@ class RealtimeMultiplexer {
         return;
       }
       if (entry.readOnly && scope === AUTH_PERMISSION_DENIED) return;
-      entry.denied = scope === 1;
+      entry.denied = entry.accessLost = scope === 1;
+      if (entry.denied && entry.syncDeadline) {
+        clearTimeout(entry.syncDeadline);
+        entry.syncDeadline = null;
+      }
       this.setDocReadOnly(docName, true);
       entry.options.onWriteDenied?.(reason, scope === 1);
     } else if (messageType === MESSAGE_FRAGMENT_SEEDER) {
@@ -1202,6 +1225,10 @@ class RealtimeMultiplexer {
   private sendForDoc(docName: string, payload: Uint8Array): boolean {
     const owner = this.docs.get(docName);
     if (owner && (owner.denied || !this.servesOrganization(owner))) return false;
+    return this.sendFrame(docName, payload);
+  }
+
+  private sendFrame(docName: string, payload: Uint8Array): boolean {
     const frame = encodeDocFrame(docName, payload);
     if (frame.length > 1024 * 1024) {
       const entry = this.docs.get(docName);
@@ -1237,8 +1264,10 @@ class RealtimeMultiplexer {
   }
 
   private sendInitialSync(entry: DocEntry): void {
-    if (entry.rejected || entry.denied || !this.servesOrganization(entry)) return;
-    if (!entry.syncDeadline)
+    if (entry.rejected || !this.servesOrganization(entry)) return;
+    if (entry.denied && !entry.accessLost) return;
+    // A document without access is answered with a denial, which is no reason to reconnect.
+    if (!entry.syncDeadline && !entry.accessLost)
       entry.syncDeadline = setTimeout(() => {
         entry.syncDeadline = null;
         this.forceReconnect();
@@ -1246,7 +1275,7 @@ class RealtimeMultiplexer {
     const enc = encoding.createEncoder();
     encoding.writeVarUint(enc, MESSAGE_SYNC);
     syncProtocol.writeSyncStep1(enc, entry.ydoc);
-    this.sendForDoc(entry.docName, encoding.toUint8Array(enc));
+    this.sendFrame(entry.docName, encoding.toUint8Array(enc));
   }
 
   private emitStatusAll(status: RealtimeStatus): void {
@@ -1284,7 +1313,17 @@ class RealtimeMultiplexer {
     document.addEventListener("visibilitychange", this.handleVisibility);
     window.addEventListener(AUTH_REFRESHED_EVENT, this.handleAuthRefreshed);
     window.addEventListener(AUTH_REVOKED_EVENT, this.handleAuthRevoked);
+    onContentAccessChanged(this.handleAccessChanged);
   }
+
+  // A task follows its project and an event its calendar, so any grant may bring a lost doc back.
+  private handleAccessChanged = ({ action }: ContentAccessChange): void => {
+    if (!movesAccess(action) || action === "revoked" || this.accessChangeTimer) return;
+    this.accessChangeTimer = setTimeout(() => {
+      this.accessChangeTimer = null;
+      for (const entry of this.docs.values()) if (entry.accessLost) this.sendInitialSync(entry);
+    }, ACCESS_CHANGE_DELAY_MS);
+  };
 
   private handleOnline = (): void => {
     this.authAttempts = 0;

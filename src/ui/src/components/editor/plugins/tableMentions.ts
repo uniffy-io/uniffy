@@ -2,6 +2,7 @@ import { parserCtx, serializerCtx } from "@milkdown/core";
 import type { Ctx } from "@milkdown/ctx";
 import type { Node } from "@milkdown/prose/model";
 import { $ctx, $remark } from "@milkdown/kit/utils";
+import { throughFragment } from "@/features/realtime/markdown";
 
 const BRACKETS = /\[\[\[[^[\]|\r\n]+\|[^[\]\r\n]+\]\]\]/g;
 const ESCAPE_OR_PIPE = /\\[\\|]|\|/g;
@@ -63,13 +64,12 @@ export function escapeCellPipes(markup: string, state: { stack: string[] }): str
  */
 export function splitsMentions(ctx: Ctx, doc: Node, markdown: string): boolean {
   if (!coverPipes(markdown)) return false;
-  const parse = ctx.get(parserCtx);
-  const serialize = ctx.get(serializerCtx);
-  const current = serialize(doc);
-  if (current === serialize(parse(markdown))) return false;
+  const render = (node: Node) => ctx.get(serializerCtx)(throughFragment(node));
+  const current = render(doc);
+  if (current === render(ctx.get(parserCtx)(markdown))) return false;
   ctx.set(wholeMentions.key, false);
   try {
-    return current === serialize(parse(markdown));
+    return current === render(ctx.get(parserCtx)(markdown));
   } finally {
     ctx.set(wholeMentions.key, true);
   }
