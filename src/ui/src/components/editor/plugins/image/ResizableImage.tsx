@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { popoverShellClass } from "@/components/ui/popover";
+import { MediaNotice } from "@/components/editor/plugins/MediaNotice";
 import { cn } from "@/shared/utils/cn";
 
 interface ResizableImageProps {
@@ -33,6 +34,10 @@ export function ResizableImage({
 }: ResizableImageProps) {
   const imageRef = useRef<HTMLImageElement>(null);
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
+  // The alt text is the file name, except in documents that keep the image size in it.
+  const fileName = Number.isNaN(Number(alt)) ? alt : undefined;
   const [previewScale, setPreviewScale] = useState<number | null>(null);
   const [showCaption, setShowCaption] = useState(false);
   const dragRef = useRef<{
@@ -108,14 +113,19 @@ export function ResizableImage({
   return (
     <figure className="editor-image">
       <div className="editor-image-frame">
+        {failed && <MediaNotice kind="image" name={fileName} />}
+        {/* The image stays mounted while the notice shows, so a later load brings it back. */}
         <img
           ref={imageRef}
           src={src}
           alt={alt ?? caption}
           data-type="image-block"
           draggable={false}
+          hidden={failed}
+          onError={() => setFailedSrc(src)}
           onLoad={(event) => {
             const image = event.currentTarget;
+            setFailedSrc(null);
             setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight });
           }}
           style={{ width: naturalSize ? naturalSize.width * displayedScale : undefined }}
@@ -200,6 +210,7 @@ export function ResizableImage({
               aria-valuetext={`${percent}% of original size`}
               title="Drag to resize, or use arrow keys"
               className="editor-image-resize focus-ring"
+              hidden={failed}
               onPointerDown={startResize}
               onPointerMove={(event) => {
                 if (dragRef.current?.pointerId === event.pointerId) {

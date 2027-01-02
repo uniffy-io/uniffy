@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Play, Pause, MusicNote } from "@phosphor-icons/react";
+import { MediaNotice } from "@/components/editor/plugins/MediaNotice";
+import { fetchWaveformBytes } from "@/components/editor/plugins/audio/waveformSource";
 import { formatMediaTime } from "@/shared/utils/dateFormatting";
 
 interface AudioBlockProps {
@@ -17,9 +19,6 @@ const BAR_RADIUS = 1;
 const CANVAS_HEIGHT = 32;
 /** Large enough to fill any reasonable canvas width. drawWaveform clips to fit. */
 const PLACEHOLDER_BARS = 500;
-
-/** Files larger than this skip background waveform computation. */
-const WAVEFORM_SIZE_LIMIT = 50 * 1024 * 1024; // 50 MB
 
 /** Resolve CSS --primary HSL value to rgb components. */
 function resolvePrimaryRgb(): { r: number; g: number; b: number } {
@@ -124,12 +123,13 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isReady, setIsReady] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
 
   const isUploading = src.startsWith("uploading:");
 
   const [rgb] = useState(resolvePrimaryRgb);
 
-  // ----- Audio setup (immediate): set src directly for Range-based streaming -----
   useEffect(() => {
     if (isUploading || !src) return;
 
@@ -154,10 +154,12 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
     const onLoadedMetadata = () => {
       setDuration(audio.duration);
       setIsReady(true);
+      setFailedSrc(null);
     };
 
     const onError = () => {
-      console.error("[AudioBlock] audio load error");
+      // A connection lost during playback keeps the player. Only a sound that never opened is missing.
+      if (audio.readyState === audio.HAVE_NOTHING) setFailedSrc(src);
     };
 
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
@@ -172,24 +174,15 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
     };
   }, [src, isUploading, rgb]);
 
-  // ----- Background waveform computation (deferred) -----
   useEffect(() => {
     if (isUploading || !src || !isReady) return;
 
     const ac = new AbortController();
-    const fullUrl = src.includes("?") ? `${src}&full=true` : `${src}?full=true`;
 
     (async () => {
       try {
-        // Check Content-Length with a HEAD request first to skip large files
-        const headRes = await fetch(fullUrl, { method: "HEAD", signal: ac.signal });
-        const contentLength = parseInt(headRes.headers.get("content-length") || "0", 10);
-        if (contentLength > WAVEFORM_SIZE_LIMIT) {
-          return;
-        }
-
-        const res = await fetch(fullUrl, { signal: ac.signal });
-        const arrayBuffer = await res.arrayBuffer();
+        const arrayBuffer = await fetchWaveformBytes(src, ac.signal);
+        if (!arrayBuffer) return;
 
         const audioCtx = new AudioContext();
         try {
@@ -218,7 +211,6 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
     };
   }, [src, isUploading, isReady, rgb]);
 
-  // ----- Animation loop: sync waveform progress with playback -----
   useEffect(() => {
     if (!isPlaying || !isReady) return;
 
@@ -237,7 +229,6 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [isPlaying, isReady, rgb]);
 
-  // ----- Redraw on resize -----
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -253,7 +244,6 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
     return () => ro.disconnect();
   }, [rgb]);
 
-  // ----- Audio element event wiring -----
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -284,7 +274,6 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
     };
   }, [isPlaying, rgb]);
 
-  // ----- Handlers -----
   const handlePlayPause = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !isReady) return;
@@ -310,7 +299,6 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
     [isReady, rgb],
   );
 
-  // ----- Render -----
   if (isUploading) {
     return (
       <div
@@ -352,16 +340,17 @@ export function AudioBlock({ src, title, selected }: AudioBlockProps) {
 
   return (
     <div className={`audio-block-container${selected ? " audio-block-selected" : ""}`}>
-      {title && (
+      {failed && <MediaNotice kind="audio" name={title} />}
+      {title && !failed && (
         <div className="audio-block-header">
           <MusicNote size={14} weight="bold" />
           <span className="audio-block-header-title">{title}</span>
         </div>
       )}
-      {/* Hidden audio element for Range-based streaming playback */}
+      {/* The player stays mounted while the notice shows, so a later load brings it back. */}
       <audio ref={audioRef} preload="metadata" style={{ display: "none" }} />
 
-      <div className="audio-block-controls">
+      <div className="audio-block-controls" hidden={failed}>
         <button
           className="audio-block-play-btn"
           onClick={handlePlayPause}

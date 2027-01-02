@@ -412,7 +412,7 @@ class AttachmentOperations:
                 Attachment.content_type == content_type,
                 Attachment.content_id == content_id,
             )
-            .order_by(Attachment.attached_at.desc())
+            .order_by(Attachment.attached_at, Attachment.id)
         )
 
         return [(row[0], row[1], row[2]) for row in result.all()]
@@ -475,7 +475,7 @@ class AttachmentOperations:
                 Attachment.content_type == content_type,
                 Attachment.content_id.in_(accessible_ids),
             )
-            .order_by(Attachment.attached_at.desc())
+            .order_by(Attachment.attached_at, Attachment.id)
         )
 
         grouped: dict[UUID, list[tuple[Attachment, File, User | None]]] = {}

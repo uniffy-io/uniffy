@@ -8,6 +8,7 @@ import "@/features/files/styles/videojs-uniffy.css";
 import { usePlaybackSource } from "@/features/files/hooks/usePlaybackSource";
 import { PREPARING_VIDEO, UNSUPPORTED_VIDEO } from "@/features/files/utils/playbackSource";
 import { VideoCamera } from "@phosphor-icons/react";
+import { MediaNotice } from "@/components/editor/plugins/MediaNotice";
 
 interface VideoBlockProps {
   src: string;
@@ -105,36 +106,36 @@ function VideoContent({ src, title, selected, mimeType }: VideoBlockProps) {
     return <div className="video-block-empty">No video source</div>;
   }
 
+  const playable = kind === "original" || kind === "fallback";
+
   return (
     <div className={`video-block-container${selected ? " video-block-selected" : ""}`}>
-      {title && (
+      {title && playable && (
         <div className="video-block-header">
           <VideoCamera size={14} weight="bold" />
           <span className="video-block-header-title">{title}</span>
         </div>
       )}
-      {kind === "preparing" ? (
-        <p className="p-4 text-sm">{PREPARING_VIDEO}</p>
-      ) : kind === "unsupported" || kind === "unavailable" ? (
-        <div className="p-4 text-sm">
-          <p>
-            {kind === "unsupported"
-              ? UNSUPPORTED_VIDEO
-              : "Unable to load video. Check your connection and access."}
-          </p>
-          {kind === "unsupported" && (
-            <a className="text-primary underline" href={playback.downloadUrl} download={title}>
-              Download video
-            </a>
-          )}
-        </div>
-      ) : (
+      {playable ? (
         <div
           ref={containerRef}
           className="video-block-player-wrapper"
           data-vjs-player
           data-managed-playback
         />
+      ) : (
+        <MediaNotice kind="video" name={title}>
+          {kind === "preparing" ? (
+            PREPARING_VIDEO
+          ) : kind === "unsupported" ? (
+            <>
+              {UNSUPPORTED_VIDEO}{" "}
+              <a className="text-primary underline" href={playback.downloadUrl} download={title}>
+                Download video
+              </a>
+            </>
+          ) : undefined}
+        </MediaNotice>
       )}
     </div>
   );
