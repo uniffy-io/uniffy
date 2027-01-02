@@ -2428,6 +2428,70 @@ func (x *GetEventRequest) GetOrganizationId() string {
 	return ""
 }
 
+// Request to see what another rule would do to a series
+type PreviewRecurrenceRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Event ID
+	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	// Organization ID
+	OrganizationId string `protobuf:"bytes,2,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	// The rule as UpdateEvent takes it for the whole series
+	Recurrence    *RecurrenceConfig `protobuf:"bytes,3,opt,name=recurrence,proto3" json:"recurrence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewRecurrenceRequest) Reset() {
+	*x = PreviewRecurrenceRequest{}
+	mi := &file_cal_v1_calendar_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewRecurrenceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewRecurrenceRequest) ProtoMessage() {}
+
+func (x *PreviewRecurrenceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cal_v1_calendar_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewRecurrenceRequest.ProtoReflect.Descriptor instead.
+func (*PreviewRecurrenceRequest) Descriptor() ([]byte, []int) {
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *PreviewRecurrenceRequest) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *PreviewRecurrenceRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *PreviewRecurrenceRequest) GetRecurrence() *RecurrenceConfig {
+	if x != nil {
+		return x.Recurrence
+	}
+	return nil
+}
+
 // Request to update an event
 type UpdateEventRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2499,7 +2563,7 @@ type UpdateEventRequest struct {
 
 func (x *UpdateEventRequest) Reset() {
 	*x = UpdateEventRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[7]
+	mi := &file_cal_v1_calendar_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2511,7 +2575,7 @@ func (x *UpdateEventRequest) String() string {
 func (*UpdateEventRequest) ProtoMessage() {}
 
 func (x *UpdateEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[7]
+	mi := &file_cal_v1_calendar_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2524,7 +2588,7 @@ func (x *UpdateEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateEventRequest.ProtoReflect.Descriptor instead.
 func (*UpdateEventRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{7}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpdateEventRequest) GetEventId() string {
@@ -2742,7 +2806,7 @@ type EventTagIds struct {
 
 func (x *EventTagIds) Reset() {
 	*x = EventTagIds{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[8]
+	mi := &file_cal_v1_calendar_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2754,7 +2818,7 @@ func (x *EventTagIds) String() string {
 func (*EventTagIds) ProtoMessage() {}
 
 func (x *EventTagIds) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[8]
+	mi := &file_cal_v1_calendar_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2767,7 +2831,7 @@ func (x *EventTagIds) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventTagIds.ProtoReflect.Descriptor instead.
 func (*EventTagIds) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{8}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EventTagIds) GetIds() []string {
@@ -2796,7 +2860,7 @@ type DeleteEventRequest struct {
 
 func (x *DeleteEventRequest) Reset() {
 	*x = DeleteEventRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[9]
+	mi := &file_cal_v1_calendar_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2808,7 +2872,7 @@ func (x *DeleteEventRequest) String() string {
 func (*DeleteEventRequest) ProtoMessage() {}
 
 func (x *DeleteEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[9]
+	mi := &file_cal_v1_calendar_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2821,7 +2885,7 @@ func (x *DeleteEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteEventRequest.ProtoReflect.Descriptor instead.
 func (*DeleteEventRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{9}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeleteEventRequest) GetEventId() string {
@@ -2870,7 +2934,7 @@ type DeleteEventResponse struct {
 
 func (x *DeleteEventResponse) Reset() {
 	*x = DeleteEventResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[10]
+	mi := &file_cal_v1_calendar_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2882,7 +2946,7 @@ func (x *DeleteEventResponse) String() string {
 func (*DeleteEventResponse) ProtoMessage() {}
 
 func (x *DeleteEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[10]
+	mi := &file_cal_v1_calendar_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2895,7 +2959,7 @@ func (x *DeleteEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteEventResponse.ProtoReflect.Descriptor instead.
 func (*DeleteEventResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{10}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeleteEventResponse) GetSuccess() bool {
@@ -2922,7 +2986,7 @@ type CreateEventResponse struct {
 
 func (x *CreateEventResponse) Reset() {
 	*x = CreateEventResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[11]
+	mi := &file_cal_v1_calendar_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2934,7 +2998,7 @@ func (x *CreateEventResponse) String() string {
 func (*CreateEventResponse) ProtoMessage() {}
 
 func (x *CreateEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[11]
+	mi := &file_cal_v1_calendar_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2947,7 +3011,7 @@ func (x *CreateEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateEventResponse.ProtoReflect.Descriptor instead.
 func (*CreateEventResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{11}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CreateEventResponse) GetEvent() *CalendarEvent {
@@ -2967,7 +3031,7 @@ type GetEventResponse struct {
 
 func (x *GetEventResponse) Reset() {
 	*x = GetEventResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[12]
+	mi := &file_cal_v1_calendar_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2979,7 +3043,7 @@ func (x *GetEventResponse) String() string {
 func (*GetEventResponse) ProtoMessage() {}
 
 func (x *GetEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[12]
+	mi := &file_cal_v1_calendar_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2992,12 +3056,67 @@ func (x *GetEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEventResponse.ProtoReflect.Descriptor instead.
 func (*GetEventResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{12}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetEventResponse) GetEvent() *CalendarEvent {
 	if x != nil {
 		return x.Event
+	}
+	return nil
+}
+
+// Response with the effect of a rule on a series
+type PreviewRecurrenceResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Start of the first event, which is the one that stays when the series stops repeating
+	FirstStartTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=first_start_time,json=firstStartTime,proto3" json:"first_start_time,omitempty"`
+	// Starts of the events edited on their own that the rule would remove
+	RemovedStartTimes []*timestamppb.Timestamp `protobuf:"bytes,2,rep,name=removed_start_times,json=removedStartTimes,proto3" json:"removed_start_times,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *PreviewRecurrenceResponse) Reset() {
+	*x = PreviewRecurrenceResponse{}
+	mi := &file_cal_v1_calendar_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewRecurrenceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewRecurrenceResponse) ProtoMessage() {}
+
+func (x *PreviewRecurrenceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cal_v1_calendar_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewRecurrenceResponse.ProtoReflect.Descriptor instead.
+func (*PreviewRecurrenceResponse) Descriptor() ([]byte, []int) {
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *PreviewRecurrenceResponse) GetFirstStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FirstStartTime
+	}
+	return nil
+}
+
+func (x *PreviewRecurrenceResponse) GetRemovedStartTimes() []*timestamppb.Timestamp {
+	if x != nil {
+		return x.RemovedStartTimes
 	}
 	return nil
 }
@@ -3012,7 +3131,7 @@ type UpdateEventResponse struct {
 
 func (x *UpdateEventResponse) Reset() {
 	*x = UpdateEventResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[13]
+	mi := &file_cal_v1_calendar_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3024,7 +3143,7 @@ func (x *UpdateEventResponse) String() string {
 func (*UpdateEventResponse) ProtoMessage() {}
 
 func (x *UpdateEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[13]
+	mi := &file_cal_v1_calendar_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3037,7 +3156,7 @@ func (x *UpdateEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateEventResponse.ProtoReflect.Descriptor instead.
 func (*UpdateEventResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{13}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateEventResponse) GetEvent() *CalendarEvent {
@@ -3057,7 +3176,7 @@ type AddAttendeesResponse struct {
 
 func (x *AddAttendeesResponse) Reset() {
 	*x = AddAttendeesResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[14]
+	mi := &file_cal_v1_calendar_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3069,7 +3188,7 @@ func (x *AddAttendeesResponse) String() string {
 func (*AddAttendeesResponse) ProtoMessage() {}
 
 func (x *AddAttendeesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[14]
+	mi := &file_cal_v1_calendar_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3082,7 +3201,7 @@ func (x *AddAttendeesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddAttendeesResponse.ProtoReflect.Descriptor instead.
 func (*AddAttendeesResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{14}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *AddAttendeesResponse) GetEvent() *CalendarEvent {
@@ -3109,7 +3228,7 @@ type UpdateAttendeeRoleRequest struct {
 
 func (x *UpdateAttendeeRoleRequest) Reset() {
 	*x = UpdateAttendeeRoleRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[15]
+	mi := &file_cal_v1_calendar_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3121,7 +3240,7 @@ func (x *UpdateAttendeeRoleRequest) String() string {
 func (*UpdateAttendeeRoleRequest) ProtoMessage() {}
 
 func (x *UpdateAttendeeRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[15]
+	mi := &file_cal_v1_calendar_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3134,7 +3253,7 @@ func (x *UpdateAttendeeRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAttendeeRoleRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAttendeeRoleRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{15}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UpdateAttendeeRoleRequest) GetEventId() string {
@@ -3175,7 +3294,7 @@ type UpdateAttendeeRoleResponse struct {
 
 func (x *UpdateAttendeeRoleResponse) Reset() {
 	*x = UpdateAttendeeRoleResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[16]
+	mi := &file_cal_v1_calendar_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3187,7 +3306,7 @@ func (x *UpdateAttendeeRoleResponse) String() string {
 func (*UpdateAttendeeRoleResponse) ProtoMessage() {}
 
 func (x *UpdateAttendeeRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[16]
+	mi := &file_cal_v1_calendar_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3200,7 +3319,7 @@ func (x *UpdateAttendeeRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAttendeeRoleResponse.ProtoReflect.Descriptor instead.
 func (*UpdateAttendeeRoleResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{16}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UpdateAttendeeRoleResponse) GetEvent() *CalendarEvent {
@@ -3220,7 +3339,7 @@ type RemoveAttendeesResponse struct {
 
 func (x *RemoveAttendeesResponse) Reset() {
 	*x = RemoveAttendeesResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[17]
+	mi := &file_cal_v1_calendar_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3232,7 +3351,7 @@ func (x *RemoveAttendeesResponse) String() string {
 func (*RemoveAttendeesResponse) ProtoMessage() {}
 
 func (x *RemoveAttendeesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[17]
+	mi := &file_cal_v1_calendar_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3245,7 +3364,7 @@ func (x *RemoveAttendeesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveAttendeesResponse.ProtoReflect.Descriptor instead.
 func (*RemoveAttendeesResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{17}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RemoveAttendeesResponse) GetEvent() *CalendarEvent {
@@ -3289,7 +3408,7 @@ type ListEventsRequest struct {
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[18]
+	mi := &file_cal_v1_calendar_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3301,7 +3420,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[18]
+	mi := &file_cal_v1_calendar_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3314,7 +3433,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{18}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListEventsRequest) GetOrganizationId() string {
@@ -3419,7 +3538,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[19]
+	mi := &file_cal_v1_calendar_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3431,7 +3550,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[19]
+	mi := &file_cal_v1_calendar_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3444,7 +3563,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{19}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListEventsResponse) GetEvents() []*CalendarEvent {
@@ -3511,7 +3630,7 @@ type GetEventsInRangeRequest struct {
 
 func (x *GetEventsInRangeRequest) Reset() {
 	*x = GetEventsInRangeRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[20]
+	mi := &file_cal_v1_calendar_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3523,7 +3642,7 @@ func (x *GetEventsInRangeRequest) String() string {
 func (*GetEventsInRangeRequest) ProtoMessage() {}
 
 func (x *GetEventsInRangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[20]
+	mi := &file_cal_v1_calendar_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3536,7 +3655,7 @@ func (x *GetEventsInRangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEventsInRangeRequest.ProtoReflect.Descriptor instead.
 func (*GetEventsInRangeRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{20}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetEventsInRangeRequest) GetOrganizationId() string {
@@ -3591,7 +3710,7 @@ type GetEventsInRangeResponse struct {
 
 func (x *GetEventsInRangeResponse) Reset() {
 	*x = GetEventsInRangeResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[21]
+	mi := &file_cal_v1_calendar_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3603,7 +3722,7 @@ func (x *GetEventsInRangeResponse) String() string {
 func (*GetEventsInRangeResponse) ProtoMessage() {}
 
 func (x *GetEventsInRangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[21]
+	mi := &file_cal_v1_calendar_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3616,7 +3735,7 @@ func (x *GetEventsInRangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEventsInRangeResponse.ProtoReflect.Descriptor instead.
 func (*GetEventsInRangeResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{21}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetEventsInRangeResponse) GetEvents() []*CalendarEvent {
@@ -3663,7 +3782,7 @@ type Calendar struct {
 
 func (x *Calendar) Reset() {
 	*x = Calendar{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[22]
+	mi := &file_cal_v1_calendar_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3675,7 +3794,7 @@ func (x *Calendar) String() string {
 func (*Calendar) ProtoMessage() {}
 
 func (x *Calendar) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[22]
+	mi := &file_cal_v1_calendar_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3688,7 +3807,7 @@ func (x *Calendar) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Calendar.ProtoReflect.Descriptor instead.
 func (*Calendar) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{22}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Calendar) GetId() string {
@@ -3842,7 +3961,7 @@ type ConnectedCalendarSummary struct {
 
 func (x *ConnectedCalendarSummary) Reset() {
 	*x = ConnectedCalendarSummary{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[23]
+	mi := &file_cal_v1_calendar_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3854,7 +3973,7 @@ func (x *ConnectedCalendarSummary) String() string {
 func (*ConnectedCalendarSummary) ProtoMessage() {}
 
 func (x *ConnectedCalendarSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[23]
+	mi := &file_cal_v1_calendar_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3867,7 +3986,7 @@ func (x *ConnectedCalendarSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectedCalendarSummary.ProtoReflect.Descriptor instead.
 func (*ConnectedCalendarSummary) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{23}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ConnectedCalendarSummary) GetConnectedCalendarId() string {
@@ -3949,7 +4068,7 @@ type EventParticipant struct {
 
 func (x *EventParticipant) Reset() {
 	*x = EventParticipant{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[24]
+	mi := &file_cal_v1_calendar_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3961,7 +4080,7 @@ func (x *EventParticipant) String() string {
 func (*EventParticipant) ProtoMessage() {}
 
 func (x *EventParticipant) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[24]
+	mi := &file_cal_v1_calendar_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3974,7 +4093,7 @@ func (x *EventParticipant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventParticipant.ProtoReflect.Descriptor instead.
 func (*EventParticipant) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{24}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *EventParticipant) GetEmail() string {
@@ -4044,7 +4163,7 @@ type CalendarSubscription struct {
 
 func (x *CalendarSubscription) Reset() {
 	*x = CalendarSubscription{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[25]
+	mi := &file_cal_v1_calendar_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4056,7 +4175,7 @@ func (x *CalendarSubscription) String() string {
 func (*CalendarSubscription) ProtoMessage() {}
 
 func (x *CalendarSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[25]
+	mi := &file_cal_v1_calendar_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4069,7 +4188,7 @@ func (x *CalendarSubscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarSubscription.ProtoReflect.Descriptor instead.
 func (*CalendarSubscription) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{25}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CalendarSubscription) GetUrlHost() string {
@@ -4167,7 +4286,7 @@ type ListCalendarsRequest struct {
 
 func (x *ListCalendarsRequest) Reset() {
 	*x = ListCalendarsRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[26]
+	mi := &file_cal_v1_calendar_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4179,7 +4298,7 @@ func (x *ListCalendarsRequest) String() string {
 func (*ListCalendarsRequest) ProtoMessage() {}
 
 func (x *ListCalendarsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[26]
+	mi := &file_cal_v1_calendar_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4192,7 +4311,7 @@ func (x *ListCalendarsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCalendarsRequest.ProtoReflect.Descriptor instead.
 func (*ListCalendarsRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{26}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListCalendarsRequest) GetOrganizationId() string {
@@ -4226,7 +4345,7 @@ type ListCalendarsResponse struct {
 
 func (x *ListCalendarsResponse) Reset() {
 	*x = ListCalendarsResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[27]
+	mi := &file_cal_v1_calendar_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4238,7 +4357,7 @@ func (x *ListCalendarsResponse) String() string {
 func (*ListCalendarsResponse) ProtoMessage() {}
 
 func (x *ListCalendarsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[27]
+	mi := &file_cal_v1_calendar_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4251,7 +4370,7 @@ func (x *ListCalendarsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCalendarsResponse.ProtoReflect.Descriptor instead.
 func (*ListCalendarsResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{27}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListCalendarsResponse) GetCalendars() []*Calendar {
@@ -4278,7 +4397,7 @@ type GetCalendarRequest struct {
 
 func (x *GetCalendarRequest) Reset() {
 	*x = GetCalendarRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[28]
+	mi := &file_cal_v1_calendar_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4290,7 +4409,7 @@ func (x *GetCalendarRequest) String() string {
 func (*GetCalendarRequest) ProtoMessage() {}
 
 func (x *GetCalendarRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[28]
+	mi := &file_cal_v1_calendar_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4303,7 +4422,7 @@ func (x *GetCalendarRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCalendarRequest.ProtoReflect.Descriptor instead.
 func (*GetCalendarRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{28}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetCalendarRequest) GetCalendarId() string {
@@ -4330,7 +4449,7 @@ type GetCalendarResponse struct {
 
 func (x *GetCalendarResponse) Reset() {
 	*x = GetCalendarResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[29]
+	mi := &file_cal_v1_calendar_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4342,7 +4461,7 @@ func (x *GetCalendarResponse) String() string {
 func (*GetCalendarResponse) ProtoMessage() {}
 
 func (x *GetCalendarResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[29]
+	mi := &file_cal_v1_calendar_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4355,7 +4474,7 @@ func (x *GetCalendarResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCalendarResponse.ProtoReflect.Descriptor instead.
 func (*GetCalendarResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{29}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetCalendarResponse) GetCalendar() *Calendar {
@@ -4392,7 +4511,7 @@ type CreateCalendarRequest struct {
 
 func (x *CreateCalendarRequest) Reset() {
 	*x = CreateCalendarRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[30]
+	mi := &file_cal_v1_calendar_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4404,7 +4523,7 @@ func (x *CreateCalendarRequest) String() string {
 func (*CreateCalendarRequest) ProtoMessage() {}
 
 func (x *CreateCalendarRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[30]
+	mi := &file_cal_v1_calendar_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4417,7 +4536,7 @@ func (x *CreateCalendarRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCalendarRequest.ProtoReflect.Descriptor instead.
 func (*CreateCalendarRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{30}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateCalendarRequest) GetOrganizationId() string {
@@ -4492,7 +4611,7 @@ type CreateCalendarResponse struct {
 
 func (x *CreateCalendarResponse) Reset() {
 	*x = CreateCalendarResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[31]
+	mi := &file_cal_v1_calendar_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4504,7 +4623,7 @@ func (x *CreateCalendarResponse) String() string {
 func (*CreateCalendarResponse) ProtoMessage() {}
 
 func (x *CreateCalendarResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[31]
+	mi := &file_cal_v1_calendar_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4517,7 +4636,7 @@ func (x *CreateCalendarResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCalendarResponse.ProtoReflect.Descriptor instead.
 func (*CreateCalendarResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{31}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CreateCalendarResponse) GetCalendar() *Calendar {
@@ -4540,7 +4659,7 @@ type UpdateCalendarRequest struct {
 
 func (x *UpdateCalendarRequest) Reset() {
 	*x = UpdateCalendarRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[32]
+	mi := &file_cal_v1_calendar_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4552,7 +4671,7 @@ func (x *UpdateCalendarRequest) String() string {
 func (*UpdateCalendarRequest) ProtoMessage() {}
 
 func (x *UpdateCalendarRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[32]
+	mi := &file_cal_v1_calendar_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4565,7 +4684,7 @@ func (x *UpdateCalendarRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCalendarRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCalendarRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{32}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *UpdateCalendarRequest) GetCalendarId() string {
@@ -4612,7 +4731,7 @@ type UpdateCalendarResponse struct {
 
 func (x *UpdateCalendarResponse) Reset() {
 	*x = UpdateCalendarResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[33]
+	mi := &file_cal_v1_calendar_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4624,7 +4743,7 @@ func (x *UpdateCalendarResponse) String() string {
 func (*UpdateCalendarResponse) ProtoMessage() {}
 
 func (x *UpdateCalendarResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[33]
+	mi := &file_cal_v1_calendar_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4637,7 +4756,7 @@ func (x *UpdateCalendarResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCalendarResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCalendarResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{33}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *UpdateCalendarResponse) GetCalendar() *Calendar {
@@ -4660,7 +4779,7 @@ type DeleteCalendarRequest struct {
 
 func (x *DeleteCalendarRequest) Reset() {
 	*x = DeleteCalendarRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[34]
+	mi := &file_cal_v1_calendar_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4672,7 +4791,7 @@ func (x *DeleteCalendarRequest) String() string {
 func (*DeleteCalendarRequest) ProtoMessage() {}
 
 func (x *DeleteCalendarRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[34]
+	mi := &file_cal_v1_calendar_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4685,7 +4804,7 @@ func (x *DeleteCalendarRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCalendarRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCalendarRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{34}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *DeleteCalendarRequest) GetCalendarId() string {
@@ -4726,7 +4845,7 @@ type DeleteCalendarResponse struct {
 
 func (x *DeleteCalendarResponse) Reset() {
 	*x = DeleteCalendarResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[35]
+	mi := &file_cal_v1_calendar_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4738,7 +4857,7 @@ func (x *DeleteCalendarResponse) String() string {
 func (*DeleteCalendarResponse) ProtoMessage() {}
 
 func (x *DeleteCalendarResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[35]
+	mi := &file_cal_v1_calendar_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4751,7 +4870,7 @@ func (x *DeleteCalendarResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCalendarResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCalendarResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{35}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *DeleteCalendarResponse) GetEventsMoved() int32 {
@@ -4779,7 +4898,7 @@ type SetCalendarVisibilityRequest struct {
 
 func (x *SetCalendarVisibilityRequest) Reset() {
 	*x = SetCalendarVisibilityRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[36]
+	mi := &file_cal_v1_calendar_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4791,7 +4910,7 @@ func (x *SetCalendarVisibilityRequest) String() string {
 func (*SetCalendarVisibilityRequest) ProtoMessage() {}
 
 func (x *SetCalendarVisibilityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[36]
+	mi := &file_cal_v1_calendar_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4804,7 +4923,7 @@ func (x *SetCalendarVisibilityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCalendarVisibilityRequest.ProtoReflect.Descriptor instead.
 func (*SetCalendarVisibilityRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{36}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *SetCalendarVisibilityRequest) GetCalendarId() string {
@@ -4837,7 +4956,7 @@ type SetCalendarVisibilityResponse struct {
 
 func (x *SetCalendarVisibilityResponse) Reset() {
 	*x = SetCalendarVisibilityResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[37]
+	mi := &file_cal_v1_calendar_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4849,7 +4968,7 @@ func (x *SetCalendarVisibilityResponse) String() string {
 func (*SetCalendarVisibilityResponse) ProtoMessage() {}
 
 func (x *SetCalendarVisibilityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[37]
+	mi := &file_cal_v1_calendar_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4862,7 +4981,7 @@ func (x *SetCalendarVisibilityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCalendarVisibilityResponse.ProtoReflect.Descriptor instead.
 func (*SetCalendarVisibilityResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{37}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *SetCalendarVisibilityResponse) GetCalendar() *Calendar {
@@ -4891,7 +5010,7 @@ type CalendarPolicy struct {
 
 func (x *CalendarPolicy) Reset() {
 	*x = CalendarPolicy{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[38]
+	mi := &file_cal_v1_calendar_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4903,7 +5022,7 @@ func (x *CalendarPolicy) String() string {
 func (*CalendarPolicy) ProtoMessage() {}
 
 func (x *CalendarPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[38]
+	mi := &file_cal_v1_calendar_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4916,7 +5035,7 @@ func (x *CalendarPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarPolicy.ProtoReflect.Descriptor instead.
 func (*CalendarPolicy) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{38}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *CalendarPolicy) GetOrganizationId() string {
@@ -4970,7 +5089,7 @@ type GetCalendarPolicyRequest struct {
 
 func (x *GetCalendarPolicyRequest) Reset() {
 	*x = GetCalendarPolicyRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[39]
+	mi := &file_cal_v1_calendar_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4982,7 +5101,7 @@ func (x *GetCalendarPolicyRequest) String() string {
 func (*GetCalendarPolicyRequest) ProtoMessage() {}
 
 func (x *GetCalendarPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[39]
+	mi := &file_cal_v1_calendar_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4995,7 +5114,7 @@ func (x *GetCalendarPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCalendarPolicyRequest.ProtoReflect.Descriptor instead.
 func (*GetCalendarPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{39}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetCalendarPolicyRequest) GetOrganizationId() string {
@@ -5019,7 +5138,7 @@ type GetCalendarPolicyResponse struct {
 
 func (x *GetCalendarPolicyResponse) Reset() {
 	*x = GetCalendarPolicyResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[40]
+	mi := &file_cal_v1_calendar_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5031,7 +5150,7 @@ func (x *GetCalendarPolicyResponse) String() string {
 func (*GetCalendarPolicyResponse) ProtoMessage() {}
 
 func (x *GetCalendarPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[40]
+	mi := &file_cal_v1_calendar_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5044,7 +5163,7 @@ func (x *GetCalendarPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCalendarPolicyResponse.ProtoReflect.Descriptor instead.
 func (*GetCalendarPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{40}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetCalendarPolicyResponse) GetPolicy() *CalendarPolicy {
@@ -5099,7 +5218,7 @@ type UpdateCalendarPolicyRequest struct {
 
 func (x *UpdateCalendarPolicyRequest) Reset() {
 	*x = UpdateCalendarPolicyRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[41]
+	mi := &file_cal_v1_calendar_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5111,7 +5230,7 @@ func (x *UpdateCalendarPolicyRequest) String() string {
 func (*UpdateCalendarPolicyRequest) ProtoMessage() {}
 
 func (x *UpdateCalendarPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[41]
+	mi := &file_cal_v1_calendar_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5124,7 +5243,7 @@ func (x *UpdateCalendarPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCalendarPolicyRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCalendarPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{41}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *UpdateCalendarPolicyRequest) GetOrganizationId() string {
@@ -5182,7 +5301,7 @@ type UpdateCalendarPolicyResponse struct {
 
 func (x *UpdateCalendarPolicyResponse) Reset() {
 	*x = UpdateCalendarPolicyResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[42]
+	mi := &file_cal_v1_calendar_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5194,7 +5313,7 @@ func (x *UpdateCalendarPolicyResponse) String() string {
 func (*UpdateCalendarPolicyResponse) ProtoMessage() {}
 
 func (x *UpdateCalendarPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[42]
+	mi := &file_cal_v1_calendar_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5207,7 +5326,7 @@ func (x *UpdateCalendarPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCalendarPolicyResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCalendarPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{42}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *UpdateCalendarPolicyResponse) GetPolicy() *CalendarPolicy {
@@ -5272,7 +5391,7 @@ type Category struct {
 
 func (x *Category) Reset() {
 	*x = Category{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[43]
+	mi := &file_cal_v1_calendar_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5284,7 +5403,7 @@ func (x *Category) String() string {
 func (*Category) ProtoMessage() {}
 
 func (x *Category) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[43]
+	mi := &file_cal_v1_calendar_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5297,7 +5416,7 @@ func (x *Category) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Category.ProtoReflect.Descriptor instead.
 func (*Category) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{43}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *Category) GetId() string {
@@ -5380,7 +5499,7 @@ type CreateCategoryRequest struct {
 
 func (x *CreateCategoryRequest) Reset() {
 	*x = CreateCategoryRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[44]
+	mi := &file_cal_v1_calendar_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5392,7 +5511,7 @@ func (x *CreateCategoryRequest) String() string {
 func (*CreateCategoryRequest) ProtoMessage() {}
 
 func (x *CreateCategoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[44]
+	mi := &file_cal_v1_calendar_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5405,7 +5524,7 @@ func (x *CreateCategoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCategoryRequest.ProtoReflect.Descriptor instead.
 func (*CreateCategoryRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{44}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CreateCategoryRequest) GetOrganizationId() string {
@@ -5449,7 +5568,7 @@ type GetCategoryRequest struct {
 
 func (x *GetCategoryRequest) Reset() {
 	*x = GetCategoryRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[45]
+	mi := &file_cal_v1_calendar_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5461,7 +5580,7 @@ func (x *GetCategoryRequest) String() string {
 func (*GetCategoryRequest) ProtoMessage() {}
 
 func (x *GetCategoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[45]
+	mi := &file_cal_v1_calendar_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5474,7 +5593,7 @@ func (x *GetCategoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCategoryRequest.ProtoReflect.Descriptor instead.
 func (*GetCategoryRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{45}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *GetCategoryRequest) GetCategoryId() string {
@@ -5512,7 +5631,7 @@ type UpdateCategoryRequest struct {
 
 func (x *UpdateCategoryRequest) Reset() {
 	*x = UpdateCategoryRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[46]
+	mi := &file_cal_v1_calendar_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5524,7 +5643,7 @@ func (x *UpdateCategoryRequest) String() string {
 func (*UpdateCategoryRequest) ProtoMessage() {}
 
 func (x *UpdateCategoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[46]
+	mi := &file_cal_v1_calendar_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5537,7 +5656,7 @@ func (x *UpdateCategoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCategoryRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCategoryRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{46}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *UpdateCategoryRequest) GetCategoryId() string {
@@ -5595,7 +5714,7 @@ type DeleteCategoryRequest struct {
 
 func (x *DeleteCategoryRequest) Reset() {
 	*x = DeleteCategoryRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[47]
+	mi := &file_cal_v1_calendar_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5607,7 +5726,7 @@ func (x *DeleteCategoryRequest) String() string {
 func (*DeleteCategoryRequest) ProtoMessage() {}
 
 func (x *DeleteCategoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[47]
+	mi := &file_cal_v1_calendar_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5620,7 +5739,7 @@ func (x *DeleteCategoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCategoryRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCategoryRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{47}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *DeleteCategoryRequest) GetCategoryId() string {
@@ -5648,7 +5767,7 @@ type DeleteCategoryResponse struct {
 
 func (x *DeleteCategoryResponse) Reset() {
 	*x = DeleteCategoryResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[48]
+	mi := &file_cal_v1_calendar_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5660,7 +5779,7 @@ func (x *DeleteCategoryResponse) String() string {
 func (*DeleteCategoryResponse) ProtoMessage() {}
 
 func (x *DeleteCategoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[48]
+	mi := &file_cal_v1_calendar_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5673,7 +5792,7 @@ func (x *DeleteCategoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCategoryResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCategoryResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{48}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *DeleteCategoryResponse) GetSuccess() bool {
@@ -5700,7 +5819,7 @@ type CreateCategoryResponse struct {
 
 func (x *CreateCategoryResponse) Reset() {
 	*x = CreateCategoryResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[49]
+	mi := &file_cal_v1_calendar_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5712,7 +5831,7 @@ func (x *CreateCategoryResponse) String() string {
 func (*CreateCategoryResponse) ProtoMessage() {}
 
 func (x *CreateCategoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[49]
+	mi := &file_cal_v1_calendar_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5725,7 +5844,7 @@ func (x *CreateCategoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCategoryResponse.ProtoReflect.Descriptor instead.
 func (*CreateCategoryResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{49}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *CreateCategoryResponse) GetCategory() *Category {
@@ -5745,7 +5864,7 @@ type GetCategoryResponse struct {
 
 func (x *GetCategoryResponse) Reset() {
 	*x = GetCategoryResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[50]
+	mi := &file_cal_v1_calendar_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5757,7 +5876,7 @@ func (x *GetCategoryResponse) String() string {
 func (*GetCategoryResponse) ProtoMessage() {}
 
 func (x *GetCategoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[50]
+	mi := &file_cal_v1_calendar_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5770,7 +5889,7 @@ func (x *GetCategoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCategoryResponse.ProtoReflect.Descriptor instead.
 func (*GetCategoryResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{50}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetCategoryResponse) GetCategory() *Category {
@@ -5790,7 +5909,7 @@ type UpdateCategoryResponse struct {
 
 func (x *UpdateCategoryResponse) Reset() {
 	*x = UpdateCategoryResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[51]
+	mi := &file_cal_v1_calendar_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5802,7 +5921,7 @@ func (x *UpdateCategoryResponse) String() string {
 func (*UpdateCategoryResponse) ProtoMessage() {}
 
 func (x *UpdateCategoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[51]
+	mi := &file_cal_v1_calendar_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5815,7 +5934,7 @@ func (x *UpdateCategoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCategoryResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCategoryResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{51}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *UpdateCategoryResponse) GetCategory() *Category {
@@ -5836,7 +5955,7 @@ type ListCategoriesRequest struct {
 
 func (x *ListCategoriesRequest) Reset() {
 	*x = ListCategoriesRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[52]
+	mi := &file_cal_v1_calendar_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5848,7 +5967,7 @@ func (x *ListCategoriesRequest) String() string {
 func (*ListCategoriesRequest) ProtoMessage() {}
 
 func (x *ListCategoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[52]
+	mi := &file_cal_v1_calendar_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5861,7 +5980,7 @@ func (x *ListCategoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCategoriesRequest.ProtoReflect.Descriptor instead.
 func (*ListCategoriesRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{52}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListCategoriesRequest) GetOrganizationId() string {
@@ -5881,7 +6000,7 @@ type ListCategoriesResponse struct {
 
 func (x *ListCategoriesResponse) Reset() {
 	*x = ListCategoriesResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[53]
+	mi := &file_cal_v1_calendar_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5893,7 +6012,7 @@ func (x *ListCategoriesResponse) String() string {
 func (*ListCategoriesResponse) ProtoMessage() {}
 
 func (x *ListCategoriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[53]
+	mi := &file_cal_v1_calendar_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5906,7 +6025,7 @@ func (x *ListCategoriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCategoriesResponse.ProtoReflect.Descriptor instead.
 func (*ListCategoriesResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{53}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ListCategoriesResponse) GetCategories() []*Category {
@@ -5931,7 +6050,7 @@ type UpdateAttendeeStatusRequest struct {
 
 func (x *UpdateAttendeeStatusRequest) Reset() {
 	*x = UpdateAttendeeStatusRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[54]
+	mi := &file_cal_v1_calendar_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5943,7 +6062,7 @@ func (x *UpdateAttendeeStatusRequest) String() string {
 func (*UpdateAttendeeStatusRequest) ProtoMessage() {}
 
 func (x *UpdateAttendeeStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[54]
+	mi := &file_cal_v1_calendar_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5956,7 +6075,7 @@ func (x *UpdateAttendeeStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAttendeeStatusRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAttendeeStatusRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{54}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *UpdateAttendeeStatusRequest) GetEventId() string {
@@ -5991,7 +6110,7 @@ type UpdateAttendeeStatusResponse struct {
 
 func (x *UpdateAttendeeStatusResponse) Reset() {
 	*x = UpdateAttendeeStatusResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[55]
+	mi := &file_cal_v1_calendar_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6003,7 +6122,7 @@ func (x *UpdateAttendeeStatusResponse) String() string {
 func (*UpdateAttendeeStatusResponse) ProtoMessage() {}
 
 func (x *UpdateAttendeeStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[55]
+	mi := &file_cal_v1_calendar_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6016,7 +6135,7 @@ func (x *UpdateAttendeeStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAttendeeStatusResponse.ProtoReflect.Descriptor instead.
 func (*UpdateAttendeeStatusResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{55}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *UpdateAttendeeStatusResponse) GetSuccess() bool {
@@ -6050,7 +6169,7 @@ type AddAttendeesRequest struct {
 
 func (x *AddAttendeesRequest) Reset() {
 	*x = AddAttendeesRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[56]
+	mi := &file_cal_v1_calendar_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6062,7 +6181,7 @@ func (x *AddAttendeesRequest) String() string {
 func (*AddAttendeesRequest) ProtoMessage() {}
 
 func (x *AddAttendeesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[56]
+	mi := &file_cal_v1_calendar_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6075,7 +6194,7 @@ func (x *AddAttendeesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddAttendeesRequest.ProtoReflect.Descriptor instead.
 func (*AddAttendeesRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{56}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *AddAttendeesRequest) GetEventId() string {
@@ -6121,7 +6240,7 @@ type RemoveAttendeesRequest struct {
 
 func (x *RemoveAttendeesRequest) Reset() {
 	*x = RemoveAttendeesRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[57]
+	mi := &file_cal_v1_calendar_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6133,7 +6252,7 @@ func (x *RemoveAttendeesRequest) String() string {
 func (*RemoveAttendeesRequest) ProtoMessage() {}
 
 func (x *RemoveAttendeesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[57]
+	mi := &file_cal_v1_calendar_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6146,7 +6265,7 @@ func (x *RemoveAttendeesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveAttendeesRequest.ProtoReflect.Descriptor instead.
 func (*RemoveAttendeesRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{57}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *RemoveAttendeesRequest) GetEventId() string {
@@ -6195,7 +6314,7 @@ type EventActivity struct {
 
 func (x *EventActivity) Reset() {
 	*x = EventActivity{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[58]
+	mi := &file_cal_v1_calendar_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6207,7 +6326,7 @@ func (x *EventActivity) String() string {
 func (*EventActivity) ProtoMessage() {}
 
 func (x *EventActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[58]
+	mi := &file_cal_v1_calendar_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6220,7 +6339,7 @@ func (x *EventActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventActivity.ProtoReflect.Descriptor instead.
 func (*EventActivity) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{58}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *EventActivity) GetId() string {
@@ -6294,7 +6413,7 @@ type ListEventActivitiesRequest struct {
 
 func (x *ListEventActivitiesRequest) Reset() {
 	*x = ListEventActivitiesRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[59]
+	mi := &file_cal_v1_calendar_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6306,7 +6425,7 @@ func (x *ListEventActivitiesRequest) String() string {
 func (*ListEventActivitiesRequest) ProtoMessage() {}
 
 func (x *ListEventActivitiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[59]
+	mi := &file_cal_v1_calendar_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6319,7 +6438,7 @@ func (x *ListEventActivitiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventActivitiesRequest.ProtoReflect.Descriptor instead.
 func (*ListEventActivitiesRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{59}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ListEventActivitiesRequest) GetOrganizationId() string {
@@ -6356,7 +6475,7 @@ type ListEventActivitiesResponse struct {
 
 func (x *ListEventActivitiesResponse) Reset() {
 	*x = ListEventActivitiesResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[60]
+	mi := &file_cal_v1_calendar_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6368,7 +6487,7 @@ func (x *ListEventActivitiesResponse) String() string {
 func (*ListEventActivitiesResponse) ProtoMessage() {}
 
 func (x *ListEventActivitiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[60]
+	mi := &file_cal_v1_calendar_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6381,7 +6500,7 @@ func (x *ListEventActivitiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventActivitiesResponse.ProtoReflect.Descriptor instead.
 func (*ListEventActivitiesResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{60}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ListEventActivitiesResponse) GetActivities() []*EventActivity {
@@ -6435,7 +6554,7 @@ type EventTemplate struct {
 
 func (x *EventTemplate) Reset() {
 	*x = EventTemplate{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[61]
+	mi := &file_cal_v1_calendar_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6447,7 +6566,7 @@ func (x *EventTemplate) String() string {
 func (*EventTemplate) ProtoMessage() {}
 
 func (x *EventTemplate) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[61]
+	mi := &file_cal_v1_calendar_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6460,7 +6579,7 @@ func (x *EventTemplate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventTemplate.ProtoReflect.Descriptor instead.
 func (*EventTemplate) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{61}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *EventTemplate) GetId() string {
@@ -6579,7 +6698,7 @@ type CreateEventTemplateRequest struct {
 
 func (x *CreateEventTemplateRequest) Reset() {
 	*x = CreateEventTemplateRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[62]
+	mi := &file_cal_v1_calendar_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6591,7 +6710,7 @@ func (x *CreateEventTemplateRequest) String() string {
 func (*CreateEventTemplateRequest) ProtoMessage() {}
 
 func (x *CreateEventTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[62]
+	mi := &file_cal_v1_calendar_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6604,7 +6723,7 @@ func (x *CreateEventTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateEventTemplateRequest.ProtoReflect.Descriptor instead.
 func (*CreateEventTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{62}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *CreateEventTemplateRequest) GetOrganizationId() string {
@@ -6687,7 +6806,7 @@ type GetEventTemplateRequest struct {
 
 func (x *GetEventTemplateRequest) Reset() {
 	*x = GetEventTemplateRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[63]
+	mi := &file_cal_v1_calendar_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6699,7 +6818,7 @@ func (x *GetEventTemplateRequest) String() string {
 func (*GetEventTemplateRequest) ProtoMessage() {}
 
 func (x *GetEventTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[63]
+	mi := &file_cal_v1_calendar_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6712,7 +6831,7 @@ func (x *GetEventTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEventTemplateRequest.ProtoReflect.Descriptor instead.
 func (*GetEventTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{63}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *GetEventTemplateRequest) GetTemplateId() string {
@@ -6748,7 +6867,7 @@ type UpdateEventTemplateRequest struct {
 
 func (x *UpdateEventTemplateRequest) Reset() {
 	*x = UpdateEventTemplateRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[64]
+	mi := &file_cal_v1_calendar_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6760,7 +6879,7 @@ func (x *UpdateEventTemplateRequest) String() string {
 func (*UpdateEventTemplateRequest) ProtoMessage() {}
 
 func (x *UpdateEventTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[64]
+	mi := &file_cal_v1_calendar_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6773,7 +6892,7 @@ func (x *UpdateEventTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateEventTemplateRequest.ProtoReflect.Descriptor instead.
 func (*UpdateEventTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{64}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *UpdateEventTemplateRequest) GetTemplateId() string {
@@ -6863,7 +6982,7 @@ type DeleteEventTemplateRequest struct {
 
 func (x *DeleteEventTemplateRequest) Reset() {
 	*x = DeleteEventTemplateRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[65]
+	mi := &file_cal_v1_calendar_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6875,7 +6994,7 @@ func (x *DeleteEventTemplateRequest) String() string {
 func (*DeleteEventTemplateRequest) ProtoMessage() {}
 
 func (x *DeleteEventTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[65]
+	mi := &file_cal_v1_calendar_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6888,7 +7007,7 @@ func (x *DeleteEventTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteEventTemplateRequest.ProtoReflect.Descriptor instead.
 func (*DeleteEventTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{65}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *DeleteEventTemplateRequest) GetTemplateId() string {
@@ -6915,7 +7034,7 @@ type DeleteEventTemplateResponse struct {
 
 func (x *DeleteEventTemplateResponse) Reset() {
 	*x = DeleteEventTemplateResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[66]
+	mi := &file_cal_v1_calendar_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6927,7 +7046,7 @@ func (x *DeleteEventTemplateResponse) String() string {
 func (*DeleteEventTemplateResponse) ProtoMessage() {}
 
 func (x *DeleteEventTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[66]
+	mi := &file_cal_v1_calendar_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6940,7 +7059,7 @@ func (x *DeleteEventTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteEventTemplateResponse.ProtoReflect.Descriptor instead.
 func (*DeleteEventTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{66}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *DeleteEventTemplateResponse) GetSuccess() bool {
@@ -6966,7 +7085,7 @@ type CreateEventTemplateResponse struct {
 
 func (x *CreateEventTemplateResponse) Reset() {
 	*x = CreateEventTemplateResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[67]
+	mi := &file_cal_v1_calendar_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6978,7 +7097,7 @@ func (x *CreateEventTemplateResponse) String() string {
 func (*CreateEventTemplateResponse) ProtoMessage() {}
 
 func (x *CreateEventTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[67]
+	mi := &file_cal_v1_calendar_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6991,7 +7110,7 @@ func (x *CreateEventTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateEventTemplateResponse.ProtoReflect.Descriptor instead.
 func (*CreateEventTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{67}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *CreateEventTemplateResponse) GetTemplate() *EventTemplate {
@@ -7010,7 +7129,7 @@ type GetEventTemplateResponse struct {
 
 func (x *GetEventTemplateResponse) Reset() {
 	*x = GetEventTemplateResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[68]
+	mi := &file_cal_v1_calendar_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7022,7 +7141,7 @@ func (x *GetEventTemplateResponse) String() string {
 func (*GetEventTemplateResponse) ProtoMessage() {}
 
 func (x *GetEventTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[68]
+	mi := &file_cal_v1_calendar_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7035,7 +7154,7 @@ func (x *GetEventTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEventTemplateResponse.ProtoReflect.Descriptor instead.
 func (*GetEventTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{68}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *GetEventTemplateResponse) GetTemplate() *EventTemplate {
@@ -7054,7 +7173,7 @@ type UpdateEventTemplateResponse struct {
 
 func (x *UpdateEventTemplateResponse) Reset() {
 	*x = UpdateEventTemplateResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[69]
+	mi := &file_cal_v1_calendar_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7066,7 +7185,7 @@ func (x *UpdateEventTemplateResponse) String() string {
 func (*UpdateEventTemplateResponse) ProtoMessage() {}
 
 func (x *UpdateEventTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[69]
+	mi := &file_cal_v1_calendar_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7079,7 +7198,7 @@ func (x *UpdateEventTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateEventTemplateResponse.ProtoReflect.Descriptor instead.
 func (*UpdateEventTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{69}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *UpdateEventTemplateResponse) GetTemplate() *EventTemplate {
@@ -7098,7 +7217,7 @@ type ListEventTemplatesRequest struct {
 
 func (x *ListEventTemplatesRequest) Reset() {
 	*x = ListEventTemplatesRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[70]
+	mi := &file_cal_v1_calendar_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7110,7 +7229,7 @@ func (x *ListEventTemplatesRequest) String() string {
 func (*ListEventTemplatesRequest) ProtoMessage() {}
 
 func (x *ListEventTemplatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[70]
+	mi := &file_cal_v1_calendar_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7123,7 +7242,7 @@ func (x *ListEventTemplatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventTemplatesRequest.ProtoReflect.Descriptor instead.
 func (*ListEventTemplatesRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{70}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ListEventTemplatesRequest) GetOrganizationId() string {
@@ -7142,7 +7261,7 @@ type ListEventTemplatesResponse struct {
 
 func (x *ListEventTemplatesResponse) Reset() {
 	*x = ListEventTemplatesResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[71]
+	mi := &file_cal_v1_calendar_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7154,7 +7273,7 @@ func (x *ListEventTemplatesResponse) String() string {
 func (*ListEventTemplatesResponse) ProtoMessage() {}
 
 func (x *ListEventTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[71]
+	mi := &file_cal_v1_calendar_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7167,7 +7286,7 @@ func (x *ListEventTemplatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventTemplatesResponse.ProtoReflect.Descriptor instead.
 func (*ListEventTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{71}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ListEventTemplatesResponse) GetTemplates() []*EventTemplate {
@@ -7190,7 +7309,7 @@ type BusyInterval struct {
 
 func (x *BusyInterval) Reset() {
 	*x = BusyInterval{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[72]
+	mi := &file_cal_v1_calendar_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7202,7 +7321,7 @@ func (x *BusyInterval) String() string {
 func (*BusyInterval) ProtoMessage() {}
 
 func (x *BusyInterval) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[72]
+	mi := &file_cal_v1_calendar_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7215,7 +7334,7 @@ func (x *BusyInterval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BusyInterval.ProtoReflect.Descriptor instead.
 func (*BusyInterval) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{72}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *BusyInterval) GetStartTime() *timestamppb.Timestamp {
@@ -7257,7 +7376,7 @@ type UserFreeBusy struct {
 
 func (x *UserFreeBusy) Reset() {
 	*x = UserFreeBusy{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[73]
+	mi := &file_cal_v1_calendar_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7269,7 +7388,7 @@ func (x *UserFreeBusy) String() string {
 func (*UserFreeBusy) ProtoMessage() {}
 
 func (x *UserFreeBusy) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[73]
+	mi := &file_cal_v1_calendar_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7282,7 +7401,7 @@ func (x *UserFreeBusy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserFreeBusy.ProtoReflect.Descriptor instead.
 func (*UserFreeBusy) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{73}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *UserFreeBusy) GetUserId() string {
@@ -7342,7 +7461,7 @@ type GetFreeBusyRequest struct {
 
 func (x *GetFreeBusyRequest) Reset() {
 	*x = GetFreeBusyRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[74]
+	mi := &file_cal_v1_calendar_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7354,7 +7473,7 @@ func (x *GetFreeBusyRequest) String() string {
 func (*GetFreeBusyRequest) ProtoMessage() {}
 
 func (x *GetFreeBusyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[74]
+	mi := &file_cal_v1_calendar_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7367,7 +7486,7 @@ func (x *GetFreeBusyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFreeBusyRequest.ProtoReflect.Descriptor instead.
 func (*GetFreeBusyRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{74}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *GetFreeBusyRequest) GetOrganizationId() string {
@@ -7416,7 +7535,7 @@ type GetFreeBusyResponse struct {
 
 func (x *GetFreeBusyResponse) Reset() {
 	*x = GetFreeBusyResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[75]
+	mi := &file_cal_v1_calendar_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7428,7 +7547,7 @@ func (x *GetFreeBusyResponse) String() string {
 func (*GetFreeBusyResponse) ProtoMessage() {}
 
 func (x *GetFreeBusyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[75]
+	mi := &file_cal_v1_calendar_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7441,7 +7560,7 @@ func (x *GetFreeBusyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFreeBusyResponse.ProtoReflect.Descriptor instead.
 func (*GetFreeBusyResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{75}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *GetFreeBusyResponse) GetUsers() []*UserFreeBusy {
@@ -7477,7 +7596,7 @@ type SuggestMeetingTimesRequest struct {
 
 func (x *SuggestMeetingTimesRequest) Reset() {
 	*x = SuggestMeetingTimesRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[76]
+	mi := &file_cal_v1_calendar_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7489,7 +7608,7 @@ func (x *SuggestMeetingTimesRequest) String() string {
 func (*SuggestMeetingTimesRequest) ProtoMessage() {}
 
 func (x *SuggestMeetingTimesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[76]
+	mi := &file_cal_v1_calendar_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7502,7 +7621,7 @@ func (x *SuggestMeetingTimesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestMeetingTimesRequest.ProtoReflect.Descriptor instead.
 func (*SuggestMeetingTimesRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{76}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *SuggestMeetingTimesRequest) GetOrganizationId() string {
@@ -7573,7 +7692,7 @@ type MeetingTimeSuggestion struct {
 
 func (x *MeetingTimeSuggestion) Reset() {
 	*x = MeetingTimeSuggestion{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[77]
+	mi := &file_cal_v1_calendar_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7585,7 +7704,7 @@ func (x *MeetingTimeSuggestion) String() string {
 func (*MeetingTimeSuggestion) ProtoMessage() {}
 
 func (x *MeetingTimeSuggestion) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[77]
+	mi := &file_cal_v1_calendar_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7598,7 +7717,7 @@ func (x *MeetingTimeSuggestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeetingTimeSuggestion.ProtoReflect.Descriptor instead.
 func (*MeetingTimeSuggestion) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{77}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *MeetingTimeSuggestion) GetStartTime() *timestamppb.Timestamp {
@@ -7631,7 +7750,7 @@ type SuggestMeetingTimesResponse struct {
 
 func (x *SuggestMeetingTimesResponse) Reset() {
 	*x = SuggestMeetingTimesResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[78]
+	mi := &file_cal_v1_calendar_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7643,7 +7762,7 @@ func (x *SuggestMeetingTimesResponse) String() string {
 func (*SuggestMeetingTimesResponse) ProtoMessage() {}
 
 func (x *SuggestMeetingTimesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[78]
+	mi := &file_cal_v1_calendar_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7656,7 +7775,7 @@ func (x *SuggestMeetingTimesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestMeetingTimesResponse.ProtoReflect.Descriptor instead.
 func (*SuggestMeetingTimesResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{78}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *SuggestMeetingTimesResponse) GetSuggestions() []*MeetingTimeSuggestion {
@@ -7679,7 +7798,7 @@ type ExportEventRequest struct {
 
 func (x *ExportEventRequest) Reset() {
 	*x = ExportEventRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[79]
+	mi := &file_cal_v1_calendar_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7691,7 +7810,7 @@ func (x *ExportEventRequest) String() string {
 func (*ExportEventRequest) ProtoMessage() {}
 
 func (x *ExportEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[79]
+	mi := &file_cal_v1_calendar_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7704,7 +7823,7 @@ func (x *ExportEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportEventRequest.ProtoReflect.Descriptor instead.
 func (*ExportEventRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{79}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *ExportEventRequest) GetEventId() string {
@@ -7734,7 +7853,7 @@ type ExportEventResponse struct {
 
 func (x *ExportEventResponse) Reset() {
 	*x = ExportEventResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[80]
+	mi := &file_cal_v1_calendar_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7746,7 +7865,7 @@ func (x *ExportEventResponse) String() string {
 func (*ExportEventResponse) ProtoMessage() {}
 
 func (x *ExportEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[80]
+	mi := &file_cal_v1_calendar_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7759,7 +7878,7 @@ func (x *ExportEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportEventResponse.ProtoReflect.Descriptor instead.
 func (*ExportEventResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{80}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *ExportEventResponse) GetContent() []byte {
@@ -7793,7 +7912,7 @@ type ExportCalendarRequest struct {
 
 func (x *ExportCalendarRequest) Reset() {
 	*x = ExportCalendarRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[81]
+	mi := &file_cal_v1_calendar_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7805,7 +7924,7 @@ func (x *ExportCalendarRequest) String() string {
 func (*ExportCalendarRequest) ProtoMessage() {}
 
 func (x *ExportCalendarRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[81]
+	mi := &file_cal_v1_calendar_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7818,7 +7937,7 @@ func (x *ExportCalendarRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportCalendarRequest.ProtoReflect.Descriptor instead.
 func (*ExportCalendarRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{81}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *ExportCalendarRequest) GetOrganizationId() string {
@@ -7864,7 +7983,7 @@ type ExportCalendarResponse struct {
 
 func (x *ExportCalendarResponse) Reset() {
 	*x = ExportCalendarResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[82]
+	mi := &file_cal_v1_calendar_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7876,7 +7995,7 @@ func (x *ExportCalendarResponse) String() string {
 func (*ExportCalendarResponse) ProtoMessage() {}
 
 func (x *ExportCalendarResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[82]
+	mi := &file_cal_v1_calendar_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7889,7 +8008,7 @@ func (x *ExportCalendarResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportCalendarResponse.ProtoReflect.Descriptor instead.
 func (*ExportCalendarResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{82}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ExportCalendarResponse) GetContent() []byte {
@@ -7928,7 +8047,7 @@ type ImportedEventPreview struct {
 
 func (x *ImportedEventPreview) Reset() {
 	*x = ImportedEventPreview{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[83]
+	mi := &file_cal_v1_calendar_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7940,7 +8059,7 @@ func (x *ImportedEventPreview) String() string {
 func (*ImportedEventPreview) ProtoMessage() {}
 
 func (x *ImportedEventPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[83]
+	mi := &file_cal_v1_calendar_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7953,7 +8072,7 @@ func (x *ImportedEventPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportedEventPreview.ProtoReflect.Descriptor instead.
 func (*ImportedEventPreview) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{83}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ImportedEventPreview) GetTitle() string {
@@ -8004,7 +8123,7 @@ type SkippedImportEntry struct {
 
 func (x *SkippedImportEntry) Reset() {
 	*x = SkippedImportEntry{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[84]
+	mi := &file_cal_v1_calendar_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8016,7 +8135,7 @@ func (x *SkippedImportEntry) String() string {
 func (*SkippedImportEntry) ProtoMessage() {}
 
 func (x *SkippedImportEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[84]
+	mi := &file_cal_v1_calendar_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8029,7 +8148,7 @@ func (x *SkippedImportEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkippedImportEntry.ProtoReflect.Descriptor instead.
 func (*SkippedImportEntry) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{84}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *SkippedImportEntry) GetLabel() string {
@@ -8061,7 +8180,7 @@ type PreviewCalendarImportRequest struct {
 
 func (x *PreviewCalendarImportRequest) Reset() {
 	*x = PreviewCalendarImportRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[85]
+	mi := &file_cal_v1_calendar_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8073,7 +8192,7 @@ func (x *PreviewCalendarImportRequest) String() string {
 func (*PreviewCalendarImportRequest) ProtoMessage() {}
 
 func (x *PreviewCalendarImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[85]
+	mi := &file_cal_v1_calendar_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8086,7 +8205,7 @@ func (x *PreviewCalendarImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewCalendarImportRequest.ProtoReflect.Descriptor instead.
 func (*PreviewCalendarImportRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{85}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *PreviewCalendarImportRequest) GetOrganizationId() string {
@@ -8125,7 +8244,7 @@ type PreviewCalendarImportResponse struct {
 
 func (x *PreviewCalendarImportResponse) Reset() {
 	*x = PreviewCalendarImportResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[86]
+	mi := &file_cal_v1_calendar_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8137,7 +8256,7 @@ func (x *PreviewCalendarImportResponse) String() string {
 func (*PreviewCalendarImportResponse) ProtoMessage() {}
 
 func (x *PreviewCalendarImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[86]
+	mi := &file_cal_v1_calendar_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8150,7 +8269,7 @@ func (x *PreviewCalendarImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewCalendarImportResponse.ProtoReflect.Descriptor instead.
 func (*PreviewCalendarImportResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{86}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *PreviewCalendarImportResponse) GetCreatable() []*ImportedEventPreview {
@@ -8189,7 +8308,7 @@ type ApplyCalendarImportRequest struct {
 
 func (x *ApplyCalendarImportRequest) Reset() {
 	*x = ApplyCalendarImportRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[87]
+	mi := &file_cal_v1_calendar_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8201,7 +8320,7 @@ func (x *ApplyCalendarImportRequest) String() string {
 func (*ApplyCalendarImportRequest) ProtoMessage() {}
 
 func (x *ApplyCalendarImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[87]
+	mi := &file_cal_v1_calendar_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8214,7 +8333,7 @@ func (x *ApplyCalendarImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyCalendarImportRequest.ProtoReflect.Descriptor instead.
 func (*ApplyCalendarImportRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{87}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ApplyCalendarImportRequest) GetOrganizationId() string {
@@ -8253,7 +8372,7 @@ type ApplyCalendarImportResponse struct {
 
 func (x *ApplyCalendarImportResponse) Reset() {
 	*x = ApplyCalendarImportResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[88]
+	mi := &file_cal_v1_calendar_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8265,7 +8384,7 @@ func (x *ApplyCalendarImportResponse) String() string {
 func (*ApplyCalendarImportResponse) ProtoMessage() {}
 
 func (x *ApplyCalendarImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[88]
+	mi := &file_cal_v1_calendar_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8278,7 +8397,7 @@ func (x *ApplyCalendarImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyCalendarImportResponse.ProtoReflect.Descriptor instead.
 func (*ApplyCalendarImportResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{88}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ApplyCalendarImportResponse) GetCreatedCount() int32 {
@@ -8315,7 +8434,7 @@ type GetCalendarFeedUrlRequest struct {
 
 func (x *GetCalendarFeedUrlRequest) Reset() {
 	*x = GetCalendarFeedUrlRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[89]
+	mi := &file_cal_v1_calendar_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8327,7 +8446,7 @@ func (x *GetCalendarFeedUrlRequest) String() string {
 func (*GetCalendarFeedUrlRequest) ProtoMessage() {}
 
 func (x *GetCalendarFeedUrlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[89]
+	mi := &file_cal_v1_calendar_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8340,7 +8459,7 @@ func (x *GetCalendarFeedUrlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCalendarFeedUrlRequest.ProtoReflect.Descriptor instead.
 func (*GetCalendarFeedUrlRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{89}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *GetCalendarFeedUrlRequest) GetOrganizationId() string {
@@ -8372,7 +8491,7 @@ type GetCalendarFeedUrlResponse struct {
 
 func (x *GetCalendarFeedUrlResponse) Reset() {
 	*x = GetCalendarFeedUrlResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[90]
+	mi := &file_cal_v1_calendar_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8384,7 +8503,7 @@ func (x *GetCalendarFeedUrlResponse) String() string {
 func (*GetCalendarFeedUrlResponse) ProtoMessage() {}
 
 func (x *GetCalendarFeedUrlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[90]
+	mi := &file_cal_v1_calendar_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8397,7 +8516,7 @@ func (x *GetCalendarFeedUrlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCalendarFeedUrlResponse.ProtoReflect.Descriptor instead.
 func (*GetCalendarFeedUrlResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{90}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *GetCalendarFeedUrlResponse) GetUrl() string {
@@ -8434,7 +8553,7 @@ type RegenerateCalendarFeedRequest struct {
 
 func (x *RegenerateCalendarFeedRequest) Reset() {
 	*x = RegenerateCalendarFeedRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[91]
+	mi := &file_cal_v1_calendar_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8446,7 +8565,7 @@ func (x *RegenerateCalendarFeedRequest) String() string {
 func (*RegenerateCalendarFeedRequest) ProtoMessage() {}
 
 func (x *RegenerateCalendarFeedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[91]
+	mi := &file_cal_v1_calendar_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8459,7 +8578,7 @@ func (x *RegenerateCalendarFeedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegenerateCalendarFeedRequest.ProtoReflect.Descriptor instead.
 func (*RegenerateCalendarFeedRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{91}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *RegenerateCalendarFeedRequest) GetOrganizationId() string {
@@ -8489,7 +8608,7 @@ type RegenerateCalendarFeedResponse struct {
 
 func (x *RegenerateCalendarFeedResponse) Reset() {
 	*x = RegenerateCalendarFeedResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[92]
+	mi := &file_cal_v1_calendar_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8501,7 +8620,7 @@ func (x *RegenerateCalendarFeedResponse) String() string {
 func (*RegenerateCalendarFeedResponse) ProtoMessage() {}
 
 func (x *RegenerateCalendarFeedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[92]
+	mi := &file_cal_v1_calendar_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8514,7 +8633,7 @@ func (x *RegenerateCalendarFeedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegenerateCalendarFeedResponse.ProtoReflect.Descriptor instead.
 func (*RegenerateCalendarFeedResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{92}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *RegenerateCalendarFeedResponse) GetUrl() string {
@@ -8544,7 +8663,7 @@ type RevokeCalendarFeedRequest struct {
 
 func (x *RevokeCalendarFeedRequest) Reset() {
 	*x = RevokeCalendarFeedRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[93]
+	mi := &file_cal_v1_calendar_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8556,7 +8675,7 @@ func (x *RevokeCalendarFeedRequest) String() string {
 func (*RevokeCalendarFeedRequest) ProtoMessage() {}
 
 func (x *RevokeCalendarFeedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[93]
+	mi := &file_cal_v1_calendar_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8569,7 +8688,7 @@ func (x *RevokeCalendarFeedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeCalendarFeedRequest.ProtoReflect.Descriptor instead.
 func (*RevokeCalendarFeedRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{93}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *RevokeCalendarFeedRequest) GetOrganizationId() string {
@@ -8597,7 +8716,7 @@ type RevokeCalendarFeedResponse struct {
 
 func (x *RevokeCalendarFeedResponse) Reset() {
 	*x = RevokeCalendarFeedResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[94]
+	mi := &file_cal_v1_calendar_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8609,7 +8728,7 @@ func (x *RevokeCalendarFeedResponse) String() string {
 func (*RevokeCalendarFeedResponse) ProtoMessage() {}
 
 func (x *RevokeCalendarFeedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[94]
+	mi := &file_cal_v1_calendar_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8622,7 +8741,7 @@ func (x *RevokeCalendarFeedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeCalendarFeedResponse.ProtoReflect.Descriptor instead.
 func (*RevokeCalendarFeedResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{94}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *RevokeCalendarFeedResponse) GetRevoked() bool {
@@ -8648,7 +8767,7 @@ type CreateCalendarSubscriptionRequest struct {
 
 func (x *CreateCalendarSubscriptionRequest) Reset() {
 	*x = CreateCalendarSubscriptionRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[95]
+	mi := &file_cal_v1_calendar_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8660,7 +8779,7 @@ func (x *CreateCalendarSubscriptionRequest) String() string {
 func (*CreateCalendarSubscriptionRequest) ProtoMessage() {}
 
 func (x *CreateCalendarSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[95]
+	mi := &file_cal_v1_calendar_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8673,7 +8792,7 @@ func (x *CreateCalendarSubscriptionRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CreateCalendarSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*CreateCalendarSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{95}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *CreateCalendarSubscriptionRequest) GetOrganizationId() string {
@@ -8732,7 +8851,7 @@ type CreateCalendarSubscriptionResponse struct {
 
 func (x *CreateCalendarSubscriptionResponse) Reset() {
 	*x = CreateCalendarSubscriptionResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[96]
+	mi := &file_cal_v1_calendar_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8744,7 +8863,7 @@ func (x *CreateCalendarSubscriptionResponse) String() string {
 func (*CreateCalendarSubscriptionResponse) ProtoMessage() {}
 
 func (x *CreateCalendarSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[96]
+	mi := &file_cal_v1_calendar_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8757,7 +8876,7 @@ func (x *CreateCalendarSubscriptionResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateCalendarSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*CreateCalendarSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{96}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *CreateCalendarSubscriptionResponse) GetCalendar() *Calendar {
@@ -8795,7 +8914,7 @@ type UpdateCalendarSubscriptionRequest struct {
 
 func (x *UpdateCalendarSubscriptionRequest) Reset() {
 	*x = UpdateCalendarSubscriptionRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[97]
+	mi := &file_cal_v1_calendar_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8807,7 +8926,7 @@ func (x *UpdateCalendarSubscriptionRequest) String() string {
 func (*UpdateCalendarSubscriptionRequest) ProtoMessage() {}
 
 func (x *UpdateCalendarSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[97]
+	mi := &file_cal_v1_calendar_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8820,7 +8939,7 @@ func (x *UpdateCalendarSubscriptionRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use UpdateCalendarSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCalendarSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{97}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *UpdateCalendarSubscriptionRequest) GetOrganizationId() string {
@@ -8872,7 +8991,7 @@ type UpdateCalendarSubscriptionResponse struct {
 
 func (x *UpdateCalendarSubscriptionResponse) Reset() {
 	*x = UpdateCalendarSubscriptionResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[98]
+	mi := &file_cal_v1_calendar_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8884,7 +9003,7 @@ func (x *UpdateCalendarSubscriptionResponse) String() string {
 func (*UpdateCalendarSubscriptionResponse) ProtoMessage() {}
 
 func (x *UpdateCalendarSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[98]
+	mi := &file_cal_v1_calendar_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8897,7 +9016,7 @@ func (x *UpdateCalendarSubscriptionResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use UpdateCalendarSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCalendarSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{98}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *UpdateCalendarSubscriptionResponse) GetCalendar() *Calendar {
@@ -8931,7 +9050,7 @@ type RefreshCalendarSubscriptionRequest struct {
 
 func (x *RefreshCalendarSubscriptionRequest) Reset() {
 	*x = RefreshCalendarSubscriptionRequest{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[99]
+	mi := &file_cal_v1_calendar_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8943,7 +9062,7 @@ func (x *RefreshCalendarSubscriptionRequest) String() string {
 func (*RefreshCalendarSubscriptionRequest) ProtoMessage() {}
 
 func (x *RefreshCalendarSubscriptionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[99]
+	mi := &file_cal_v1_calendar_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8956,7 +9075,7 @@ func (x *RefreshCalendarSubscriptionRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RefreshCalendarSubscriptionRequest.ProtoReflect.Descriptor instead.
 func (*RefreshCalendarSubscriptionRequest) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{99}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *RefreshCalendarSubscriptionRequest) GetOrganizationId() string {
@@ -8983,7 +9102,7 @@ type RefreshCalendarSubscriptionResponse struct {
 
 func (x *RefreshCalendarSubscriptionResponse) Reset() {
 	*x = RefreshCalendarSubscriptionResponse{}
-	mi := &file_cal_v1_calendar_proto_msgTypes[100]
+	mi := &file_cal_v1_calendar_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8995,7 +9114,7 @@ func (x *RefreshCalendarSubscriptionResponse) String() string {
 func (*RefreshCalendarSubscriptionResponse) ProtoMessage() {}
 
 func (x *RefreshCalendarSubscriptionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cal_v1_calendar_proto_msgTypes[100]
+	mi := &file_cal_v1_calendar_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9008,7 +9127,7 @@ func (x *RefreshCalendarSubscriptionResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use RefreshCalendarSubscriptionResponse.ProtoReflect.Descriptor instead.
 func (*RefreshCalendarSubscriptionResponse) Descriptor() ([]byte, []int) {
-	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{100}
+	return file_cal_v1_calendar_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *RefreshCalendarSubscriptionResponse) GetCalendar() *Calendar {
@@ -9179,7 +9298,13 @@ const file_cal_v1_calendar_proto_rawDesc = "" +
 	"\x04role\x18\x02 \x01(\x0e2\x14.cal.v1.AttendeeRoleR\x04role\"U\n" +
 	"\x0fGetEventRequest\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12'\n" +
-	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\xa6\r\n" +
+	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\"\x98\x01\n" +
+	"\x18PreviewRecurrenceRequest\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12'\n" +
+	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x128\n" +
+	"\n" +
+	"recurrence\x18\x03 \x01(\v2\x18.cal.v1.RecurrenceConfigR\n" +
+	"recurrence\"\xa6\r\n" +
 	"\x12UpdateEventRequest\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12'\n" +
 	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12\x19\n" +
@@ -9263,7 +9388,10 @@ const file_cal_v1_calendar_proto_rawDesc = "" +
 	"\x13CreateEventResponse\x12+\n" +
 	"\x05event\x18\x01 \x01(\v2\x15.cal.v1.CalendarEventR\x05event\"?\n" +
 	"\x10GetEventResponse\x12+\n" +
-	"\x05event\x18\x01 \x01(\v2\x15.cal.v1.CalendarEventR\x05event\"B\n" +
+	"\x05event\x18\x01 \x01(\v2\x15.cal.v1.CalendarEventR\x05event\"\xad\x01\n" +
+	"\x19PreviewRecurrenceResponse\x12D\n" +
+	"\x10first_start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x0efirstStartTime\x12J\n" +
+	"\x13removed_start_times\x18\x02 \x03(\v2\x1a.google.protobuf.TimestampR\x11removedStartTimes\"B\n" +
 	"\x13UpdateEventResponse\x12+\n" +
 	"\x05event\x18\x01 \x01(\v2\x15.cal.v1.CalendarEventR\x05event\"C\n" +
 	"\x14AddAttendeesResponse\x12+\n" +
@@ -9974,7 +10102,7 @@ const file_cal_v1_calendar_proto_rawDesc = "" +
 	"\"PROVIDER_SYNC_AUDIENCE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aPROVIDER_SYNC_AUDIENCE_OFF\x10\x01\x12!\n" +
 	"\x1dPROVIDER_SYNC_AUDIENCE_ADMINS\x10\x02\x12#\n" +
-	"\x1fPROVIDER_SYNC_AUDIENCE_EVERYONE\x10\x032\xed\x1c\n" +
+	"\x1fPROVIDER_SYNC_AUDIENCE_EVERYONE\x10\x032\xc9\x1d\n" +
 	"\x0fCalendarService\x12N\n" +
 	"\rListCalendars\x12\x1c.cal.v1.ListCalendarsRequest\x1a\x1d.cal.v1.ListCalendarsResponse\"\x00\x12H\n" +
 	"\vGetCalendar\x12\x1a.cal.v1.GetCalendarRequest\x1a\x1b.cal.v1.GetCalendarResponse\"\x00\x12Q\n" +
@@ -9986,7 +10114,8 @@ const file_cal_v1_calendar_proto_rawDesc = "" +
 	"\x14UpdateCalendarPolicy\x12#.cal.v1.UpdateCalendarPolicyRequest\x1a$.cal.v1.UpdateCalendarPolicyResponse\"\x00\x12H\n" +
 	"\vCreateEvent\x12\x1a.cal.v1.CreateEventRequest\x1a\x1b.cal.v1.CreateEventResponse\"\x00\x12?\n" +
 	"\bGetEvent\x12\x17.cal.v1.GetEventRequest\x1a\x18.cal.v1.GetEventResponse\"\x00\x12H\n" +
-	"\vUpdateEvent\x12\x1a.cal.v1.UpdateEventRequest\x1a\x1b.cal.v1.UpdateEventResponse\"\x00\x12H\n" +
+	"\vUpdateEvent\x12\x1a.cal.v1.UpdateEventRequest\x1a\x1b.cal.v1.UpdateEventResponse\"\x00\x12Z\n" +
+	"\x11PreviewRecurrence\x12 .cal.v1.PreviewRecurrenceRequest\x1a!.cal.v1.PreviewRecurrenceResponse\"\x00\x12H\n" +
 	"\vDeleteEvent\x12\x1a.cal.v1.DeleteEventRequest\x1a\x1b.cal.v1.DeleteEventResponse\"\x00\x12E\n" +
 	"\n" +
 	"ListEvents\x12\x19.cal.v1.ListEventsRequest\x1a\x1a.cal.v1.ListEventsResponse\"\x00\x12W\n" +
@@ -10032,7 +10161,7 @@ func file_cal_v1_calendar_proto_rawDescGZIP() []byte {
 }
 
 var file_cal_v1_calendar_proto_enumTypes = make([]protoimpl.EnumInfo, 22)
-var file_cal_v1_calendar_proto_msgTypes = make([]protoimpl.MessageInfo, 101)
+var file_cal_v1_calendar_proto_msgTypes = make([]protoimpl.MessageInfo, 103)
 var file_cal_v1_calendar_proto_goTypes = []any{
 	(RecurrencePattern)(0),                      // 0: cal.v1.RecurrencePattern
 	(DayOfWeek)(0),                              // 1: cal.v1.DayOfWeek
@@ -10063,335 +10192,342 @@ var file_cal_v1_calendar_proto_goTypes = []any{
 	(*CreateEventRequest)(nil),                  // 26: cal.v1.CreateEventRequest
 	(*AttendeeInput)(nil),                       // 27: cal.v1.AttendeeInput
 	(*GetEventRequest)(nil),                     // 28: cal.v1.GetEventRequest
-	(*UpdateEventRequest)(nil),                  // 29: cal.v1.UpdateEventRequest
-	(*EventTagIds)(nil),                         // 30: cal.v1.EventTagIds
-	(*DeleteEventRequest)(nil),                  // 31: cal.v1.DeleteEventRequest
-	(*DeleteEventResponse)(nil),                 // 32: cal.v1.DeleteEventResponse
-	(*CreateEventResponse)(nil),                 // 33: cal.v1.CreateEventResponse
-	(*GetEventResponse)(nil),                    // 34: cal.v1.GetEventResponse
-	(*UpdateEventResponse)(nil),                 // 35: cal.v1.UpdateEventResponse
-	(*AddAttendeesResponse)(nil),                // 36: cal.v1.AddAttendeesResponse
-	(*UpdateAttendeeRoleRequest)(nil),           // 37: cal.v1.UpdateAttendeeRoleRequest
-	(*UpdateAttendeeRoleResponse)(nil),          // 38: cal.v1.UpdateAttendeeRoleResponse
-	(*RemoveAttendeesResponse)(nil),             // 39: cal.v1.RemoveAttendeesResponse
-	(*ListEventsRequest)(nil),                   // 40: cal.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),                  // 41: cal.v1.ListEventsResponse
-	(*GetEventsInRangeRequest)(nil),             // 42: cal.v1.GetEventsInRangeRequest
-	(*GetEventsInRangeResponse)(nil),            // 43: cal.v1.GetEventsInRangeResponse
-	(*Calendar)(nil),                            // 44: cal.v1.Calendar
-	(*ConnectedCalendarSummary)(nil),            // 45: cal.v1.ConnectedCalendarSummary
-	(*EventParticipant)(nil),                    // 46: cal.v1.EventParticipant
-	(*CalendarSubscription)(nil),                // 47: cal.v1.CalendarSubscription
-	(*ListCalendarsRequest)(nil),                // 48: cal.v1.ListCalendarsRequest
-	(*ListCalendarsResponse)(nil),               // 49: cal.v1.ListCalendarsResponse
-	(*GetCalendarRequest)(nil),                  // 50: cal.v1.GetCalendarRequest
-	(*GetCalendarResponse)(nil),                 // 51: cal.v1.GetCalendarResponse
-	(*CreateCalendarRequest)(nil),               // 52: cal.v1.CreateCalendarRequest
-	(*CreateCalendarResponse)(nil),              // 53: cal.v1.CreateCalendarResponse
-	(*UpdateCalendarRequest)(nil),               // 54: cal.v1.UpdateCalendarRequest
-	(*UpdateCalendarResponse)(nil),              // 55: cal.v1.UpdateCalendarResponse
-	(*DeleteCalendarRequest)(nil),               // 56: cal.v1.DeleteCalendarRequest
-	(*DeleteCalendarResponse)(nil),              // 57: cal.v1.DeleteCalendarResponse
-	(*SetCalendarVisibilityRequest)(nil),        // 58: cal.v1.SetCalendarVisibilityRequest
-	(*SetCalendarVisibilityResponse)(nil),       // 59: cal.v1.SetCalendarVisibilityResponse
-	(*CalendarPolicy)(nil),                      // 60: cal.v1.CalendarPolicy
-	(*GetCalendarPolicyRequest)(nil),            // 61: cal.v1.GetCalendarPolicyRequest
-	(*GetCalendarPolicyResponse)(nil),           // 62: cal.v1.GetCalendarPolicyResponse
-	(*UpdateCalendarPolicyRequest)(nil),         // 63: cal.v1.UpdateCalendarPolicyRequest
-	(*UpdateCalendarPolicyResponse)(nil),        // 64: cal.v1.UpdateCalendarPolicyResponse
-	(*Category)(nil),                            // 65: cal.v1.Category
-	(*CreateCategoryRequest)(nil),               // 66: cal.v1.CreateCategoryRequest
-	(*GetCategoryRequest)(nil),                  // 67: cal.v1.GetCategoryRequest
-	(*UpdateCategoryRequest)(nil),               // 68: cal.v1.UpdateCategoryRequest
-	(*DeleteCategoryRequest)(nil),               // 69: cal.v1.DeleteCategoryRequest
-	(*DeleteCategoryResponse)(nil),              // 70: cal.v1.DeleteCategoryResponse
-	(*CreateCategoryResponse)(nil),              // 71: cal.v1.CreateCategoryResponse
-	(*GetCategoryResponse)(nil),                 // 72: cal.v1.GetCategoryResponse
-	(*UpdateCategoryResponse)(nil),              // 73: cal.v1.UpdateCategoryResponse
-	(*ListCategoriesRequest)(nil),               // 74: cal.v1.ListCategoriesRequest
-	(*ListCategoriesResponse)(nil),              // 75: cal.v1.ListCategoriesResponse
-	(*UpdateAttendeeStatusRequest)(nil),         // 76: cal.v1.UpdateAttendeeStatusRequest
-	(*UpdateAttendeeStatusResponse)(nil),        // 77: cal.v1.UpdateAttendeeStatusResponse
-	(*AddAttendeesRequest)(nil),                 // 78: cal.v1.AddAttendeesRequest
-	(*RemoveAttendeesRequest)(nil),              // 79: cal.v1.RemoveAttendeesRequest
-	(*EventActivity)(nil),                       // 80: cal.v1.EventActivity
-	(*ListEventActivitiesRequest)(nil),          // 81: cal.v1.ListEventActivitiesRequest
-	(*ListEventActivitiesResponse)(nil),         // 82: cal.v1.ListEventActivitiesResponse
-	(*EventTemplate)(nil),                       // 83: cal.v1.EventTemplate
-	(*CreateEventTemplateRequest)(nil),          // 84: cal.v1.CreateEventTemplateRequest
-	(*GetEventTemplateRequest)(nil),             // 85: cal.v1.GetEventTemplateRequest
-	(*UpdateEventTemplateRequest)(nil),          // 86: cal.v1.UpdateEventTemplateRequest
-	(*DeleteEventTemplateRequest)(nil),          // 87: cal.v1.DeleteEventTemplateRequest
-	(*DeleteEventTemplateResponse)(nil),         // 88: cal.v1.DeleteEventTemplateResponse
-	(*CreateEventTemplateResponse)(nil),         // 89: cal.v1.CreateEventTemplateResponse
-	(*GetEventTemplateResponse)(nil),            // 90: cal.v1.GetEventTemplateResponse
-	(*UpdateEventTemplateResponse)(nil),         // 91: cal.v1.UpdateEventTemplateResponse
-	(*ListEventTemplatesRequest)(nil),           // 92: cal.v1.ListEventTemplatesRequest
-	(*ListEventTemplatesResponse)(nil),          // 93: cal.v1.ListEventTemplatesResponse
-	(*BusyInterval)(nil),                        // 94: cal.v1.BusyInterval
-	(*UserFreeBusy)(nil),                        // 95: cal.v1.UserFreeBusy
-	(*GetFreeBusyRequest)(nil),                  // 96: cal.v1.GetFreeBusyRequest
-	(*GetFreeBusyResponse)(nil),                 // 97: cal.v1.GetFreeBusyResponse
-	(*SuggestMeetingTimesRequest)(nil),          // 98: cal.v1.SuggestMeetingTimesRequest
-	(*MeetingTimeSuggestion)(nil),               // 99: cal.v1.MeetingTimeSuggestion
-	(*SuggestMeetingTimesResponse)(nil),         // 100: cal.v1.SuggestMeetingTimesResponse
-	(*ExportEventRequest)(nil),                  // 101: cal.v1.ExportEventRequest
-	(*ExportEventResponse)(nil),                 // 102: cal.v1.ExportEventResponse
-	(*ExportCalendarRequest)(nil),               // 103: cal.v1.ExportCalendarRequest
-	(*ExportCalendarResponse)(nil),              // 104: cal.v1.ExportCalendarResponse
-	(*ImportedEventPreview)(nil),                // 105: cal.v1.ImportedEventPreview
-	(*SkippedImportEntry)(nil),                  // 106: cal.v1.SkippedImportEntry
-	(*PreviewCalendarImportRequest)(nil),        // 107: cal.v1.PreviewCalendarImportRequest
-	(*PreviewCalendarImportResponse)(nil),       // 108: cal.v1.PreviewCalendarImportResponse
-	(*ApplyCalendarImportRequest)(nil),          // 109: cal.v1.ApplyCalendarImportRequest
-	(*ApplyCalendarImportResponse)(nil),         // 110: cal.v1.ApplyCalendarImportResponse
-	(*GetCalendarFeedUrlRequest)(nil),           // 111: cal.v1.GetCalendarFeedUrlRequest
-	(*GetCalendarFeedUrlResponse)(nil),          // 112: cal.v1.GetCalendarFeedUrlResponse
-	(*RegenerateCalendarFeedRequest)(nil),       // 113: cal.v1.RegenerateCalendarFeedRequest
-	(*RegenerateCalendarFeedResponse)(nil),      // 114: cal.v1.RegenerateCalendarFeedResponse
-	(*RevokeCalendarFeedRequest)(nil),           // 115: cal.v1.RevokeCalendarFeedRequest
-	(*RevokeCalendarFeedResponse)(nil),          // 116: cal.v1.RevokeCalendarFeedResponse
-	(*CreateCalendarSubscriptionRequest)(nil),   // 117: cal.v1.CreateCalendarSubscriptionRequest
-	(*CreateCalendarSubscriptionResponse)(nil),  // 118: cal.v1.CreateCalendarSubscriptionResponse
-	(*UpdateCalendarSubscriptionRequest)(nil),   // 119: cal.v1.UpdateCalendarSubscriptionRequest
-	(*UpdateCalendarSubscriptionResponse)(nil),  // 120: cal.v1.UpdateCalendarSubscriptionResponse
-	(*RefreshCalendarSubscriptionRequest)(nil),  // 121: cal.v1.RefreshCalendarSubscriptionRequest
-	(*RefreshCalendarSubscriptionResponse)(nil), // 122: cal.v1.RefreshCalendarSubscriptionResponse
-	(*timestamppb.Timestamp)(nil),               // 123: google.protobuf.Timestamp
-	(*v1.Tag)(nil),                              // 124: tags.v1.Tag
-	(v11.ContentRole)(0),                        // 125: common.v1.ContentRole
-	(v11.AccessMode)(0),                         // 126: common.v1.AccessMode
-	(*v11.PaginationRequest)(nil),               // 127: common.v1.PaginationRequest
-	(*v11.PaginationResponse)(nil),              // 128: common.v1.PaginationResponse
+	(*PreviewRecurrenceRequest)(nil),            // 29: cal.v1.PreviewRecurrenceRequest
+	(*UpdateEventRequest)(nil),                  // 30: cal.v1.UpdateEventRequest
+	(*EventTagIds)(nil),                         // 31: cal.v1.EventTagIds
+	(*DeleteEventRequest)(nil),                  // 32: cal.v1.DeleteEventRequest
+	(*DeleteEventResponse)(nil),                 // 33: cal.v1.DeleteEventResponse
+	(*CreateEventResponse)(nil),                 // 34: cal.v1.CreateEventResponse
+	(*GetEventResponse)(nil),                    // 35: cal.v1.GetEventResponse
+	(*PreviewRecurrenceResponse)(nil),           // 36: cal.v1.PreviewRecurrenceResponse
+	(*UpdateEventResponse)(nil),                 // 37: cal.v1.UpdateEventResponse
+	(*AddAttendeesResponse)(nil),                // 38: cal.v1.AddAttendeesResponse
+	(*UpdateAttendeeRoleRequest)(nil),           // 39: cal.v1.UpdateAttendeeRoleRequest
+	(*UpdateAttendeeRoleResponse)(nil),          // 40: cal.v1.UpdateAttendeeRoleResponse
+	(*RemoveAttendeesResponse)(nil),             // 41: cal.v1.RemoveAttendeesResponse
+	(*ListEventsRequest)(nil),                   // 42: cal.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),                  // 43: cal.v1.ListEventsResponse
+	(*GetEventsInRangeRequest)(nil),             // 44: cal.v1.GetEventsInRangeRequest
+	(*GetEventsInRangeResponse)(nil),            // 45: cal.v1.GetEventsInRangeResponse
+	(*Calendar)(nil),                            // 46: cal.v1.Calendar
+	(*ConnectedCalendarSummary)(nil),            // 47: cal.v1.ConnectedCalendarSummary
+	(*EventParticipant)(nil),                    // 48: cal.v1.EventParticipant
+	(*CalendarSubscription)(nil),                // 49: cal.v1.CalendarSubscription
+	(*ListCalendarsRequest)(nil),                // 50: cal.v1.ListCalendarsRequest
+	(*ListCalendarsResponse)(nil),               // 51: cal.v1.ListCalendarsResponse
+	(*GetCalendarRequest)(nil),                  // 52: cal.v1.GetCalendarRequest
+	(*GetCalendarResponse)(nil),                 // 53: cal.v1.GetCalendarResponse
+	(*CreateCalendarRequest)(nil),               // 54: cal.v1.CreateCalendarRequest
+	(*CreateCalendarResponse)(nil),              // 55: cal.v1.CreateCalendarResponse
+	(*UpdateCalendarRequest)(nil),               // 56: cal.v1.UpdateCalendarRequest
+	(*UpdateCalendarResponse)(nil),              // 57: cal.v1.UpdateCalendarResponse
+	(*DeleteCalendarRequest)(nil),               // 58: cal.v1.DeleteCalendarRequest
+	(*DeleteCalendarResponse)(nil),              // 59: cal.v1.DeleteCalendarResponse
+	(*SetCalendarVisibilityRequest)(nil),        // 60: cal.v1.SetCalendarVisibilityRequest
+	(*SetCalendarVisibilityResponse)(nil),       // 61: cal.v1.SetCalendarVisibilityResponse
+	(*CalendarPolicy)(nil),                      // 62: cal.v1.CalendarPolicy
+	(*GetCalendarPolicyRequest)(nil),            // 63: cal.v1.GetCalendarPolicyRequest
+	(*GetCalendarPolicyResponse)(nil),           // 64: cal.v1.GetCalendarPolicyResponse
+	(*UpdateCalendarPolicyRequest)(nil),         // 65: cal.v1.UpdateCalendarPolicyRequest
+	(*UpdateCalendarPolicyResponse)(nil),        // 66: cal.v1.UpdateCalendarPolicyResponse
+	(*Category)(nil),                            // 67: cal.v1.Category
+	(*CreateCategoryRequest)(nil),               // 68: cal.v1.CreateCategoryRequest
+	(*GetCategoryRequest)(nil),                  // 69: cal.v1.GetCategoryRequest
+	(*UpdateCategoryRequest)(nil),               // 70: cal.v1.UpdateCategoryRequest
+	(*DeleteCategoryRequest)(nil),               // 71: cal.v1.DeleteCategoryRequest
+	(*DeleteCategoryResponse)(nil),              // 72: cal.v1.DeleteCategoryResponse
+	(*CreateCategoryResponse)(nil),              // 73: cal.v1.CreateCategoryResponse
+	(*GetCategoryResponse)(nil),                 // 74: cal.v1.GetCategoryResponse
+	(*UpdateCategoryResponse)(nil),              // 75: cal.v1.UpdateCategoryResponse
+	(*ListCategoriesRequest)(nil),               // 76: cal.v1.ListCategoriesRequest
+	(*ListCategoriesResponse)(nil),              // 77: cal.v1.ListCategoriesResponse
+	(*UpdateAttendeeStatusRequest)(nil),         // 78: cal.v1.UpdateAttendeeStatusRequest
+	(*UpdateAttendeeStatusResponse)(nil),        // 79: cal.v1.UpdateAttendeeStatusResponse
+	(*AddAttendeesRequest)(nil),                 // 80: cal.v1.AddAttendeesRequest
+	(*RemoveAttendeesRequest)(nil),              // 81: cal.v1.RemoveAttendeesRequest
+	(*EventActivity)(nil),                       // 82: cal.v1.EventActivity
+	(*ListEventActivitiesRequest)(nil),          // 83: cal.v1.ListEventActivitiesRequest
+	(*ListEventActivitiesResponse)(nil),         // 84: cal.v1.ListEventActivitiesResponse
+	(*EventTemplate)(nil),                       // 85: cal.v1.EventTemplate
+	(*CreateEventTemplateRequest)(nil),          // 86: cal.v1.CreateEventTemplateRequest
+	(*GetEventTemplateRequest)(nil),             // 87: cal.v1.GetEventTemplateRequest
+	(*UpdateEventTemplateRequest)(nil),          // 88: cal.v1.UpdateEventTemplateRequest
+	(*DeleteEventTemplateRequest)(nil),          // 89: cal.v1.DeleteEventTemplateRequest
+	(*DeleteEventTemplateResponse)(nil),         // 90: cal.v1.DeleteEventTemplateResponse
+	(*CreateEventTemplateResponse)(nil),         // 91: cal.v1.CreateEventTemplateResponse
+	(*GetEventTemplateResponse)(nil),            // 92: cal.v1.GetEventTemplateResponse
+	(*UpdateEventTemplateResponse)(nil),         // 93: cal.v1.UpdateEventTemplateResponse
+	(*ListEventTemplatesRequest)(nil),           // 94: cal.v1.ListEventTemplatesRequest
+	(*ListEventTemplatesResponse)(nil),          // 95: cal.v1.ListEventTemplatesResponse
+	(*BusyInterval)(nil),                        // 96: cal.v1.BusyInterval
+	(*UserFreeBusy)(nil),                        // 97: cal.v1.UserFreeBusy
+	(*GetFreeBusyRequest)(nil),                  // 98: cal.v1.GetFreeBusyRequest
+	(*GetFreeBusyResponse)(nil),                 // 99: cal.v1.GetFreeBusyResponse
+	(*SuggestMeetingTimesRequest)(nil),          // 100: cal.v1.SuggestMeetingTimesRequest
+	(*MeetingTimeSuggestion)(nil),               // 101: cal.v1.MeetingTimeSuggestion
+	(*SuggestMeetingTimesResponse)(nil),         // 102: cal.v1.SuggestMeetingTimesResponse
+	(*ExportEventRequest)(nil),                  // 103: cal.v1.ExportEventRequest
+	(*ExportEventResponse)(nil),                 // 104: cal.v1.ExportEventResponse
+	(*ExportCalendarRequest)(nil),               // 105: cal.v1.ExportCalendarRequest
+	(*ExportCalendarResponse)(nil),              // 106: cal.v1.ExportCalendarResponse
+	(*ImportedEventPreview)(nil),                // 107: cal.v1.ImportedEventPreview
+	(*SkippedImportEntry)(nil),                  // 108: cal.v1.SkippedImportEntry
+	(*PreviewCalendarImportRequest)(nil),        // 109: cal.v1.PreviewCalendarImportRequest
+	(*PreviewCalendarImportResponse)(nil),       // 110: cal.v1.PreviewCalendarImportResponse
+	(*ApplyCalendarImportRequest)(nil),          // 111: cal.v1.ApplyCalendarImportRequest
+	(*ApplyCalendarImportResponse)(nil),         // 112: cal.v1.ApplyCalendarImportResponse
+	(*GetCalendarFeedUrlRequest)(nil),           // 113: cal.v1.GetCalendarFeedUrlRequest
+	(*GetCalendarFeedUrlResponse)(nil),          // 114: cal.v1.GetCalendarFeedUrlResponse
+	(*RegenerateCalendarFeedRequest)(nil),       // 115: cal.v1.RegenerateCalendarFeedRequest
+	(*RegenerateCalendarFeedResponse)(nil),      // 116: cal.v1.RegenerateCalendarFeedResponse
+	(*RevokeCalendarFeedRequest)(nil),           // 117: cal.v1.RevokeCalendarFeedRequest
+	(*RevokeCalendarFeedResponse)(nil),          // 118: cal.v1.RevokeCalendarFeedResponse
+	(*CreateCalendarSubscriptionRequest)(nil),   // 119: cal.v1.CreateCalendarSubscriptionRequest
+	(*CreateCalendarSubscriptionResponse)(nil),  // 120: cal.v1.CreateCalendarSubscriptionResponse
+	(*UpdateCalendarSubscriptionRequest)(nil),   // 121: cal.v1.UpdateCalendarSubscriptionRequest
+	(*UpdateCalendarSubscriptionResponse)(nil),  // 122: cal.v1.UpdateCalendarSubscriptionResponse
+	(*RefreshCalendarSubscriptionRequest)(nil),  // 123: cal.v1.RefreshCalendarSubscriptionRequest
+	(*RefreshCalendarSubscriptionResponse)(nil), // 124: cal.v1.RefreshCalendarSubscriptionResponse
+	(*timestamppb.Timestamp)(nil),               // 125: google.protobuf.Timestamp
+	(*v1.Tag)(nil),                              // 126: tags.v1.Tag
+	(v11.ContentRole)(0),                        // 127: common.v1.ContentRole
+	(v11.AccessMode)(0),                         // 128: common.v1.AccessMode
+	(*v11.PaginationRequest)(nil),               // 129: common.v1.PaginationRequest
+	(*v11.PaginationResponse)(nil),              // 130: common.v1.PaginationResponse
 }
 var file_cal_v1_calendar_proto_depIdxs = []int32{
-	123, // 0: cal.v1.CalendarEvent.start_time:type_name -> google.protobuf.Timestamp
-	123, // 1: cal.v1.CalendarEvent.end_time:type_name -> google.protobuf.Timestamp
+	125, // 0: cal.v1.CalendarEvent.start_time:type_name -> google.protobuf.Timestamp
+	125, // 1: cal.v1.CalendarEvent.end_time:type_name -> google.protobuf.Timestamp
 	23,  // 2: cal.v1.CalendarEvent.attendees:type_name -> cal.v1.Attendee
 	24,  // 3: cal.v1.CalendarEvent.recurrence:type_name -> cal.v1.RecurrenceConfig
 	25,  // 4: cal.v1.CalendarEvent.linked_resources:type_name -> cal.v1.LinkedResource
-	123, // 5: cal.v1.CalendarEvent.created_at:type_name -> google.protobuf.Timestamp
-	123, // 6: cal.v1.CalendarEvent.updated_at:type_name -> google.protobuf.Timestamp
-	123, // 7: cal.v1.CalendarEvent.deleted_at:type_name -> google.protobuf.Timestamp
-	124, // 8: cal.v1.CalendarEvent.tags:type_name -> tags.v1.Tag
-	125, // 9: cal.v1.CalendarEvent.user_role:type_name -> common.v1.ContentRole
+	125, // 5: cal.v1.CalendarEvent.created_at:type_name -> google.protobuf.Timestamp
+	125, // 6: cal.v1.CalendarEvent.updated_at:type_name -> google.protobuf.Timestamp
+	125, // 7: cal.v1.CalendarEvent.deleted_at:type_name -> google.protobuf.Timestamp
+	126, // 8: cal.v1.CalendarEvent.tags:type_name -> tags.v1.Tag
+	127, // 9: cal.v1.CalendarEvent.user_role:type_name -> common.v1.ContentRole
 	7,   // 10: cal.v1.CalendarEvent.status:type_name -> cal.v1.EventStatus
 	8,   // 11: cal.v1.CalendarEvent.visibility:type_name -> cal.v1.EventVisibility
 	9,   // 12: cal.v1.CalendarEvent.transparency:type_name -> cal.v1.EventTransparency
-	46,  // 13: cal.v1.CalendarEvent.participants:type_name -> cal.v1.EventParticipant
+	48,  // 13: cal.v1.CalendarEvent.participants:type_name -> cal.v1.EventParticipant
 	12,  // 14: cal.v1.CalendarEvent.provider_edit_hint:type_name -> cal.v1.CalendarProvider
 	2,   // 15: cal.v1.Attendee.status:type_name -> cal.v1.AttendeeStatus
 	4,   // 16: cal.v1.Attendee.role:type_name -> cal.v1.AttendeeRole
 	0,   // 17: cal.v1.RecurrenceConfig.pattern:type_name -> cal.v1.RecurrencePattern
 	1,   // 18: cal.v1.RecurrenceConfig.days_of_week:type_name -> cal.v1.DayOfWeek
-	123, // 19: cal.v1.RecurrenceConfig.end_date:type_name -> google.protobuf.Timestamp
+	125, // 19: cal.v1.RecurrenceConfig.end_date:type_name -> google.protobuf.Timestamp
 	5,   // 20: cal.v1.LinkedResource.type:type_name -> cal.v1.ResourceType
-	123, // 21: cal.v1.CreateEventRequest.start_time:type_name -> google.protobuf.Timestamp
-	123, // 22: cal.v1.CreateEventRequest.end_time:type_name -> google.protobuf.Timestamp
+	125, // 21: cal.v1.CreateEventRequest.start_time:type_name -> google.protobuf.Timestamp
+	125, // 22: cal.v1.CreateEventRequest.end_time:type_name -> google.protobuf.Timestamp
 	24,  // 23: cal.v1.CreateEventRequest.recurrence:type_name -> cal.v1.RecurrenceConfig
 	7,   // 24: cal.v1.CreateEventRequest.status:type_name -> cal.v1.EventStatus
 	8,   // 25: cal.v1.CreateEventRequest.visibility:type_name -> cal.v1.EventVisibility
 	9,   // 26: cal.v1.CreateEventRequest.transparency:type_name -> cal.v1.EventTransparency
 	27,  // 27: cal.v1.CreateEventRequest.attendees:type_name -> cal.v1.AttendeeInput
 	4,   // 28: cal.v1.AttendeeInput.role:type_name -> cal.v1.AttendeeRole
-	123, // 29: cal.v1.UpdateEventRequest.start_time:type_name -> google.protobuf.Timestamp
-	123, // 30: cal.v1.UpdateEventRequest.end_time:type_name -> google.protobuf.Timestamp
-	24,  // 31: cal.v1.UpdateEventRequest.recurrence:type_name -> cal.v1.RecurrenceConfig
-	6,   // 32: cal.v1.UpdateEventRequest.recurrence_edit_scope:type_name -> cal.v1.RecurrenceEditScope
-	30,  // 33: cal.v1.UpdateEventRequest.tag_ids:type_name -> cal.v1.EventTagIds
-	7,   // 34: cal.v1.UpdateEventRequest.status:type_name -> cal.v1.EventStatus
-	8,   // 35: cal.v1.UpdateEventRequest.visibility:type_name -> cal.v1.EventVisibility
-	9,   // 36: cal.v1.UpdateEventRequest.transparency:type_name -> cal.v1.EventTransparency
-	6,   // 37: cal.v1.DeleteEventRequest.recurrence_edit_scope:type_name -> cal.v1.RecurrenceEditScope
-	22,  // 38: cal.v1.CreateEventResponse.event:type_name -> cal.v1.CalendarEvent
-	22,  // 39: cal.v1.GetEventResponse.event:type_name -> cal.v1.CalendarEvent
-	22,  // 40: cal.v1.UpdateEventResponse.event:type_name -> cal.v1.CalendarEvent
-	22,  // 41: cal.v1.AddAttendeesResponse.event:type_name -> cal.v1.CalendarEvent
-	4,   // 42: cal.v1.UpdateAttendeeRoleRequest.role:type_name -> cal.v1.AttendeeRole
-	22,  // 43: cal.v1.UpdateAttendeeRoleResponse.event:type_name -> cal.v1.CalendarEvent
-	22,  // 44: cal.v1.RemoveAttendeesResponse.event:type_name -> cal.v1.CalendarEvent
-	123, // 45: cal.v1.ListEventsRequest.start_date:type_name -> google.protobuf.Timestamp
-	123, // 46: cal.v1.ListEventsRequest.end_date:type_name -> google.protobuf.Timestamp
-	22,  // 47: cal.v1.ListEventsResponse.events:type_name -> cal.v1.CalendarEvent
-	123, // 48: cal.v1.GetEventsInRangeRequest.start_date:type_name -> google.protobuf.Timestamp
-	123, // 49: cal.v1.GetEventsInRangeRequest.end_date:type_name -> google.protobuf.Timestamp
-	22,  // 50: cal.v1.GetEventsInRangeResponse.events:type_name -> cal.v1.CalendarEvent
-	10,  // 51: cal.v1.Calendar.calendar_type:type_name -> cal.v1.CalendarType
-	126, // 52: cal.v1.Calendar.access_mode:type_name -> common.v1.AccessMode
-	125, // 53: cal.v1.Calendar.baseline_role:type_name -> common.v1.ContentRole
-	125, // 54: cal.v1.Calendar.user_role:type_name -> common.v1.ContentRole
-	11,  // 55: cal.v1.Calendar.section:type_name -> cal.v1.CalendarListSection
-	123, // 56: cal.v1.Calendar.created_at:type_name -> google.protobuf.Timestamp
-	123, // 57: cal.v1.Calendar.updated_at:type_name -> google.protobuf.Timestamp
-	47,  // 58: cal.v1.Calendar.subscription:type_name -> cal.v1.CalendarSubscription
-	45,  // 59: cal.v1.Calendar.connection:type_name -> cal.v1.ConnectedCalendarSummary
-	12,  // 60: cal.v1.ConnectedCalendarSummary.provider:type_name -> cal.v1.CalendarProvider
-	13,  // 61: cal.v1.ConnectedCalendarSummary.direction:type_name -> cal.v1.CalendarSyncDirection
-	14,  // 62: cal.v1.ConnectedCalendarSummary.state:type_name -> cal.v1.ConnectedCalendarState
-	15,  // 63: cal.v1.ConnectedCalendarSummary.last_error:type_name -> cal.v1.CalendarSyncError
-	123, // 64: cal.v1.ConnectedCalendarSummary.last_success_at:type_name -> google.protobuf.Timestamp
-	16,  // 65: cal.v1.EventParticipant.response:type_name -> cal.v1.ParticipantResponse
-	17,  // 66: cal.v1.CalendarSubscription.state:type_name -> cal.v1.CalendarSubscriptionState
-	123, // 67: cal.v1.CalendarSubscription.last_success_at:type_name -> google.protobuf.Timestamp
-	123, // 68: cal.v1.CalendarSubscription.last_attempt_at:type_name -> google.protobuf.Timestamp
-	123, // 69: cal.v1.CalendarSubscription.next_refresh_at:type_name -> google.protobuf.Timestamp
-	18,  // 70: cal.v1.CalendarSubscription.last_error:type_name -> cal.v1.CalendarSubscriptionError
-	44,  // 71: cal.v1.ListCalendarsResponse.calendars:type_name -> cal.v1.Calendar
-	44,  // 72: cal.v1.GetCalendarResponse.calendar:type_name -> cal.v1.Calendar
-	10,  // 73: cal.v1.CreateCalendarRequest.calendar_type:type_name -> cal.v1.CalendarType
-	126, // 74: cal.v1.CreateCalendarRequest.access_mode:type_name -> common.v1.AccessMode
-	125, // 75: cal.v1.CreateCalendarRequest.baseline_role:type_name -> common.v1.ContentRole
-	44,  // 76: cal.v1.CreateCalendarResponse.calendar:type_name -> cal.v1.Calendar
-	44,  // 77: cal.v1.UpdateCalendarResponse.calendar:type_name -> cal.v1.Calendar
-	19,  // 78: cal.v1.DeleteCalendarRequest.disposition:type_name -> cal.v1.CalendarEventDisposition
-	44,  // 79: cal.v1.SetCalendarVisibilityResponse.calendar:type_name -> cal.v1.Calendar
-	20,  // 80: cal.v1.CalendarPolicy.team_calendar_creators:type_name -> cal.v1.CalendarPolicyAudience
-	20,  // 81: cal.v1.CalendarPolicy.org_wide_calendar_sharers:type_name -> cal.v1.CalendarPolicyAudience
-	21,  // 82: cal.v1.CalendarPolicy.provider_sync_audience:type_name -> cal.v1.ProviderSyncAudience
-	60,  // 83: cal.v1.GetCalendarPolicyResponse.policy:type_name -> cal.v1.CalendarPolicy
-	20,  // 84: cal.v1.UpdateCalendarPolicyRequest.team_calendar_creators:type_name -> cal.v1.CalendarPolicyAudience
-	20,  // 85: cal.v1.UpdateCalendarPolicyRequest.org_wide_calendar_sharers:type_name -> cal.v1.CalendarPolicyAudience
-	21,  // 86: cal.v1.UpdateCalendarPolicyRequest.provider_sync_audience:type_name -> cal.v1.ProviderSyncAudience
-	60,  // 87: cal.v1.UpdateCalendarPolicyResponse.policy:type_name -> cal.v1.CalendarPolicy
-	123, // 88: cal.v1.Category.created_at:type_name -> google.protobuf.Timestamp
-	123, // 89: cal.v1.Category.updated_at:type_name -> google.protobuf.Timestamp
-	65,  // 90: cal.v1.CreateCategoryResponse.category:type_name -> cal.v1.Category
-	65,  // 91: cal.v1.GetCategoryResponse.category:type_name -> cal.v1.Category
-	65,  // 92: cal.v1.UpdateCategoryResponse.category:type_name -> cal.v1.Category
-	65,  // 93: cal.v1.ListCategoriesResponse.categories:type_name -> cal.v1.Category
-	2,   // 94: cal.v1.UpdateAttendeeStatusRequest.status:type_name -> cal.v1.AttendeeStatus
-	4,   // 95: cal.v1.AddAttendeesRequest.role:type_name -> cal.v1.AttendeeRole
-	3,   // 96: cal.v1.EventActivity.action:type_name -> cal.v1.EventActivityAction
-	123, // 97: cal.v1.EventActivity.timestamp:type_name -> google.protobuf.Timestamp
-	127, // 98: cal.v1.ListEventActivitiesRequest.pagination:type_name -> common.v1.PaginationRequest
-	80,  // 99: cal.v1.ListEventActivitiesResponse.activities:type_name -> cal.v1.EventActivity
-	128, // 100: cal.v1.ListEventActivitiesResponse.pagination:type_name -> common.v1.PaginationResponse
-	126, // 101: cal.v1.EventTemplate.access_mode:type_name -> common.v1.AccessMode
-	123, // 102: cal.v1.EventTemplate.created_at:type_name -> google.protobuf.Timestamp
-	123, // 103: cal.v1.EventTemplate.updated_at:type_name -> google.protobuf.Timestamp
-	125, // 104: cal.v1.EventTemplate.baseline_role:type_name -> common.v1.ContentRole
-	126, // 105: cal.v1.CreateEventTemplateRequest.access_mode:type_name -> common.v1.AccessMode
-	125, // 106: cal.v1.CreateEventTemplateRequest.baseline_role:type_name -> common.v1.ContentRole
-	126, // 107: cal.v1.UpdateEventTemplateRequest.access_mode:type_name -> common.v1.AccessMode
-	125, // 108: cal.v1.UpdateEventTemplateRequest.baseline_role:type_name -> common.v1.ContentRole
-	83,  // 109: cal.v1.CreateEventTemplateResponse.template:type_name -> cal.v1.EventTemplate
-	83,  // 110: cal.v1.GetEventTemplateResponse.template:type_name -> cal.v1.EventTemplate
-	83,  // 111: cal.v1.UpdateEventTemplateResponse.template:type_name -> cal.v1.EventTemplate
-	83,  // 112: cal.v1.ListEventTemplatesResponse.templates:type_name -> cal.v1.EventTemplate
-	123, // 113: cal.v1.BusyInterval.start_time:type_name -> google.protobuf.Timestamp
-	123, // 114: cal.v1.BusyInterval.end_time:type_name -> google.protobuf.Timestamp
-	94,  // 115: cal.v1.UserFreeBusy.intervals:type_name -> cal.v1.BusyInterval
-	123, // 116: cal.v1.GetFreeBusyRequest.window_start:type_name -> google.protobuf.Timestamp
-	123, // 117: cal.v1.GetFreeBusyRequest.window_end:type_name -> google.protobuf.Timestamp
-	95,  // 118: cal.v1.GetFreeBusyResponse.users:type_name -> cal.v1.UserFreeBusy
-	94,  // 119: cal.v1.GetFreeBusyResponse.room_busy:type_name -> cal.v1.BusyInterval
-	123, // 120: cal.v1.SuggestMeetingTimesRequest.window_start:type_name -> google.protobuf.Timestamp
-	123, // 121: cal.v1.SuggestMeetingTimesRequest.window_end:type_name -> google.protobuf.Timestamp
-	123, // 122: cal.v1.MeetingTimeSuggestion.start_time:type_name -> google.protobuf.Timestamp
-	123, // 123: cal.v1.MeetingTimeSuggestion.end_time:type_name -> google.protobuf.Timestamp
-	99,  // 124: cal.v1.SuggestMeetingTimesResponse.suggestions:type_name -> cal.v1.MeetingTimeSuggestion
-	123, // 125: cal.v1.ExportCalendarRequest.start_time:type_name -> google.protobuf.Timestamp
-	123, // 126: cal.v1.ExportCalendarRequest.end_time:type_name -> google.protobuf.Timestamp
-	123, // 127: cal.v1.ImportedEventPreview.start_time:type_name -> google.protobuf.Timestamp
-	123, // 128: cal.v1.ImportedEventPreview.end_time:type_name -> google.protobuf.Timestamp
-	105, // 129: cal.v1.PreviewCalendarImportResponse.creatable:type_name -> cal.v1.ImportedEventPreview
-	106, // 130: cal.v1.PreviewCalendarImportResponse.skipped:type_name -> cal.v1.SkippedImportEntry
-	106, // 131: cal.v1.ApplyCalendarImportResponse.skipped:type_name -> cal.v1.SkippedImportEntry
-	123, // 132: cal.v1.GetCalendarFeedUrlResponse.created_at:type_name -> google.protobuf.Timestamp
-	123, // 133: cal.v1.GetCalendarFeedUrlResponse.last_used_at:type_name -> google.protobuf.Timestamp
-	123, // 134: cal.v1.RegenerateCalendarFeedResponse.created_at:type_name -> google.protobuf.Timestamp
-	44,  // 135: cal.v1.CreateCalendarSubscriptionResponse.calendar:type_name -> cal.v1.Calendar
-	18,  // 136: cal.v1.CreateCalendarSubscriptionResponse.check_error:type_name -> cal.v1.CalendarSubscriptionError
-	44,  // 137: cal.v1.UpdateCalendarSubscriptionResponse.calendar:type_name -> cal.v1.Calendar
-	18,  // 138: cal.v1.UpdateCalendarSubscriptionResponse.check_error:type_name -> cal.v1.CalendarSubscriptionError
-	44,  // 139: cal.v1.RefreshCalendarSubscriptionResponse.calendar:type_name -> cal.v1.Calendar
-	48,  // 140: cal.v1.CalendarService.ListCalendars:input_type -> cal.v1.ListCalendarsRequest
-	50,  // 141: cal.v1.CalendarService.GetCalendar:input_type -> cal.v1.GetCalendarRequest
-	52,  // 142: cal.v1.CalendarService.CreateCalendar:input_type -> cal.v1.CreateCalendarRequest
-	54,  // 143: cal.v1.CalendarService.UpdateCalendar:input_type -> cal.v1.UpdateCalendarRequest
-	56,  // 144: cal.v1.CalendarService.DeleteCalendar:input_type -> cal.v1.DeleteCalendarRequest
-	58,  // 145: cal.v1.CalendarService.SetCalendarVisibility:input_type -> cal.v1.SetCalendarVisibilityRequest
-	61,  // 146: cal.v1.CalendarService.GetCalendarPolicy:input_type -> cal.v1.GetCalendarPolicyRequest
-	63,  // 147: cal.v1.CalendarService.UpdateCalendarPolicy:input_type -> cal.v1.UpdateCalendarPolicyRequest
-	26,  // 148: cal.v1.CalendarService.CreateEvent:input_type -> cal.v1.CreateEventRequest
-	28,  // 149: cal.v1.CalendarService.GetEvent:input_type -> cal.v1.GetEventRequest
-	29,  // 150: cal.v1.CalendarService.UpdateEvent:input_type -> cal.v1.UpdateEventRequest
-	31,  // 151: cal.v1.CalendarService.DeleteEvent:input_type -> cal.v1.DeleteEventRequest
-	40,  // 152: cal.v1.CalendarService.ListEvents:input_type -> cal.v1.ListEventsRequest
-	42,  // 153: cal.v1.CalendarService.GetEventsInRange:input_type -> cal.v1.GetEventsInRangeRequest
-	101, // 154: cal.v1.CalendarService.ExportEvent:input_type -> cal.v1.ExportEventRequest
-	103, // 155: cal.v1.CalendarService.ExportCalendar:input_type -> cal.v1.ExportCalendarRequest
-	107, // 156: cal.v1.CalendarService.PreviewCalendarImport:input_type -> cal.v1.PreviewCalendarImportRequest
-	109, // 157: cal.v1.CalendarService.ApplyCalendarImport:input_type -> cal.v1.ApplyCalendarImportRequest
-	111, // 158: cal.v1.CalendarService.GetCalendarFeedUrl:input_type -> cal.v1.GetCalendarFeedUrlRequest
-	113, // 159: cal.v1.CalendarService.RegenerateCalendarFeed:input_type -> cal.v1.RegenerateCalendarFeedRequest
-	115, // 160: cal.v1.CalendarService.RevokeCalendarFeed:input_type -> cal.v1.RevokeCalendarFeedRequest
-	117, // 161: cal.v1.CalendarService.CreateCalendarSubscription:input_type -> cal.v1.CreateCalendarSubscriptionRequest
-	119, // 162: cal.v1.CalendarService.UpdateCalendarSubscription:input_type -> cal.v1.UpdateCalendarSubscriptionRequest
-	121, // 163: cal.v1.CalendarService.RefreshCalendarSubscription:input_type -> cal.v1.RefreshCalendarSubscriptionRequest
-	66,  // 164: cal.v1.CalendarService.CreateCategory:input_type -> cal.v1.CreateCategoryRequest
-	67,  // 165: cal.v1.CalendarService.GetCategory:input_type -> cal.v1.GetCategoryRequest
-	68,  // 166: cal.v1.CalendarService.UpdateCategory:input_type -> cal.v1.UpdateCategoryRequest
-	69,  // 167: cal.v1.CalendarService.DeleteCategory:input_type -> cal.v1.DeleteCategoryRequest
-	74,  // 168: cal.v1.CalendarService.ListCategories:input_type -> cal.v1.ListCategoriesRequest
-	76,  // 169: cal.v1.CalendarService.UpdateAttendeeStatus:input_type -> cal.v1.UpdateAttendeeStatusRequest
-	78,  // 170: cal.v1.CalendarService.AddAttendees:input_type -> cal.v1.AddAttendeesRequest
-	37,  // 171: cal.v1.CalendarService.UpdateAttendeeRole:input_type -> cal.v1.UpdateAttendeeRoleRequest
-	79,  // 172: cal.v1.CalendarService.RemoveAttendees:input_type -> cal.v1.RemoveAttendeesRequest
-	96,  // 173: cal.v1.CalendarService.GetFreeBusy:input_type -> cal.v1.GetFreeBusyRequest
-	98,  // 174: cal.v1.CalendarService.SuggestMeetingTimes:input_type -> cal.v1.SuggestMeetingTimesRequest
-	81,  // 175: cal.v1.CalendarService.ListEventActivities:input_type -> cal.v1.ListEventActivitiesRequest
-	84,  // 176: cal.v1.CalendarService.CreateEventTemplate:input_type -> cal.v1.CreateEventTemplateRequest
-	85,  // 177: cal.v1.CalendarService.GetEventTemplate:input_type -> cal.v1.GetEventTemplateRequest
-	86,  // 178: cal.v1.CalendarService.UpdateEventTemplate:input_type -> cal.v1.UpdateEventTemplateRequest
-	87,  // 179: cal.v1.CalendarService.DeleteEventTemplate:input_type -> cal.v1.DeleteEventTemplateRequest
-	92,  // 180: cal.v1.CalendarService.ListEventTemplates:input_type -> cal.v1.ListEventTemplatesRequest
-	49,  // 181: cal.v1.CalendarService.ListCalendars:output_type -> cal.v1.ListCalendarsResponse
-	51,  // 182: cal.v1.CalendarService.GetCalendar:output_type -> cal.v1.GetCalendarResponse
-	53,  // 183: cal.v1.CalendarService.CreateCalendar:output_type -> cal.v1.CreateCalendarResponse
-	55,  // 184: cal.v1.CalendarService.UpdateCalendar:output_type -> cal.v1.UpdateCalendarResponse
-	57,  // 185: cal.v1.CalendarService.DeleteCalendar:output_type -> cal.v1.DeleteCalendarResponse
-	59,  // 186: cal.v1.CalendarService.SetCalendarVisibility:output_type -> cal.v1.SetCalendarVisibilityResponse
-	62,  // 187: cal.v1.CalendarService.GetCalendarPolicy:output_type -> cal.v1.GetCalendarPolicyResponse
-	64,  // 188: cal.v1.CalendarService.UpdateCalendarPolicy:output_type -> cal.v1.UpdateCalendarPolicyResponse
-	33,  // 189: cal.v1.CalendarService.CreateEvent:output_type -> cal.v1.CreateEventResponse
-	34,  // 190: cal.v1.CalendarService.GetEvent:output_type -> cal.v1.GetEventResponse
-	35,  // 191: cal.v1.CalendarService.UpdateEvent:output_type -> cal.v1.UpdateEventResponse
-	32,  // 192: cal.v1.CalendarService.DeleteEvent:output_type -> cal.v1.DeleteEventResponse
-	41,  // 193: cal.v1.CalendarService.ListEvents:output_type -> cal.v1.ListEventsResponse
-	43,  // 194: cal.v1.CalendarService.GetEventsInRange:output_type -> cal.v1.GetEventsInRangeResponse
-	102, // 195: cal.v1.CalendarService.ExportEvent:output_type -> cal.v1.ExportEventResponse
-	104, // 196: cal.v1.CalendarService.ExportCalendar:output_type -> cal.v1.ExportCalendarResponse
-	108, // 197: cal.v1.CalendarService.PreviewCalendarImport:output_type -> cal.v1.PreviewCalendarImportResponse
-	110, // 198: cal.v1.CalendarService.ApplyCalendarImport:output_type -> cal.v1.ApplyCalendarImportResponse
-	112, // 199: cal.v1.CalendarService.GetCalendarFeedUrl:output_type -> cal.v1.GetCalendarFeedUrlResponse
-	114, // 200: cal.v1.CalendarService.RegenerateCalendarFeed:output_type -> cal.v1.RegenerateCalendarFeedResponse
-	116, // 201: cal.v1.CalendarService.RevokeCalendarFeed:output_type -> cal.v1.RevokeCalendarFeedResponse
-	118, // 202: cal.v1.CalendarService.CreateCalendarSubscription:output_type -> cal.v1.CreateCalendarSubscriptionResponse
-	120, // 203: cal.v1.CalendarService.UpdateCalendarSubscription:output_type -> cal.v1.UpdateCalendarSubscriptionResponse
-	122, // 204: cal.v1.CalendarService.RefreshCalendarSubscription:output_type -> cal.v1.RefreshCalendarSubscriptionResponse
-	71,  // 205: cal.v1.CalendarService.CreateCategory:output_type -> cal.v1.CreateCategoryResponse
-	72,  // 206: cal.v1.CalendarService.GetCategory:output_type -> cal.v1.GetCategoryResponse
-	73,  // 207: cal.v1.CalendarService.UpdateCategory:output_type -> cal.v1.UpdateCategoryResponse
-	70,  // 208: cal.v1.CalendarService.DeleteCategory:output_type -> cal.v1.DeleteCategoryResponse
-	75,  // 209: cal.v1.CalendarService.ListCategories:output_type -> cal.v1.ListCategoriesResponse
-	77,  // 210: cal.v1.CalendarService.UpdateAttendeeStatus:output_type -> cal.v1.UpdateAttendeeStatusResponse
-	36,  // 211: cal.v1.CalendarService.AddAttendees:output_type -> cal.v1.AddAttendeesResponse
-	38,  // 212: cal.v1.CalendarService.UpdateAttendeeRole:output_type -> cal.v1.UpdateAttendeeRoleResponse
-	39,  // 213: cal.v1.CalendarService.RemoveAttendees:output_type -> cal.v1.RemoveAttendeesResponse
-	97,  // 214: cal.v1.CalendarService.GetFreeBusy:output_type -> cal.v1.GetFreeBusyResponse
-	100, // 215: cal.v1.CalendarService.SuggestMeetingTimes:output_type -> cal.v1.SuggestMeetingTimesResponse
-	82,  // 216: cal.v1.CalendarService.ListEventActivities:output_type -> cal.v1.ListEventActivitiesResponse
-	89,  // 217: cal.v1.CalendarService.CreateEventTemplate:output_type -> cal.v1.CreateEventTemplateResponse
-	90,  // 218: cal.v1.CalendarService.GetEventTemplate:output_type -> cal.v1.GetEventTemplateResponse
-	91,  // 219: cal.v1.CalendarService.UpdateEventTemplate:output_type -> cal.v1.UpdateEventTemplateResponse
-	88,  // 220: cal.v1.CalendarService.DeleteEventTemplate:output_type -> cal.v1.DeleteEventTemplateResponse
-	93,  // 221: cal.v1.CalendarService.ListEventTemplates:output_type -> cal.v1.ListEventTemplatesResponse
-	181, // [181:222] is the sub-list for method output_type
-	140, // [140:181] is the sub-list for method input_type
-	140, // [140:140] is the sub-list for extension type_name
-	140, // [140:140] is the sub-list for extension extendee
-	0,   // [0:140] is the sub-list for field type_name
+	24,  // 29: cal.v1.PreviewRecurrenceRequest.recurrence:type_name -> cal.v1.RecurrenceConfig
+	125, // 30: cal.v1.UpdateEventRequest.start_time:type_name -> google.protobuf.Timestamp
+	125, // 31: cal.v1.UpdateEventRequest.end_time:type_name -> google.protobuf.Timestamp
+	24,  // 32: cal.v1.UpdateEventRequest.recurrence:type_name -> cal.v1.RecurrenceConfig
+	6,   // 33: cal.v1.UpdateEventRequest.recurrence_edit_scope:type_name -> cal.v1.RecurrenceEditScope
+	31,  // 34: cal.v1.UpdateEventRequest.tag_ids:type_name -> cal.v1.EventTagIds
+	7,   // 35: cal.v1.UpdateEventRequest.status:type_name -> cal.v1.EventStatus
+	8,   // 36: cal.v1.UpdateEventRequest.visibility:type_name -> cal.v1.EventVisibility
+	9,   // 37: cal.v1.UpdateEventRequest.transparency:type_name -> cal.v1.EventTransparency
+	6,   // 38: cal.v1.DeleteEventRequest.recurrence_edit_scope:type_name -> cal.v1.RecurrenceEditScope
+	22,  // 39: cal.v1.CreateEventResponse.event:type_name -> cal.v1.CalendarEvent
+	22,  // 40: cal.v1.GetEventResponse.event:type_name -> cal.v1.CalendarEvent
+	125, // 41: cal.v1.PreviewRecurrenceResponse.first_start_time:type_name -> google.protobuf.Timestamp
+	125, // 42: cal.v1.PreviewRecurrenceResponse.removed_start_times:type_name -> google.protobuf.Timestamp
+	22,  // 43: cal.v1.UpdateEventResponse.event:type_name -> cal.v1.CalendarEvent
+	22,  // 44: cal.v1.AddAttendeesResponse.event:type_name -> cal.v1.CalendarEvent
+	4,   // 45: cal.v1.UpdateAttendeeRoleRequest.role:type_name -> cal.v1.AttendeeRole
+	22,  // 46: cal.v1.UpdateAttendeeRoleResponse.event:type_name -> cal.v1.CalendarEvent
+	22,  // 47: cal.v1.RemoveAttendeesResponse.event:type_name -> cal.v1.CalendarEvent
+	125, // 48: cal.v1.ListEventsRequest.start_date:type_name -> google.protobuf.Timestamp
+	125, // 49: cal.v1.ListEventsRequest.end_date:type_name -> google.protobuf.Timestamp
+	22,  // 50: cal.v1.ListEventsResponse.events:type_name -> cal.v1.CalendarEvent
+	125, // 51: cal.v1.GetEventsInRangeRequest.start_date:type_name -> google.protobuf.Timestamp
+	125, // 52: cal.v1.GetEventsInRangeRequest.end_date:type_name -> google.protobuf.Timestamp
+	22,  // 53: cal.v1.GetEventsInRangeResponse.events:type_name -> cal.v1.CalendarEvent
+	10,  // 54: cal.v1.Calendar.calendar_type:type_name -> cal.v1.CalendarType
+	128, // 55: cal.v1.Calendar.access_mode:type_name -> common.v1.AccessMode
+	127, // 56: cal.v1.Calendar.baseline_role:type_name -> common.v1.ContentRole
+	127, // 57: cal.v1.Calendar.user_role:type_name -> common.v1.ContentRole
+	11,  // 58: cal.v1.Calendar.section:type_name -> cal.v1.CalendarListSection
+	125, // 59: cal.v1.Calendar.created_at:type_name -> google.protobuf.Timestamp
+	125, // 60: cal.v1.Calendar.updated_at:type_name -> google.protobuf.Timestamp
+	49,  // 61: cal.v1.Calendar.subscription:type_name -> cal.v1.CalendarSubscription
+	47,  // 62: cal.v1.Calendar.connection:type_name -> cal.v1.ConnectedCalendarSummary
+	12,  // 63: cal.v1.ConnectedCalendarSummary.provider:type_name -> cal.v1.CalendarProvider
+	13,  // 64: cal.v1.ConnectedCalendarSummary.direction:type_name -> cal.v1.CalendarSyncDirection
+	14,  // 65: cal.v1.ConnectedCalendarSummary.state:type_name -> cal.v1.ConnectedCalendarState
+	15,  // 66: cal.v1.ConnectedCalendarSummary.last_error:type_name -> cal.v1.CalendarSyncError
+	125, // 67: cal.v1.ConnectedCalendarSummary.last_success_at:type_name -> google.protobuf.Timestamp
+	16,  // 68: cal.v1.EventParticipant.response:type_name -> cal.v1.ParticipantResponse
+	17,  // 69: cal.v1.CalendarSubscription.state:type_name -> cal.v1.CalendarSubscriptionState
+	125, // 70: cal.v1.CalendarSubscription.last_success_at:type_name -> google.protobuf.Timestamp
+	125, // 71: cal.v1.CalendarSubscription.last_attempt_at:type_name -> google.protobuf.Timestamp
+	125, // 72: cal.v1.CalendarSubscription.next_refresh_at:type_name -> google.protobuf.Timestamp
+	18,  // 73: cal.v1.CalendarSubscription.last_error:type_name -> cal.v1.CalendarSubscriptionError
+	46,  // 74: cal.v1.ListCalendarsResponse.calendars:type_name -> cal.v1.Calendar
+	46,  // 75: cal.v1.GetCalendarResponse.calendar:type_name -> cal.v1.Calendar
+	10,  // 76: cal.v1.CreateCalendarRequest.calendar_type:type_name -> cal.v1.CalendarType
+	128, // 77: cal.v1.CreateCalendarRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 78: cal.v1.CreateCalendarRequest.baseline_role:type_name -> common.v1.ContentRole
+	46,  // 79: cal.v1.CreateCalendarResponse.calendar:type_name -> cal.v1.Calendar
+	46,  // 80: cal.v1.UpdateCalendarResponse.calendar:type_name -> cal.v1.Calendar
+	19,  // 81: cal.v1.DeleteCalendarRequest.disposition:type_name -> cal.v1.CalendarEventDisposition
+	46,  // 82: cal.v1.SetCalendarVisibilityResponse.calendar:type_name -> cal.v1.Calendar
+	20,  // 83: cal.v1.CalendarPolicy.team_calendar_creators:type_name -> cal.v1.CalendarPolicyAudience
+	20,  // 84: cal.v1.CalendarPolicy.org_wide_calendar_sharers:type_name -> cal.v1.CalendarPolicyAudience
+	21,  // 85: cal.v1.CalendarPolicy.provider_sync_audience:type_name -> cal.v1.ProviderSyncAudience
+	62,  // 86: cal.v1.GetCalendarPolicyResponse.policy:type_name -> cal.v1.CalendarPolicy
+	20,  // 87: cal.v1.UpdateCalendarPolicyRequest.team_calendar_creators:type_name -> cal.v1.CalendarPolicyAudience
+	20,  // 88: cal.v1.UpdateCalendarPolicyRequest.org_wide_calendar_sharers:type_name -> cal.v1.CalendarPolicyAudience
+	21,  // 89: cal.v1.UpdateCalendarPolicyRequest.provider_sync_audience:type_name -> cal.v1.ProviderSyncAudience
+	62,  // 90: cal.v1.UpdateCalendarPolicyResponse.policy:type_name -> cal.v1.CalendarPolicy
+	125, // 91: cal.v1.Category.created_at:type_name -> google.protobuf.Timestamp
+	125, // 92: cal.v1.Category.updated_at:type_name -> google.protobuf.Timestamp
+	67,  // 93: cal.v1.CreateCategoryResponse.category:type_name -> cal.v1.Category
+	67,  // 94: cal.v1.GetCategoryResponse.category:type_name -> cal.v1.Category
+	67,  // 95: cal.v1.UpdateCategoryResponse.category:type_name -> cal.v1.Category
+	67,  // 96: cal.v1.ListCategoriesResponse.categories:type_name -> cal.v1.Category
+	2,   // 97: cal.v1.UpdateAttendeeStatusRequest.status:type_name -> cal.v1.AttendeeStatus
+	4,   // 98: cal.v1.AddAttendeesRequest.role:type_name -> cal.v1.AttendeeRole
+	3,   // 99: cal.v1.EventActivity.action:type_name -> cal.v1.EventActivityAction
+	125, // 100: cal.v1.EventActivity.timestamp:type_name -> google.protobuf.Timestamp
+	129, // 101: cal.v1.ListEventActivitiesRequest.pagination:type_name -> common.v1.PaginationRequest
+	82,  // 102: cal.v1.ListEventActivitiesResponse.activities:type_name -> cal.v1.EventActivity
+	130, // 103: cal.v1.ListEventActivitiesResponse.pagination:type_name -> common.v1.PaginationResponse
+	128, // 104: cal.v1.EventTemplate.access_mode:type_name -> common.v1.AccessMode
+	125, // 105: cal.v1.EventTemplate.created_at:type_name -> google.protobuf.Timestamp
+	125, // 106: cal.v1.EventTemplate.updated_at:type_name -> google.protobuf.Timestamp
+	127, // 107: cal.v1.EventTemplate.baseline_role:type_name -> common.v1.ContentRole
+	128, // 108: cal.v1.CreateEventTemplateRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 109: cal.v1.CreateEventTemplateRequest.baseline_role:type_name -> common.v1.ContentRole
+	128, // 110: cal.v1.UpdateEventTemplateRequest.access_mode:type_name -> common.v1.AccessMode
+	127, // 111: cal.v1.UpdateEventTemplateRequest.baseline_role:type_name -> common.v1.ContentRole
+	85,  // 112: cal.v1.CreateEventTemplateResponse.template:type_name -> cal.v1.EventTemplate
+	85,  // 113: cal.v1.GetEventTemplateResponse.template:type_name -> cal.v1.EventTemplate
+	85,  // 114: cal.v1.UpdateEventTemplateResponse.template:type_name -> cal.v1.EventTemplate
+	85,  // 115: cal.v1.ListEventTemplatesResponse.templates:type_name -> cal.v1.EventTemplate
+	125, // 116: cal.v1.BusyInterval.start_time:type_name -> google.protobuf.Timestamp
+	125, // 117: cal.v1.BusyInterval.end_time:type_name -> google.protobuf.Timestamp
+	96,  // 118: cal.v1.UserFreeBusy.intervals:type_name -> cal.v1.BusyInterval
+	125, // 119: cal.v1.GetFreeBusyRequest.window_start:type_name -> google.protobuf.Timestamp
+	125, // 120: cal.v1.GetFreeBusyRequest.window_end:type_name -> google.protobuf.Timestamp
+	97,  // 121: cal.v1.GetFreeBusyResponse.users:type_name -> cal.v1.UserFreeBusy
+	96,  // 122: cal.v1.GetFreeBusyResponse.room_busy:type_name -> cal.v1.BusyInterval
+	125, // 123: cal.v1.SuggestMeetingTimesRequest.window_start:type_name -> google.protobuf.Timestamp
+	125, // 124: cal.v1.SuggestMeetingTimesRequest.window_end:type_name -> google.protobuf.Timestamp
+	125, // 125: cal.v1.MeetingTimeSuggestion.start_time:type_name -> google.protobuf.Timestamp
+	125, // 126: cal.v1.MeetingTimeSuggestion.end_time:type_name -> google.protobuf.Timestamp
+	101, // 127: cal.v1.SuggestMeetingTimesResponse.suggestions:type_name -> cal.v1.MeetingTimeSuggestion
+	125, // 128: cal.v1.ExportCalendarRequest.start_time:type_name -> google.protobuf.Timestamp
+	125, // 129: cal.v1.ExportCalendarRequest.end_time:type_name -> google.protobuf.Timestamp
+	125, // 130: cal.v1.ImportedEventPreview.start_time:type_name -> google.protobuf.Timestamp
+	125, // 131: cal.v1.ImportedEventPreview.end_time:type_name -> google.protobuf.Timestamp
+	107, // 132: cal.v1.PreviewCalendarImportResponse.creatable:type_name -> cal.v1.ImportedEventPreview
+	108, // 133: cal.v1.PreviewCalendarImportResponse.skipped:type_name -> cal.v1.SkippedImportEntry
+	108, // 134: cal.v1.ApplyCalendarImportResponse.skipped:type_name -> cal.v1.SkippedImportEntry
+	125, // 135: cal.v1.GetCalendarFeedUrlResponse.created_at:type_name -> google.protobuf.Timestamp
+	125, // 136: cal.v1.GetCalendarFeedUrlResponse.last_used_at:type_name -> google.protobuf.Timestamp
+	125, // 137: cal.v1.RegenerateCalendarFeedResponse.created_at:type_name -> google.protobuf.Timestamp
+	46,  // 138: cal.v1.CreateCalendarSubscriptionResponse.calendar:type_name -> cal.v1.Calendar
+	18,  // 139: cal.v1.CreateCalendarSubscriptionResponse.check_error:type_name -> cal.v1.CalendarSubscriptionError
+	46,  // 140: cal.v1.UpdateCalendarSubscriptionResponse.calendar:type_name -> cal.v1.Calendar
+	18,  // 141: cal.v1.UpdateCalendarSubscriptionResponse.check_error:type_name -> cal.v1.CalendarSubscriptionError
+	46,  // 142: cal.v1.RefreshCalendarSubscriptionResponse.calendar:type_name -> cal.v1.Calendar
+	50,  // 143: cal.v1.CalendarService.ListCalendars:input_type -> cal.v1.ListCalendarsRequest
+	52,  // 144: cal.v1.CalendarService.GetCalendar:input_type -> cal.v1.GetCalendarRequest
+	54,  // 145: cal.v1.CalendarService.CreateCalendar:input_type -> cal.v1.CreateCalendarRequest
+	56,  // 146: cal.v1.CalendarService.UpdateCalendar:input_type -> cal.v1.UpdateCalendarRequest
+	58,  // 147: cal.v1.CalendarService.DeleteCalendar:input_type -> cal.v1.DeleteCalendarRequest
+	60,  // 148: cal.v1.CalendarService.SetCalendarVisibility:input_type -> cal.v1.SetCalendarVisibilityRequest
+	63,  // 149: cal.v1.CalendarService.GetCalendarPolicy:input_type -> cal.v1.GetCalendarPolicyRequest
+	65,  // 150: cal.v1.CalendarService.UpdateCalendarPolicy:input_type -> cal.v1.UpdateCalendarPolicyRequest
+	26,  // 151: cal.v1.CalendarService.CreateEvent:input_type -> cal.v1.CreateEventRequest
+	28,  // 152: cal.v1.CalendarService.GetEvent:input_type -> cal.v1.GetEventRequest
+	30,  // 153: cal.v1.CalendarService.UpdateEvent:input_type -> cal.v1.UpdateEventRequest
+	29,  // 154: cal.v1.CalendarService.PreviewRecurrence:input_type -> cal.v1.PreviewRecurrenceRequest
+	32,  // 155: cal.v1.CalendarService.DeleteEvent:input_type -> cal.v1.DeleteEventRequest
+	42,  // 156: cal.v1.CalendarService.ListEvents:input_type -> cal.v1.ListEventsRequest
+	44,  // 157: cal.v1.CalendarService.GetEventsInRange:input_type -> cal.v1.GetEventsInRangeRequest
+	103, // 158: cal.v1.CalendarService.ExportEvent:input_type -> cal.v1.ExportEventRequest
+	105, // 159: cal.v1.CalendarService.ExportCalendar:input_type -> cal.v1.ExportCalendarRequest
+	109, // 160: cal.v1.CalendarService.PreviewCalendarImport:input_type -> cal.v1.PreviewCalendarImportRequest
+	111, // 161: cal.v1.CalendarService.ApplyCalendarImport:input_type -> cal.v1.ApplyCalendarImportRequest
+	113, // 162: cal.v1.CalendarService.GetCalendarFeedUrl:input_type -> cal.v1.GetCalendarFeedUrlRequest
+	115, // 163: cal.v1.CalendarService.RegenerateCalendarFeed:input_type -> cal.v1.RegenerateCalendarFeedRequest
+	117, // 164: cal.v1.CalendarService.RevokeCalendarFeed:input_type -> cal.v1.RevokeCalendarFeedRequest
+	119, // 165: cal.v1.CalendarService.CreateCalendarSubscription:input_type -> cal.v1.CreateCalendarSubscriptionRequest
+	121, // 166: cal.v1.CalendarService.UpdateCalendarSubscription:input_type -> cal.v1.UpdateCalendarSubscriptionRequest
+	123, // 167: cal.v1.CalendarService.RefreshCalendarSubscription:input_type -> cal.v1.RefreshCalendarSubscriptionRequest
+	68,  // 168: cal.v1.CalendarService.CreateCategory:input_type -> cal.v1.CreateCategoryRequest
+	69,  // 169: cal.v1.CalendarService.GetCategory:input_type -> cal.v1.GetCategoryRequest
+	70,  // 170: cal.v1.CalendarService.UpdateCategory:input_type -> cal.v1.UpdateCategoryRequest
+	71,  // 171: cal.v1.CalendarService.DeleteCategory:input_type -> cal.v1.DeleteCategoryRequest
+	76,  // 172: cal.v1.CalendarService.ListCategories:input_type -> cal.v1.ListCategoriesRequest
+	78,  // 173: cal.v1.CalendarService.UpdateAttendeeStatus:input_type -> cal.v1.UpdateAttendeeStatusRequest
+	80,  // 174: cal.v1.CalendarService.AddAttendees:input_type -> cal.v1.AddAttendeesRequest
+	39,  // 175: cal.v1.CalendarService.UpdateAttendeeRole:input_type -> cal.v1.UpdateAttendeeRoleRequest
+	81,  // 176: cal.v1.CalendarService.RemoveAttendees:input_type -> cal.v1.RemoveAttendeesRequest
+	98,  // 177: cal.v1.CalendarService.GetFreeBusy:input_type -> cal.v1.GetFreeBusyRequest
+	100, // 178: cal.v1.CalendarService.SuggestMeetingTimes:input_type -> cal.v1.SuggestMeetingTimesRequest
+	83,  // 179: cal.v1.CalendarService.ListEventActivities:input_type -> cal.v1.ListEventActivitiesRequest
+	86,  // 180: cal.v1.CalendarService.CreateEventTemplate:input_type -> cal.v1.CreateEventTemplateRequest
+	87,  // 181: cal.v1.CalendarService.GetEventTemplate:input_type -> cal.v1.GetEventTemplateRequest
+	88,  // 182: cal.v1.CalendarService.UpdateEventTemplate:input_type -> cal.v1.UpdateEventTemplateRequest
+	89,  // 183: cal.v1.CalendarService.DeleteEventTemplate:input_type -> cal.v1.DeleteEventTemplateRequest
+	94,  // 184: cal.v1.CalendarService.ListEventTemplates:input_type -> cal.v1.ListEventTemplatesRequest
+	51,  // 185: cal.v1.CalendarService.ListCalendars:output_type -> cal.v1.ListCalendarsResponse
+	53,  // 186: cal.v1.CalendarService.GetCalendar:output_type -> cal.v1.GetCalendarResponse
+	55,  // 187: cal.v1.CalendarService.CreateCalendar:output_type -> cal.v1.CreateCalendarResponse
+	57,  // 188: cal.v1.CalendarService.UpdateCalendar:output_type -> cal.v1.UpdateCalendarResponse
+	59,  // 189: cal.v1.CalendarService.DeleteCalendar:output_type -> cal.v1.DeleteCalendarResponse
+	61,  // 190: cal.v1.CalendarService.SetCalendarVisibility:output_type -> cal.v1.SetCalendarVisibilityResponse
+	64,  // 191: cal.v1.CalendarService.GetCalendarPolicy:output_type -> cal.v1.GetCalendarPolicyResponse
+	66,  // 192: cal.v1.CalendarService.UpdateCalendarPolicy:output_type -> cal.v1.UpdateCalendarPolicyResponse
+	34,  // 193: cal.v1.CalendarService.CreateEvent:output_type -> cal.v1.CreateEventResponse
+	35,  // 194: cal.v1.CalendarService.GetEvent:output_type -> cal.v1.GetEventResponse
+	37,  // 195: cal.v1.CalendarService.UpdateEvent:output_type -> cal.v1.UpdateEventResponse
+	36,  // 196: cal.v1.CalendarService.PreviewRecurrence:output_type -> cal.v1.PreviewRecurrenceResponse
+	33,  // 197: cal.v1.CalendarService.DeleteEvent:output_type -> cal.v1.DeleteEventResponse
+	43,  // 198: cal.v1.CalendarService.ListEvents:output_type -> cal.v1.ListEventsResponse
+	45,  // 199: cal.v1.CalendarService.GetEventsInRange:output_type -> cal.v1.GetEventsInRangeResponse
+	104, // 200: cal.v1.CalendarService.ExportEvent:output_type -> cal.v1.ExportEventResponse
+	106, // 201: cal.v1.CalendarService.ExportCalendar:output_type -> cal.v1.ExportCalendarResponse
+	110, // 202: cal.v1.CalendarService.PreviewCalendarImport:output_type -> cal.v1.PreviewCalendarImportResponse
+	112, // 203: cal.v1.CalendarService.ApplyCalendarImport:output_type -> cal.v1.ApplyCalendarImportResponse
+	114, // 204: cal.v1.CalendarService.GetCalendarFeedUrl:output_type -> cal.v1.GetCalendarFeedUrlResponse
+	116, // 205: cal.v1.CalendarService.RegenerateCalendarFeed:output_type -> cal.v1.RegenerateCalendarFeedResponse
+	118, // 206: cal.v1.CalendarService.RevokeCalendarFeed:output_type -> cal.v1.RevokeCalendarFeedResponse
+	120, // 207: cal.v1.CalendarService.CreateCalendarSubscription:output_type -> cal.v1.CreateCalendarSubscriptionResponse
+	122, // 208: cal.v1.CalendarService.UpdateCalendarSubscription:output_type -> cal.v1.UpdateCalendarSubscriptionResponse
+	124, // 209: cal.v1.CalendarService.RefreshCalendarSubscription:output_type -> cal.v1.RefreshCalendarSubscriptionResponse
+	73,  // 210: cal.v1.CalendarService.CreateCategory:output_type -> cal.v1.CreateCategoryResponse
+	74,  // 211: cal.v1.CalendarService.GetCategory:output_type -> cal.v1.GetCategoryResponse
+	75,  // 212: cal.v1.CalendarService.UpdateCategory:output_type -> cal.v1.UpdateCategoryResponse
+	72,  // 213: cal.v1.CalendarService.DeleteCategory:output_type -> cal.v1.DeleteCategoryResponse
+	77,  // 214: cal.v1.CalendarService.ListCategories:output_type -> cal.v1.ListCategoriesResponse
+	79,  // 215: cal.v1.CalendarService.UpdateAttendeeStatus:output_type -> cal.v1.UpdateAttendeeStatusResponse
+	38,  // 216: cal.v1.CalendarService.AddAttendees:output_type -> cal.v1.AddAttendeesResponse
+	40,  // 217: cal.v1.CalendarService.UpdateAttendeeRole:output_type -> cal.v1.UpdateAttendeeRoleResponse
+	41,  // 218: cal.v1.CalendarService.RemoveAttendees:output_type -> cal.v1.RemoveAttendeesResponse
+	99,  // 219: cal.v1.CalendarService.GetFreeBusy:output_type -> cal.v1.GetFreeBusyResponse
+	102, // 220: cal.v1.CalendarService.SuggestMeetingTimes:output_type -> cal.v1.SuggestMeetingTimesResponse
+	84,  // 221: cal.v1.CalendarService.ListEventActivities:output_type -> cal.v1.ListEventActivitiesResponse
+	91,  // 222: cal.v1.CalendarService.CreateEventTemplate:output_type -> cal.v1.CreateEventTemplateResponse
+	92,  // 223: cal.v1.CalendarService.GetEventTemplate:output_type -> cal.v1.GetEventTemplateResponse
+	93,  // 224: cal.v1.CalendarService.UpdateEventTemplate:output_type -> cal.v1.UpdateEventTemplateResponse
+	90,  // 225: cal.v1.CalendarService.DeleteEventTemplate:output_type -> cal.v1.DeleteEventTemplateResponse
+	95,  // 226: cal.v1.CalendarService.ListEventTemplates:output_type -> cal.v1.ListEventTemplatesResponse
+	185, // [185:227] is the sub-list for method output_type
+	143, // [143:185] is the sub-list for method input_type
+	143, // [143:143] is the sub-list for extension type_name
+	143, // [143:143] is the sub-list for extension extendee
+	0,   // [0:143] is the sub-list for field type_name
 }
 
 func init() { file_cal_v1_calendar_proto_init() }
@@ -10404,38 +10540,38 @@ func file_cal_v1_calendar_proto_init() {
 	file_cal_v1_calendar_proto_msgTypes[2].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[3].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[4].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[7].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[9].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[18].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[8].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[10].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[20].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[22].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[23].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[24].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[25].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[30].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[26].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[27].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[32].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[34].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[41].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[36].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[43].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[44].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[45].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[46].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[58].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[59].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[48].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[60].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[61].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[62].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[63].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[64].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[74].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[66].OneofWrappers = []any{}
 	file_cal_v1_calendar_proto_msgTypes[76].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[81].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[90].OneofWrappers = []any{}
-	file_cal_v1_calendar_proto_msgTypes[97].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[78].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[83].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[92].OneofWrappers = []any{}
+	file_cal_v1_calendar_proto_msgTypes[99].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cal_v1_calendar_proto_rawDesc), len(file_cal_v1_calendar_proto_rawDesc)),
 			NumEnums:      22,
-			NumMessages:   101,
+			NumMessages:   103,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

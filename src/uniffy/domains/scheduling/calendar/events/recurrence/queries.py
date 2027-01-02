@@ -1,6 +1,5 @@
 """Calendar operations."""
 
-import copy
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
@@ -9,14 +8,19 @@ from sqlalchemy import ColumnElement, and_, select
 
 from uniffy.core.errors import ValidationError
 from uniffy.core.models.calendar.event import CalendarEvent
-from uniffy.core.models.calendar.exception import RecurrenceException
 from uniffy.core.types import (
     RecurrencePattern,
+)
+from uniffy.domains.scheduling.calendar.occurrences import (
+    load_exception_days_in_range,
+    load_seen_series,
+    project_day,
 )
 from uniffy.domains.scheduling.calendar.recurrence import (
     OCCURRENCE_ID_SEPARATOR,
     expand_recurrence,
 )
+from uniffy.domains.scheduling.calendar.series import Series, is_recurring_master
 
 logger = logger.bind(component="scheduling.calendar.events.recurrence.queries")
 
@@ -94,7 +98,12 @@ class RecurrenceQueryOperations:
                 db_events.append(event)
                 seen_ids.add(event.id)
 
-        return await self._expand_recurring_events(db_events, start_date, end_date)
+        return await self._expand_recurring_events(
+            db_events,
+            start_date,
+            end_date,
+            edited_day_filter=self.events.not_blocked_filter(user_id, organization_id),
+        )
 
     @staticmethod
     def _parse_master_event_id(event_id: UUID | str) -> UUID:
@@ -113,63 +122,44 @@ class RecurrenceQueryOperations:
         events: list[CalendarEvent],
         range_start: datetime,
         range_end: datetime,
+        *,
+        edited_day_filter: ColumnElement[bool],
     ) -> list[CalendarEvent]:
         """Expand recurring masters into virtual occurrences."""
-        recurring_ids = [
-            e.id
-            for e in events
-            if e.recurrence_pattern != RecurrencePattern.NONE and e.recurrence_id is None
-        ]
-
-        exceptions_by_event: dict[UUID, dict[date, RecurrenceException]] = {}
-        if recurring_ids:
-            # Only exceptions the expansion can actually skip are worth loading,
-            # and it widens its date window by a day each side of the range.
-            exc_result = await self.session.execute(
-                select(RecurrenceException).where(
-                    and_(
-                        RecurrenceException.event_id.in_(recurring_ids),
-                        RecurrenceException.original_date >= range_start.date() - timedelta(days=1),
-                        RecurrenceException.original_date <= range_end.date() + timedelta(days=1),
-                    )
-                )
+        masters = [event for event in events if is_recurring_master(event)]
+        override_events: list[CalendarEvent] = []
+        exceptions: dict[UUID, set[date]] = {}
+        seen: dict[UUID, Series] = {}
+        if masters:
+            exceptions = await load_exception_days_in_range(
+                self.session, masters, range_start, range_end
             )
-            for exc in exc_result.scalars().all():
-                exceptions_by_event.setdefault(exc.event_id, {})[exc.original_date] = exc
-
+            seen = await load_seen_series(
+                self.session,
+                [
+                    event
+                    for event in masters
+                    if Series.of(event).first_day in exceptions.get(event.id, ())
+                ],
+            )
             override_result = await self.session.execute(
                 select(CalendarEvent).where(
                     and_(
-                        CalendarEvent.recurrence_id.in_(recurring_ids),
+                        CalendarEvent.recurrence_id.in_([event.id for event in masters]),
                         CalendarEvent.is_deleted == False,  # noqa: E712
                         CalendarEvent.start_time < range_end,
                         CalendarEvent.end_time > range_start,
+                        edited_day_filter,
                     )
                 )
             )
             override_events = list(override_result.scalars().all())
-        else:
-            override_events = []
 
         result: list[CalendarEvent] = []
-
         for event in events:
-            is_recurring_master = (
-                event.recurrence_pattern != RecurrencePattern.NONE and event.recurrence_id is None
-            )
-
-            if not is_recurring_master:
+            if not is_recurring_master(event):
                 result.append(event)
                 continue
-
-            master_start = event.start_time
-            master_end = event.end_time
-            if master_start < range_end and master_end > range_start:
-                result.append(event)
-
-            event_exceptions = exceptions_by_event.get(event.id, {})
-            exception_dates = set(event_exceptions.keys())
-
             occurrences = expand_recurrence(
                 start_time=event.start_time,
                 end_time=event.end_time,
@@ -177,20 +167,13 @@ class RecurrenceQueryOperations:
                 recurrence_config=event.recurrence_config,
                 range_start=range_start,
                 range_end=range_end,
-                exception_dates=exception_dates,
+                exception_dates=exceptions.get(event.id),
                 timezone=event.timezone or "UTC",
             )
-
-            for occ in occurrences:
-                virtual = copy.copy(event)
-                virtual.start_time = occ.start_time
-                virtual.end_time = occ.end_time
-                synthetic_id = (
-                    f"{event.id}{OCCURRENCE_ID_SEPARATOR}{occ.occurrence_date.isoformat()}"
-                )
-                virtual.id = synthetic_id  # type: ignore[assignment]
-                virtual._occurrence_date = occ.occurrence_date.isoformat()  # type: ignore[attr-defined]
-                result.append(virtual)
+            series = seen.get(event.id) or Series.of(event)
+            result.extend(
+                project_day(event, occurrence.occurrence_date, series) for occurrence in occurrences
+            )
 
         # An override is an ordinary row that overlaps the range, so the caller's
         # own query has usually returned it already; re-adding it blindly gives

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -20,6 +20,7 @@ from uniffy.core.models.calendar.connection import (
 )
 from uniffy.core.models.calendar.provider_push import (
     MAX_PUSH_ATTEMPTS,
+    OCCURRENCE_OPERATIONS,
     CalendarProviderPush,
     PushOperation,
     PushState,
@@ -86,14 +87,24 @@ async def claim_push(session: AsyncSession, push_id: UUID, generation: int) -> P
     # One write per event and calendar at a time: a second one would read a stale etag and
     # mistake the first for a provider edit, and a delete must wait for the create it undoes.
     other = aliased(CalendarProviderPush)
+    # One day of a series waits for the series, whose new times or first write it depends on.
     busy = (
         select(other.id)
         .where(
             other.event_id == CalendarProviderPush.event_id,
             other.connected_calendar_id == CalendarProviderPush.connected_calendar_id,
             other.id != CalendarProviderPush.id,
-            other.state == PushState.IN_FLIGHT,
-            other.updated_at > datetime.now(UTC) - IN_FLIGHT_LEASE,
+            or_(
+                and_(
+                    other.state == PushState.IN_FLIGHT,
+                    other.updated_at > datetime.now(UTC) - IN_FLIGHT_LEASE,
+                ),
+                and_(
+                    CalendarProviderPush.operation.in_(OCCURRENCE_OPERATIONS),
+                    other.operation == PushOperation.UPSERT,
+                    other.state == PushState.PENDING,
+                ),
+            ),
         )
         .exists()
     )

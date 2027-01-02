@@ -81,6 +81,7 @@ from uniffy.tests.integration.access.realtime_documents import (
 )
 from uniffy.tests.integration.access.realtime_live import BUDGET
 from uniffy.tests.integration.access.recording_search import recording_indexer
+from uniffy.tests.integration.access.series_desk import Desk
 from uniffy.vendor.arq.constants import job_key_prefix
 
 # No worker consumes queues in this logical database.
@@ -505,6 +506,11 @@ async def shared(
         yield document
     finally:
         await discard(document.doc.key)
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def desk(session: AsyncSession, access: NS, buffer: UpdateBuffer) -> Desk:
+    return Desk(session, access, buffer)
 
 
 class _NoDeploymentRows:

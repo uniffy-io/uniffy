@@ -37,6 +37,8 @@ from uniffy.domains.permissions.access import (
     ResourceKey,
     ResourceRowState,
 )
+from uniffy.domains.scheduling.calendar.occurrences import load_seen_series
+from uniffy.domains.scheduling.calendar.series import is_recurring_master
 from uniffy.domains.search.authorization import AuthorizedSearch, AuthorizedSearchQuery
 from uniffy.domains.search.graph import GRAPH_MAX_ROWS_PER_TYPE, build_content_graph
 from uniffy.domains.search.occurrences import resolve_occurrence_references
@@ -682,6 +684,10 @@ class SearchOperations:
                 CalendarEvent.status,
                 CalendarEvent.visibility,
                 CalendarEvent.organizer_id,
+                CalendarEvent.timezone,
+                CalendarEvent.recurrence_id,
+                CalendarEvent.recurrence_pattern,
+                CalendarEvent.recurrence_config,
             ).where(
                 and_(
                     CalendarEvent.id.in_(event_ids),
@@ -699,13 +705,18 @@ class SearchOperations:
             attending_ids = set(attendee_result.scalars().all())
             result = await self.session.execute(stmt)
             id_to_urn = {v: k for k, v in urn_to_id.items()}
-            for row in result.all():
+            rows = result.all()
+            seen = await load_seen_series(
+                self.session, [row for row in rows if is_recurring_master(row)]
+            )
+            for row in rows:
                 urn = id_to_urn.get(row.id)
                 if not urn or urn not in results:
                     continue
                 sr = results[urn]
-                sr.event_start_time = row.start_time.isoformat() if row.start_time else None
-                sr.event_end_time = row.end_time.isoformat() if row.end_time else None
+                times = seen.get(row.id) or row
+                sr.event_start_time = times.start_time.isoformat() if times.start_time else None
+                sr.event_end_time = times.end_time.isoformat() if times.end_time else None
                 sr.event_is_all_day = row.is_all_day or False
                 sr.event_status = row.status.value
                 hidden = (

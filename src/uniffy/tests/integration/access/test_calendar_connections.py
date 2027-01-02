@@ -8,6 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import select, update
+from uniffy_proto.cal.v1.calendar_pb import GetEventRequest
+from uniffy_proto.cal.v1.calendar_pb import ParticipantResponse as ProtoParticipantResponse
 
 from uniffy.core.audit.actions import Action
 from uniffy.core.crypto.org_cipher import OrgCipher
@@ -36,6 +38,7 @@ from uniffy.core.models.calendar.connection import (
     SyncDirection,
 )
 from uniffy.core.models.calendar.event import CalendarEvent
+from uniffy.core.models.calendar.exception import RecurrenceException
 from uniffy.core.models.calendar.link import CalendarEventLink
 from uniffy.core.models.calendar.participant import CalendarEventParticipant
 from uniffy.core.models.calendar.provider_push import (
@@ -95,16 +98,19 @@ from uniffy.domains.scheduling.calendar.jobs.contracts import (
 )
 from uniffy.domains.scheduling.calendar.mail.compose import build_message_document, load_bundle
 from uniffy.domains.scheduling.calendar.mail.outbox import CalendarMailKind, EventMailRequest
+from uniffy.domains.scheduling.calendar.occurrences import OccurrenceReference
 from uniffy.domains.scheduling.calendar.policy import (
     CalendarPolicyAudience,
     ProviderSyncAudience,
     get_calendar_policy_view,
     update_calendar_policy,
 )
+from uniffy.domains.scheduling.calendar.rpc.queries import EventQueryHandlers
 from uniffy.infrastructure.database import open_session
 from uniffy.infrastructure.valkey.queue import get_queue
 from uniffy.tests.fakes.calendar_providers import FakeProviders
 from uniffy.tests.integration.access.recording_search import RecordingSearchEngine, recording_indexer
+from uniffy.tests.integration.access.rpc_calls import call_rpc
 from uniffy.vendor.arq.worker import Worker
 from uniffy.workers.registry import EGRESS_JOBS
 
@@ -1355,6 +1361,281 @@ class TestTokensAndGraphDelta:
         assert set(await _linked_events(session, connected.id)) == {"AAMk-2"}
 
 
+class TestDaysOfASeries:
+    """Exceptions carry the time they replace, so they go out again once a series has moved."""
+
+    async def _google_series(self, session, access, providers) -> NS:
+        """A weekly series whose second day was renamed and whose third one was cancelled."""
+        owner = providers.google.email
+        second, third = START + timedelta(weeks=1), START + timedelta(weeks=2)
+        providers.google.put_event(
+            owner, _google_event("weekly", "Weekly", recurrence=["RRULE:FREQ=WEEKLY"])
+        )
+        self._google_day(providers, second, summary="Review")
+        self._google_day(providers, third)
+        providers.google.cancel_event(owner, self._instance_id(third))
+        connection, _ = await _connect(session, access, providers, CalendarProvider.GOOGLE)
+        connected = await _primary(session, connection)
+        # The first scan leaves cancelled items out, so the cancelled day arrives as a change.
+        await _sync(session, connection)
+        providers.google.cancel_event(owner, self._instance_id(third))
+        await _sync(session, connection)
+        events = await _linked_events(session, connected.id)
+        return NS(
+            connection=connection,
+            connected=connected,
+            owner=owner,
+            id=events["weekly"].id,
+            edited=events[self._instance_id(second)].id,
+            second=second,
+            third=third,
+        )
+
+    def _instance_id(self, slot: datetime) -> str:
+        return f"weekly_{slot:%Y%m%dT%H%M%SZ}"
+
+    def _google_day(self, providers, slot: datetime, **fields) -> None:
+        """One instance as Google names it, by the time it has in the series."""
+        owner = providers.google.email
+        instance = _google_event(
+            self._instance_id(slot),
+            fields.pop("summary", "Weekly"),
+            slot,
+            recurringEventId="weekly",
+            originalStartTime={"dateTime": _iso(slot), "timeZone": "Europe/Sofia"},
+            **fields,
+        )
+        stored = providers.google.put_event(owner, instance)
+        listed = providers.google.instances.setdefault((owner, "weekly"), [])
+        listed.append(providers.google._public(stored))
+
+    async def _exceptions(self, session, event_id) -> dict:
+        rows = await session.execute(
+            select(RecurrenceException.original_date, RecurrenceException.override_event_id).where(
+                RecurrenceException.event_id == event_id
+            )
+        )
+        return {day: override for day, override in rows.all()}
+
+    async def _push(self, session, series, *operations) -> list[str]:
+        waiting = {
+            push.operation: push
+            for push in await _pending_pushes(session, series.id)
+            if push.state == PushState.PENDING
+        }
+        return [
+            (
+                await run_push(
+                    session, waiting[operation].id, waiting[operation].generation, _indexer()
+                )
+            )["status"]
+            for operation in operations
+        ]
+
+    async def test_a_moved_series_sends_its_changed_days_under_their_new_times(
+        self, session, access, providers, buffer
+    ):
+        series = await self._google_series(session, access, providers)
+        google = providers.google
+        day = timedelta(days=1)
+
+        await CalendarEventOperations(session, _indexer(), buffer).update(
+            access.member_id,
+            access.org_id,
+            series.id,
+            call_lifecycle=MagicMock(),
+            start_time=START + day,
+            end_time=START + day + timedelta(hours=1),
+        )
+
+        second, third = (series.second + day).date(), (series.third + day).date()
+        assert await self._exceptions(session, series.id) == {second: series.edited, third: None}
+        edited = await _fresh(session, CalendarEvent, series.edited)
+        assert (edited.title, edited.start_time) == ("Review", series.second + day)
+        waiting = {
+            (push.operation, push.occurrence_date)
+            for push in await _pending_pushes(session, series.id)
+        }
+        assert waiting == {
+            (PushOperation.UPSERT, None),
+            (PushOperation.UPSERT_OCCURRENCE, second),
+            (PushOperation.DELETE_OCCURRENCE, third),
+        }
+
+        # One day waits for the series: its new time does not exist on Google before that.
+        assert await self._push(session, series, PushOperation.UPSERT_OCCURRENCE) == ["skipped"]
+        assert await self._push(session, series, PushOperation.UPSERT) == ["done"]
+        sent = google.events[series.owner]["weekly"]["recurrence"]
+        assert any(line.startswith("EXDATE") and f"{third:%Y%m%d}T" in line for line in sent)
+
+        google.instances.clear()
+        for slot in (series.second + day, series.third + day):
+            self._google_day(providers, slot)
+        assert await self._push(
+            session, series, PushOperation.UPSERT_OCCURRENCE, PushOperation.DELETE_OCCURRENCE
+        ) == ["done", "done"]
+        stored = google.events[series.owner]
+        assert stored[self._instance_id(series.second + day)]["summary"] == "Review"
+        assert stored[self._instance_id(series.third + day)]["status"] == "cancelled"
+
+        # Google forgets the old instances; a full read must not take the edited day with them.
+        for slot in (series.second, series.third):
+            google.events[series.owner].pop(self._instance_id(slot))
+        refreshed = await _primary(session, series.connection)
+        google.expired_tokens.add(refreshed.cursor)
+        await _sync(session, series.connection)
+        assert not (await _fresh(session, CalendarEvent, series.edited)).is_deleted
+        assert (await self._exceptions(session, series.id))[second] == series.edited
+
+    async def test_an_edited_day_deleted_afterwards_is_left_out_of_the_series(
+        self, session, access, providers, buffer
+    ):
+        series = await self._google_series(session, access, providers)
+        events = CalendarEventOperations(session, _indexer(), buffer)
+
+        await events.delete(access.member_id, access.org_id, series.edited)
+        await events.update(
+            access.member_id, access.org_id, series.id, call_lifecycle=MagicMock(), title="Sync"
+        )
+
+        assert await self._push(session, series, PushOperation.UPSERT) == ["done"]
+        sent = providers.google.events[series.owner]["weekly"]["recurrence"]
+        (left_out,) = [line for line in sent if line.startswith("EXDATE")]
+        assert f"{series.second:%Y%m%d}T" in left_out
+        assert f"{series.third:%Y%m%d}T" in left_out
+
+    async def test_days_after_a_split_go_out_with_the_new_series(
+        self, session, access, providers, buffer
+    ):
+        series = await self._google_series(session, access, providers)
+
+        split = _snapshot(
+            await CalendarEventOperations(session, _indexer(), buffer).edit_this_and_following(
+                access.member_id,
+                access.org_id,
+                series.id,
+                series.third.date() + timedelta(weeks=1),
+                call_lifecycle=MagicMock(),
+                title="Weekly, second half",
+            )
+        )
+        assert await self._exceptions(session, split.id) == {}
+        assert len(await self._exceptions(session, series.id)) == 2
+
+        late = START + timedelta(weeks=5)
+        await CalendarEventOperations(session, _indexer(), buffer).edit_single_occurrence(
+            access.member_id,
+            access.org_id,
+            split.id,
+            late.date(),
+            title="Retro",
+            call_lifecycle=MagicMock(),
+        )
+        again = _snapshot(
+            await CalendarEventOperations(session, _indexer(), buffer).edit_this_and_following(
+                access.member_id,
+                access.org_id,
+                split.id,
+                (START + timedelta(weeks=4)).date(),
+                call_lifecycle=MagicMock(),
+                title="Weekly, last part",
+            )
+        )
+        waiting = {
+            (push.operation, push.occurrence_date)
+            for push in await _pending_pushes(session, again.id)
+        }
+        assert waiting == {
+            (PushOperation.UPSERT, None),
+            (PushOperation.UPSERT_OCCURRENCE, late.date()),
+        }
+        # Nothing about that day is left to send for the part that ends before it.
+        assert {push.operation for push in await _pending_pushes(session, split.id)} == {
+            PushOperation.UPSERT
+        }
+
+    async def test_the_first_day_alone_goes_out_and_comes_in(
+        self, session, access, providers, buffer
+    ):
+        series = await self._google_series(session, access, providers)
+        self._google_day(providers, START)
+        operations = CalendarEventOperations(session, _indexer(), buffer)
+
+        await operations.cancel_occurrence(access.member_id, access.org_id, series.id, START.date())
+
+        assert await self._push(session, series, PushOperation.DELETE_OCCURRENCE) == ["done"]
+        first = providers.google.events[series.owner][self._instance_id(START)]
+        assert first["status"] == "cancelled"
+        await _sync(session, series.connection)
+        shown = await operations.get_events_in_range(
+            access.member_id, access.org_id, START - timedelta(days=1), START + timedelta(days=22)
+        )
+        assert [event.start_time for event in shown] == [series.second, START + timedelta(weeks=3)]
+
+    async def test_a_first_day_cancelled_on_the_provider_is_gone_here(
+        self, session, access, providers, buffer
+    ):
+        series = await self._google_series(session, access, providers)
+        self._google_day(providers, START)
+        providers.google.cancel_event(series.owner, self._instance_id(START))
+
+        await _sync(session, series.connection)
+
+        shown = await CalendarEventOperations(session, _indexer(), buffer).get_events_in_range(
+            access.member_id, access.org_id, START - timedelta(days=1), START + timedelta(days=8)
+        )
+        assert [event.title for event in shown] == ["Review"]
+
+    async def test_a_snapshot_taken_before_the_push_takes_no_day_away(
+        self, session, access, providers, buffer
+    ):
+        """Outlook is read whole, so a day it does not know yet would count as removed."""
+        graph = providers.graph
+        pattern = {
+            "pattern": {
+                "type": "weekly",
+                "interval": 1,
+                "daysOfWeek": [START.strftime("%A").lower()],
+                "firstDayOfWeek": "monday",
+            },
+            "range": {"type": "noEnd", "startDate": START.date().isoformat()},
+        }
+        graph.put_event(_graph_event("weekly", "Weekly", type="seriesMaster", recurrence=pattern))
+        graph.instances["weekly"] = [
+            {
+                **graph._public(graph.events["weekly"]),
+                **_graph_event(f"weekly-{week}", "Weekly", START + timedelta(weeks=week)),
+                "type": "occurrence",
+                "recurrence": None,
+                "seriesMasterId": "weekly",
+                "originalStart": _iso(START + timedelta(weeks=week)),
+            }
+            for week in range(120)
+        ]
+        connection, _ = await _connect(session, access, providers, CalendarProvider.MICROSOFT)
+        await _sync(session, connection)
+        connected = await _primary(session, connection)
+        event = (await _linked_events(session, connected.id))["weekly"]
+        assert await self._exceptions(session, event.id) == {}
+        second = (START + timedelta(weeks=1)).date()
+
+        edited = _snapshot(
+            await CalendarEventOperations(session, _indexer(), buffer).edit_single_occurrence(
+                access.member_id,
+                access.org_id,
+                event.id,
+                second,
+                title="Review",
+                call_lifecycle=MagicMock(),
+            )
+        )
+        graph.put_event({**graph._public(graph.events["weekly"]), "subject": "Weekly"})
+        await _sync(session, connection)
+
+        assert await self._exceptions(session, event.id) == {second: edited.id}
+        assert not (await _fresh(session, CalendarEvent, edited.id)).is_deleted
+
+
 class TestPushIngress:
     async def test_a_google_notification_with_the_right_secret_moves_the_sync_up(
         self, session, access, providers
@@ -1626,7 +1907,7 @@ class TestSyncGuards:
             session, [event], viewer_id=access.peer_id, organization_id=access.org_id
         )
         assert admin_email not in {a.person.email for e in exports for a in e.attendees}
-        bundle = await load_bundle(session, event_id)
+        bundle = await load_bundle(session, event_id, access.peer_id)
         assert bundle is not None
         request = EventMailRequest(
             delivery_id=generate_id(),
@@ -1641,6 +1922,88 @@ class TestSyncGuards:
         assert peer_email in document
         assert admin_email not in document
         assert OUTSIDE_GUEST not in document
+
+    @pytest.mark.parametrize("invited", [False, True])
+    async def test_every_day_of_a_series_shows_its_guests_and_where_it_is_edited(
+        self, session, access, providers, invited
+    ):
+        owner_email = providers.google.email
+        peer_email = await _email(session, access.peer_id)
+        admin_email = await _email(session, access.admin_id)
+        series = {
+            "guestsCanSeeOtherGuests": False,
+            **({"organizer": {"email": "host@example.com"}} if invited else {}),
+        }
+        providers.google.put_event(
+            owner_email,
+            _google_event(
+                "evt-daily",
+                "Daily",
+                recurrence=["RRULE:FREQ=DAILY"],
+                attendees=[
+                    {"email": owner_email, "self": True, "responseStatus": "accepted"},
+                    {"email": peer_email, "responseStatus": "tentative"},
+                    {"email": admin_email, "responseStatus": "accepted"},
+                    {"email": OUTSIDE_GUEST, "responseStatus": "needsAction"},
+                ],
+                **series,
+            ),
+        )
+        moved_from = START + timedelta(days=2)
+        providers.google.put_event(
+            owner_email,
+            _google_event(
+                "evt-daily_moved",
+                "Daily, later",
+                moved_from + timedelta(hours=3),
+                recurringEventId="evt-daily",
+                originalStartTime={"dateTime": _iso(moved_from), "timeZone": "Europe/Sofia"},
+                attendees=[
+                    {"email": owner_email, "self": True, "responseStatus": "accepted"},
+                    {"email": peer_email, "responseStatus": "declined"},
+                ],
+                **series,
+            ),
+        )
+        connection, _ = await _connect(session, access, providers, CalendarProvider.GOOGLE)
+        await _sync(session, connection)
+        connected = await _primary(session, connection)
+        events = await _linked_events(session, connected.id)
+        master_id = events["evt-daily"].id
+        later_day = OccurrenceReference(master_id, (START + timedelta(days=3)).date()).id
+        moved_day = OccurrenceReference(master_id, moved_from.date()).id
+
+        async def opened(user_id, event_id):
+            response = await call_rpc(
+                EventQueryHandlers().get_event,
+                GetEventRequest(event_id=str(event_id), organization_id=str(access.org_id)),
+                user_id=user_id,
+                organization_id=access.org_id,
+            )
+            return response.event
+
+        for viewer_id in (access.member_id, access.peer_id):
+            whole = await opened(viewer_id, master_id)
+            day = await opened(viewer_id, later_day)
+            assert day.id == later_day
+            assert day.participants == whole.participants
+            assert day.attendees == whole.attendees
+            assert day.has_field("provider_edit_hint") is invited
+            assert day.user_role == whole.user_role
+        everyone = {row.email for row in (await opened(access.member_id, later_day)).participants}
+        assert everyone >= {peer_email, admin_email, OUTSIDE_GUEST}
+        guest_view = {
+            row.email
+            for row in (await opened(access.peer_id, later_day)).participants
+            if not row.is_organizer
+        }
+        assert guest_view == {peer_email}
+
+        moved = await opened(access.peer_id, moved_day)
+        assert (moved.id, moved.title) == (str(events["evt-daily_moved"].id), "Daily, later")
+        assert {row.email: row.response for row in moved.participants if not row.is_organizer} == {
+            peer_email: ProtoParticipantResponse.DECLINED
+        }
 
     async def test_google_rsvp_keeps_other_guests(self, session, access, providers):
         providers.google.put_event(

@@ -4,17 +4,21 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from uniffy.core.errors import NotFoundError, PermissionDeniedError
+from uniffy.core.models.calendar.connection import CalendarProvider
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.models.calendar.exception import RecurrenceException
+from uniffy.core.models.calendar.participant import CalendarEventParticipant
 from uniffy.core.types import RecurrencePattern, generate_id
+from uniffy.domains.scheduling.calendar.connections import details
 from uniffy.domains.scheduling.calendar.events.reader import CalendarEventReader
 from uniffy.domains.scheduling.calendar.occurrences import (
     OccurrenceReference,
     OccurrenceTarget,
     load_occurrence_targets,
     parse_occurrence_reference,
-    project_occurrence,
+    project_day,
 )
+from uniffy.domains.scheduling.calendar.series import Series
 
 
 def _event() -> CalendarEvent:
@@ -59,7 +63,7 @@ async def test_occurrences_have_distinct_times_without_mutating_master() -> None
     assert first is not None and second is not None
     assert first.start_time == datetime(2026, 9, 28, 6, tzinfo=UTC)
     assert second.start_time == datetime(2026, 9, 29, 6, tzinfo=UTC)
-    projected = project_occurrence(event, refs[0], first)
+    projected = project_day(event, refs[0].occurrence_date, Series.of(event))
     assert str(projected.id) == refs[0].id
     assert projected.start_time == first.start_time
     assert getattr(projected, "_occurrence_date") == "2026-09-28"
@@ -116,6 +120,54 @@ async def test_cancellation_and_override_use_exact_occurrence_identity() -> None
     assert targets[moved] == OccurrenceTarget(override_id)
 
 
+async def test_a_day_with_its_own_row_resolves_to_it_even_when_marked_cancelled() -> None:
+    """Feeds, imports and provider sync mark the date they moved as cancelled as well."""
+    event = _event()
+    moved = OccurrenceReference(event.id, date(2026, 9, 29))
+    override_id = generate_id()
+    session = _session(
+        event,
+        [
+            RecurrenceException(
+                event_id=event.id,
+                original_date=moved.occurrence_date,
+                is_cancelled=True,
+                override_event_id=override_id,
+            )
+        ],
+    )
+
+    targets = await load_occurrence_targets(session, event.organization_id, [moved])
+
+    assert targets[moved] == OccurrenceTarget(override_id)
+
+
+async def test_provider_details_of_an_occurrence_come_from_its_series(monkeypatch) -> None:
+    event = _event()
+    ref = OccurrenceReference(event.id, date(2026, 9, 28))
+    occurrence = project_day(event, ref.occurrence_date, Series.of(event))
+    guest = CalendarEventParticipant(
+        organization_id=event.organization_id, event_id=event.id, email="partner@example.com"
+    )
+    rows = MagicMock(scalars=MagicMock(return_value=[guest]))
+    session = MagicMock(
+        execute=AsyncMock(return_value=rows), scalar=AsyncMock(return_value=CalendarProvider.GOOGLE)
+    )
+    read_only_events = AsyncMock(return_value={event.id})
+    monkeypatch.setattr(details, "read_only_event_ids", read_only_events)
+    monkeypatch.setattr(details, "read_only_calendar_ids", AsyncMock(return_value=set()))
+
+    shown = await details.provider_details(session, occurrence, event.organizer_id)
+
+    assert shown.participants == [guest]
+    assert shown.edit_hint is CalendarProvider.GOOGLE
+    for query in (session.execute, session.scalar):
+        bound = query.await_args.args[0].compile().params.values()
+        assert event.id in bound
+        assert ref.id not in bound
+    read_only_events.assert_awaited_once_with(session, [event.id])
+
+
 async def test_reader_returns_occurrence_dates_and_checks_override_access() -> None:
     event = _event()
     ref = OccurrenceReference(event.id, date(2026, 9, 28))
@@ -132,6 +184,10 @@ async def test_reader_returns_occurrence_dates_and_checks_override_access() -> N
         patch(
             "uniffy.domains.scheduling.calendar.events.reader.load_occurrence_targets",
             AsyncMock(return_value={ref: target}),
+        ),
+        patch(
+            "uniffy.domains.scheduling.calendar.events.reader.load_seen_series",
+            AsyncMock(return_value={}),
         ),
     ):
         occurrence, _ = await reader.get_event_with_attendees(

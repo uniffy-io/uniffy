@@ -6,18 +6,17 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { NumberInput } from "@/components/ui/number-input";
 import type { RecurrenceConfig, RecurrencePattern, DayOfWeek } from "@/features/calendar/types";
 import { RECURRENCE_LABELS, DAY_OF_WEEK_LABELS } from "@/features/calendar/constants";
-
-type EndCondition = "never" | "after" | "on_date";
-
-const ALL_DAYS: DayOfWeek[] = [
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-  "sunday",
-];
+import { instantDayKey } from "@/features/calendar/utils/dateUtils";
+import {
+  DEFAULT_TIMES,
+  MAX_TIMES,
+  dayOfMonth,
+  endDateOn,
+  isWeekly,
+  ruleWithEnd,
+  ruleWithPattern,
+} from "@/features/calendar/utils/recurrence";
+import type { RecurrenceEnd, SeriesDays } from "@/features/calendar/utils/recurrence";
 
 const PATTERN_OPTIONS = (Object.keys(RECURRENCE_LABELS) as RecurrencePattern[]).map((pattern) => ({
   value: pattern,
@@ -26,26 +25,11 @@ const PATTERN_OPTIONS = (Object.keys(RECURRENCE_LABELS) as RecurrencePattern[]).
 
 const DAY_KEYS = Object.keys(DAY_OF_WEEK_LABELS) as DayOfWeek[];
 
-function getTodayDayOfWeek(): DayOfWeek {
-  const jsDay = new Date().getDay();
-  const mapping: DayOfWeek[] = [
-    "sunday",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-  ];
-  return mapping[jsDay];
-}
-
 function getIntervalUnit(pattern: RecurrencePattern): string {
   switch (pattern) {
     case "daily":
       return "day(s)";
     case "weekly":
-    case "biweekly":
       return "week(s)";
     case "monthly":
       return "month(s)";
@@ -56,29 +40,59 @@ function getIntervalUnit(pattern: RecurrencePattern): string {
   }
 }
 
-function getEndCondition(config: RecurrenceConfig): EndCondition {
+function getEndCondition(config: RecurrenceConfig): RecurrenceEnd {
   if (config.maxOccurrences) return "after";
   if (config.endDate) return "on_date";
   return "never";
 }
 
-function getDefaultDays(newPattern: RecurrencePattern): DayOfWeek[] | undefined {
-  if (newPattern === "daily") return [...ALL_DAYS];
-  if (newPattern === "weekly" || newPattern === "biweekly") return [getTodayDayOfWeek()];
-  return undefined;
+const INPUT_CLASS = "h-auto w-16 px-2 py-1 text-xs text-foreground text-center transition-all";
+
+interface RuleNumberProps {
+  value: number;
+  max: number;
+  onCommit: (next: number) => void;
+  disabled?: boolean;
 }
 
-const INPUT_CLASS = "h-auto w-16 px-2 py-1 text-xs text-foreground text-center transition-all";
+/** Commits on blur or Enter, since a number typed halfway is another rule. */
+function RuleNumber({ value, max, onCommit, disabled }: RuleNumberProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const handleCommit = () => {
+    setDraft(null);
+    if (!draft) return;
+    const next = Math.max(1, Math.min(max, Math.round(Number(draft))));
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <NumberInput
+      min={1}
+      max={max}
+      value={draft ?? value}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={handleCommit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") handleCommit();
+      }}
+      disabled={disabled}
+      className={INPUT_CLASS}
+    />
+  );
+}
 
 interface RecurrenceSelectorProps {
   value: RecurrenceConfig | undefined;
   onChange: (config: RecurrenceConfig | undefined) => void;
+  days: SeriesDays;
 }
 
-export function RecurrenceSelector({ value, onChange }: RecurrenceSelectorProps) {
+export function RecurrenceSelector({ value, onChange, days }: RecurrenceSelectorProps) {
+  const { openKey, zone } = days;
   const pattern = value?.pattern ?? "none";
 
-  const [endCondition, setEndCondition] = useState<EndCondition>(() =>
+  const [endCondition, setEndCondition] = useState<RecurrenceEnd>(() =>
     value ? getEndCondition(value) : "never",
   );
 
@@ -90,19 +104,14 @@ export function RecurrenceSelector({ value, onChange }: RecurrenceSelectorProps)
     }
 
     onChange({
-      pattern: newPattern,
-      interval: newPattern === "biweekly" ? 2 : (value?.interval ?? 1),
-      daysOfWeek: getDefaultDays(newPattern),
-      dayOfMonth: newPattern === "monthly" ? (value?.dayOfMonth ?? 1) : undefined,
+      ...ruleWithPattern(value, newPattern, openKey),
       endDate: endCondition === "on_date" ? value?.endDate : undefined,
       maxOccurrences: endCondition === "after" ? value?.maxOccurrences : undefined,
     });
   };
 
   const handleIntervalChange = (interval: number) => {
-    if (!value) return;
-    const clamped = Math.max(1, Math.min(99, interval));
-    onChange({ ...value, interval: clamped });
+    if (value) onChange({ ...value, interval });
   };
 
   const handleDayToggle = (day: DayOfWeek) => {
@@ -112,36 +121,30 @@ export function RecurrenceSelector({ value, onChange }: RecurrenceSelectorProps)
     onChange({ ...value, daysOfWeek: updated });
   };
 
-  const handleDayOfMonthChange = (dayOfMonth: number) => {
-    if (!value) return;
-    const clamped = Math.max(1, Math.min(31, dayOfMonth));
-    onChange({ ...value, dayOfMonth: clamped });
+  const handleDayOfMonthChange = (day: number) => {
+    if (value) onChange({ ...value, dayOfMonth: day });
   };
 
-  const handleEndConditionChange = (condition: EndCondition) => {
+  const handleEndConditionChange = (condition: RecurrenceEnd) => {
     setEndCondition(condition);
     if (!value) return;
-
-    onChange({
-      ...value,
-      endDate: condition === "on_date" ? (value.endDate ?? "") : undefined,
-      maxOccurrences: condition === "after" ? (value.maxOccurrences ?? 10) : undefined,
-    });
+    const next = ruleWithEnd(value, condition, days);
+    // A series without an end stays as it is until someone picks the date.
+    if (condition === "on_date" && !next.endDate) return;
+    onChange(next);
   };
 
-  const handleMaxOccurrencesChange = (count: number) => {
-    if (!value) return;
-    const clamped = Math.max(1, Math.min(999, count));
-    onChange({ ...value, maxOccurrences: clamped });
+  const handleMaxOccurrencesChange = (maxOccurrences: number) => {
+    if (value) onChange({ ...value, maxOccurrences });
   };
 
-  const handleEndDateChange = (date: string) => {
-    if (!value) return;
-    onChange({ ...value, endDate: date });
+  const handleEndDateChange = (dayKey: string) => {
+    if (value) onChange({ ...value, endDate: dayKey ? endDateOn(dayKey, zone) : undefined });
   };
 
   const showDetails = pattern !== "none";
-  const showDayToggles = pattern === "daily" || pattern === "weekly" || pattern === "biweekly";
+  const intervalUnit = getIntervalUnit(pattern);
+  const showDayToggles = pattern === "daily" || isWeekly(pattern);
   const showDayOfMonth = pattern === "monthly";
 
   return (
@@ -161,17 +164,13 @@ export function RecurrenceSelector({ value, onChange }: RecurrenceSelectorProps)
 
       {showDetails && (
         <div className="space-y-3 pl-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Every</span>
-            <NumberInput
-              min={1}
-              max={99}
-              value={value?.interval ?? 1}
-              onChange={(e) => handleIntervalChange(Number(e.target.value))}
-              className={INPUT_CLASS}
-            />
-            <span className="text-xs text-muted-foreground">{getIntervalUnit(pattern)}</span>
-          </div>
+          {intervalUnit && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Every</span>
+              <RuleNumber max={99} value={value?.interval ?? 1} onCommit={handleIntervalChange} />
+              <span className="text-xs text-muted-foreground">{intervalUnit}</span>
+            </div>
+          )}
 
           {showDayToggles && (
             <div className="space-y-1.5">
@@ -205,12 +204,10 @@ export function RecurrenceSelector({ value, onChange }: RecurrenceSelectorProps)
           {showDayOfMonth && (
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">On day</span>
-              <NumberInput
-                min={1}
+              <RuleNumber
                 max={31}
-                value={value?.dayOfMonth ?? 1}
-                onChange={(e) => handleDayOfMonthChange(Number(e.target.value))}
-                className={INPUT_CLASS}
+                value={value?.dayOfMonth ?? dayOfMonth(openKey)}
+                onCommit={handleDayOfMonthChange}
               />
               <span className="text-xs text-muted-foreground">of the month</span>
             </div>
@@ -239,13 +236,11 @@ export function RecurrenceSelector({ value, onChange }: RecurrenceSelectorProps)
                   className="accent-primary"
                 />
                 <span className="text-xs text-foreground">After</span>
-                <NumberInput
-                  min={1}
-                  max={999}
-                  value={value?.maxOccurrences ?? 10}
-                  onChange={(e) => handleMaxOccurrencesChange(Number(e.target.value))}
+                <RuleNumber
+                  max={MAX_TIMES}
+                  value={value?.maxOccurrences ?? DEFAULT_TIMES}
+                  onCommit={handleMaxOccurrencesChange}
                   disabled={endCondition !== "after"}
-                  className={INPUT_CLASS}
                 />
                 <span className="text-xs text-foreground">occurrences</span>
               </label>
@@ -262,7 +257,7 @@ export function RecurrenceSelector({ value, onChange }: RecurrenceSelectorProps)
                   <span className="text-xs text-foreground">On</span>
                 </label>
                 <DatePicker
-                  value={value?.endDate ?? ""}
+                  value={value?.endDate ? instantDayKey(value.endDate, zone) : ""}
                   onChange={handleEndDateChange}
                   disabled={endCondition !== "on_date"}
                   placeholder="Pick end date"

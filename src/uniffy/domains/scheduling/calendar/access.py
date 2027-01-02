@@ -1,6 +1,7 @@
-from collections.abc import Collection
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
@@ -81,34 +82,30 @@ async def _resolve_granted_events(
             )
         )
     ).all()
+    # An edited day has the owner and the policy of its series, and can have grants of its own.
     policy_rows = {
         StandardPolicyRow(
-            key=ResourceKey(ContentType.CALENDAR_EVENT, row.master_id),
+            key=ResourceKey(ContentType.CALENDAR_EVENT, event_id),
             owner_id=row.organizer_id,
             access_mode=row.access_mode,
             baseline_role=row.baseline_role,
             is_deleted=row.master_deleted,
         )
         for row in rows
+        for event_id in (row.id, row.master_id)
     }
-    master_decisions = await resolve_standard_rows(session, subject, policy_rows)
+    granted = await resolve_standard_rows(session, subject, policy_rows)
     decisions: dict[ResourceKey, ResourceAccessDecision] = {}
     for row in rows:
         key = ResourceKey(ContentType.CALENDAR_EVENT, row.id)
-        parent = master_decisions[ResourceKey(ContentType.CALENDAR_EVENT, row.master_id)]
-        row_state = (
-            ResourceRowState.DELETED
-            if row.event_deleted or parent.row_state == ResourceRowState.DELETED
-            else ResourceRowState.LIVE
-        )
-        decisions[key] = ResourceAccessDecision(
-            key=key,
-            row_state=row_state,
-            can_view=row_state == ResourceRowState.LIVE and parent.can_view,
-            role=parent.role if row_state == ResourceRowState.LIVE else None,
-            request_target=(parent.request_target if row_state == ResourceRowState.LIVE else None),
-            target_policy=(parent.target_policy if row_state == ResourceRowState.LIVE else None),
-        )
+        series = granted[ResourceKey(ContentType.CALENDAR_EVENT, row.master_id)]
+        if row.event_deleted or series.row_state == ResourceRowState.DELETED:
+            decisions[key] = ResourceAccessDecision(
+                key=key, row_state=ResourceRowState.DELETED, can_view=False
+            )
+            continue
+        role = higher_role(series.role, granted[key].role)
+        decisions[key] = replace(series, key=key, can_view=role is not None, role=role)
     read_only_calendars = await read_only_calendar_ids(
         session,
         {
@@ -126,59 +123,59 @@ async def _resolve_granted_events(
     if not subject.is_active_member:
         return decisions, read_only
 
-    master_calendars = {row.master_id: row.calendar_id for row in rows}
-    calendar_roles = await resolve_calendar_roles(session, subject, set(master_calendars.values()))
-    denied_masters = {
-        row.master_id
-        for row in rows
-        if decisions[ResourceKey(ContentType.CALENDAR_EVENT, row.id)].row_state
-        == ResourceRowState.LIVE
-        and not decisions[ResourceKey(ContentType.CALENDAR_EVENT, row.id)].can_view
-    }
-    attendee_ids: set[UUID] = set()
-    if denied_masters:
-        attendee_ids = set(
-            (
-                await session.execute(
-                    select(EventAttendee.event_id).where(
-                        EventAttendee.event_id.in_(denied_masters),
-                        EventAttendee.user_id == subject.user_id,
-                    )
-                )
-            ).scalars()
-        )
-    liftable = {
-        master_id
-        for master_id in denied_masters
-        if master_id in attendee_ids or master_calendars[master_id] in calendar_roles
-    }
-    blocked_ids = await _blocked_event_ids(session, subject, liftable)
-
-    for row in rows:
-        key = ResourceKey(ContentType.CALENDAR_EVENT, row.id)
-        decision = decisions[key]
-        if decision.row_state != ResourceRowState.LIVE:
-            continue
-        from_calendar = calendar_roles.get(master_calendars[row.master_id])
-        if decision.can_view:
-            lifted = higher_role(decision.role, from_calendar)
-        elif row.master_id in liftable and row.master_id not in blocked_ids:
-            # Attendance is a floor and the calendar a grant; neither replaces
-            # a higher role resolved for the same event.
-            lifted = from_calendar or ContentRole.VIEWER
-        else:
-            continue
-        if lifted == decision.role:
-            continue
-        decisions[key] = ResourceAccessDecision(
-            key=key,
-            row_state=decision.row_state,
-            can_view=True,
-            role=lifted,
-            request_target=decision.request_target,
-            target_policy=decision.target_policy,
-        )
+    await _lift_members(session, subject, rows, decisions)
     return decisions, read_only
+
+
+async def _lift_members(
+    session: AsyncSession,
+    subject: AccessSubject,
+    rows: Sequence[Any],
+    decisions: dict[ResourceKey, ResourceAccessDecision],
+) -> None:
+    """Add what the calendar and an invitation give; a block on the day or its series beats all."""
+    live = {
+        row: decision
+        for row in rows
+        if (decision := decisions[ResourceKey(ContentType.CALENDAR_EVENT, row.id)]).row_state
+        == ResourceRowState.LIVE
+    }
+    from_calendar = await resolve_calendar_roles(session, subject, {row.calendar_id for row in live})
+    denied = [row for row, decision in live.items() if not decision.can_view]
+    invited = await _invited_event_ids(session, subject, _own_and_series(denied))
+    # A grant on a plain event already lost to a block on it, so only the others are asked about.
+    contested = [row for row in live if row.id != row.master_id] + [
+        row for row in denied if row.calendar_id in from_calendar or _own_and_series([row]) & invited
+    ]
+    blocked = await _blocked_event_ids(session, subject, _own_and_series(contested))
+
+    for row, decision in live.items():
+        # Attendance is a floor and the calendar a grant; neither replaces a higher role
+        # resolved for the same event.
+        role = higher_role(decision.role, from_calendar.get(row.calendar_id))
+        if role is None and _own_and_series([row]) & invited:
+            role = ContentRole.VIEWER
+        if _own_and_series([row]) & blocked:
+            role = None
+        decisions[decision.key] = replace(decision, can_view=role is not None, role=role)
+
+
+def _own_and_series(rows: Iterable[Any]) -> set[UUID]:
+    return {event_id for row in rows for event_id in (row.id, row.master_id)}
+
+
+async def _invited_event_ids(
+    session: AsyncSession, subject: AccessSubject, event_ids: Collection[UUID]
+) -> set[UUID]:
+    if not event_ids:
+        return set()
+    rows = await session.execute(
+        select(EventAttendee.event_id).where(
+            EventAttendee.event_id.in_(event_ids),
+            EventAttendee.user_id == subject.user_id,
+        )
+    )
+    return set(rows.scalars())
 
 
 async def _blocked_event_ids(

@@ -50,6 +50,7 @@ from uniffy.domains.scheduling.calendar.events.notifications import (
     invitation_notifications,
     publish_event_change,
 )
+from uniffy.domains.scheduling.calendar.events.recurrence.relocation import SeriesChange
 from uniffy.domains.scheduling.calendar.mail.outbox import (
     CalendarMailKind,
     retire_pending_event_mail,
@@ -60,6 +61,8 @@ from uniffy.domains.scheduling.calendar.mail.staging import (
     stage_cancellation_mail,
     stage_change_mail,
 )
+from uniffy.domains.scheduling.calendar.occurrences import as_seen
+from uniffy.domains.scheduling.calendar.recurrence import check_rule
 from uniffy.domains.scheduling.rooms.events import EventBookingOperations
 from uniffy.domains.search.rename import propagate_rename
 from uniffy.domains.tags.operations import TagOperations
@@ -111,7 +114,12 @@ class EventUpdateOperations:
         `status` is occurrence-scopable (a cancelled occurrence stays visible as
         an override row); `visibility`, `transparency`, and `is_out_of_office`
         apply to the whole series.
+
+        Times and rule of a series count from its first day that takes place, as
+        readers get them, and so does the returned event.
         """
+        if recurrence_config is not None:
+            check_rule(recurrence_config)
         if recurrence_edit_scope and occurrence_date:
             scoped_to_occurrences = recurrence_edit_scope in (
                 RecurrenceEditScope.THIS_EVENT,
@@ -133,9 +141,7 @@ class EventUpdateOperations:
                     reminders=reminders,
                     status=status,
                 )
-                # Anything else in the request would previously be dropped on
-                # the floor while the save reported success; refuse instead so
-                # every caller (mobile, agent tools) learns the scope limit.
+                # A save that reported success and kept nothing of these would mislead the caller.
                 unscopable = self.events._collect_update_kwargs(
                     calendar_id=calendar_id,
                     tag_ids=tag_ids,
@@ -170,6 +176,7 @@ class EventUpdateOperations:
                         real_event_id,
                         occurrence_date,
                         base_description=base_description,
+                        call_lifecycle=call_lifecycle,
                         **updates,
                     )
                 return await self.events.edit_this_and_following(
@@ -178,6 +185,7 @@ class EventUpdateOperations:
                     real_event_id,
                     occurrence_date,
                     base_description=base_description,
+                    call_lifecycle=call_lifecycle,
                     **updates,
                 )
 
@@ -190,6 +198,32 @@ class EventUpdateOperations:
 
         await self.events.session.refresh(event)
         await self.events._require_edit(user_id, organization_id, event)
+
+        series = await SeriesChange.begin(self.events, event, occurrence_date)
+        ends_series = (recurrence_config or {}).get("pattern") == RecurrencePattern.NONE
+        if series is not None and ends_series and (first := await series.stage_stop(user_id)):
+            # The one day that stays is the first, with what somebody changed on it.
+            title = first.title if title is None else title
+            if description is None:
+                description, base_description = first.description, event.description or ""
+            start_time = first.start_time if start_time is None else start_time
+            end_time = first.end_time if end_time is None else end_time
+            is_all_day = first.is_all_day if is_all_day is None else is_all_day
+            timezone = first.timezone if timezone is None else timezone
+            location = first.location if location is None else location
+            if meeting_url is None and first.meeting_url != event.meeting_url:
+                meeting_url = first.meeting_url or ""
+            if channel_id is None and first.channel_id != event.channel_id:
+                channel_id = str(first.channel_id or "")
+                channel_auto_created = first.channel_auto_created
+            category_id = first.category_id if category_id is None else category_id
+            is_focus_time = first.is_focus_time if is_focus_time is None else is_focus_time
+            reminders = first.reminders if reminders is None else reminders
+            status = first.status if status is None else status
+        schedule_changed = any(
+            value is not None
+            for value in (start_time, end_time, is_all_day, timezone, recurrence_config)
+        )
 
         old_title = event.title
         old_start_time = event.start_time
@@ -222,6 +256,8 @@ class EventUpdateOperations:
             )
         if title is not None:
             event.title = title
+        if series is not None and schedule_changed:
+            series.open()
         if start_time is not None:
             event.start_time = start_time
         if end_time is not None:
@@ -264,39 +300,50 @@ class EventUpdateOperations:
             )
         if calendar_id is not None:
             event.calendar_id = calendar_id
-        if calendar_moved:
-            await self.events.session.execute(
-                sa_update(CalendarEvent)
-                .where(
-                    CalendarEvent.organization_id == organization_id,
-                    CalendarEvent.recurrence_id == event.id,
-                )
-                .values(calendar_id=calendar_id)
-            )
         if category_id is not None:
             event.category_id = category_id
         if recurrence_config is not None:
             event.recurrence_config = recurrence_config
             if recurrence_config.get("pattern"):
                 event.recurrence_pattern = RecurrencePattern(recurrence_config["pattern"])
+        if series is not None and schedule_changed:
+            await series.settle(actor_id=user_id, rule_edited=recurrence_config is not None)
         if is_focus_time is not None:
             event.is_focus_time = is_focus_time
         old_status = event.status
         if status is not None:
             event.status = status
-        if visibility is not None:
-            event.visibility = visibility
-        if transparency is not None:
-            event.transparency = transparency
-        if is_out_of_office is not None:
-            event.is_out_of_office = is_out_of_office
+        for_every_day = {
+            name: value
+            for name, value in self.events._collect_update_kwargs(
+                visibility=visibility,
+                transparency=transparency,
+                is_out_of_office=is_out_of_office,
+            ).items()
+            if value != getattr(event, name)
+        }
+        for name, value in for_every_day.items():
+            setattr(event, name, value)
+        if series is not None and for_every_day:
+            series.every_day_changed = True
+        if calendar_moved:
+            for_every_day["calendar_id"] = calendar_id
+        if for_every_day:
+            # Edited days share these with their series, whatever else somebody changed on them.
+            await self.events.session.execute(
+                sa_update(CalendarEvent)
+                .where(
+                    CalendarEvent.organization_id == organization_id,
+                    CalendarEvent.recurrence_id == event.id,
+                )
+                .values(**for_every_day)
+            )
         if linked_resources is not None:
             event.linked_resources = linked_resources
         if reminders is not None:
             event.reminders = reminders
 
         reminders_changed = reminders is not None
-        schedule_changed = start_time is not None or recurrence_config is not None
         if reminders_changed or schedule_changed:
             effective_reminders = reminders if reminders is not None else (event.reminders or [])
             await self.events._delete_reminder_rows(event.id)
@@ -462,12 +509,20 @@ class EventUpdateOperations:
         await self.events.session.refresh(event)
         await publish_event_change(
             event,
-            access_changed=calendar_moved or visibility is not None or attendee_ids is not None,
+            access_changed=(
+                calendar_moved
+                or visibility is not None
+                or attendee_ids is not None
+                or (series is not None and series.access_changed)
+            ),
         )
         if visibility is not None or attendee_ids is not None:
             await publish_perm_change(ContentType.CALENDAR_EVENT, event.id, None, None)
         if merge is not None:
             await publish_content_replace(ContentType.CALENDAR_EVENT, event.id)
+        if series is not None:
+            await series.finish()
+        (seen,) = await as_seen(self.events.session, [event])
 
         if tag_ids is not None:
             tag_ops = TagOperations(
@@ -491,6 +546,8 @@ class EventUpdateOperations:
             )
         if calendar_moved:
             await enqueue_calendar_search_acl_refresh(event.calendar_id)
+        if attendee_ids is not None and series is not None:
+            await self.events._refresh_search_attendees(event)
 
         # Rename propagation rewrites mention labels inside other people's
         # documents; a private event's title must not be written there.
@@ -549,9 +606,9 @@ class EventUpdateOperations:
         if event.title != old_title:
             mention_changes["title"] = event.title
         if event.start_time != old_start_time:
-            mention_changes["start_time"] = event.start_time.isoformat()
+            mention_changes["start_time"] = seen.start_time.isoformat()
         if event.end_time != old_end_time:
-            mention_changes["end_time"] = event.end_time.isoformat()
+            mention_changes["end_time"] = seen.end_time.isoformat()
         if event.status != old_status:
             mention_changes["event_status"] = event.status.value
 
@@ -579,11 +636,11 @@ class EventUpdateOperations:
                 organization_id=organization_id,
                 event_id=event_id,
                 room_id=UUID(room_id) if room_id else None,
-                start_time=start_time or event.start_time,
-                end_time=end_time or event.end_time,
+                start_time=seen.start_time,
+                end_time=seen.end_time,
                 title=event.title,
             )
 
         await self.events._finish_auto_created_room_members(event, staged_room)
 
-        return event
+        return seen if series is None else await series.answer(seen)

@@ -2,6 +2,9 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import { getEffectiveTimeZone } from "@/shared/utils/timezone";
 import { calendarApi } from "@/features/calendar/api/calendarApi";
 import { downloadIcs } from "@/features/calendar/utils/downloadIcs";
+import { masterEventId } from "@/features/calendar/utils/occurrenceIds";
+import { editOfSeries, firstOccurrenceDate } from "@/features/calendar/utils/seriesEdit";
+import type { RulePreview } from "@/features/calendar/utils/ruleQuestion";
 import type { AppDispatch, RootState } from "@/app/store";
 import { bulkUpsertTags, tagToPlain } from "@/features/tags";
 import type {
@@ -123,6 +126,15 @@ const DAY_OF_WEEK_TO_PROTO: Record<DayOfWeek, ProtoDayOfWeek> = {
   saturday: ProtoDayOfWeek.SATURDAY,
   sunday: ProtoDayOfWeek.SUNDAY,
 };
+
+const recurrenceToProto = (rule: RecurrenceConfig) => ({
+  pattern: RECURRENCE_TO_PROTO[rule.pattern],
+  interval: rule.interval || 1,
+  daysOfWeek: rule.daysOfWeek?.map((day) => DAY_OF_WEEK_TO_PROTO[day]),
+  dayOfMonth: rule.dayOfMonth,
+  endDate: rule.endDate ? isoToTimestamp(rule.endDate) : undefined,
+  maxOccurrences: rule.maxOccurrences,
+});
 
 const ATTENDEE_STATUS_FROM_PROTO: Record<ProtoAttendeeStatus, AttendeeStatus> = {
   [ProtoAttendeeStatus.UNSPECIFIED]: "pending",
@@ -406,17 +418,6 @@ export const createEvent = createAsyncThunk<
 
     const recurrence = params.recurrence;
     const isRecurring = recurrence && recurrence.pattern !== "none";
-    let recurrenceConfig = undefined;
-    if (isRecurring) {
-      recurrenceConfig = {
-        pattern: RECURRENCE_TO_PROTO[recurrence.pattern],
-        interval: recurrence.interval || 1,
-        daysOfWeek: recurrence.daysOfWeek?.map((d) => DAY_OF_WEEK_TO_PROTO[d]),
-        dayOfMonth: recurrence.dayOfMonth,
-        endDate: recurrence.endDate ? isoToTimestamp(recurrence.endDate) : undefined,
-        maxOccurrences: recurrence.maxOccurrences,
-      };
-    }
 
     const response = await calendarApi.createEvent({
       organizationId,
@@ -435,7 +436,7 @@ export const createEvent = createAsyncThunk<
         userId: a.userId,
         role: ATTENDEE_ROLE_TO_PROTO[a.role],
       })),
-      recurrence: recurrenceConfig,
+      recurrence: isRecurring ? recurrenceToProto(recurrence) : undefined,
       isFocusTime: params.isFocusTime || false,
       tagIds: params.tagIds || [],
       reminders: params.reminders || [],
@@ -467,52 +468,96 @@ export const createEvent = createAsyncThunk<
   }
 });
 
+interface UpdateEventParams {
+  eventId: string;
+  title?: string;
+  description?: string;
+  baseDescription?: string;
+  startTime?: string;
+  endTime?: string;
+  isAllDay?: boolean;
+  timezone?: string;
+  location?: string;
+  meetingUrl?: string;
+  channelId?: string;
+  channelAutoCreated?: boolean;
+  calendarId?: string;
+  categoryId?: string;
+  attendeeIds?: string[];
+  recurrence?: RecurrenceConfig;
+  isFocusTime?: boolean;
+  tagIds?: string[];
+  reminders?: number[];
+  recurrenceEditScope?: RecurrenceEditScope;
+  /** The day of the series that `startTime` and `endTime` belong to, whatever the scope. */
+  occurrenceDate?: string;
+  roomId?: string;
+  status?: EventStatus;
+  visibility?: EventVisibility;
+  transparency?: EventTransparency;
+  isOutOfOffice?: boolean;
+}
+
+/** The grid may not hold the first event of a series, so it is read from the server. */
+async function readSeries(organizationId: string, eventId: string): Promise<CalendarEvent> {
+  const { event } = await calendarApi.getEvent({
+    eventId: masterEventId(eventId),
+    organizationId,
+  });
+  if (!event) throw new Error("Event not found");
+  return eventFromProto(event);
+}
+
+export const fetchFirstDay = createAsyncThunk<
+  string,
+  string,
+  { state: RootState; rejectValue: string }
+>("calendar/fetchFirstDay", async (eventId, { getState, rejectWithValue }) => {
+  try {
+    return firstOccurrenceDate(await readSeries(getOrganizationId(getState()), eventId));
+  } catch (error) {
+    return rejectWithValue(error instanceof Error ? error.message : "Failed to fetch event");
+  }
+});
+
+/** What the server would do to the days of a series under another rule. */
+export const previewRecurrence = createAsyncThunk<
+  RulePreview,
+  { eventId: string; recurrence: RecurrenceConfig },
+  { state: RootState; rejectValue: string }
+>("calendar/previewRecurrence", async ({ eventId, recurrence }, { getState, rejectWithValue }) => {
+  try {
+    const { firstStartTime, removedStartTimes } = await calendarApi.previewRecurrence({
+      eventId: masterEventId(eventId),
+      organizationId: getOrganizationId(getState()),
+      recurrence: recurrenceToProto(recurrence),
+    });
+    return {
+      firstStart: timestampToIso(firstStartTime),
+      removedStarts: removedStartTimes.map(timestampToIso),
+    };
+  } catch (error) {
+    return rejectWithValue(error instanceof Error ? error.message : "Failed to check the rule");
+  }
+});
+
+async function onSeries(
+  organizationId: string,
+  params: UpdateEventParams,
+): Promise<UpdateEventParams> {
+  const { recurrenceEditScope: scope, startTime, endTime } = params;
+  if (!scope || scope === "this_event" || (!startTime && !endTime)) return params;
+  return editOfSeries(await readSeries(organizationId, params.eventId), params);
+}
+
 export const updateEvent = createAsyncThunk<
   CalendarEvent,
-  {
-    eventId: string;
-    title?: string;
-    description?: string;
-    baseDescription?: string;
-    startTime?: string;
-    endTime?: string;
-    isAllDay?: boolean;
-    timezone?: string;
-    location?: string;
-    meetingUrl?: string;
-    channelId?: string;
-    channelAutoCreated?: boolean;
-    calendarId?: string;
-    categoryId?: string;
-    attendeeIds?: string[];
-    recurrence?: RecurrenceConfig;
-    isFocusTime?: boolean;
-    tagIds?: string[];
-    reminders?: number[];
-    recurrenceEditScope?: RecurrenceEditScope;
-    occurrenceDate?: string;
-    roomId?: string;
-    status?: EventStatus;
-    visibility?: EventVisibility;
-    transparency?: EventTransparency;
-    isOutOfOffice?: boolean;
-  },
+  UpdateEventParams,
   { state: RootState; rejectValue: string; dispatch: typeof import("@/app/store").store.dispatch }
->("calendar/updateEvent", async (params, { getState, rejectWithValue, dispatch }) => {
+>("calendar/updateEvent", async (edit, { getState, rejectWithValue, dispatch }) => {
   try {
     const organizationId = getOrganizationId(getState());
-
-    let recurrenceConfig = undefined;
-    if (params.recurrence) {
-      recurrenceConfig = {
-        pattern: RECURRENCE_TO_PROTO[params.recurrence.pattern],
-        interval: params.recurrence.interval || 1,
-        daysOfWeek: params.recurrence.daysOfWeek?.map((d) => DAY_OF_WEEK_TO_PROTO[d]),
-        dayOfMonth: params.recurrence.dayOfMonth,
-        endDate: params.recurrence.endDate ? isoToTimestamp(params.recurrence.endDate) : undefined,
-        maxOccurrences: params.recurrence.maxOccurrences,
-      };
-    }
+    const params = await onSeries(organizationId, edit);
 
     const response = await calendarApi.updateEvent({
       eventId: params.eventId,
@@ -529,7 +574,7 @@ export const updateEvent = createAsyncThunk<
       calendarId: params.calendarId,
       categoryId: params.categoryId,
       attendeeIds: params.attendeeIds,
-      recurrence: recurrenceConfig,
+      recurrence: params.recurrence && recurrenceToProto(params.recurrence),
       isFocusTime: params.isFocusTime,
       tagIds: params.tagIds !== undefined ? { ids: params.tagIds } : undefined,
       reminders: params.reminders,
@@ -555,8 +600,8 @@ export const updateEvent = createAsyncThunk<
     hydrateEventTags(response.event, dispatch);
     const updated = eventFromProto(response.event);
 
-    // A calendar move re-points the series' edited occurrences too, so redraw the range.
-    if (params.recurrenceEditScope || params.calendarId !== undefined) {
+    // A rule and a calendar move change more days than the one in the answer, so redraw the range.
+    if (params.recurrenceEditScope || params.recurrence || params.calendarId !== undefined) {
       await refreshVisibleRange(getState(), dispatch);
     }
 

@@ -14,7 +14,7 @@ from uniffy.domains.scheduling.calendar.ical.rrule import (
     config_to_rrule,
     rrule_to_config,
 )
-from uniffy.domains.scheduling.calendar.recurrence import _generate_occurrence_dates
+from uniffy.domains.scheduling.calendar.occurrence_dates import generate_dates
 
 MONDAY = DayOfWeek.MONDAY.value
 TUESDAY = DayOfWeek.TUESDAY.value
@@ -30,7 +30,7 @@ def _our_dates(
     config: dict,
     horizon: date,
 ) -> list[date]:
-    return _generate_occurrence_dates(
+    return generate_dates(
         event_start_date=start,
         pattern=pattern,
         interval=max(1, config.get("interval", 1)),

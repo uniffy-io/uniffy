@@ -22,6 +22,7 @@ from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.models.calendar.exception import RecurrenceException
 from uniffy.core.models.calendar.link import CalendarEventLink
 from uniffy.core.models.calendar.provider_push import (
+    OCCURRENCE_OPERATIONS,
     CalendarProviderPush,
     PushOperation,
     PushState,
@@ -54,6 +55,54 @@ async def stage_provider_push(
         return
     for event_id in event_ids:
         await _stage_one(session, organization_id, event_id, operation, actor_id, occurrence_date)
+
+
+async def restage_occurrences(
+    session: AsyncSession,
+    *,
+    source: CalendarEvent,
+    target: CalendarEvent,
+    exceptions: Sequence[RecurrenceException],
+    override_ids: Sequence[UUID],
+    actor_id: UUID,
+) -> None:
+    """Queue the exceptions of a series again after its days moved.
+
+    Providers name an exception by the time it replaces, so the old names mean nothing any more.
+    """
+    if await _two_way_calendar(session, source.calendar_id) is None:
+        return
+    await session.execute(
+        delete(CalendarEventLink).where(
+            CalendarEventLink.event_id.in_(override_ids),
+            CalendarEventLink.provider_series_id.is_not(None),
+        )
+    )
+    await session.execute(
+        delete(CalendarProviderPush).where(
+            CalendarProviderPush.event_id == source.id,
+            CalendarProviderPush.operation.in_(OCCURRENCE_OPERATIONS),
+            CalendarProviderPush.occurrence_date.not_in(
+                select(RecurrenceException.original_date).where(
+                    RecurrenceException.event_id == source.id
+                )
+            ),
+            CalendarProviderPush.state == PushState.PENDING,
+        )
+    )
+    for exception in exceptions:
+        await stage_provider_push(
+            session,
+            organization_id=target.organization_id,
+            event_ids=[target.id],
+            operation=(
+                PushOperation.UPSERT_OCCURRENCE
+                if exception.override_event_id is not None
+                else PushOperation.DELETE_OCCURRENCE
+            ),
+            actor_id=actor_id,
+            occurrence_date=exception.original_date,
+        )
 
 
 async def _stage_one(

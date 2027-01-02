@@ -229,18 +229,6 @@ class CalendarEventOperations(CalendarEventReader):
     def _collect_update_kwargs(**fields: object) -> dict:
         return RecurrenceQueryOperations._collect_update_kwargs(**fields)
 
-    async def _expand_recurring_events(
-        self,
-        events: list[CalendarEvent],
-        range_start: datetime,
-        range_end: datetime,
-    ) -> list[CalendarEvent]:
-        return await RecurrenceQueryOperations(self)._expand_recurring_events(
-            events,
-            range_start,
-            range_end,
-        )
-
     async def cancel_occurrence(
         self,
         user_id: UUID,

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from loguru import logger
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.json_codec import dumps_str
@@ -236,9 +236,11 @@ class _Delivery:
         participants = [row for row in rows if row.user_id is None or row.user_id == owner]
         cancelled = (
             await self.session.execute(
-                select(RecurrenceException.original_date).where(
+                select(RecurrenceException.original_date)
+                .outerjoin(CalendarEvent, CalendarEvent.id == RecurrenceException.override_event_id)
+                .where(
                     RecurrenceException.event_id == event.id,
-                    RecurrenceException.override_event_id.is_(None),
+                    or_(CalendarEvent.id.is_(None), CalendarEvent.is_deleted.is_(True)),
                 )
             )
         ).scalars()
@@ -518,15 +520,21 @@ class _Delivery:
             await self.session.rollback()
             return PushState.DONE
         series_id = master_link.provider_event_id
-        override_id = await self.session.scalar(
-            select(RecurrenceException.override_event_id).where(
+        exception = await self.session.scalar(
+            select(RecurrenceException).where(
                 RecurrenceException.event_id == master.id,
                 RecurrenceException.original_date == day,
             )
         )
+        if exception is None:
+            # The series moved since; its own push carries the days as they are now.
+            await self.session.rollback()
+            return PushState.DONE
+        override_id = exception.override_event_id
         override = await self.session.get(CalendarEvent, override_id) if override_id else None
+        # What the day is now decides, since it can have changed while this waited.
         body = None
-        if self.claim.operation == PushOperation.UPSERT_OCCURRENCE and override is not None:
+        if override is not None and not override.is_deleted:
             body = self._body(await self._outbound(override), occurrence=True)
         await self.session.rollback()
         start = datetime(day.year, day.month, day.day, tzinfo=UTC) - timedelta(days=1)
@@ -541,7 +549,7 @@ class _Delivery:
         instance = next((item for item in instances if item.original_date == day), None)
         if instance is None:
             return PushState.DONE
-        if self.claim.operation == PushOperation.DELETE_OCCURRENCE or body is None:
+        if body is None:
             await self.client.delete_event(
                 self.token, self.target.provider_calendar_id, instance.provider_event_id
             )
@@ -554,26 +562,25 @@ class _Delivery:
             etag=None,
             self_email=self.self_email,
         )
-        if override_id is not None:
-            link = await self.session.scalar(
-                select(CalendarEventLink).where(
-                    CalendarEventLink.connected_calendar_id == self.claim.connected_calendar_id,
-                    CalendarEventLink.provider_event_id == written.provider_event_id,
-                )
+        link = await self.session.scalar(
+            select(CalendarEventLink).where(
+                CalendarEventLink.connected_calendar_id == self.claim.connected_calendar_id,
+                CalendarEventLink.provider_event_id == written.provider_event_id,
             )
-            if link is None:
-                link = CalendarEventLink(
-                    organization_id=self.claim.organization_id,
-                    connected_calendar_id=self.claim.connected_calendar_id,
-                    event_id=override_id,
-                    provider_event_id=written.provider_event_id[:500],
-                    provider_series_id=series_id,
-                    is_owner_link=True,
-                    is_organizer_copy=True,
-                )
-                self.session.add(link)
-            _echo(link, written)
-            await self.session.commit()
+        )
+        if link is None:
+            link = CalendarEventLink(
+                organization_id=self.claim.organization_id,
+                connected_calendar_id=self.claim.connected_calendar_id,
+                event_id=override_id,
+                provider_event_id=written.provider_event_id[:500],
+                provider_series_id=series_id,
+                is_owner_link=True,
+                is_organizer_copy=True,
+            )
+            self.session.add(link)
+        _echo(link, written)
+        await self.session.commit()
         return PushState.DONE
 
 

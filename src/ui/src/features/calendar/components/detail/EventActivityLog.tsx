@@ -317,6 +317,15 @@ function describeRecurrenceChange(activity: EventActivity): ReactNode {
           split the series from <Strong>{formatDateValue(activity.newValue)}</Strong>
         </span>
       );
+    case "removed_days": {
+      const days = (activity.previousValue ?? "").split(", ");
+      return (
+        <span>
+          removed the edited {days.length === 1 ? "occurrence" : "occurrences"} on{" "}
+          <Strong>{days.map(formatDateValue).join("; ")}</Strong>, which the new rule leaves out
+        </span>
+      );
+    }
     default:
       return "changed the recurrence";
   }
@@ -408,9 +417,10 @@ function formatDateTimeValue(value?: string): string {
   });
 }
 
+/** A bare date is read as UTC, which is the day before for a reader west of it. */
 function formatDateValue(value?: string): string {
   if (!value) return "that date";
-  const parsed = new Date(value);
+  const parsed = new Date(`${value}T00:00`);
   if (Number.isNaN(parsed.getTime())) return value;
   return parsed.toLocaleDateString(undefined, {
     month: "short",

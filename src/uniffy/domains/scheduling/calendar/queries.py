@@ -89,6 +89,7 @@ async def get_attendees_for_events(
         .join(User, EventAttendee.user_id == User.id)
         .join(CalendarEvent, CalendarEvent.id == EventAttendee.event_id)
         .where(EventAttendee.event_id.in_(event_ids), attendee_visibility(viewer_id))
+        .order_by(EventAttendee.id)
     )
 
     by_event: dict[UUID, list[tuple[EventAttendee, dict]]] = {}

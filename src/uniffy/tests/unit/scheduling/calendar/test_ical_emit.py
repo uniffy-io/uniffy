@@ -381,7 +381,7 @@ class TestDaylightSaving:
 
         # One more than the window yields, so the slice below is the real comparison.
         emitted = _expand(component, count=8)
-        ours = [event.start_time] + [
+        ours = [
             occurrence.start_time
             for occurrence in expand_recurrence(
                 start_time=event.start_time,

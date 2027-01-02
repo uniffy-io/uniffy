@@ -12,6 +12,7 @@ from uniffy.core.models.calendar.calendar import Calendar
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.models.calendar.search_acl_refresh import CalendarSearchAclRefresh
 from uniffy.core.search import SearchIndexer
+from uniffy.core.search.policy import SearchContainerAccess
 from uniffy.core.search.workspace import WORKSPACE_SEARCH_CTX_KEY, WorkspaceSearch
 from uniffy.domains.scheduling.calendar.calendars.reader import CalendarReader
 from uniffy.domains.scheduling.calendar.calendars.search import (
@@ -19,6 +20,7 @@ from uniffy.domains.scheduling.calendar.calendars.search import (
     calendar_search_access,
     event_document_ids,
     record_calendar_search_acl_refresh,
+    series_search_access,
 )
 from uniffy.domains.scheduling.calendar.jobs.contracts import REFRESH_CALENDAR_SEARCH_ACL
 from uniffy.infrastructure.database import open_session
@@ -85,7 +87,9 @@ async def _patch_batch(
     async with open_session() as session:
         rows = (
             await session.execute(
-                select(CalendarEvent.id, CalendarEvent.calendar_id).where(
+                select(
+                    CalendarEvent.id, CalendarEvent.calendar_id, CalendarEvent.recurrence_id
+                ).where(
                     CalendarEvent.organization_id == organization_id,
                     CalendarEvent.id.in_(event_ids),
                     CalendarEvent.is_deleted.is_(False),
@@ -93,18 +97,24 @@ async def _patch_batch(
             )
         ).all()
         locations = {row.id: row.calendar_id for row in rows}
-        groups: dict[UUID, list[UUID]] = defaultdict(list)
-        for event_id, current_calendar_id in locations.items():
-            groups[current_calendar_id].append(event_id)
-        audiences = {
+        by_calendar = {
             current_id: await calendar_search_access(session, organization_id, current_id)
-            for current_id in groups
+            for current_id in set(locations.values())
         }
+        by_series = await series_search_access(
+            session, organization_id, {row.recurrence_id for row in rows if row.recurrence_id}
+        )
 
+    audiences: dict[SearchContainerAccess, list[UUID]] = defaultdict(list)
+    for row in rows:
+        access = by_calendar[row.calendar_id]
+        if row.recurrence_id is not None:
+            access = access.with_(by_series[row.recurrence_id])
+        audiences[access].append(row.id)
     updated = 0
-    for current_id, ids in groups.items():
+    for access, ids in audiences.items():
         updated += await search.update_container_access(
-            event_document_ids(organization_id, ids), audiences[current_id]
+            event_document_ids(organization_id, ids), access
         )
 
     async with open_session() as session:

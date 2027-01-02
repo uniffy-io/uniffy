@@ -591,9 +591,9 @@ such as copies of recurring tasks and events, and it reads whole tables. Such a 
 ## Authorization
 
 The permission model is defined in `permissions.md`. Active organization membership and live
-content access are required. Tasks inherit a live project policy. Calendar overrides retain the
-master's private-detail floor while resolving addressed-row grants and attendees. Recurring masters
-and synthetic occurrences do not attach.
+content access are required. Tasks inherit a live project policy. Calendar overrides resolve grants
+and attendees of their own row and of the series, a BLOCKED on either row wins, and the master's
+private-detail floor stays. Recurring masters and synthetic occurrences do not attach.
 
 Upgrade validates Origin, access-token type, token organization, user and session revocation facts,
 and active membership. Web passes bearer in `Sec-WebSocket-Protocol` alongside

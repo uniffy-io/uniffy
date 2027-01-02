@@ -134,29 +134,20 @@ async def filter_resource_audience(
             ).scalar_one_or_none()
         if master is None or master.is_deleted:
             return []
-        allowed = set(
-            await resolver.filter_standard(
-                organization_id=organization_id,
-                content_type=ContentType.CALENDAR_EVENT,
-                content_id=master.id,
-                owner_id=master.organizer_id,
-                access_mode=master.access_mode,
-                baseline_role=master.baseline_role,
-                candidate_user_ids=candidate_user_ids,
-            )
-        )
         active = set(await resolver.active_roles(organization_id, candidate_user_ids))
-        attendees = set(
+        # An edited day answers to its series, and to the grants, blocks and guests of its own.
+        event_ids = {event.id, master.id}
+        allowed = set(
             (
                 await resolver.session.execute(
                     select(EventAttendee.user_id).where(
-                        EventAttendee.event_id == master.id,
+                        EventAttendee.event_id.in_(event_ids),
                         EventAttendee.user_id.in_(active),
                     )
                 )
             ).scalars()
         )
-        calendar_readers = set(
+        allowed.update(
             await filter_resource_audience(
                 resolver,
                 organization_id=organization_id,
@@ -164,14 +155,22 @@ async def filter_resource_audience(
                 candidate_user_ids=candidate_user_ids,
             )
         )
-        lifted = (attendees | calendar_readers) - allowed
-        blocked = await resolver.blocked_users(
-            organization_id,
-            ContentType.CALENDAR_EVENT,
-            master.id,
-            lifted,
-        )
-        allowed.update(lifted - blocked)
+        for event_id in event_ids:
+            allowed.update(
+                await resolver.filter_standard(
+                    organization_id=organization_id,
+                    content_type=ContentType.CALENDAR_EVENT,
+                    content_id=event_id,
+                    owner_id=master.organizer_id,
+                    access_mode=master.access_mode,
+                    baseline_role=master.baseline_role,
+                    candidate_user_ids=candidate_user_ids,
+                )
+            )
+        for event_id in event_ids:
+            allowed -= await resolver.blocked_users(
+                organization_id, ContentType.CALENDAR_EVENT, event_id, allowed
+            )
         return [user_id for user_id in candidate_user_ids if user_id in allowed]
 
     if key.content_type in (

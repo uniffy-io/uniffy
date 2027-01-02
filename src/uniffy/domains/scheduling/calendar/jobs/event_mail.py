@@ -134,7 +134,7 @@ async def send_calendar_event_mail(ctx: dict[str, Any], delivery_id: str) -> dic
             )
             still_owed = request.recipient_id not in blocked
         else:
-            bundle = await load_bundle(session, request.event_id)
+            bundle = await load_bundle(session, request.event_id, request.recipient_id)
             still_owed = bundle is not None and (
                 request.kind is CalendarMailKind.CANCELLATION
                 or request.recipient_id in bundle.attendee_ids

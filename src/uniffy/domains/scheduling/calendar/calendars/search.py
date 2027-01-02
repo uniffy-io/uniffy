@@ -1,6 +1,7 @@
 """Search access that events inherit from the calendar they sit on."""
 
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from uniffy.core.auth.permissions.defaults import (
 )
 from uniffy.core.content.mentions import publish_mention_state
 from uniffy.core.jobs import enqueue_job
+from uniffy.core.models.calendar.attendee import EventAttendee
 from uniffy.core.models.calendar.calendar import Calendar
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.models.calendar.search_acl_refresh import CalendarSearchAclRefresh
@@ -121,30 +123,76 @@ def event_document_ids(organization_id: UUID, event_ids: list[UUID]) -> list[str
     ]
 
 
-async def refresh_series_container_access(
-    session: AsyncSession,
-    search_indexer: SearchIndexer,
-    organization_id: UUID,
-    master: CalendarEvent,
+async def series_search_access(
+    session: AsyncSession, organization_id: UUID, series_ids: Collection[UUID]
+) -> dict[UUID, SearchContainerAccess]:
+    """Who reaches the edited days of each series through it: its guests and its grants."""
+    if not series_ids:
+        return {}
+    users: dict[UUID, set[UUID]] = defaultdict(set)
+    groups: dict[UUID, set[UUID]] = defaultdict(set)
+    grants = await session.execute(
+        select(ContentMember.content_id, ContentMember.subject_type, ContentMember.subject_id).where(
+            ContentMember.organization_id == organization_id,
+            ContentMember.content_type == ContentType.CALENDAR_EVENT,
+            ContentMember.content_id.in_(series_ids),
+            ContentMember.role != ContentRole.BLOCKED,
+            or_(
+                ContentMember.expires_at.is_(None),
+                ContentMember.expires_at > datetime.now(UTC),
+            ),
+        )
+    )
+    for series_id, subject_type, subject_id in grants:
+        (users if subject_type == SubjectType.USER else groups)[series_id].add(subject_id)
+    guests = await session.execute(
+        select(EventAttendee.event_id, EventAttendee.user_id).where(
+            EventAttendee.event_id.in_(series_ids)
+        )
+    )
+    for series_id, user_id in guests:
+        users[series_id].add(user_id)
+    return {
+        series_id: SearchContainerAccess(tuple(users[series_id]), tuple(groups[series_id]))
+        for series_id in series_ids
+    }
+
+
+async def refresh_edited_days(
+    session: AsyncSession, search_indexer: SearchIndexer, series: CalendarEvent
 ) -> None:
-    """Re-point a moved series' edited occurrences at the calendar it now sits on."""
-    override_ids = list(
-        (
-            await session.execute(
-                select(CalendarEvent.id).where(
-                    CalendarEvent.organization_id == organization_id,
-                    CalendarEvent.recurrence_id == master.id,
-                    CalendarEvent.is_deleted == False,  # noqa: E712
-                )
-            )
-        ).scalars()
+    days = await session.scalars(
+        select(CalendarEvent.id).where(
+            CalendarEvent.organization_id == series.organization_id,
+            CalendarEvent.recurrence_id == series.id,
+            CalendarEvent.is_deleted.is_(False),
+        )
     )
-    if not override_ids:
+    day_ids = list(days)
+    if not day_ids:
         return
-    access = await calendar_search_access(session, organization_id, master.calendar_id)
+    through_series = await series_search_access(session, series.organization_id, [series.id])
+    access = await calendar_search_access(session, series.organization_id, series.calendar_id)
     await search_indexer.update_container_access(
-        event_document_ids(organization_id, override_ids), access
+        event_document_ids(series.organization_id, day_ids), access.with_(through_series[series.id])
     )
+
+
+async def record_edited_days_refresh(
+    session: AsyncSession, organization_id: UUID, event_id: UUID
+) -> None:
+    """After a change of who may see a series; the sweep runs the refresh of its calendar."""
+    calendar_id = await session.scalar(
+        select(CalendarEvent.calendar_id)
+        .where(
+            CalendarEvent.organization_id == organization_id,
+            CalendarEvent.recurrence_id == event_id,
+            CalendarEvent.is_deleted.is_(False),
+        )
+        .limit(1)
+    )
+    if calendar_id is not None:
+        await record_calendar_search_acl_refresh(session, organization_id, calendar_id)
 
 
 async def record_calendar_search_acl_refresh(

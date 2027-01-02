@@ -35,6 +35,7 @@ from uniffy.domains.scheduling.calendar.events.notifications import (
 )
 from uniffy.domains.scheduling.calendar.events.state import _StagedCalendarEventCreate
 from uniffy.domains.scheduling.calendar.mail.outbox import CalendarMailKind, stage_event_mail
+from uniffy.domains.scheduling.calendar.recurrence import check_rule
 from uniffy.domains.scheduling.rooms.events import EventBookingOperations
 from uniffy.domains.settings.operations import get_user_reminder_defaults
 from uniffy.domains.tags.operations import TagOperations
@@ -86,6 +87,8 @@ class EventCreateOperations:
         edit may receive the event, which also keeps it inside the tenant.
         """
         await require_calendar_edit(self.session, user_id, organization_id, calendar_id)
+        if recurrence_config is not None:
+            check_rule(recurrence_config)
 
         if transparency is None:
             # All-day entries have never blocked time; an out-of-office period

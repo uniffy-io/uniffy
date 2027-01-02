@@ -2,7 +2,6 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
 
 from loguru import logger
 from sqlalchemy import and_, or_, select
@@ -11,12 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy.core.events import NotificationEvent, emit_notification
 from uniffy.core.models.calendar.attendee import EventAttendee
 from uniffy.core.models.calendar.event import CalendarEvent
-from uniffy.core.models.calendar.exception import RecurrenceException
 from uniffy.core.models.calendar.reminder import EventReminder
 from uniffy.core.models.shared import AttendeeStatus, NotificationType, RecurrencePattern
 from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import ContentType
-from uniffy.domains.scheduling.calendar.reminders import is_recurring_master, next_reminder_start
+from uniffy.domains.scheduling.calendar.occurrences import load_exception_days
+from uniffy.domains.scheduling.calendar.recurrence import local_day
+from uniffy.domains.scheduling.calendar.reminders import next_reminder_start
+from uniffy.domains.scheduling.calendar.series import is_recurring_master
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="scheduling.calendar.jobs.jobs")
@@ -34,20 +35,6 @@ def _format_reminder_interval(minutes: int) -> str:
         return "tomorrow"
     days = minutes // 1440
     return f"in {days} days"
-
-
-async def _load_exceptions(session: AsyncSession, event_ids: list[UUID]) -> dict[UUID, set]:
-    if not event_ids:
-        return {}
-    result = await session.execute(
-        select(RecurrenceException.event_id, RecurrenceException.original_date).where(
-            RecurrenceException.event_id.in_(event_ids)
-        )
-    )
-    by_event: dict[UUID, set] = {}
-    for event_id, original_date in result.all():
-        by_event.setdefault(event_id, set()).add(original_date)
-    return by_event
 
 
 async def _process_due_reminders(session: AsyncSession) -> int:
@@ -80,7 +67,7 @@ async def _process_due_reminders(session: AsyncSession) -> int:
         return 0
 
     recurring_ids = [event.id for _, event in rows if is_recurring_master(event)]
-    exceptions_by_event = await _load_exceptions(session, recurring_ids)
+    exceptions_by_event = await load_exception_days(session, recurring_ids)
 
     processed = 0
     for reminder, event in rows:
@@ -100,10 +87,13 @@ async def _process_due_reminders(session: AsyncSession) -> int:
 
         recurring = is_recurring_master(event)
         target_start = reminder.scheduled_at + timedelta(minutes=reminder.minutes_before)
-        # A recurring row whose target already started is stale (worker
-        # downtime, or an upgrade re-opened old rows): re-anchor silently
-        # rather than reminding about an occurrence that is over.
-        emit = not recurring or target_start > now
+        exceptions = exceptions_by_event.get(event.id, set())
+        # A recurring row is stale when its target already started (worker
+        # downtime) or is gone (a provider took the day out): re-anchor
+        # silently rather than reminding about nothing.
+        emit = not recurring or (
+            target_start > now and local_day(target_start, event.timezone) not in exceptions
+        )
 
         if emit:
             interval_text = _format_reminder_interval(reminder.minutes_before)
@@ -125,7 +115,7 @@ async def _process_due_reminders(session: AsyncSession) -> int:
         if recurring:
             next_start = next_reminder_start(
                 event,
-                exceptions_by_event.get(event.id, set()),
+                exceptions,
                 reminder.minutes_before,
                 now,
                 after_start=target_start if emit else None,

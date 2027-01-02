@@ -28,15 +28,18 @@ from uniffy.core.types import (
 )
 from uniffy.domains.scheduling.calendar.connections.outbox import stage_provider_push
 from uniffy.domains.scheduling.calendar.events.notifications import publish_event_change
+from uniffy.domains.scheduling.calendar.events.recurrence.relocation import load_series_exceptions
 from uniffy.domains.scheduling.calendar.events.recurrence.withdrawal import (
-    finish_following_overrides,
+    finish_withdrawn,
     stage_following_overrides,
 )
 from uniffy.domains.scheduling.calendar.mail.staging import stage_withdrawal_mail
+from uniffy.domains.scheduling.calendar.occurrences import OccurrenceReference
 from uniffy.domains.scheduling.calendar.queries import get_event_for_update
 from uniffy.domains.scheduling.calendar.recurrence import (
     series_end_bound,
 )
+from uniffy.domains.scheduling.calendar.series import Series
 from uniffy.domains.scheduling.rooms.events import EventBookingOperations
 from uniffy.domains.tags.context import ContentTagMutations, StagedTagRemoval
 
@@ -87,6 +90,14 @@ class EventDeleteOperations:
                 if not master:
                     raise NotFoundError("CalendarEvent", real_event_id)
                 await self.events._require_delete(user_id, organization_id, master)
+                series = Series.of(master)
+                exceptions = await load_series_exceptions(self.events, master.id)
+                if not series.holds(occurrence_date):
+                    raise NotFoundError(
+                        "CalendarEvent", OccurrenceReference(master.id, occurrence_date).id
+                    )
+                if exceptions.first_day_kept(series) >= occurrence_date:
+                    return await self.delete(user_id, organization_id, master.id, permanent)
                 await stage_withdrawal_mail(
                     self.session,
                     master,
@@ -120,7 +131,7 @@ class EventDeleteOperations:
                 )
                 await self.session.commit()
                 await publish_event_change(master, access_changed=True)
-                await finish_following_overrides(self.search_indexer, overrides)
+                await finish_withdrawn(self.search_indexer, overrides)
                 return True
 
         event = await self.lock_event(event_id, organization_id)

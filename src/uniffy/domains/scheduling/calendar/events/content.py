@@ -29,9 +29,13 @@ from uniffy.domains.scheduling.calendar.calendars.access import (
     higher_role,
     read_only_event_ids,
 )
-from uniffy.domains.scheduling.calendar.calendars.search import calendar_search_access
+from uniffy.domains.scheduling.calendar.calendars.search import (
+    calendar_search_access,
+    refresh_edited_days,
+    series_search_access,
+)
 from uniffy.domains.scheduling.calendar.events.state import _master_event_id
-from uniffy.domains.scheduling.calendar.occurrences import parse_occurrence_reference
+from uniffy.domains.scheduling.calendar.occurrences import as_seen, parse_occurrence_reference
 from uniffy.domains.tags.reader import TagReader
 
 logger = logger.bind(component="scheduling.calendar.events.content")
@@ -107,6 +111,10 @@ class EventContentOperations(BaseContentOperations[CalendarEvent]):
         metadata["visibility"] = model.visibility.value
         return metadata if metadata else None
 
+    async def _get_search_metadata_async(self, model: CalendarEvent) -> dict[str, str] | None:
+        (seen,) = await as_seen(self.session, [model])
+        return self._get_search_metadata(seen)
+
     def _get_owner_id_column(self) -> InstrumentedAttribute:
         """Events use `organizer_id` instead of `owner_id`."""
         return CalendarEvent.organizer_id
@@ -154,6 +162,32 @@ class EventContentOperations(BaseContentOperations[CalendarEvent]):
         organization_id: UUID,
         content: CalendarEvent,
     ) -> ContentRole | None:
+        if content.recurrence_id is None:
+            return await self._role_on_row(user_id, organization_id, content, series=content)
+        # An edited occurrence has the owner, the policy and the grants of its series, and can
+        # have grants of its own.
+        series = await self._fetch_by_id(content.recurrence_id, organization_id)
+        if series is None:
+            return None
+        role: ContentRole | None = None
+        for row in (content, series):
+            if await self.permission_checker.is_blocked(
+                user_id, organization_id, self.content_type, row.id
+            ):
+                return None
+            role = higher_role(
+                role, await self._role_on_row(user_id, organization_id, row, series=series)
+            )
+        return role
+
+    async def _role_on_row(
+        self,
+        user_id: UUID,
+        organization_id: UUID,
+        content: CalendarEvent,
+        *,
+        series: CalendarEvent,
+    ) -> ContentRole | None:
         # Expanded occurrences carry a synthetic string id; permissions live on
         # the master row, so every lookup below resolves to the master UUID.
         master_id = _master_event_id(content)
@@ -162,9 +196,9 @@ class EventContentOperations(BaseContentOperations[CalendarEvent]):
             organization_id=organization_id,
             content_type=self.content_type,
             content_id=master_id,
-            owner_id=content.owner_id,
-            access_mode=content.access_mode,
-            baseline_role=content.baseline_role,
+            owner_id=series.owner_id,
+            access_mode=series.access_mode,
+            baseline_role=series.baseline_role,
         )
         if role == ContentRole.OWNER:
             return role
@@ -236,25 +270,43 @@ class EventContentOperations(BaseContentOperations[CalendarEvent]):
         if not await self.access_query.is_active_member(user_id, organization_id):
             return False
         return and_(
-            CalendarEvent.id.in_(attendee_subquery),
-            self._not_blocked_on_series(user_id, organization_id),
+            or_(
+                CalendarEvent.id.in_(attendee_subquery),
+                CalendarEvent.recurrence_id.in_(attendee_subquery),
+            ),
+            self.not_blocked_filter(user_id, organization_id),
         )
 
-    def _not_blocked_on_series(self, user_id: UUID, organization_id: UUID):
-        # Grants, BLOCKED included, live on the series master; an edited
-        # occurrence has its own id, so it is checked through the master.
-        return self.access_query.build_not_blocked_filter(
-            user_id=user_id,
-            organization_id=organization_id,
-            content_type=self.content_type,
-            content_id_column=func.coalesce(CalendarEvent.recurrence_id, CalendarEvent.id),
+    async def _series_grant_filter(self, user_id: UUID, organization_id: UUID):
+        """A grant on a series opens its edited days; every other row names itself."""
+        if not await self.access_query.is_active_member(user_id, organization_id):
+            return False
+        return CalendarEvent.recurrence_id.in_(
+            self.access_query.explicit_grant_subquery(user_id, organization_id, self.content_type)
+        )
+
+    def not_blocked_filter(self, user_id: UUID, organization_id: UUID):
+        """A BLOCKED on the series hides all of it, and one on an edited day hides that day."""
+        return and_(
+            *(
+                self.access_query.build_not_blocked_filter(
+                    user_id=user_id,
+                    organization_id=organization_id,
+                    content_type=self.content_type,
+                    content_id_column=column,
+                )
+                for column in (
+                    CalendarEvent.id,
+                    func.coalesce(CalendarEvent.recurrence_id, CalendarEvent.id),
+                )
+            )
         )
 
     async def event_access_filter(self, user_id: UUID, organization_id: UUID):
         """WHERE clause for every event list: own grants, attendance, or the calendar.
 
-        An explicit BLOCKED on the series removes every row of it, edited
-        occurrences included, whichever branch let it in.
+        An explicit BLOCKED on the series removes every row of it, and one on an
+        edited day that day, whichever branch let it in.
         """
         own_access = await self.access_query.build_accessible_filter(
             user_id=user_id,
@@ -271,10 +323,11 @@ class EventContentOperations(BaseContentOperations[CalendarEvent]):
         return and_(
             or_(
                 own_access,
+                await self._series_grant_filter(user_id, organization_id),
                 await self.attendee_access_filter(user_id, organization_id),
                 calendar_access,
             ),
-            self._not_blocked_on_series(user_id, organization_id),
+            self.not_blocked_filter(user_id, organization_id),
         )
 
     async def _get_search_attendee_user_ids(self, model: CalendarEvent) -> list[UUID] | None:
@@ -294,7 +347,12 @@ class EventContentOperations(BaseContentOperations[CalendarEvent]):
         if access is None:
             access = await calendar_search_access(self.session, *key)
             self._container_access[key] = access
-        return access
+        if model.recurrence_id is None:
+            return access
+        through_series = await series_search_access(
+            self.session, model.organization_id, [model.recurrence_id]
+        )
+        return access.with_(through_series[model.recurrence_id])
 
     async def _refresh_search_attendees(self, event: CalendarEvent) -> None:
         """Push the current attendee set into the search document; best-effort."""
@@ -305,6 +363,7 @@ class EventContentOperations(BaseContentOperations[CalendarEvent]):
                 organization_id=event.organization_id,
                 attendee_user_ids=attendee_ids or [],
             )
+            await refresh_edited_days(self.session, self.search_indexer, event)
         except Exception:
             logger.opt(exception=True).warning("Failed to refresh attendee search sharing")
 

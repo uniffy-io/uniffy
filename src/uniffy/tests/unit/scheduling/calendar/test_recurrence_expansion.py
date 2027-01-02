@@ -2,19 +2,21 @@
 and the closed-form seek that keeps a request proportional to its window."""
 
 import calendar as cal_mod
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from uniffy.core.errors import ValidationError
 from uniffy.core.models.shared import DayOfWeek, RecurrencePattern
-from uniffy.domains.scheduling.calendar.recurrence import (
-    _DAY_OF_WEEK_TO_INT,
-    _generate_occurrence_dates,
+from uniffy.domains.scheduling.calendar.occurrence_dates import (
+    WEEKDAY_NUMBERS,
     _seek_daily,
     _seek_monthly,
     _seek_weekly,
     _seek_yearly,
+    generate_dates,
 )
+from uniffy.domains.scheduling.calendar.recurrence import check_rule, expand_recurrence
 
 MONDAY = DayOfWeek.MONDAY.value
 WEDNESDAY = DayOfWeek.WEDNESDAY.value
@@ -40,7 +42,7 @@ def _reference_dates(
     """
     allowed_weekdays: set[int] | None = None
     if pattern == RecurrencePattern.DAILY and days_of_week and len(days_of_week) < 7:
-        allowed_weekdays = {_DAY_OF_WEEK_TO_INT[d] for d in days_of_week if d in _DAY_OF_WEEK_TO_INT}
+        allowed_weekdays = {WEEKDAY_NUMBERS[d] for d in days_of_week if d in WEEKDAY_NUMBERS}
 
     if pattern == RecurrencePattern.DAILY:
         results: list[date] = []
@@ -62,7 +64,7 @@ def _reference_dates(
         weeks = interval * 2 if pattern == RecurrencePattern.BIWEEKLY else interval
         if days_of_week:
             target_days = sorted({
-                _DAY_OF_WEEK_TO_INT.get(d, event_start_date.weekday()) for d in days_of_week
+                WEEKDAY_NUMBERS.get(d, event_start_date.weekday()) for d in days_of_week
             })
         else:
             target_days = [event_start_date.weekday()]
@@ -239,7 +241,7 @@ def test_generated_dates_match_a_brute_force_walk(
         "range_end": range_end,
     }
 
-    assert _generate_occurrence_dates(**args) == _reference_dates(**args)
+    assert generate_dates(**args) == _reference_dates(**args)
 
 
 def test_seek_lands_on_the_window_without_walking_a_decade_of_daily_occurrences() -> None:
@@ -338,7 +340,7 @@ def test_monthly_expansion_touches_a_bounded_number_of_months(monkeypatch) -> No
 
     monkeypatch.setattr(cal_mod, "monthrange", counting_monthrange)
 
-    dates = _generate_occurrence_dates(
+    dates = generate_dates(
         event_start_date=date(1926, 1, 15),
         pattern=RecurrencePattern.MONTHLY,
         interval=1,
@@ -353,3 +355,56 @@ def test_monthly_expansion_touches_a_bounded_number_of_months(monkeypatch) -> No
     assert dates == [date(2026, 9, 15)]
     # Seek plus the two months the loop inspects; the walk would have cost 1200.
     assert calls <= 8
+
+
+@pytest.mark.parametrize("interval", [999, 2**31 - 1, 10**12])
+@pytest.mark.parametrize(
+    "pattern", [p for p in RecurrencePattern if p is not RecurrencePattern.NONE]
+)
+def test_an_interval_from_a_feed_leaves_the_calendar_readable(
+    pattern: RecurrencePattern, interval: int
+) -> None:
+    start = datetime(2031, 1, 6, 9, tzinfo=UTC)
+
+    def shown(since: datetime, until: datetime) -> list[date]:
+        found = expand_recurrence(
+            start, start + timedelta(hours=1), pattern, {"interval": interval}, since, until
+        )
+        return [occurrence.occurrence_date for occurrence in found]
+
+    assert shown(start, start + timedelta(days=30)) == [start.date()]
+    assert shown(datetime(2040, 1, 1, tzinfo=UTC), datetime(2040, 2, 1, tzinfo=UTC)) == []
+    assert shown(start, datetime(9998, 12, 1, tzinfo=UTC))[0] == start.date()
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"interval": 0},
+        {"interval": 1000},
+        {"interval": "2"},
+        {"day_of_month": 0},
+        {"day_of_month": 32},
+        {"max_occurrences": -1},
+        {"pattern": "FORTNIGHTLY"},
+        {"end_date": "the end of May"},
+        {"days_of_week": ["Mon"]},
+        {"days_of_week": [1]},
+        {"days_of_week": 3},
+    ],
+)
+def test_a_rule_nobody_can_show_is_refused(rule: dict) -> None:
+    with pytest.raises(ValidationError):
+        check_rule({"pattern": "WEEKLY", "interval": 1, **rule})
+
+
+def test_a_rule_the_clients_send_passes() -> None:
+    check_rule({"pattern": "NONE", "interval": 1})
+    check_rule({
+        "pattern": "MONTHLY",
+        "interval": 99,
+        "day_of_month": 31,
+        "max_occurrences": 999,
+        "end_date": "2031-05-31T20:59:59+00:00",
+        "days_of_week": ALL_DAYS,
+    })

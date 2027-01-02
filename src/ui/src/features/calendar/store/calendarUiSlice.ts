@@ -8,7 +8,10 @@ import type {
   SidebarSectionId,
 } from "@/features/calendar/types";
 import { LAYOUT, SIDEBAR_SECTIONS } from "@/features/calendar/constants";
-import { instantDayKey } from "@/features/calendar/utils";
+import { eventZone, instantDayKey } from "@/features/calendar/utils/dateUtils";
+import { occurrenceDateOf, occurrenceEventId } from "@/features/calendar/utils/occurrenceIds";
+import { ruleHolds } from "@/features/calendar/utils/recurrence";
+import { firstOccurrenceDate } from "@/features/calendar/utils/seriesEdit";
 import { updateEvent } from "@/features/calendar/store/calendarThunks";
 
 interface CalendarUiState {
@@ -177,12 +180,24 @@ const calendarUiSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder.addCase(updateEvent.fulfilled, (state, action) => {
-      const { eventId, recurrenceEditScope } = action.meta.arg;
-      if (
-        state.selectedEventId === eventId &&
-        (recurrenceEditScope === "this_event" || recurrenceEditScope === "this_and_following")
-      ) {
-        state.selectedEventId = action.payload.id;
+      const { eventId, recurrence, recurrenceEditScope, startTime } = action.meta.arg;
+      if (state.selectedEventId !== eventId) return;
+      const series = action.payload;
+      if (!recurrenceEditScope) {
+        const day = occurrenceDateOf(eventId);
+        if (!recurrence || !day) return;
+        // The first day goes by the name of the series, and a day the rule leaves out is gone.
+        const firstDay = firstOccurrenceDate(series);
+        const keepsItsName =
+          day !== firstDay && ruleHolds(series.recurrence, firstDay, day, eventZone(series));
+        if (!keepsItsName) state.selectedEventId = series.id;
+      } else if (recurrenceEditScope !== "all_events") {
+        state.selectedEventId = series.id;
+      } else if (startTime) {
+        // An event of a series is named by its day, so one that moved has another id.
+        const dayKey = instantDayKey(startTime, eventZone(series));
+        state.selectedEventId =
+          dayKey === firstOccurrenceDate(series) ? series.id : occurrenceEventId(series.id, dayKey);
       }
     });
   },

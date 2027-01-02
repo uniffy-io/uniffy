@@ -456,6 +456,25 @@ async def _events(cast: Cast) -> list[Item]:
         build(cast, recurrence_id=attended.id, **_policy(AccessMode.OPEN_TO_ORG))
     )
     filed = await cast.add(build(cast, shared, access_mode=AccessMode.OWNER_ONLY))
+    edited = await cast.add(build(cast, recurrence_id=attended.id))
+    cast.session.add(EventAttendee(event_id=edited.id, user_id=cast.people["org_admin"]))
+    cast.session.add_all([
+        ContentMember(
+            organization_id=cast.org_id,
+            content_type=ContentType.CALENDAR_EVENT,
+            content_id=edited.id,
+            subject_type=SubjectType.USER,
+            subject_id=cast.people[name],
+            role=role,
+            added_by_user_id=cast.owner,
+        )
+        for name, role in (
+            ("granted", ContentRole.VIEWER),
+            ("blocked", ContentRole.VIEWER),
+            ("plain", ContentRole.BLOCKED),
+            ("outsider", ContentRole.VIEWER),
+        )
+    ])
     invited = frozenset({"owner", "plain", "support"})
     return [
         *items,
@@ -464,6 +483,11 @@ async def _events(cast: Cast) -> list[Item]:
             "occurrence of attended",
             ResourceKey(ContentType.CALENDAR_EVENT, occurrence.id),
             invited,
+        ),
+        Item(
+            "occurrence with people of its own",
+            ResourceKey(ContentType.CALENDAR_EVENT, edited.id),
+            frozenset({"owner", "granted", "org_admin", "support"}),
         ),
         Item("filed on shared calendar", ResourceKey(ContentType.CALENDAR_EVENT, filed.id), SHARED),
     ]

@@ -1,28 +1,27 @@
-"""Pure recurrence expansion logic for calendar events.
+"""Recurrence rules on the clock of the event: checking, bounding and expanding them."""
 
-This module generates virtual event occurrences from a recurrence config
-within a given date range. It has no database dependency.
-"""
-
-import calendar as cal_mod
+from collections.abc import Set
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from uniffy.core.models.shared import DayOfWeek, RecurrencePattern
+from uniffy.core.errors import ValidationError
+from uniffy.core.models.shared import RecurrencePattern
+from uniffy.domains.scheduling.calendar.occurrence_dates import WEEKDAY_NUMBERS, generate_dates
 
 OCCURRENCE_ID_SEPARATOR = "__occurrence__"
+MAX_INTERVAL = 999
 
-# Map DayOfWeek enum values to Python weekday numbers (Monday=0, Sunday=6)
-_DAY_OF_WEEK_TO_INT: dict[str, int] = {
-    DayOfWeek.MONDAY.value: 0,
-    DayOfWeek.TUESDAY.value: 1,
-    DayOfWeek.WEDNESDAY.value: 2,
-    DayOfWeek.THURSDAY.value: 3,
-    DayOfWeek.FRIDAY.value: 4,
-    DayOfWeek.SATURDAY.value: 5,
-    DayOfWeek.SUNDAY.value: 6,
+# The longest gap one step of a rule can leave between two of its days.
+_STEP_DAYS = {
+    RecurrencePattern.DAILY: 7,
+    RecurrencePattern.WEEKLY: 7,
+    RecurrencePattern.BIWEEKLY: 14,
+    RecurrencePattern.MONTHLY: 31,
+    RecurrencePattern.YEARLY: 366,
 }
+# A year short of the last date there is, so a day after it still has a place to be.
+_LAST_DAY = date(9998, 12, 31)
 
 
 @dataclass
@@ -32,6 +31,38 @@ class OccurrenceInstance:
     occurrence_date: date
     start_time: datetime
     end_time: datetime
+
+
+def check_rule(config: dict) -> None:
+    """Refuse a rule no calendar could show. Files and feeds do not pass here, so readers cope."""
+    limits = {"interval": (1, MAX_INTERVAL), "day_of_month": (1, 31), "max_occurrences": (1, None)}
+    for name, (lowest, highest) in limits.items():
+        value = config.get(name)
+        if value is None:
+            continue
+        if not isinstance(value, int) or value < lowest or (highest and value > highest):
+            reach = f"from {lowest} to {highest}" if highest else f"from {lowest} on"
+            raise ValidationError("recurrence", f"{name} has to be a whole number {reach}")
+    try:
+        RecurrencePattern(config.get("pattern") or RecurrencePattern.NONE)
+        recurrence_end_date(config, "UTC")
+        unknown_days = set(config.get("days_of_week") or []) - WEEKDAY_NUMBERS.keys()
+    except (ValueError, TypeError) as exc:
+        raise ValidationError("recurrence", "pattern or end_date cannot be read") from exc
+    if unknown_days:
+        raise ValidationError("recurrence", "days_of_week has to name days from MONDAY to SUNDAY")
+
+
+def interval_of(recurrence_config: dict | None) -> int:
+    return max(1, (recurrence_config or {}).get("interval", 1))
+
+
+def reach_of(
+    start: date, pattern: RecurrencePattern, recurrence_config: dict | None, count: int
+) -> date:
+    """The day by which a rule has named ``count`` more days after ``start``, unless it ends."""
+    days = _STEP_DAYS.get(pattern, 1) * interval_of(recurrence_config) * count
+    return start + timedelta(days=min(days, max(0, (_LAST_DAY - start).days)))
 
 
 def resolve_event_zone(timezone: str) -> ZoneInfo:
@@ -79,6 +110,31 @@ def series_end_bound(occurrence_date: date, timezone: str) -> str:
     return cut_local.astimezone(ZoneInfo("UTC")).isoformat()
 
 
+def rule_dates(
+    first_day: date,
+    pattern: RecurrencePattern,
+    recurrence_config: dict | None,
+    timezone: str,
+    *,
+    since: date,
+    through: date,
+    endless: bool = False,
+) -> list[date]:
+    """The days the rule names. ``endless`` reads the rule as if it had no end."""
+    config = recurrence_config or {}
+    return generate_dates(
+        event_start_date=first_day,
+        pattern=pattern,
+        interval=interval_of(config),
+        days_of_week=config.get("days_of_week"),
+        day_of_month=config.get("day_of_month"),
+        end_date=None if endless else recurrence_end_date(config, timezone),
+        max_occurrences=None if endless else config.get("max_occurrences"),
+        range_start=since,
+        range_end=min(through, _LAST_DAY),
+    )
+
+
 def count_occurrences_through(
     event_start_date: date,
     pattern: RecurrencePattern,
@@ -90,10 +146,10 @@ def count_occurrences_through(
     cancelled exceptions still count.
     """
     config = recurrence_config or {}
-    dates = _generate_occurrence_dates(
+    dates = generate_dates(
         event_start_date=event_start_date,
         pattern=pattern,
-        interval=max(1, config.get("interval", 1)),
+        interval=interval_of(config),
         days_of_week=config.get("days_of_week"),
         day_of_month=config.get("day_of_month"),
         end_date=None,
@@ -124,6 +180,11 @@ def occurrence_start_for_date(
     return occ_local.astimezone(ZoneInfo("UTC"))
 
 
+def local_day(moment: datetime, timezone: str) -> date:
+    """The day of a moment on the clock of the event."""
+    return moment.astimezone(resolve_event_zone(timezone)).date()
+
+
 def expand_recurrence(
     start_time: datetime,
     end_time: datetime,
@@ -131,393 +192,41 @@ def expand_recurrence(
     recurrence_config: dict | None,
     range_start: datetime,
     range_end: datetime,
-    exception_dates: set[date] | None = None,
+    exception_dates: Set[date] | None = None,
     timezone: str = "UTC",
 ) -> list[OccurrenceInstance]:
-    """Expand a recurring event into the virtual instances whose ``[start, end)``
-    instants overlap ``[range_start, range_end)``, preserving the event's local
-    wall clock across DST.
+    """Every day of a series whose ``[start, end)`` overlaps ``[range_start, range_end)``, the
+    first one included, on the event's local wall clock across DST.
+
+    A day in ``exception_dates`` was cancelled or has a row of its own. That holds for the first
+    day too, so callers never add the series row themselves.
     """
-    if recurrence_pattern == RecurrencePattern.NONE:
-        return []
-
-    if not recurrence_config:
-        return []
-
-    config = recurrence_config
-    interval = max(1, config.get("interval", 1))
-
-    end_date = recurrence_end_date(config, timezone)
-    max_occurrences: int | None = config.get("max_occurrences")
-
-    tz = resolve_event_zone(timezone)
-    event_start_date = start_time.astimezone(tz).date()
+    first_day = local_day(start_time, timezone)
     duration = end_time - start_time
 
     # Occurrence dates live in the event's LOCAL zone while the range bounds
     # are UTC instants: a boundary occurrence can sit on the neighbouring
     # local date. Widen the date window by a day each side and clip on
     # instants below.
-    occurrence_dates = _generate_occurrence_dates(
-        event_start_date=event_start_date,
-        pattern=recurrence_pattern,
-        interval=interval,
-        days_of_week=config.get("days_of_week"),
-        day_of_month=config.get("day_of_month"),
-        end_date=end_date,
-        max_occurrences=max_occurrences,
-        range_start=range_start.date() - timedelta(days=1),
-        range_end=range_end.date() + timedelta(days=1),
+    days = rule_dates(
+        first_day,
+        recurrence_pattern,
+        recurrence_config,
+        timezone,
+        since=range_start.date() - timedelta(days=1),
+        through=range_end.date() + timedelta(days=1),
     )
 
     exceptions = exception_dates or set()
     results: list[OccurrenceInstance] = []
-
-    for occ_date in occurrence_dates:
-        # The master event's own date is already in results as a real event.
-        if occ_date == event_start_date:
+    for day in sorted({first_day, *days}):
+        if day in exceptions:
             continue
-
-        if occ_date in exceptions:
+        start = (
+            start_time if day == first_day else occurrence_start_for_date(start_time, timezone, day)
+        )
+        end = start + duration
+        if start >= range_end or end <= range_start:
             continue
-
-        occ_start = occurrence_start_for_date(start_time, timezone, occ_date)
-        occ_end = occ_start + duration
-
-        if occ_start >= range_end or occ_end <= range_start:
-            continue
-
-        results.append(
-            OccurrenceInstance(
-                occurrence_date=occ_date,
-                start_time=occ_start,
-                end_time=occ_end,
-            )
-        )
-
-    return results
-
-
-def _generate_occurrence_dates(
-    event_start_date: date,
-    pattern: RecurrencePattern,
-    interval: int,
-    days_of_week: list[str] | None,
-    day_of_month: int | None,
-    end_date: date | None,
-    max_occurrences: int | None,
-    range_start: date,
-    range_end: date,
-) -> list[date]:
-    """
-    Generate all occurrence dates for a recurrence pattern within a range.
-
-    Counts occurrences from the event start date for max_occurrences tracking.
-    Only returns dates that fall within [range_start, range_end).
-    """
-    args = (end_date, max_occurrences, range_start, range_end)
-    if pattern == RecurrencePattern.DAILY:
-        return _expand_daily(event_start_date, interval, days_of_week, *args)
-    elif pattern == RecurrencePattern.WEEKLY:
-        return _expand_weekly(
-            event_start_date,
-            interval,
-            days_of_week,
-            *args,
-        )
-    elif pattern == RecurrencePattern.BIWEEKLY:
-        return _expand_weekly(
-            event_start_date,
-            interval * 2,
-            days_of_week,
-            *args,
-        )
-    elif pattern == RecurrencePattern.MONTHLY:
-        return _expand_monthly(
-            event_start_date,
-            interval,
-            day_of_month,
-            *args,
-        )
-    elif pattern == RecurrencePattern.YEARLY:
-        return _expand_yearly(event_start_date, interval, *args)
-    return []
-
-
-def _ceil_div(numerator: int, denominator: int) -> int:
-    return -(-numerator // denominator)
-
-
-def _month_of(start: date, offset: int) -> tuple[int, int]:
-    """Calendar month ``offset`` months after the master's own month."""
-    total = start.month - 1 + offset
-    return start.year + total // 12, total % 12 + 1
-
-
-def _clamped_day(year: int, month: int, target_day: int) -> date:
-    """The target day pulled back to the last of the month where it overflows."""
-    return date(year, month, min(target_day, cal_mod.monthrange(year, month)[1]))
-
-
-def _advance_month(year: int, month: int, interval: int) -> tuple[int, int]:
-    month += interval
-    if month > 12:
-        year += (month - 1) // 12
-        month = (month - 1) % 12 + 1
-    return year, month
-
-
-def _seek_daily(
-    start: date,
-    interval: int,
-    allowed_weekdays: set[int] | None,
-    range_start: date,
-) -> tuple[date, int]:
-    """Cursor at or after ``range_start``, plus the occurrences the series has
-    already spent reaching it.
-
-    Candidate dates form an arithmetic progression, so the cursor is computed.
-    Walking to it instead would make a one-week request cost one step per
-    interval elapsed since the master, which on a years-old series is thousands
-    of steps for five dates.
-    """
-    if range_start <= start:
-        return start, 0
-
-    steps = _ceil_div((range_start - start).days, interval)
-    cursor = start + timedelta(days=steps * interval)
-    if allowed_weekdays is None:
-        return cursor, steps
-    if interval % 7 == 0:
-        # Stepping in whole weeks never leaves the master's own weekday.
-        return cursor, steps if start.weekday() in allowed_weekdays else 0
-
-    # 7 is prime and the interval is not a multiple of it, so any seven
-    # consecutive candidates cover every weekday exactly once.
-    whole_cycles, remainder = divmod(steps, 7)
-    spent = whole_cycles * len(allowed_weekdays)
-    spent += sum(
-        1 for step in range(remainder) if (start.weekday() + step * interval) % 7 in allowed_weekdays
-    )
-    return cursor, spent
-
-
-def _seek_weekly(
-    week_start: date,
-    start: date,
-    interval: int,
-    target_days: list[int],
-    range_start: date,
-) -> tuple[date, int]:
-    """Cursor week and occurrences already spent, computed rather than walked."""
-    stride = 7 * interval
-    # A week is worth visiting once its last day reaches the window.
-    steps = _ceil_div((range_start - timedelta(days=6) - week_start).days, stride)
-    if steps <= 0:
-        return week_start, 0
-
-    cursor = week_start + timedelta(days=steps * stride)
-    # The master's own week counts only from the master onwards.
-    first_week = sum(1 for day in target_days if week_start + timedelta(days=day) >= start)
-    return cursor, first_week + (steps - 1) * len(target_days)
-
-
-def _seek_monthly(
-    start: date,
-    interval: int,
-    target_day: int,
-    range_start: date,
-) -> tuple[tuple[int, int], int]:
-    """Cursor month and occurrences already spent, computed rather than walked."""
-    months_ahead = (range_start.year - start.year) * 12 + (range_start.month - start.month)
-    index = _ceil_div(months_ahead, interval) if months_ahead > 0 else 0
-    if index and _clamped_day(*_month_of(start, index * interval), target_day) < range_start:
-        # The cursor landed in the window's own month but before it opens; the
-        # month after is already past it, so one step is always enough.
-        index += 1
-    if index == 0:
-        return (start.year, start.month), 0
-
-    # The master's month is skipped without counting when the target day falls
-    # before the master itself.
-    skipped = _clamped_day(start.year, start.month, target_day) < start
-    return _month_of(start, index * interval), index - (1 if skipped else 0)
-
-
-def _seek_yearly(start: date, interval: int, range_start: date) -> tuple[int, int]:
-    """Cursor year and occurrences already spent, computed rather than walked."""
-    years_ahead = range_start.year - start.year
-    index = _ceil_div(years_ahead, interval) if years_ahead > 0 else 0
-    if index and _clamped_day(start.year + index * interval, start.month, start.day) < range_start:
-        index += 1
-    if index == 0:
-        return start.year, 0
-
-    return start.year + index * interval, index
-
-
-def _expand_daily(
-    start: date,
-    interval: int,
-    days_of_week: list[str] | None,
-    end_date: date | None,
-    max_occurrences: int | None,
-    range_start: date,
-    range_end: date,
-) -> list[date]:
-    """Expand daily recurrence, optionally filtering by allowed days of the week."""
-    # Build a set of allowed Python weekday numbers (0=Monday, 6=Sunday)
-    # If all 7 days or no filter specified, allow all days
-    allowed_weekdays: set[int] | None = None
-    if days_of_week and len(days_of_week) < 7:
-        allowed_weekdays = {_DAY_OF_WEEK_TO_INT[d] for d in days_of_week if d in _DAY_OF_WEEK_TO_INT}
-
-    if end_date and end_date < range_start:
-        return []
-
-    results: list[date] = []
-    current, count = _seek_daily(start, interval, allowed_weekdays, range_start)
-
-    while current <= range_end:
-        if end_date and current > end_date:
-            break
-        if max_occurrences and count >= max_occurrences:
-            break
-
-        # Check if this day of week is allowed
-        if allowed_weekdays is None or current.weekday() in allowed_weekdays:
-            if current >= range_start:
-                results.append(current)
-            count += 1
-
-        current += timedelta(days=interval)
-
-    return results
-
-
-def _expand_weekly(
-    start: date,
-    interval: int,
-    days_of_week: list[str] | None,
-    end_date: date | None,
-    max_occurrences: int | None,
-    range_start: date,
-    range_end: date,
-) -> list[date]:
-    """Expand weekly recurrence with specific days of the week."""
-    # Default to the event's start day if no days specified
-    if days_of_week:
-        target_days = sorted({_DAY_OF_WEEK_TO_INT.get(d, start.weekday()) for d in days_of_week})
-    else:
-        target_days = [start.weekday()]
-
-    if end_date and end_date < range_start:
-        return []
-
-    results: list[date] = []
-
-    # Find the start of the first week (Monday of the event's week)
-    week_start = start - timedelta(days=start.weekday())
-    current_week, count = _seek_weekly(week_start, start, interval, target_days, range_start)
-
-    while current_week <= range_end + timedelta(days=6):
-        if end_date and current_week > end_date + timedelta(days=6):
-            break
-
-        for day_num in target_days:
-            occ = current_week + timedelta(days=day_num)
-
-            # Must be on or after the event start
-            if occ < start:
-                continue
-            if end_date and occ > end_date:
-                break
-            if max_occurrences and count >= max_occurrences:
-                break
-
-            if occ >= range_start and occ <= range_end:
-                results.append(occ)
-            count += 1
-
-        if max_occurrences and count >= max_occurrences:
-            break
-
-        current_week += timedelta(weeks=interval)
-
-    return results
-
-
-def _expand_monthly(
-    start: date,
-    interval: int,
-    day_of_month: int | None,
-    end_date: date | None,
-    max_occurrences: int | None,
-    range_start: date,
-    range_end: date,
-) -> list[date]:
-    """Expand monthly recurrence, clamping to valid day of month."""
-    target_day = day_of_month or start.day
-
-    if end_date and end_date < range_start:
-        return []
-
-    results: list[date] = []
-    (current_year, current_month), count = _seek_monthly(start, interval, target_day, range_start)
-
-    while True:
-        occ = _clamped_day(current_year, current_month, target_day)
-
-        if occ < start:
-            current_year, current_month = _advance_month(current_year, current_month, interval)
-            continue
-
-        if end_date and occ > end_date:
-            break
-        if max_occurrences and count >= max_occurrences:
-            break
-        if occ > range_end:
-            break
-
-        if occ >= range_start:
-            results.append(occ)
-        count += 1
-
-        current_year, current_month = _advance_month(current_year, current_month, interval)
-
-    return results
-
-
-def _expand_yearly(
-    start: date,
-    interval: int,
-    end_date: date | None,
-    max_occurrences: int | None,
-    range_start: date,
-    range_end: date,
-) -> list[date]:
-    """Expand yearly recurrence, handling Feb 29 gracefully."""
-    if end_date and end_date < range_start:
-        return []
-
-    results: list[date] = []
-    current_year, count = _seek_yearly(start, interval, range_start)
-
-    while True:
-        # Handle Feb 29 in non-leap years
-        occ = _clamped_day(current_year, start.month, start.day)
-
-        if end_date and occ > end_date:
-            break
-        if max_occurrences and count >= max_occurrences:
-            break
-        if occ > range_end:
-            break
-
-        if occ >= range_start:
-            results.append(occ)
-        count += 1
-
-        current_year += interval
-
+        results.append(OccurrenceInstance(occurrence_date=day, start_time=start, end_time=end))
     return results

@@ -249,7 +249,12 @@ class TestStoredText:
         moved = await CalendarEventOperations(
             session, text.indexer, UpdateBuffer()
         ).edit_single_occurrence(
-            owner, org, series.id, (start + timedelta(days=1)).date(), title="Moved"
+            owner,
+            org,
+            series.id,
+            (start + timedelta(days=1)).date(),
+            title="Moved",
+            call_lifecycle=AsyncMock(),
         )
         copies = ((Task, repeated.id), (CalendarEvent, moved.id))
 

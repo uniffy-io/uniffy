@@ -5,7 +5,7 @@ from typing import Any
 
 from uniffy.core.json_codec import JSONDecodeError, dumps_str, loads
 from uniffy.core.models.shared import RecurrencePattern
-from uniffy.domains.scheduling.calendar.recurrence import _generate_occurrence_dates
+from uniffy.domains.scheduling.calendar.occurrence_dates import generate_dates
 
 
 def parse_recurrence_config(recurrence_rule: str | None) -> dict[str, Any] | None:
@@ -58,7 +58,7 @@ def compute_next_occurrence(due_date: str, config: dict[str, Any]) -> str | None
         return None
 
     search_end = current + timedelta(days=730)
-    dates = _generate_occurrence_dates(
+    dates = generate_dates(
         event_start_date=current,
         pattern=pattern,
         interval=interval,

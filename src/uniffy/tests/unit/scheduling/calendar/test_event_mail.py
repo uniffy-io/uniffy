@@ -103,6 +103,7 @@ def _request(event: CalendarEvent, kind: CalendarMailKind, **overrides) -> Event
 
 def _bundle(event: CalendarEvent, **overrides) -> EventMailBundle:
     return EventMailBundle(
+        seen=event,
         event=event,
         organizer_name=overrides.get("organizer_name", "Ada Lovelace"),
         attendee_ids=overrides.get("attendee_ids", set()),

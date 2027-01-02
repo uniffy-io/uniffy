@@ -1,7 +1,9 @@
-"""Withdraw moved occurrences along with their original recurrence range."""
+"""Withdraw edited days along with the part of the series they belong to."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from uuid import UUID
 
 from loguru import logger
 from sqlalchemy import delete, select
@@ -34,22 +36,29 @@ async def stage_following_overrides(
     occurrence_date: date,
     buffer: UpdateBuffer,
 ) -> list[WithdrawnOverride]:
-    """Withdraw moved occurrences from ``occurrence_date`` on, under the master's document lock."""
-    overrides = list(
-        (
-            await session.scalars(
-                select(CalendarEvent)
-                .join(RecurrenceException, RecurrenceException.override_event_id == CalendarEvent.id)
-                .where(
-                    CalendarEvent.organization_id == master.organization_id,
-                    CalendarEvent.recurrence_id == master.id,
-                    CalendarEvent.is_deleted.is_(False),
-                    RecurrenceException.event_id == master.id,
-                    RecurrenceException.original_date >= occurrence_date,
-                )
+    """Withdraw edited days from ``occurrence_date`` on, under the master's document lock."""
+    overrides = (
+        await session.scalars(
+            select(CalendarEvent)
+            .join(RecurrenceException, RecurrenceException.override_event_id == CalendarEvent.id)
+            .where(
+                CalendarEvent.organization_id == master.organization_id,
+                CalendarEvent.recurrence_id == master.id,
+                CalendarEvent.is_deleted.is_(False),
+                RecurrenceException.event_id == master.id,
+                RecurrenceException.original_date >= occurrence_date,
             )
-        ).all()
-    )
+        )
+    ).all()
+    return await stage_withdrawn(session, master.organization_id, overrides, buffer)
+
+
+async def stage_withdrawn(
+    session: AsyncSession,
+    organization_id: UUID,
+    overrides: Sequence[CalendarEvent],
+    buffer: UpdateBuffer,
+) -> list[WithdrawnOverride]:
     if not overrides:
         return []
     withdrawn = [
@@ -61,7 +70,7 @@ async def stage_following_overrides(
     ]
     event_ids = [event.id for event in overrides]
     await session.execute(delete(EventReminder).where(EventReminder.event_id.in_(event_ids)))
-    await EventBookingOperations(session).stage_cancel(master.organization_id, event_ids)
+    await EventBookingOperations(session).stage_cancel(organization_id, event_ids)
     for event in overrides:
         event.is_deleted = True
         event.deleted_at = datetime.now(UTC)
@@ -69,8 +78,8 @@ async def stage_following_overrides(
     return withdrawn
 
 
-async def finish_following_overrides(
-    search_indexer: SearchIndexer, withdrawn: list[WithdrawnOverride]
+async def finish_withdrawn(
+    search_indexer: SearchIndexer, withdrawn: Sequence[WithdrawnOverride]
 ) -> None:
     for override in withdrawn:
         await override.retire()

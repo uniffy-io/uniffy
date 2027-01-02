@@ -9,7 +9,8 @@ from zoneinfo import ZoneInfo
 
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.types import AccessMode, RecurrencePattern, generate_id
-from uniffy.domains.scheduling.calendar.reminders import is_recurring_master, next_reminder_start
+from uniffy.domains.scheduling.calendar.reminders import next_reminder_start
+from uniffy.domains.scheduling.calendar.series import is_recurring_master
 
 NOW = datetime(2026, 8, 24, 12, 0, tzinfo=UTC)
 SOFIA = ZoneInfo("Europe/Sofia")
@@ -162,3 +163,10 @@ class TestRecurring:
         anchor = next_reminder_start(event, set(), 15, NOW)
 
         assert anchor == datetime(2026, 9, 10, 9, 0, tzinfo=UTC)
+
+    def test_many_days_gone_in_a_row_do_not_end_the_reminders(self) -> None:
+        event = _daily()
+        first = event.start_time.date()
+        gone = {first + timedelta(days=day) for day in range(40)}
+
+        assert next_reminder_start(event, gone, 15, NOW) == event.start_time + timedelta(days=40)
