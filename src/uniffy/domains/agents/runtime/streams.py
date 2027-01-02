@@ -119,7 +119,7 @@ async def session_active_run_add(session_id: UUID, run_id: UUID) -> None:
     key = session_active_runs_key(session_id)
     try:
         async with ops_call(_NAMESPACE, "session_run_add"):
-            pipe = client.pipeline(transaction=False)
+            pipe = client.pipeline(transaction=True)
             pipe.sadd(key, str(run_id))
             pipe.expire(key, RUN_STATE_TTL_SECONDS)
             await pipe.execute()

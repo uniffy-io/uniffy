@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import time
 
-from loguru import logger
-
 from uniffy.core.mail.errors import MailRateLimitedError
-from uniffy.infrastructure.valkey.ops import get_ops_client, ops_call
+from uniffy.infrastructure.valkey.rate import increment_window
 
-logger = logger.bind(component="mail")
+_COUNTER_TTL_SECONDS = 120
 
 
 def _window() -> int:
@@ -25,24 +23,15 @@ async def check_send_rate_limit(scope: str, limit_per_min: int) -> None:
     if limit_per_min <= 0:
         return
 
-    client = get_ops_client()
-    if client is None:
+    hit = await increment_window(
+        f"mail:rate:{scope}:{_window()}", _COUNTER_TTL_SECONDS, namespace="mail"
+    )
+    if hit is None:
         return
 
-    key = f"mail:rate:{scope}:{_window()}"
-    try:
-        async with ops_call("mail", "rate_limit"):
-            count = await client.incr(key)
-            if count == 1:
-                await client.expire(key, 120)
-    except TimeoutError:
-        return
-    except Exception:
-        logger.warning("mail rate-limit check failed; allowing", component="mail")
-        return
-
+    count, _ = hit
     if count > limit_per_min:
         raise MailRateLimitedError(
             f"Mail send rate exceeded for scope {scope!r} ({count}/{limit_per_min}/min)",
-            details={"scope": scope, "count": int(count), "limit": limit_per_min},
+            details={"scope": scope, "count": count, "limit": limit_per_min},
         )
