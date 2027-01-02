@@ -15,8 +15,8 @@ from uniffy.core.models.shared import NodeType
 from uniffy.core.types import slugify  # noqa: F401 - re-exported, used via queries.slugify
 
 # Inline-tag syntax in markdown: ``[[[tag|tagname]]]``. The ``tag|`` prefix
-# distinguishes these from URN mentions.
-INLINE_TAG_PATTERN = re.compile(r"\[\[\[tag\|([^\]]+)\]\]\]")
+# distinguishes these from URN mentions. A table cell holds the pipe escaped.
+INLINE_TAG_PATTERN = re.compile(r"\[\[\[tag\\?\|([^\]]+)\]\]\]")
 
 
 def extract_inline_tags_from_content(content: str) -> list[str]:

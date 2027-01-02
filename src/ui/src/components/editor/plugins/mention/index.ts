@@ -8,7 +8,8 @@ import type { Root } from "react-dom/client";
 import React from "react";
 import { Provider } from "react-redux";
 import { MentionChip, MentionDisplayBridge } from "@/components/mention";
-import { sanitizeMentionLabel } from "@/shared/utils/mentionUtils";
+import { escapeCellPipes } from "@/components/editor/plugins/tableMentions";
+import { MENTION_PATTERN, sanitizeMentionLabel } from "@/shared/utils/mentionUtils";
 import { getStoreRef } from "@/app/storeRef";
 import type { AppDispatch } from "@/app/store";
 import { parseUrn, urnToPath, UrnType } from "@/shared/utils/urn";
@@ -109,7 +110,8 @@ export const mentionNode = $node("mention", () => ({
   },
 }));
 
-const MENTION_REGEX = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
+// Markup of the tag, video, audio and toc remark plugins.
+const RESERVED_LABELS = new Set(["tag", "video", "audio", "toc"]);
 
 interface MentionNode extends UnistNode {
   type: "mention";
@@ -124,7 +126,8 @@ export const mentionRemarkPlugin = $remark("mentionRemarkPlugin", () => {
     const toMarkdownExtension = {
       handlers: {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        mention: (node: any) => `[[[${sanitizeMentionLabel(node.label)}|${node.urn}]]]`,
+        mention: (node: any, _parent: any, state: any) =>
+          escapeCellPipes(`[[[${sanitizeMentionLabel(node.label)}|${node.urn}]]]`, state),
       },
     };
 
@@ -141,20 +144,11 @@ export const mentionRemarkPlugin = $remark("mentionRemarkPlugin", () => {
           const textNode = node as { type: "text"; value: string };
           const value = textNode.value;
 
-          if (!MENTION_REGEX.test(value)) return;
-
-          MENTION_REGEX.lastIndex = 0;
-
           const newNodes: (UnistNode | MentionNode)[] = [];
           let lastIndex = 0;
-          let match: RegExpExecArray | null;
 
-          while ((match = MENTION_REGEX.exec(value)) !== null) {
-            // Reserved labels handled by their own remark plugins.
-            if (match[1] === "tag") continue;
-            if (match[1] === "video") continue;
-            if (match[1] === "audio") continue;
-            if (match[1] === "toc") continue;
+          for (const match of value.matchAll(MENTION_PATTERN)) {
+            if (RESERVED_LABELS.has(match[1])) continue;
 
             if (match.index > lastIndex) {
               newNodes.push({
@@ -172,6 +166,8 @@ export const mentionRemarkPlugin = $remark("mentionRemarkPlugin", () => {
             lastIndex = match.index + match[0].length;
           }
 
+          if (newNodes.length === 0) return;
+
           if (lastIndex < value.length) {
             newNodes.push({
               type: "text",
@@ -179,10 +175,8 @@ export const mentionRemarkPlugin = $remark("mentionRemarkPlugin", () => {
             } as UnistNode);
           }
 
-          if (newNodes.length > 0) {
-            parent.children.splice(index, 1, ...newNodes);
-            return [SKIP, index + newNodes.length];
-          }
+          parent.children.splice(index, 1, ...newNodes);
+          return [SKIP, index + newNodes.length];
         },
       );
     };

@@ -25,14 +25,18 @@ export function hasRichPeer(awareness: AwarenessStates): boolean {
  * How a rich editor reconciles the shared fragment with Y.Text("markdown") before its first
  * mirror flush. `active=false` marks an explicit text write, which wins over the fragment even
  * with peers attached; an unset flag keeps a rich peer's in-flight fragment and self-heals solo.
+ * A fragment that only splits the mentions of the text over table cells always yields to it,
+ * since the mirror would write the split table over the text.
  */
 export function resolveColdStartFragment(
   ydoc: Y.Doc,
   _awareness: AwarenessStates,
   fragmentMatchesText: () => boolean,
+  fragmentSplitsMentions: () => boolean,
 ): ColdStartFragmentAction {
   const fragment = ydoc.getXmlFragment(PROSEMIRROR_FRAGMENT_FIELD);
   if (!fragmentHasRealContent(fragment)) return "seed";
+  if (fragmentSplitsMentions()) return "rebuild";
   const active = ydoc.getMap(MARKDOWN_MIRROR_FIELD).get(MIRROR_ACTIVE_KEY);
   if (active === true) return "keep";
   if (fragmentMatchesText()) return "keep";

@@ -305,30 +305,11 @@ def replace_mention_label(content: str, target_urn: str, new_label: str) -> str:
     new_label = sanitize_mention_label(new_label)
 
     def _replacer(match: re.Match) -> str:
-        urn = match.group(2)
-        if urn == target_urn:
-            full = match.group(0)
-            sep_idx = full.find(urn)
-            if sep_idx == -1:
-                return full
-            pipe_idx = full.rfind("|", 0, sep_idx)
-            if pipe_idx == -1:
-                pipe_idx = full.rfind("\\|", 0, sep_idx)
-                if pipe_idx == -1:
-                    return full
-            if full.startswith("\\[\\[\\["):
-                prefix = "\\[\\[\\["
-                suffix_start = sep_idx + len(urn)
-                suffix = full[suffix_start:]
-                sep = full[pipe_idx:sep_idx]
-                return f"{prefix}{new_label}{sep}{urn}{suffix}"
-            else:
-                prefix = "[[["
-                suffix_start = sep_idx + len(urn)
-                suffix = full[suffix_start:]
-                sep = full[pipe_idx:sep_idx]
-                return f"{prefix}{new_label}{sep}{urn}{suffix}"
-        return match.group(0)
+        full = match.group(0)
+        if match.group(2) != target_urn:
+            return full
+        start, end = (position - match.start() for position in match.span(1))
+        return f"{full[:start]}{new_label}{full[end:]}"
 
     return MENTION_PATTERN.sub(_replacer, content)
 

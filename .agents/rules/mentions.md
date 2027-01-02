@@ -4,6 +4,7 @@ paths:
   - "src/ui/src/components/mention/**/*.tsx"
   - "src/ui/src/components/editor/plugins/mention/**/*.ts"
   - "src/ui/src/components/editor/plugins/mention/**/*.tsx"
+  - "src/ui/src/components/editor/plugins/tableMentions.ts"
   - "src/uniffy/domains/search/**/*.py"
   - "src/uniffy/core/search/**/*.py"
   - "src/uniffy/core/content/base_operations.py"
@@ -113,6 +114,21 @@ Stripping is lossless for readers: the label is display fallback only, since a l
 The parse side matches: every mention regex on every platform uses `[^[\]|]` for the label group, so raw
 markup carrying structural characters renders as visible plain text instead of silently restructuring.
 A new writer that interpolates a label without the sanitizer reopens this.
+
+### A table cell holds the pipe escaped
+
+Markdown splits a table row at each pipe before it reads a cell, so a mention or tag in a cell is
+written `[[[label\|urn]]]`. Outside of tables the pipe stays plain. Agents and imports also store
+plain pipes in cells, so every reader takes both forms, and a rename keeps the form it finds:
+
+- The web editor reads and writes through `components/editor/plugins/tableMentions.ts`. It wraps the
+  one Markdown parser of the editor, so opening, seeding, paste and previews all keep the row whole.
+  A node that writes `[[[...]]]` markup calls `escapeCellPipes`.
+- Code that reads raw text uses `MENTION_PATTERN` (`@/shared/utils/mentionUtils`) with `matchAll`,
+  `replace` or `split`, never an own copy. The server uses `MENTION_PATTERN` in
+  `core/content/references.py`.
+- A live fragment can hold a table that was split at these pipes. `splitsMentions` finds it at cold
+  start, and the fragment is rebuilt from the text before the mirror can write the split table back.
 
 ### Live updates: `publish_mention_state`
 

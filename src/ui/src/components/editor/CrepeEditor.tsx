@@ -23,6 +23,7 @@ import {
 } from "@/features/realtime/markdown";
 import { MarkdownReconciler } from "@/features/realtime/markdownReconciliation";
 import { configureMarkdown, markdownPlugins } from "@/components/editor/plugins/markdown";
+import { splitsMentions } from "@/components/editor/plugins/tableMentions";
 import {
   observeFragmentSeedDuplicates,
   initializeFragment,
@@ -1192,6 +1193,7 @@ export function CrepeEditor({
                   // string compare against Y.Text useless.
                   normalizeSerializedMarkdown(serializer(view.state.doc)) ===
                   normalizeSerializedMarkdown(serializer(node)),
+                () => splitsMentions(ctx, view.state.doc, md),
               );
               // Flag first: the rebuild's Y mutations commit even when a
               // foreign fragment observer throws mid-notification, and that

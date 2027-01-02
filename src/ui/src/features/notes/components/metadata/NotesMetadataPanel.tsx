@@ -20,6 +20,7 @@ import { CommentsPanel } from "@/features/comments/components/CommentsPanel";
 import { useComments } from "@/features/comments/hooks/useComments";
 import { useLiveNoteMarkdown } from "@/features/notes/realtime/liveNoteDocs";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { extractMentionsFromMarkdown } from "@/shared/utils/mentionUtils";
 import { parseUrn, urnToPath, UrnType } from "@/shared/utils/urn";
 import { openRoomViewer } from "@/features/rooms/store/roomsThunks";
 import { useNavigate } from "react-router-dom";
@@ -61,26 +62,10 @@ interface ParsedMention {
 
 /** Parse mentions from markdown content using [[[label|urn]]] pattern */
 function parseMentionsFromContent(content: string): ParsedMention[] {
-  const mentionRegex = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
-  const mentions: ParsedMention[] = [];
-  const seenUrns = new Set<string>();
-
-  let match;
-  while ((match = mentionRegex.exec(content)) !== null) {
-    const [, label, urn] = match;
-    // Deduplicate by URN
-    if (!seenUrns.has(urn)) {
-      seenUrns.add(urn);
-      const parsed = parseUrn(urn);
-      mentions.push({
-        label,
-        urn,
-        type: parsed.type,
-      });
-    }
-  }
-
-  return mentions;
+  return extractMentionsFromMarkdown(content).map((mention) => ({
+    ...mention,
+    type: parseUrn(mention.urn).type,
+  }));
 }
 
 export function NotesMetadataPanel() {

@@ -43,6 +43,14 @@ describe("chat skill commands", () => {
     });
   });
 
+  it("reads a leading mention in its table form", () => {
+    const copied = mention.replace("|", "\\|");
+    expect(matchChatSkillCommand(`${copied}  ${mention} /review it`, skills)).toEqual({
+      skill: skills[0],
+      rest: `${copied}  ${mention} it`,
+    });
+  });
+
   it("accepts a command before a mention and in an agent reply", () => {
     expect(matchChatSkillCommand(`/review ${mention} inspect`, skills)?.rest).toBe(
       `${mention} inspect`,

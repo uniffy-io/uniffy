@@ -3,7 +3,7 @@ import type { EditorView } from "@milkdown/prose/view";
 import { EditorState, TextSelection } from "@milkdown/prose/state";
 import { recoveredMarkdown, applyRecoveredMarkdown } from "@/features/realtime/recoveredMarkdown";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Clock, Container, Ctx } from "@milkdown/ctx";
+import { Clock, Container, Ctx, type SliceType } from "@milkdown/ctx";
 import {
   Editor,
   config,
@@ -30,10 +30,21 @@ import {
   codeBlockSchema,
   hrSchema,
   imageSchema,
+  inlineCodeSchema,
 } from "@milkdown/kit/preset/commonmark";
+import {
+  remarkGFMPlugin,
+  tableCellSchema,
+  tableHeaderRowSchema,
+  tableHeaderSchema,
+  tableRowSchema,
+  tableSchema,
+} from "@milkdown/kit/preset/gfm";
 import { imageBlockSchema, remarkImageBlockPlugin } from "@milkdown/kit/component/image-block";
 import { configureMarkdown, markdownPlugins } from "@/components/editor/plugins/markdown";
 import { normalizeSerializedMarkdown } from "@/features/realtime/markdown";
+import { mentionNode, mentionRemarkPlugin } from "@/components/editor/plugins/mention";
+import { splitsMentions } from "@/components/editor/plugins/tableMentions";
 import { tagNode, tagRemarkPlugin } from "@/components/editor/plugins/tag";
 import * as Y from "yjs";
 import { MarkdownReconciler } from "@/features/realtime/markdownReconciliation";
@@ -45,6 +56,12 @@ import {
 } from "@/features/realtime/markdown";
 
 vi.mock("@/components/editor/plugins/tag/TagChip", () => ({ TagChip: () => null }));
+vi.mock("@/components/mention", () => ({
+  MentionChip: () => null,
+  MentionDisplayBridge: () => null,
+}));
+vi.mock("@/components/editor/plugins/mention/useUrnPreview", () => ({ getResolvedUrl: vi.fn() }));
+vi.mock("@/features/rooms/store/roomsThunks", () => ({ openRoomViewer: vi.fn() }));
 vi.mock("@/shared/utils/navigation", () => ({ navigateTo: vi.fn(), openInNewTab: vi.fn() }));
 
 const ctx = new Ctx(new Container(), new Clock());
@@ -77,11 +94,20 @@ beforeAll(async () => {
       hrSchema,
       imageSchema,
       imageBlockSchema,
+      inlineCodeSchema,
+      tableSchema,
+      tableHeaderRowSchema,
+      tableRowSchema,
+      tableHeaderSchema,
+      tableCellSchema,
     ].flat(),
+    ...remarkGFMPlugin,
     ...markdownPlugins,
     ...remarkImageBlockPlugin,
     tagNode,
     ...tagRemarkPlugin,
+    mentionNode,
+    ...mentionRemarkPlugin,
   ];
   const handlers = plugins.map((plugin) => plugin(ctx));
   const results = await Promise.all(handlers.map((handler) => handler()));
@@ -237,6 +263,139 @@ describe("editor Markdown fidelity", () => {
     reconciler.flush();
     expect(doc.getText("markdown").toString()).toBe(source);
     doc.destroy();
+  });
+});
+
+describe("mentions and tags in tables", () => {
+  const anna = "urn:uniffy:content:USER:a1";
+  const plan = "urn:uniffy:content:NOTE:n1";
+  const table = (...rows: string[][]) => rows.map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+  const cellsOf = (markdown: string) => {
+    const rows: string[][] = [];
+    parse(markdown).descendants((node) => {
+      if (!node.type.name.endsWith("_row")) return;
+      const cells: string[] = [];
+      node.forEach((cell) => {
+        const parts: string[] = [];
+        cell.descendants((child) => {
+          if (child.isText) parts.push(child.text!);
+          if (child.type.name === "mention") parts.push(`@${child.attrs.label}=${child.attrs.urn}`);
+          if (child.type.name === "tag") parts.push(`#${child.attrs.name}`);
+        });
+        cells.push(parts.join(""));
+      });
+      rows.push(cells);
+    });
+    return rows;
+  };
+
+  const escaped = [
+    `| Who                                    | What                   |`,
+    `| -------------------------------------- | ---------------------- |`,
+    `| [[[Anna\\|${anna}]]] | Done [[[tag\\|hotfix]]] |`,
+  ].join("\n");
+
+  it("keeps an escaped table the same over repeated reading and writing", () => {
+    const once = serialize(parse(escaped));
+    expect(once).toBe(escaped);
+    expect(serialize(parse(once))).toBe(escaped);
+  });
+
+  it("reads plain pipes whole and writes them escaped", () => {
+    const plain = escaped.replaceAll("\\|", "|");
+    expect(cellsOf(plain)).toEqual([
+      ["Who", "What"],
+      [`@Anna=${anna}`, "Done #hotfix"],
+    ]);
+    expect(cellsOf(plain)).toEqual(cellsOf(escaped));
+    const written = serialize(parse(plain));
+    expect(written).toContain(`[[[Anna\\|${anna}]]]`);
+    expect(written).toContain("[[[tag\\|hotfix]]]");
+    expect(serialize(parse(written))).toBe(written);
+  });
+
+  it("reads mentions in the header, two in one cell, inside marks, and in the last cell", () => {
+    const markdown = table(
+      [`[[[Anna|${anna}]]]`, "Notes"],
+      ["---", "---"],
+      [`[[[Anna|${anna}]]] and [[[Plan|${plan}]]]`, "x"],
+      ["y", `**see [[[Plan|${plan}]]]**`],
+      [`[[[Anna\\|${anna}]]] [[[Plan|${plan}]]]`, `[[[tag|a]]] [[[tag\\|b]]]`],
+    );
+    const rows = [
+      [`@Anna=${anna}`, "Notes"],
+      [`@Anna=${anna} and @Plan=${plan}`, "x"],
+      ["y", `see @Plan=${plan}`],
+      [`@Anna=${anna} @Plan=${plan}`, "#a #b"],
+    ];
+    expect(cellsOf(markdown)).toEqual(rows);
+    expect(cellsOf(serialize(parse(markdown)))).toEqual(rows);
+  });
+
+  it("keeps mentions outside of tables unescaped", () => {
+    const markdown = `See [[[Anna|${anna}]]] and [[[tag|hotfix]]]\n\n- [[[Plan|${plan}]]]`;
+    expect(serialize(parse(markdown))).toBe(markdown);
+  });
+
+  it.each([
+    "```\n| [[[Anna|urn:x]]] | Done |\n```",
+    "```\n| [[[Anna\\|urn:x]]] | Done |\n```",
+    "Write `[[[Anna|urn:x]]]` or `[[[Anna\\|urn:x]]]` here",
+  ])("leaves code untouched: %j", (markdown) => {
+    expect(serialize(parse(markdown))).toBe(markdown);
+  });
+
+  it("shows a marker in a code span of a cell as it was typed", () => {
+    const markdown = table(["Syntax", "Use"], ["---", "---"], ["`[[[Anna|urn:x]]]`", "mention"]);
+    const rows = [
+      ["Syntax", "Use"],
+      ["[[[Anna|urn:x]]]", "mention"],
+    ];
+    expect(cellsOf(markdown)).toEqual(rows);
+    expect(cellsOf(serialize(parse(markdown)))).toEqual(rows);
+  });
+
+  it("splits cells at every other pipe", () => {
+    expect(cellsOf(table(["a", "b"], ["---", "---"], ["[[[x]]]", "y]]]"], ["[[[x", "y"]))).toEqual([
+      ["a", "b"],
+      ["[[[x]]]", "y]]]"],
+      ["[[[x", "y"],
+    ]);
+  });
+
+  it("keeps the spacing between blocks and leading spaces around a mention", () => {
+    const markdown = `A [[[Anna|${anna}]]]\n\n\n\nB\n\n  [[[Plan|${plan}]]] C`;
+    const doc = parse(markdown);
+    expect(doc.childCount).toBe(4);
+    expect(parse(serialize(doc)).toJSON()).toEqual(doc.toJSON());
+  });
+
+  it("does not touch a character of the document that looks like a stand-in", () => {
+    const markdown = `\u2980 \u2981 [[[Anna|${anna}]]]`;
+    expect(serialize(parse(markdown))).toBe(markdown);
+  });
+
+  it("recognizes a document that holds the text with its mentions split over cells", () => {
+    const readSplit = (markdown: string) => {
+      ctx.set("wholeMentions" as SliceType<boolean>, false);
+      const doc = parse(markdown);
+      ctx.set("wholeMentions" as SliceType<boolean>, true);
+      return doc;
+    };
+    const inRow = table(["Who", "What"], ["---", "---"], [`[[[Anna|${anna}]]]`, "Done"]);
+    const inHeader = table([`[[[Anna|${anna}]]]`, "What"], ["---", "---"], ["a", "b"]);
+    for (const markdown of [inRow, inHeader]) {
+      const split = readSplit(markdown);
+      const { paragraph } = ctx.get(schemaCtx).nodes;
+      const edited = split.copy(
+        split.content.addToEnd(paragraph.create(null, ctx.get(schemaCtx).text("edited"))),
+      );
+      expect(splitsMentions(ctx, split, markdown)).toBe(true);
+      expect(splitsMentions(ctx, edited, markdown)).toBe(false);
+      expect(splitsMentions(ctx, parse(markdown), markdown)).toBe(false);
+      expect(cellsOf(markdown).flat()).toContain(`@Anna=${anna}`);
+    }
+    expect(splitsMentions(ctx, parse("text"), "text")).toBe(false);
   });
 });
 
