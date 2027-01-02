@@ -122,7 +122,9 @@ export function usePeoplePicker({
   const active = searching ? search : suggestions;
   return {
     results: active.data ?? [],
-    isLoading: active.isLoading || query.trim() !== term,
+    isLoading: active.isPending || query.trim() !== term,
+    failed: active.isLoadingError,
+    retry: active.refetch,
     searching,
     recordPick,
   };

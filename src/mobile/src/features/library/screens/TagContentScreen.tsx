@@ -1,225 +1,167 @@
 import React, { useCallback, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Platform,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { StyleSheet } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { Tag as TagIcon } from "phosphor-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DomainHeader } from "@shared/components/DomainHeader";
-import { ScreenError } from "@shared/components/ScreenError";
-import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { withAlpha } from "@theme/brandRamp";
-import { formatRelativeTime } from "@shared/lib/dateFormatting";
+import { AppText } from "@shared/components/AppText";
+import { EmptyState } from "@shared/components/EmptyState";
+import { NotOpened } from "@shared/components/ErrorState";
+import { filterAction } from "@shared/components/menuItems";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenList } from "@shared/components/ScreenList";
+import { SectionHeader } from "@shared/components/SectionHeader";
 import type { UrnType } from "@shared/lib/contentTypes";
-import { useTagContent } from "@features/tags/useTags";
-import { tagColorOrDefault, type SerializedTaggedItem } from "@features/tags/tagSerializer";
+import { compactAgeOf } from "@shared/lib/dateFormatting";
+import { LibraryRow } from "@features/library/components/LibraryRow";
+import { NextPage } from "@shared/components/NextPage";
+import { NoMatches } from "@shared/components/NoMatches";
+import { ActiveTypeFilter, TypeFilterSheet } from "@features/library/components/TypeFilter";
+import { taggedRows } from "@features/library/libraryRows";
+import type { TaggedRow } from "@features/library/libraryRows";
 import { LIBRARY_TYPES, TAG_FILTER_TYPES, toContentTypes } from "@features/library/libraryTypes";
-import { RibbonRail } from "@features/library/components/RibbonRail";
-import { SectionRule } from "@features/library/components/SectionRule";
-import { LibraryCard, type LibraryCardItem } from "@features/library/components/LibraryCard";
-import { cardSnippet } from "@features/library/snippet";
-
-type Row =
-  | { kind: "rule"; key: string; label: string; count: number }
-  | { kind: "card"; key: string; item: LibraryCardItem; index: number };
-
-function taggedCard(item: SerializedTaggedItem): LibraryCardItem {
-  return {
-    key: item.urn,
-    urn: item.urn,
-    type: item.type,
-    title: item.title,
-    context: "",
-    snippet: cardSnippet(item.snippet),
-    age: formatRelativeTime(item.updatedAt),
-    route: item.route,
-  };
-}
-
-/** Rows grouped by type, the largest group first, as on the web. */
-function taggedRows(items: SerializedTaggedItem[]): Row[] {
-  const buckets = new Map<UrnType | null, SerializedTaggedItem[]>();
-  for (const item of items) {
-    const bucket = buckets.get(item.type) ?? [];
-    bucket.push(item);
-    buckets.set(item.type, bucket);
-  }
-  const groups = [...buckets.entries()].sort((a, b) => b[1].length - a[1].length);
-  const rows: Row[] = [];
-  let index = 0;
-  for (const [type, groupItems] of groups) {
-    rows.push({
-      kind: "rule",
-      key: `rule:${type ?? "other"}`,
-      label: type ? LIBRARY_TYPES[type].labelPlural : "Other",
-      count: groupItems.length,
-    });
-    for (const item of groupItems) {
-      rows.push({ kind: "card", key: item.urn, item: taggedCard(item), index: index++ });
-    }
-  }
-  return rows;
-}
+import { previewText } from "@shared/lib/previewText";
+import { useLiveText } from "@shared/mentions/mentionStore";
+import type { SerializedTaggedItem } from "@features/tags/tagSerializer";
+import { useTagContent } from "@features/tags/useTags";
+import { GUTTER, SPACE } from "@theme/tokens";
 
 export function TagContentScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
-  const { id, name, color, count, description } = useLocalSearchParams<{
+  const { id, name, count, description } = useLocalSearchParams<{
     id: string;
     name?: string;
-    color?: string;
     count?: string;
     description?: string;
   }>();
   const [selected, setSelected] = useState<UrnType[]>([]);
+  const clearTypes = () => setSelected([]);
+  const [filterOpen, setFilterOpen] = useState(false);
   const contentTypes = useMemo(() => toContentTypes(selected), [selected]);
   const content = useTagContent(id, contentTypes);
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = content;
 
-  const items = useMemo(
-    () => content.data?.pages.flatMap((page) => page.items) ?? [],
-    [content.data],
-  );
-  const rows = useMemo(() => taggedRows(items), [items]);
-  // The name, colour, and count ride in on the route, so a deep link can carry
-  // anything: the colour is checked before it is parsed and the count before it
-  // is shown, and only the server decides whether the tag's content exists.
-  const tagColor = tagColorOrDefault(color);
-  const knownCount = count ? Number(count) : NaN;
-  const hasKnownCount = Number.isFinite(knownCount);
-  const total = hasKnownCount ? knownCount : items.length;
-
-  const handleEndReached = useCallback(() => {
-    if (content.hasNextPage && !content.isFetchingNextPage) content.fetchNextPage();
-  }, [content]);
-
-  const renderItem = useCallback(
-    ({ item }: { item: Row }) =>
-      item.kind === "rule" ? (
-        <SectionRule label={item.label} count={item.count} />
-      ) : (
-        <LibraryCard
-          item={item.item}
-          index={item.index}
-          onPress={() => {
-            if (item.item.route) router.push(item.item.route as any);
-          }}
-        />
+  const rows = useMemo(
+    () =>
+      taggedRows(
+        content.data?.pages.flatMap((page) => page.items) ?? [],
+        !!content.data && !hasNextPage,
       ),
-    [],
+    [content.data, hasNextPage],
   );
+  const loadMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
-  if (content.isError && !content.data) {
-    return (
-      <ScreenError
-        title={name ? `#${name}` : "Tag"}
-        icon="tag"
-        color={T.accent}
-        onRetry={() => content.refetch()}
-      />
-    );
-  }
+  // The count rides in on the route, so a deep link can carry anything.
+  const knownCount = count ? Number(count) : NaN;
+  const subtitle = Number.isInteger(knownCount)
+    ? `${knownCount.toLocaleString("en-US")} ${knownCount === 1 ? "item" : "items"}`
+    : undefined;
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title={name ? `#${name}` : "Tag"}
-        subtitle={hasKnownCount ? `${total} item${total === 1 ? "" : "s"}` : undefined}
-        color={T.accent}
-        icon="tag"
-      />
-      <View style={styles.body}>
-        <RibbonRail types={TAG_FILTER_TYPES} selected={selected} onChange={setSelected} />
-        {content.isLoading ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="large" color={T.accent} />
-          </View>
-        ) : (
-          <FlatList
-            data={rows}
-            renderItem={renderItem}
-            keyExtractor={(row) => row.key}
-            ListHeaderComponent={
-              <View style={styles.summary}>
-                <View style={styles.summaryRow}>
-                  <View style={[styles.chip, { backgroundColor: withAlpha(tagColor, 0.2) }]}>
-                    <Text style={[styles.chipText, { color: tagColor }]} numberOfLines={1}>
-                      #{name}
-                    </Text>
-                  </View>
-                  <Text style={[styles.summaryName, { color: T.textBright }]} numberOfLines={1}>
-                    {name}
-                  </Text>
-                  <Text style={[styles.summaryCount, { color: T.textDim }]}>
-                    {total} item{total === 1 ? "" : "s"}
-                  </Text>
-                </View>
-                {description ? (
-                  <Text style={[styles.summaryDescription, { color: T.textDim }]}>
-                    {description}
-                  </Text>
-                ) : null}
-              </View>
-            }
-            contentContainerStyle={[
-              rows.length === 0 ? styles.emptyContent : null,
-              { paddingBottom: bottomPad },
-            ]}
-            showsVerticalScrollIndicator={false}
-            onEndReached={handleEndReached}
-            onEndReachedThreshold={0.4}
-            ListEmptyComponent={
-              <View style={styles.empty}>
-                <TagIcon size={34} color={T.textDim} weight="duotone" />
-                <Text style={[styles.emptyText, { color: T.textDim }]}>
-                  {selected.length > 0
-                    ? "No content matches the current filter."
-                    : "Nothing tagged yet"}
-                </Text>
-              </View>
-            }
-            ListFooterComponent={
-              content.isFetchingNextPage ? (
-                <ActivityIndicator size="small" color={T.accent} style={styles.footerSpinner} />
-              ) : null
-            }
-            refreshControl={
-              <RefreshControl
-                refreshing={content.isRefetching && !content.isFetchingNextPage}
-                onRefresh={() => content.refetch()}
-                tintColor={T.accent}
-                colors={[T.accent]}
-              />
-            }
+    <Screen
+      header={
+        <ScreenHeader
+          title={name || "Tag"}
+          subtitle={subtitle}
+          actions={[filterAction(selected.length, { onPress: () => setFilterOpen(true) })]}
+        />
+      }
+    >
+      <ScreenList
+        data={rows}
+        keyExtractor={(row) => row.key}
+        renderItem={renderRow}
+        ListHeaderComponent={
+          <>
+            {description ? (
+              <AppText variant="subhead" tone="secondary" style={styles.description}>
+                {description}
+              </AppText>
+            ) : null}
+            <ActiveTypeFilter selected={selected} onClear={clearTypes} />
+          </>
+        }
+        state={
+          rows.length > 0
+            ? "ready"
+            : content.isPending
+              ? "loading"
+              : content.isError || !content.data
+                ? "error"
+                : "ready"
+        }
+        error={
+          <NotOpened
+            what="tag"
+            error={content.error}
+            onRetry={() => void content.refetch()}
+            retrying={content.isRefetching}
           />
-        )}
-      </View>
-    </View>
+        }
+        empty={
+          selected.length > 0 ? (
+            <NoMatches
+              text="Pick other types, or look at everything."
+              action={{ label: "Show all", onPress: clearTypes }}
+            />
+          ) : (
+            <EmptyState
+              icon={TagIcon}
+              title="Nothing tagged yet"
+              text="Open a note, a file or a task and add this tag."
+            />
+          )
+        }
+        refresh={{
+          refreshing: content.isRefetching && !isFetchingNextPage && !content.isPlaceholderData,
+          onRefresh: () => void content.refetch(),
+        }}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={
+          <NextPage
+            loading={isFetchingNextPage}
+            failed={isFetchNextPageError}
+            onRetry={() => void fetchNextPage()}
+          />
+        }
+      />
+      <TypeFilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        types={TAG_FILTER_TYPES}
+        selected={selected}
+        onChange={setSelected}
+      />
+    </Screen>
+  );
+}
+
+function renderRow({ item: row }: { item: TaggedRow }) {
+  return row.kind === "section" ? (
+    <SectionHeader title={row.title} count={row.count} style={styles.section} />
+  ) : (
+    <TaggedItemRow item={row.item} />
+  );
+}
+
+function TaggedItemRow({ item }: { item: SerializedTaggedItem }) {
+  const text = useLiveText(item.snippet);
+  // The heading above names the type, so it stands in only where there is no text to show.
+  const subtitle =
+    previewText(text, item.title) || (item.type ? LIBRARY_TYPES[item.type].label : "Item");
+  return (
+    <LibraryRow
+      type={item.type}
+      title={item.title}
+      subtitle={subtitle}
+      age={compactAgeOf(item.updatedAt)}
+      route={item.route}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  body: { flex: 1 },
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
-  emptyContent: { flexGrow: 1 },
-  footerSpinner: { paddingVertical: 16 },
-  summary: { paddingHorizontal: 16, paddingTop: 12, gap: 6 },
-  summaryRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: "50%" },
-  chipText: { fontSize: 12, fontFamily: FONT.medium },
-  summaryName: { fontSize: 14, fontFamily: FONT.semibold, flexShrink: 1 },
-  summaryCount: { fontSize: 12, fontFamily: FONT.regular },
-  summaryDescription: { fontSize: 12, fontFamily: FONT.regular },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 40 },
-  emptyText: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center" },
+  description: { paddingHorizontal: GUTTER, paddingTop: SPACE.sm },
+  section: { paddingTop: SPACE.lg },
 });

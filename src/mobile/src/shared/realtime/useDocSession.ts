@@ -28,6 +28,11 @@ export interface UseDocSessionOptions {
    * declaration order), which is too late for the edit to ship.
    */
   onBeforeDetach?: () => void;
+  /**
+   * When the caller last saw that the person may open the content. A session the server refused
+   * before that opens again.
+   */
+  allowedAt?: number;
 }
 
 const subscribeDetached = () => () => {};
@@ -79,6 +84,17 @@ export function useDocSession(opts: UseDocSessionOptions): DocSessionState {
     handle?.subscribe ?? subscribeDetached,
     handle?.getSnapshot ?? detachedSnapshot,
   );
+
+  const { status } = snapshot;
+  // A viewer is refused every write, and that is no loss.
+  const isRefused = status === "access_lost" || (status === "permission_lost" && !readOnly);
+  const refused = useRef(isRefused);
+  useEffect(() => {
+    refused.current = isRefused;
+  });
+  useEffect(() => {
+    if (refused.current) setReset((value) => value + 1);
+  }, [opts.allowedAt]);
 
   const discardRecoveredDraft = useCallback(
     async (id: string) => {

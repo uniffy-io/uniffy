@@ -1,13 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  AccessibilityInfo,
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAudioPlayer } from "expo-audio";
 import * as Haptics from "expo-haptics";
@@ -18,15 +10,16 @@ import { useRingInvites, dismissRingInvite } from "@features/calls/useCallsState
 import { useRingtoneEnabled } from "@features/calls/callPrefs";
 import { callsApi } from "@features/calls/callsApi";
 import type { RingInvite } from "@features/calls/callsSerializer";
+import { AppText } from "@shared/components/AppText";
 import { Avatar } from "@shared/components/Avatar";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { playback } from "@shared/media/players";
+import { SPACE } from "@theme/tokens";
+import { CallTopCard, CallTopStack } from "@features/calls/components/CallTopCard";
+import { ControlButton } from "@features/calls/components/ControlButton";
 
 const HAPTIC_PULSE_MS = 2000;
 
 export function IncomingCallBanner() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { organizationId } = useAuth();
   const { session, available, openPrejoin } = useCall();
@@ -62,6 +55,11 @@ export function IncomingCallBanner() {
     if (incomingName && session.status === "idle")
       AccessibilityInfo.announceForAccessibility(`Incoming call from ${incomingName}.`);
   }, [incomingName, session.status]);
+
+  const talks = session.status !== "idle";
+  useEffect(() => {
+    if (live.length > 0 || talks) playback.pause();
+  }, [live.length, talks]);
 
   const shouldRing = live.length > 0 && session.status === "idle" && ringtoneEnabled && available;
 
@@ -107,84 +105,43 @@ export function IncomingCallBanner() {
   if (!available || live.length === 0) return null;
 
   return (
-    <View style={[styles.wrap, { top: insets.top + 8 }]} pointerEvents="box-none">
+    <CallTopStack>
       {live.map((invite) => (
-        <View
-          key={invite.callId}
-          style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}
-        >
+        <CallTopCard key={invite.callId} style={styles.card}>
           <Avatar
             name={invite.callerName}
             avatarUrl={invite.callerAvatarUrl ?? undefined}
-            size={38}
+            size={44}
           />
           <View style={styles.labels}>
-            <Text style={[styles.caller, { color: T.textBright }]} numberOfLines={1}>
+            <AppText variant="headline" numberOfLines={1}>
               {invite.callerName}
-            </Text>
-            <Text style={[styles.channel, { color: T.textDim }]} numberOfLines={1}>
-              {invite.callType === "DIRECT" ? "Incoming call" : invite.channelName}
-            </Text>
+            </AppText>
+            <AppText variant="subhead" tone="secondary" numberOfLines={1}>
+              {invite.callType === "DIRECT" ? "Incoming call" : `Call in ${invite.channelName}`}
+            </AppText>
           </View>
-          <TouchableOpacity
-            style={[styles.roundButton, { backgroundColor: T.red }]}
+          <ControlButton
+            icon={PhoneSlash}
+            tone="danger"
+            size={44}
+            label="Decline call"
             onPress={() => decline(invite)}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel="Decline call"
-          >
-            <PhoneSlash size={18} color="#ffffff" weight="fill" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.roundButton, { backgroundColor: T.green }]}
+          />
+          <ControlButton
+            icon={Phone}
+            tone="success"
+            size={44}
+            label="Accept call"
             onPress={() => accept(invite)}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel="Accept call"
-          >
-            <Phone size={18} color="#ffffff" weight="fill" />
-          </TouchableOpacity>
-        </View>
+          />
+        </CallTopCard>
       ))}
-    </View>
+    </CallTopStack>
   );
 }
 
 const styles = StyleSheet.create({
-  // No zIndex: sibling order in _layout stacks the banner, and zIndex on an
-  // inset-positioned view risks the iOS 26 Fabric flow-layout fallback.
-  wrap: {
-    position: "absolute",
-    left: 14,
-    right: 14,
-    gap: 8,
-    alignItems: "center",
-  },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    width: "100%",
-    maxWidth: 480,
-    shadowColor: "#000",
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 8,
-  },
+  card: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
   labels: { flex: 1, minWidth: 0 },
-  caller: { fontSize: 14, fontFamily: FONT.semibold },
-  channel: { fontSize: 12, fontFamily: FONT.regular, marginTop: 1 },
-  // 40pt to fit the banner; hitSlop on each button brings the target to 44.
-  roundButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

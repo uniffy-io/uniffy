@@ -36,10 +36,6 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function getPreferredTimeZone(): string | null {
-  return preferredTimeZone;
-}
-
 export function getDeviceTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }

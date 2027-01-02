@@ -1,57 +1,55 @@
 import React from "react";
-import { View, Text, Switch, StyleSheet } from "react-native";
+import { Platform, Switch } from "react-native";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { ListRow } from "@shared/components/ListRow";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { isIOS } from "@theme/platform";
 
-/** One switch line in a settings card: a label over a short explanation. */
+/** One switch line of a `ListGroup`: a label over a short explanation. */
 export function ToggleRow({
   label,
   sub,
   value,
   onValueChange,
-  border,
+  icon,
+  disabled = false,
 }: {
   label: string;
-  sub: string;
+  sub?: string;
   value: boolean;
   onValueChange: (v: boolean) => void;
-  /** Hairline under the row; off for the last row in its card. */
-  border?: boolean;
+  icon?: PhosphorIcon;
+  disabled?: boolean;
 }) {
   const T = useTheme();
   return (
-    <View
-      style={[
-        styles.row,
-        border
-          ? { borderBottomColor: T.border, borderBottomWidth: StyleSheet.hairlineWidth }
-          : null,
-      ]}
-    >
-      <View style={styles.labels}>
-        <Text style={[styles.label, { color: T.textBright }]}>{label}</Text>
-        <Text style={[styles.sub, { color: T.textDim }]}>{sub}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ true: T.accent, false: T.border }}
-        thumbColor="#fff"
-        accessibilityLabel={label}
-      />
-    </View>
+    <ListRow
+      title={label}
+      titleLines={3}
+      subtitle={sub}
+      subtitleLines={4}
+      icon={icon}
+      disabled={disabled}
+      onPress={() => onValueChange(!value)}
+      accessibilityRole="switch"
+      checked={value}
+      trailing={
+        <Switch
+          value={value}
+          onValueChange={onValueChange}
+          disabled={disabled}
+          trackColor={{ true: T.accent, false: T.surfaceHigh }}
+          thumbColor={isIOS ? undefined : value ? T.onAccent : T.outline}
+          ios_backgroundColor={T.surfaceHigh}
+          // The row is the switch for a screen reader.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          // The web would toggle twice, once for the switch and once for the row around it.
+          {...(Platform.OS === "web"
+            ? { activeThumbColor: T.onAccent, pointerEvents: "none" as const }
+            : null)}
+        />
+      }
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  labels: { flex: 1 },
-  label: { fontSize: 15, fontFamily: FONT.medium },
-  sub: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-});

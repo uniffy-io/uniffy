@@ -3,14 +3,15 @@ import { MessageAttachments } from "@features/chat/components/MessageAttachments
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   FlatList,
+  Platform,
   StyleSheet,
-  Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { PaperPlaneRight, X } from "phosphor-react-native";
+import { isUnsent } from "@features/chat/sendState";
 import { useMessages } from "@features/chat/useChat";
 import {
   useSendMessage,
@@ -20,8 +21,20 @@ import {
 import { useCall } from "@features/calls/CallContext";
 import { callErrorMessage } from "@features/calls/callErrors";
 import { MarkdownRenderer } from "@shared/components/MarkdownRenderer";
+import { OfflineLine } from "@shared/components/OfflineState";
+import { useMountedRef } from "@shared/hooks/useMountedRef";
+import { useOffline } from "@shared/hooks/useOffline";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { AppText } from "@shared/components/AppText";
+import { Button } from "@shared/components/Button";
+import { IconButton } from "@shared/components/IconButton";
+import { RetryLine } from "@shared/components/RetryLine";
+import { SurfaceLevelContext } from "@shared/components/surfaceLevel";
+import { beforeTyped } from "@shared/lib/beforeTyped";
+import { perPlatform } from "@theme/platform";
+import { GUTTER, RADIUS, SPACE } from "@theme/tokens";
+import { TYPE } from "@theme/typography";
+import { formatClock } from "@features/chat/chatSerializer";
 
 export function CallChat({ channelId, onClose }: { channelId: string; onClose: () => void }) {
   const T = useTheme();
@@ -31,169 +44,176 @@ export function CallChat({ channelId, onClose }: { channelId: string; onClose: (
   const retryFailed = useRetryFailedMessage();
   const discard = useDiscardFailedMessage(channelId);
   const { showFeedback } = useCall();
+  const offline = useOffline();
+  const mounted = useMountedRef();
   const [draft, setDraft] = useState("");
   const previous = useRef<string | null>(null);
-  const newest = data[0];
+  const newest = data.find((message) => !isUnsent(message));
   useEffect(() => {
     if (newest && previous.current && previous.current !== newest.id)
       AccessibilityInfo.announceForAccessibility(`${newest.senderName}: ${newest.content}`);
     if (newest) previous.current = newest.id;
   }, [newest]);
   const send = async (content: string, failedId?: string) => {
-    if (!content.trim() || sendMessage.isPending) return;
+    if (!content.trim()) return;
     try {
       if (failedId) await retryFailed.mutateAsync(failedId);
       else {
-        await sendMessage.mutateAsync({ content });
         setDraft("");
+        await sendMessage.mutateAsync({
+          content,
+          composer: {
+            onStored: () => {},
+            giveBack: () => {
+              if (!mounted.current) return false;
+              setDraft((typed) => beforeTyped(content, typed));
+              return true;
+            },
+          },
+        });
       }
     } catch (error) {
       showFeedback(callErrorMessage(error));
     }
   };
-  const canSend = !!draft.trim() && !sendMessage.isPending;
   return (
-    <View style={[styles.panel, { backgroundColor: T.surface, borderColor: T.border }]}>
-      <View style={styles.header}>
-        <View style={styles.headerText}>
-          <Text style={[styles.title, { color: T.textBright }]}>Channel chat</Text>
-          <Text style={[styles.subtitle, { color: T.textDim }]}>
-            Messages stay here after this call.
-          </Text>
-        </View>
-        <TouchableOpacity
-          style={styles.close}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Close chat"
-          onPress={onClose}
-        >
-          <X size={20} color={T.text} weight="bold" />
-        </TouchableOpacity>
-      </View>
-      {isLoading && <Text style={[styles.status, { color: T.textDim }]}>Loading messages...</Text>}
-      {isError && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          activeOpacity={0.7}
-          onPress={() => void refetch()}
-          style={styles.textButton}
-        >
-          <Text style={[styles.action, { color: T.accent }]}>Retry loading messages</Text>
-        </TouchableOpacity>
-      )}
-      <FlatList
-        inverted
-        data={data}
-        keyExtractor={(m) => m.id}
-        keyboardShouldPersistTaps="handled"
-        onEndReached={() => {
-          if (!isLoadingOlder)
-            void loadOlder().catch((error) => showFeedback(callErrorMessage(error)));
-        }}
-        renderItem={({ item }) => (
-          <View style={styles.message}>
-            <Text style={[styles.sender, { color: T.textDim }]}>{item.senderName}</Text>
-            <MarkdownRenderer content={item.isDeleted ? "Message deleted" : item.content} />
-            {!item.isDeleted && organizationId && (
-              <MessageAttachments
-                attachments={item.attachments}
-                organizationId={organizationId}
-                T={T}
-              />
-            )}
-            {item.metadata.failed === "1" && (
-              <View style={styles.failedActions}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  activeOpacity={0.7}
-                  onPress={() => void send(item.content, item.id)}
-                  style={styles.textButton}
-                >
-                  <Text style={[styles.action, { color: T.accent }]}>Retry send</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  activeOpacity={0.7}
-                  onPress={() => discard(item.id)}
-                  style={styles.textButton}
-                >
-                  <Text style={[styles.action, { color: T.textDim }]}>Discard</Text>
-                </TouchableOpacity>
-              </View>
-            )}
+    <SurfaceLevelContext.Provider value="card">
+      <View style={[styles.panel, { backgroundColor: T.surface }]}>
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <AppText variant="headline">Channel chat</AppText>
+            <AppText variant="footnote" tone="secondary">
+              Messages stay in the channel after the call.
+            </AppText>
           </View>
-        )}
-      />
-      <View style={styles.composer}>
-        <TextInput
-          multiline
-          accessibilityLabel="Message channel"
-          placeholder="Message channel..."
-          placeholderTextColor={T.textDim}
-          value={draft}
-          onChangeText={setDraft}
-          editable={!sendMessage.isPending}
-          style={[
-            styles.input,
-            { color: T.textBright, backgroundColor: T.pageBg, borderColor: T.border },
-          ]}
+          <IconButton icon={X} label="Close chat" onPress={onClose} style={styles.close} />
+        </View>
+        {isLoading && offline ? (
+          <OfflineLine />
+        ) : isLoading ? (
+          <ActivityIndicator size="small" color={T.textDim} style={styles.state} />
+        ) : isError ? (
+          <RetryLine text="Messages could not be loaded" onRetry={refetch} />
+        ) : null}
+        <FlatList
+          inverted
+          data={data}
+          keyExtractor={(m) => m.id}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.messages}
+          onEndReached={() => {
+            if (!isLoadingOlder)
+              void loadOlder().catch((error) => showFeedback(callErrorMessage(error)));
+          }}
+          renderItem={({ item }) => (
+            <View style={styles.message}>
+              <View style={styles.senderLine}>
+                <AppText
+                  variant="subhead"
+                  weight="semibold"
+                  numberOfLines={1}
+                  style={styles.sender}
+                >
+                  {item.senderName}
+                </AppText>
+                <AppText variant="footnote" tone="secondary">
+                  {formatClock(item.createdAtSeconds)}
+                </AppText>
+              </View>
+              {item.isDeleted ? (
+                <AppText variant="callout" tone="secondary">
+                  Message deleted
+                </AppText>
+              ) : (
+                <MarkdownRenderer density="message" place="chat" content={item.content} />
+              )}
+              {!item.isDeleted && organizationId ? (
+                <MessageAttachments
+                  attachments={item.attachments}
+                  organizationId={organizationId}
+                />
+              ) : null}
+              {item.metadata.failed === "1" ? (
+                <View style={styles.failed}>
+                  <AppText variant="footnote" tone="danger">
+                    Not sent
+                  </AppText>
+                  <Button
+                    kind="plain"
+                    size="small"
+                    label="Try again"
+                    accessibilityLabel="Send again"
+                    onPress={() => void send(item.content, item.id)}
+                  />
+                  <Button
+                    kind="plain"
+                    size="small"
+                    label="Discard"
+                    onPress={() => discard(item.id)}
+                  />
+                </View>
+              ) : null}
+            </View>
+          )}
         />
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Send message"
-          accessibilityState={{ disabled: !canSend }}
-          disabled={!canSend}
-          onPress={() => void send(draft)}
-          activeOpacity={0.8}
-          // Drawn at the chat composer's 38pt; the slop keeps a 44pt target.
-          hitSlop={3}
-          style={[styles.send, { backgroundColor: canSend ? T.accent : T.surfaceHover }]}
-        >
-          <PaperPlaneRight size={18} color={canSend ? "#fff" : T.textDim} weight="fill" />
-        </TouchableOpacity>
+        <View style={[styles.composer, { backgroundColor: T.surfaceHover }]}>
+          <TextInput
+            multiline
+            {...(Platform.OS === "web" ? { rows: 1 } : null)}
+            accessibilityLabel="Message channel"
+            placeholder="Message channel"
+            placeholderTextColor={T.textFaint}
+            value={draft}
+            onChangeText={setDraft}
+            style={[styles.input, { color: T.text }]}
+          />
+          {draft.trim() ? (
+            <IconButton
+              icon={PaperPlaneRight}
+              kind="accent"
+              size={36}
+              label="Send message"
+              onPress={() => void send(draft)}
+              style={styles.send}
+            />
+          ) : null}
+        </View>
       </View>
-    </View>
+    </SurfaceLevelContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
   panel: {
     flex: 1,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 10,
+    borderRadius: perPlatform(RADIUS.card),
+    borderCurve: "continuous",
+    overflow: "hidden",
   },
-  header: { flexDirection: "row", alignItems: "center" },
-  headerText: { flex: 1 },
-  title: { fontSize: 15, fontFamily: FONT.semibold },
-  subtitle: { fontSize: 12, fontFamily: FONT.regular, marginTop: 1 },
-  close: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  status: { fontSize: 13, fontFamily: FONT.regular, paddingVertical: 8 },
-  textButton: { minHeight: 44, justifyContent: "center" },
-  action: { fontSize: 13, fontFamily: FONT.medium },
-  message: { paddingVertical: 8 },
-  sender: { fontSize: 12, fontFamily: FONT.medium, marginBottom: 2 },
-  failedActions: { flexDirection: "row", gap: 16 },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingTop: 6 },
+  header: { flexDirection: "row", alignItems: "center", paddingLeft: GUTTER },
+  headerText: { flex: 1, paddingTop: SPACE.md, paddingBottom: SPACE.sm },
+  close: { marginRight: SPACE.xs },
+  state: { alignItems: "center", gap: SPACE.sm, paddingVertical: SPACE.lg },
+  messages: { paddingHorizontal: GUTTER, paddingVertical: SPACE.sm },
+  message: { paddingVertical: SPACE.sm },
+  senderLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+  sender: { flexShrink: 1 },
+  failed: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  composer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    margin: SPACE.sm,
+    borderRadius: 24,
+    borderCurve: "continuous",
+  },
   input: {
     flex: 1,
-    minHeight: 44,
-    maxHeight: 100,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    fontFamily: FONT.regular,
+    minHeight: 48,
+    maxHeight: 110,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: 12,
+    fontSize: TYPE.body.fontSize,
   },
-  // Centred on a single-line field, then pinned to its bottom as it grows.
-  send: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    marginBottom: 3,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  // Centred on one line of text, then pinned to its bottom as it grows.
+  send: { margin: 6 },
 });

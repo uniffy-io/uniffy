@@ -490,6 +490,14 @@ it("names an organization whose stored draft cannot be read before sign-out dele
   expect(await settleUnsyncedEdits("user")).toEqual(["org"]);
 });
 
+it("leaves a text that only its person can save to the check of kept texts", async () => {
+  const { settleUnsyncedEdits } = await import("@shared/realtime/drain");
+  const { saveTextDraft } = await import("@shared/realtime/draftStorage");
+  await saveTextDraft("realtime.user.org.NOTE.new", "{}", null, "new");
+  await saveTextDraft("realtime.user.org.SERIES.event", "{}", null, "series");
+  expect(await settleUnsyncedEdits("user")).toEqual([]);
+});
+
 it("reports accepted edits still unsaved after one checkpoint window and keeps them", async () => {
   const { SIGN_OUT_SETTLE_MS, settleUnsyncedEdits } = await import("@shared/realtime/drain");
   const { listUnsyncedOrganizations, onUnsyncedEditsCheck } =
@@ -742,3 +750,27 @@ it("ends a drain of the previous organization as retry with its draft intact whe
   ]);
   expect((await app.readRetainedUpdates(KEY, "G")).length).toBe(1);
 });
+
+it.each(["TASK", "CALENDAR_EVENT"])(
+  "sends the description of a %s that was typed without a network, and counts it at sign-out",
+  async (contentType) => {
+    const key = `realtime.user.org.${contentType}.item`;
+    const name = `${contentType}:item`;
+    const server = serverDoc("stored");
+    const typed = new Y.Doc();
+    Y.applyUpdate(typed, Y.encodeStateAsUpdate(server));
+    typed.getText("markdown").insert(6, " and typed");
+    const app = await restart();
+    await app.saveDraft(key, typed);
+
+    expect(await app.settleUnsyncedEdits("user")).toEqual(["org"]);
+    await app.runMobileDrain("user", "org", () => true);
+    expect(app.realtimeMultiplexer.isAttached(name)).toBe(true);
+    const socket = FakeSocket.sockets.at(-1)!;
+    socket.open();
+    expect(socket.docNames()).toEqual([name]);
+    // The server hears what the phone holds, and asks for what it lacks.
+    const held = Y.decodeStateVector(socket.stateVector()!);
+    expect(held.get(typed.clientID)).toBeGreaterThan(0);
+  },
+);

@@ -2,11 +2,24 @@ export function activityTime(seconds: number): string {
   const value = Math.max(0, Math.floor(seconds));
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
 }
-export function activityCoverage(observed: number, present: number): string {
-  return present
-    ? `${Math.min(100, Math.round((observed / present) * 100))}% observed`
-    : "Not attended";
+
+/** "24 min" or "1 h 5 min", and seconds only below one minute. */
+export function shortDuration(seconds: number): string {
+  if (seconds < 60) return `${Math.max(0, Math.floor(seconds))} sec`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
 }
+
+// A phone that joins or changes networks misses a few seconds, which changes nothing.
+const TOLERATED_GAP = 0.05;
+
+/** Whether enough of a person's call was not captured to doubt the talk time. */
+export function missesPart(observed: number, present: number): boolean {
+  return present > 0 && observed < present * (1 - TOLERATED_GAP);
+}
+
 export function activityDescription(
   bucket: {
     offsetSeconds: number;

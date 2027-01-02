@@ -49,7 +49,7 @@ export function zonedParts(instant: Date, timeZone: string = getEffectiveTimeZon
   };
 }
 
-function pad2(n: number): string {
+export function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 

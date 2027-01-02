@@ -111,7 +111,7 @@ export function noteToPlain(note: Note): SerializedNote {
             role: s.role,
           }))
         : null,
-    tags: note.tags.map((t) => ({ id: t.id, name: t.name, color: t.color || "#7C5CFC" })),
+    tags: note.tags.map((t) => ({ id: t.id, name: t.name, color: t.color })),
     metadata: note.metadata,
     hasChildren: note.hasChildren,
   };
@@ -128,21 +128,4 @@ export function referenceToAncestor(reference: NoteReference): NoteAncestor {
       ? { type: reference.icon.iconType, value: reference.icon.value }
       : undefined,
   };
-}
-
-export function stripMarkdown(markdown: string): string {
-  return markdown
-    .replace(/\[\[\[([^[\]|]+)\|[^\]]+\]\]\]/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/`{1,3}([^`]*)`{1,3}/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/^>\s+/gm, "")
-    .replace(/^[-*+]\s+/gm, "")
-    .replace(/^\d+\.\s+/gm, "")
-    .replace(/(\*\*|__)(.*?)\1/g, "$2")
-    .replace(/(\*|_)(.*?)\1/g, "$2")
-    .replace(/~~(.*?)~~/g, "$1")
-    .replace(/\r?\n+/g, " ")
-    .trim();
 }

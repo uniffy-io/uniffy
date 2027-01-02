@@ -46,7 +46,8 @@ export function useAudioOutputs(active: boolean): {
   // for no one's benefit.
   useEffect(() => {
     if (!active) return;
-    // eslint-disable-next-line react/react-compiler -- refresh() reads the native route list asynchronously and backs the AppState subscription
+    // It writes its state after the phone has answered, not in this effect.
+    // eslint-disable-next-line react/react-compiler
     void refresh();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") void refresh();

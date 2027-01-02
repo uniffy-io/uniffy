@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import {
   HandPalm,
   ThumbsUp,
@@ -15,6 +8,7 @@ import {
   Confetti,
   Smiley,
   ChatCircle,
+  UsersThree,
 } from "phosphor-react-native";
 import { CallReaction } from "@uniffy/proto/calls/v1/calls_pb";
 import { useCall } from "@features/calls/CallContext";
@@ -23,12 +17,19 @@ import { useCallModeration } from "@features/calls/useCallModeration";
 import { useCallParticipation } from "@features/calls/useCallParticipation";
 import { ControlButton, tick } from "@features/calls/components/ControlButton";
 import { CallSheetFeedback } from "@features/calls/components/CallSheetFeedback";
+import { ScreenShareButton } from "@features/calls/components/ScreenShareButton";
+import { AppText } from "@shared/components/AppText";
 import { Avatar } from "@shared/components/Avatar";
 import { BottomSheet } from "@shared/components/BottomSheet";
 import { SheetHeader } from "@shared/components/SheetHeader";
 import { SheetRow } from "@shared/components/SheetRow";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { GUTTER, RADIUS, SPACE } from "@theme/tokens";
+
+/** Side by side at any text size, so the four words shrink rather than push each other out. */
+const REACTION_FONT_SCALE = 1.2;
 
 const reactions = [
   { value: CallReaction.AGREE, label: "Agree", Icon: ThumbsUp },
@@ -93,51 +94,44 @@ export function CallParticipation({
   return (
     <View style={styles.row}>
       <ControlButton
-        selected={raised}
+        icon={HandPalm}
+        tone={raised ? "active" : "default"}
         disabled={offline}
         onPress={() => void setHand(!raised)}
-        accessibilityLabel={raised ? "Lower hand" : "Raise hand"}
-      >
-        <HandPalm size={24} color={raised ? T.accent : T.text} weight={raised ? "fill" : "bold"} />
-      </ControlButton>
-      {hands.length > 0 && (
+        label={raised ? "Lower hand" : "Raise hand"}
+      />
+      {hands.length > 0 ? (
         <ControlButton
-          style={styles.countButton}
+          icon={UsersThree}
+          tone="active"
+          count={hands.length}
           onPress={() => setQueue(true)}
-          accessibilityLabel={`${hands.length} raised ${hands.length === 1 ? "hand" : "hands"}`}
+          label={`${hands.length} raised ${hands.length === 1 ? "hand" : "hands"}`}
           accessibilityHint="Shows the speaking queue"
-        >
-          <HandPalm size={18} color={T.accent} weight="bold" />
-          <Text style={[styles.count, { color: T.accent }]}>{hands.length}</Text>
-        </ControlButton>
-      )}
+        />
+      ) : null}
       <ControlButton
+        icon={Smiley}
         disabled={offline}
         onPress={() => setPalette(true)}
-        accessibilityLabel="Send a reaction"
-      >
-        <Smiley size={24} color={T.text} weight="bold" />
-      </ControlButton>
+        label="Send a reaction"
+      />
+      <ScreenShareButton />
       <ControlButton
-        selected={chatOpen}
+        icon={ChatCircle}
+        tone={chatOpen ? "active" : "default"}
         onPress={onToggleChat}
-        accessibilityLabel={chatOpen ? "Close channel chat" : "Channel chat"}
-      >
-        <ChatCircle
-          size={24}
-          color={chatOpen ? T.accent : T.text}
-          weight={chatOpen ? "fill" : "bold"}
-        />
-      </ControlButton>
+        label={chatOpen ? "Close channel chat" : "Channel chat"}
+      />
+
       <BottomSheet visible={palette} onClose={() => setPalette(false)}>
         <SheetHeader title="Reactions" />
         <View style={styles.reactions}>
           {reactions.map(({ value, label, Icon }) => (
-            <TouchableOpacity
+            <Touch
               key={value}
               style={[styles.reaction, disabled && styles.reactionDisabled]}
               disabled={disabled}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityState={{ disabled }}
               accessibilityLabel={label}
@@ -147,31 +141,42 @@ export function CallParticipation({
                 setPalette(false);
               }}
             >
-              <Icon size={28} color={T.accent} weight="duotone" />
-              <Text style={[styles.reactionLabel, { color: T.textDim }]}>{label}</Text>
-            </TouchableOpacity>
+              <Icon size={32} color={T.accentText} weight="duotone" />
+              <AppText
+                variant="footnote"
+                tone="secondary"
+                numberOfLines={1}
+                maxFontSizeMultiplier={REACTION_FONT_SCALE}
+              >
+                {label}
+              </AppText>
+            </Touch>
           ))}
         </View>
       </BottomSheet>
       <BottomSheet visible={queue} onClose={() => setQueue(false)}>
-        <SheetHeader title={`Raised hands (${hands.length})`} />
+        <SheetHeader title="Raised hands" />
         <CallSheetFeedback />
-        <ScrollView style={styles.list}>
+        <SheetScroll style={styles.list}>
           {hands.map((p, index) => {
             const canLower = canModerate || p.identity === identity;
             return (
               <SheetRow
                 key={p.identity}
                 leading={
-                  <Avatar name={p.displayName} avatarUrl={p.avatarUrl ?? undefined} size={28} />
+                  <Avatar name={p.displayName} avatarUrl={p.avatarUrl ?? undefined} size={40} />
                 }
                 title={p.identity === identity ? `${p.displayName} (you)` : p.displayName}
-                subtitle={`#${index + 1} in queue`}
+                subtitle={index === 0 ? "Next to speak" : `Number ${index + 1} in the queue`}
                 trailing={
                   canLower ? (
-                    <Text style={[styles.lower, { color: disabled ? T.textDim : T.accent }]}>
+                    <AppText
+                      variant="subhead"
+                      weight="semibold"
+                      tone={disabled ? "faint" : "accent"}
+                    >
                       Lower
-                    </Text>
+                    </AppText>
                   ) : undefined
                 }
                 accessibilityHint={canLower ? "Lowers this hand" : undefined}
@@ -182,41 +187,28 @@ export function CallParticipation({
             );
           })}
           {hands.length === 0 ? (
-            <Text style={[styles.empty, { color: T.textDim }]}>No hands raised</Text>
+            <AppText variant="callout" tone="secondary" style={styles.empty}>
+              No hand is raised.
+            </AppText>
           ) : null}
-        </ScrollView>
+        </SheetScroll>
       </BottomSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  countButton: {
-    width: "auto",
-    minWidth: 46,
-    flexDirection: "row",
-    gap: 4,
-    paddingHorizontal: 10,
-  },
-  count: { fontSize: 13, fontFamily: FONT.semibold, fontVariant: ["tabular-nums"] },
-  reactions: {
-    flexDirection: "row",
-    justifyContent: "space-evenly",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-evenly" },
+  reactions: { flexDirection: "row", paddingHorizontal: SPACE.sm, paddingBottom: SPACE.sm },
   reaction: {
-    minWidth: 64,
-    minHeight: 44,
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
-    padding: 8,
+    gap: SPACE.sm,
+    paddingVertical: SPACE.md,
+    borderRadius: RADIUS.menu,
   },
   reactionDisabled: { opacity: 0.4 },
-  reactionLabel: { fontSize: 12, fontFamily: FONT.medium },
-  list: { maxHeight: 280 },
-  lower: { fontSize: 13, fontFamily: FONT.semibold },
-  empty: { fontSize: 13, fontFamily: FONT.regular, paddingHorizontal: 16, paddingVertical: 14 },
+  list: { maxHeight: 320 },
+  empty: { paddingHorizontal: GUTTER, paddingBottom: SPACE.lg },
 });

@@ -5,7 +5,7 @@ import type {
   EventActivity,
   EventTemplate,
 } from "@uniffy/proto/cal/v1/calendar_pb";
-import { formatRelativeSeconds } from "@shared/lib/dateFormatting";
+import { formatRelativeSeconds, parseCalendarDate } from "@shared/lib/dateFormatting";
 import {
   AttendeeRole,
   AttendeeStatus,
@@ -22,6 +22,7 @@ import {
 } from "@uniffy/proto/cal/v1/calendar_pb";
 import type { ContentRole } from "@uniffy/proto/common/v1/common_pb";
 import { getEffectiveTimeZone } from "@core/datetimePrefs";
+import { durationLabel, minutesBetween } from "@features/calendar/eventTimes";
 
 // An occurrence of a recurring event is addressed as
 // `{masterId}__occurrence__{date}` - a virtual id the calendar domain expands
@@ -73,7 +74,8 @@ export interface SerializedEvent {
   startTime: string;
   endTime: string;
   isAllDay: boolean;
-  dateFormatted: string;
+  /** The zone the event was made in. All-day dates and the days of a series are read in it. */
+  timezone: string;
   startTimeFormatted: string;
   endTimeFormatted: string;
   duration: string;
@@ -260,30 +262,13 @@ function tsToDate(ts?: { seconds: bigint; nanos: number }): Date {
   return new Date(Number(ts.seconds) * 1000 + Math.floor(ts.nanos / 1e6));
 }
 
-/**
- * Formats a bare YYYY-MM-DD the way `dateFormatted` renders an instant, for
- * callers holding an occurrence date rather than an event. Built from the parts
- * rather than `new Date(iso)`, which reads the string as UTC midnight and lands
- * on the previous day for anyone west of Greenwich. Already a calendar day, so
- * no timezone conversion applies.
- */
-export function formatCalendarDate(isoDate: string): string {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+/** "Mon, Feb 15, 2027" from a day key. */
+export function formatCalendarDate(dayKey: string): string {
+  return parseCalendarDate(dayKey).toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
     day: "numeric",
     year: "numeric",
-  });
-}
-
-function formatDate(d: Date): string {
-  return d.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: getEffectiveTimeZone(),
   });
 }
 
@@ -293,15 +278,6 @@ function formatTime(d: Date): string {
     minute: "2-digit",
     timeZone: getEffectiveTimeZone(),
   });
-}
-
-function formatDuration(start: Date, end: Date): string {
-  const mins = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000));
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
 }
 
 function recurrenceToPlain(
@@ -328,10 +304,10 @@ export function eventToPlain(event: CalendarEvent): SerializedEvent {
     startTime: start.toISOString(),
     endTime: end.toISOString(),
     isAllDay: event.isAllDay,
-    dateFormatted: formatDate(start),
+    timezone: event.timezone,
     startTimeFormatted: formatTime(start),
     endTimeFormatted: formatTime(end),
-    duration: formatDuration(start, end),
+    duration: durationLabel(minutesBetween({ start, end })),
     location: event.location,
     meetingUrl: event.meetingUrl,
     channelId: event.channelId,

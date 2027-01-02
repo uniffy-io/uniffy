@@ -1,190 +1,160 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { ArrowsClockwise, CheckCircle, CaretDown, CaretRight } from "phosphor-react-native";
+import { StyleSheet, View } from "react-native";
+import { ArrowRight, CaretDown, CaretRight } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { IconButton } from "@shared/components/IconButton";
+import { ListRow } from "@shared/components/ListRow";
+import { SelectMark } from "@shared/components/SelectMark";
+import { Touch } from "@shared/components/Touch";
 import { SubjectAvatarStack } from "@shared/directory/SubjectAvatarStack";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import { getTaskTypeConfig } from "@features/projects/taskTypes";
-import { formatMinutes } from "@features/projects/timeFormatting";
-import { TaskMetaChips, TaskDueDate } from "@features/projects/components/TaskMetaChips";
-import type { SerializedTask, PlainSelectOption } from "@features/projects/projectsSerializer";
+import { perPlatform } from "@theme/platform";
+import { SPACE, TOUCH } from "@theme/tokens";
+import { StatusGlyph } from "@features/projects/components/StatusGlyph";
+import { TaskMeta, spokenTaskFacts } from "@features/projects/components/TaskMeta";
+import type { PlainSelectOption, SerializedTask } from "@features/projects/projectsSerializer";
 
-const INDENT = 16;
+const INDENT = 20;
 
-/** One table row, at any depth of the outline. Primitives only, so the memo holds. */
-export const TaskTableRow = React.memo(function TaskTableRow({
-  task,
-  depth,
-  statusColor,
-  statusOption,
-  priorityOptions,
-  accentColor,
-  selecting,
-  selected,
-  blocked,
-  parentKey,
-  subtaskTotal,
-  subtaskDone,
-  outline,
-  expanded,
-  onPress,
-  onToggleSelect,
-  onToggleExpand,
-  onOpenParent,
-}: {
+type TaskTableRowProps = {
   task: SerializedTask;
-  /** 0 for a row in its status group, 1 and deeper for subtasks shown under a parent. */
-  depth: number;
-  statusColor: string;
-  /** Named on subtask rows, which the status group above does not describe. */
-  statusOption?: PlainSelectOption;
+  taskKey: string;
+  /** 0 for a row in its group, 1 and deeper for subtasks shown under a parent. */
+  depth?: number;
+  status: PlainSelectOption | undefined;
   priorityOptions: PlainSelectOption[];
-  accentColor: string;
-  selecting: boolean;
-  selected: boolean;
+  selecting?: boolean;
+  selected?: boolean;
   blocked: boolean;
   parentKey?: string | null;
   subtaskTotal: number;
   subtaskDone: number;
-  /** Rows nest under their parents; off while a search or filter lists matches flat. */
-  outline: boolean;
   /** Undefined when the row has nothing to expand. */
   expanded?: boolean;
+  /** Opens the task, or picks it while tasks are being selected. */
   onPress: (taskId: string) => void;
-  onToggleSelect: (taskId: string) => void;
-  onToggleExpand: (taskId: string) => void;
-  onOpenParent?: (parentId: string) => void;
-}) {
+  onToggleExpand?: (taskId: string) => void;
+  /** Adds a button that moves the task to another sprint. */
+  onMove?: (task: SerializedTask) => void;
+};
+
+/** A task in a list, at any depth of the outline. Primitives only, so the memo holds. */
+export const TaskTableRow = React.memo(function TaskTableRow({
+  task,
+  taskKey,
+  depth = 0,
+  status,
+  priorityOptions,
+  selecting = false,
+  selected = false,
+  blocked,
+  parentKey,
+  subtaskTotal,
+  subtaskDone,
+  expanded,
+  onPress,
+  onToggleExpand,
+  onMove,
+}: TaskTableRowProps) {
   const T = useTheme();
-  const isDone = !!task.completedAt;
-  const TypeIcon = getTaskTypeConfig(task.taskType).Icon;
-  const parentId = task.parentId;
+  const expandable = expanded !== undefined;
+  const Caret = expanded ? CaretDown : CaretRight;
+  const subtasks = `${subtaskDone}/${subtaskTotal}`;
+  const facts = spokenTaskFacts({
+    task,
+    taskKey,
+    status,
+    priorityOptions,
+    blocked,
+    subtasksDone: subtaskDone,
+    subtaskTotal,
+  });
+
+  const toggle = expandable
+    ? {
+        label: `${expanded ? "Hide" : "Show"} subtasks, ${subtaskDone} of ${subtaskTotal} done`,
+        onPress: () => onToggleExpand?.(task.id),
+      }
+    : null;
+  const move = onMove
+    ? { label: `Move ${task.title} to a sprint`, onPress: () => onMove(task) }
+    : null;
 
   return (
-    <TouchableOpacity
-      style={[
-        styles.row,
-        {
-          backgroundColor: T.pageBg,
-          borderBottomColor: T.border,
-          borderLeftColor: statusColor,
-          paddingLeft: INDENT + depth * INDENT,
-        },
-        selected && { backgroundColor: accentColor + "14" },
-      ]}
-      onPress={() => onPress(task.id)}
-      activeOpacity={0.8}
+    <View
+      style={{
+        paddingLeft: depth * INDENT,
+        backgroundColor: selected ? T.accentSoft : T.pageBg,
+      }}
     >
-      {selecting && (
-        <TouchableOpacity
-          onPress={() => onToggleSelect(task.id)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          {selected ? (
-            <CheckCircle size={20} color={accentColor} weight="fill" />
-          ) : (
-            <View style={[styles.selectRing, { borderColor: T.textDim }]} />
-          )}
-        </TouchableOpacity>
-      )}
-      <View style={styles.rowBody}>
-        <View style={styles.rowTitleLine}>
-          {outline &&
-            (expanded === undefined ? (
-              <View style={styles.caret} />
-            ) : (
-              <TouchableOpacity
-                style={styles.caret}
-                onPress={() => onToggleExpand(task.id)}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
+      <ListRow
+        leading={
+          selecting ? <SelectMark selected={selected} size={22} /> : <StatusGlyph status={status} />
+        }
+        title={task.title}
+        titleLines={2}
+        muted={!!task.completedAt}
+        density="two"
+        onPress={() => onPress(task.id)}
+        accessibilityRole={selecting ? "checkbox" : "button"}
+        checked={selecting ? selected : undefined}
+        accessibilityLabel={`${task.title}, ${facts}`}
+        spokenActions={[toggle, move].filter((action) => action !== null)}
+        trailing={
+          <>
+            {toggle ? (
+              <Touch
+                borderless
+                style={styles.expand}
+                onPress={toggle.onPress}
                 accessibilityRole="button"
                 accessibilityState={{ expanded }}
-                accessibilityLabel={expanded ? "Hide subtasks" : "Show subtasks"}
+                accessibilityLabel={toggle.label}
               >
-                {expanded ? (
-                  <CaretDown size={12} color={T.textDim} weight="bold" />
-                ) : (
-                  <CaretRight size={12} color={T.textDim} weight="bold" />
-                )}
-              </TouchableOpacity>
-            ))}
-          <View style={styles.titleIcon}>
-            <TypeIcon size={14} color={T.textDim} weight="duotone" />
-          </View>
-          <Text
-            style={[
-              styles.rowTitle,
-              {
-                color: isDone ? T.textDim : T.textBright,
-                textDecorationLine: isDone ? "line-through" : "none",
-              },
-            ]}
-            numberOfLines={2}
-          >
-            {task.title}
-          </Text>
-          {task.recurrenceRule ? (
-            <View style={styles.titleIcon}>
-              <ArrowsClockwise size={12} color={T.textDim} weight="bold" />
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.rowMeta}>
-          <TaskMetaChips
-            task={task}
-            priorityOptions={priorityOptions}
-            statusOption={statusOption}
-            blocked={blocked}
-            parentKey={parentKey}
-            onOpenParent={
-              parentId && onOpenParent && !selecting ? () => onOpenParent(parentId) : undefined
-            }
-          />
-          {subtaskTotal > 0 && (
-            <View style={styles.count}>
-              <CheckCircle
-                size={12}
-                color={subtaskDone === subtaskTotal ? T.green : T.textDim}
-                weight="duotone"
+                <AppText variant="footnote" tone="secondary">
+                  {subtasks}
+                </AppText>
+                <Caret key={expanded ? "down" : "right"} size={16} color={T.textDim} />
+              </Touch>
+            ) : null}
+            <SubjectAvatarStack subjectIds={task.assigneeIds} size={28} max={2} />
+            {move ? (
+              <IconButton
+                icon={ArrowRight}
+                iconSize={20}
+                tone="secondary"
+                {...move}
+                style={styles.move}
               />
-              <Text style={[styles.rowMetaText, { color: T.textDim }]}>
-                {subtaskDone}/{subtaskTotal}
-              </Text>
-            </View>
-          )}
-          {task.estimatedMinutes ? (
-            <Text style={[styles.rowMetaText, { color: T.textDim }]}>
-              {formatMinutes(task.estimatedMinutes)}
-            </Text>
-          ) : null}
-          <TaskDueDate task={task} showIcon={false} />
-        </View>
-      </View>
-      <SubjectAvatarStack subjectIds={task.assigneeIds} size={22} />
-    </TouchableOpacity>
+            ) : null}
+          </>
+        }
+      >
+        <TaskMeta
+          task={task}
+          taskKey={taskKey}
+          priorityOptions={priorityOptions}
+          blocked={blocked}
+          parentKey={parentKey}
+          subtasksDone={subtaskDone}
+          subtaskTotal={expandable ? 0 : subtaskTotal}
+          layout="line"
+        />
+      </ListRow>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
-  row: {
+  expand: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingRight: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderLeftWidth: 3,
+    justifyContent: "flex-end",
+    gap: SPACE.xs,
+    minWidth: perPlatform(TOUCH),
+    minHeight: perPlatform(TOUCH),
+    marginVertical: -SPACE.sm,
   },
-  rowBody: { flex: 1, gap: 4 },
-  rowTitleLine: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  // Centred on the first line rather than pinned to the top of it, so the icon
-  // sits on the title instead of floating above it. The row stays flex-start so
-  // a title that wraps still starts level with the icon.
-  titleIcon: { height: 20, justifyContent: "center" },
-  caret: { width: 14, height: 20, alignItems: "center", justifyContent: "center" },
-  rowTitle: { flex: 1, fontSize: 14, fontFamily: FONT.medium, lineHeight: 20 },
-  rowMeta: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  rowMetaText: { fontSize: 12, fontFamily: FONT.regular },
-  count: { flexDirection: "row", alignItems: "center", gap: 3 },
-  selectRing: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5 },
+  // Lines the arrow up with the margin. The target reaches to the edge of the screen.
+  move: { marginHorizontal: -SPACE.md, marginVertical: -SPACE.sm },
 });

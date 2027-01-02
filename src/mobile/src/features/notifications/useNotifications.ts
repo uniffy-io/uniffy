@@ -5,6 +5,7 @@ import {
   notificationToPlain,
   type SerializedNotification,
 } from "@features/notifications/notificationSerializer";
+import { alertFailure } from "@shared/lib/alertFailure";
 
 const UNREAD_POLL_MS = 15000;
 
@@ -63,6 +64,7 @@ function useInvalidateNotifications() {
 export function useMarkNotificationRead() {
   const invalidate = useInvalidateNotifications();
   return useMutation({
+    networkMode: "online",
     mutationFn: (notificationId: string) => notificationsApi.markAsRead({ notificationId }),
     onSuccess: invalidate,
   });
@@ -72,8 +74,10 @@ export function useMarkAllNotificationsRead() {
   const { organizationId } = useAuth();
   const invalidate = useInvalidateNotifications();
   return useMutation({
+    networkMode: "online",
     mutationFn: () => notificationsApi.markAllAsRead({ organizationId: organizationId! }),
     onSuccess: invalidate,
+    onError: alertFailure("Could not mark as read", "Your notifications are still unread."),
   });
 }
 
@@ -82,5 +86,6 @@ export function useDeleteNotification() {
   return useMutation({
     mutationFn: (notificationId: string) => notificationsApi.deleteNotification({ notificationId }),
     onSuccess: invalidate,
+    onError: alertFailure("Could not delete", "The notification is still there."),
   });
 }

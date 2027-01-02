@@ -1,33 +1,16 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
-import type { Domain } from "@core/types";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useAuth } from "@core/providers/AuthContext";
 
-type ActiveTab = "home" | "you";
-
-type AtState = {
-  query: string;
-  filter: "all" | Domain;
-};
-
-export type ReferenceItem = {
-  urn?: string;
-  id: string;
-  label: string;
-  domain: Domain;
-};
+export type ReferenceItem = { label: string; urn: string };
 
 type UniffyContextType = {
-  activeTab: ActiveTab;
-  setActiveTab: (tab: ActiveTab) => void;
-  atOpen: boolean;
-  atFromEditor: boolean;
-  openAt: (fromEditor?: boolean) => void;
-  closeAt: () => void;
-  toggleAt: () => void;
-  returnToAt: boolean;
-  setReturnToAt: (v: boolean) => void;
-  savedAtState: AtState | null;
-  saveAtState: (state: AtState) => void;
+  referencePickerOpen: boolean;
+  /** What the open picker searches first. */
+  referencePickerScope: "all" | "files";
+  openReferencePicker: () => void;
+  openFilePicker: () => void;
+  closeReferencePicker: () => void;
+  /** Picked and not yet taken by the editor that has the focus. */
   pendingReference: ReferenceItem | null;
   insertReference: (item: ReferenceItem) => void;
   clearPendingReference: () => void;
@@ -36,68 +19,56 @@ type UniffyContextType = {
 const UniffyContext = createContext<UniffyContextType | null>(null);
 
 export function UniffyProvider({ children }: { children: React.ReactNode }) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("home");
-  const [atOpen, setAtOpen] = useState(false);
-  const [atFromEditor, setAtFromEditor] = useState(false);
-  const [returnToAt, setReturnToAt] = useState(false);
-  const [savedAtState, setSavedAtState] = useState<AtState | null>(null);
+  const [referencePickerOpen, setReferencePickerOpen] = useState(false);
+  const [referencePickerScope, setReferencePickerScope] = useState<"all" | "files">("all");
   const [pendingReference, setPendingReference] = useState<ReferenceItem | null>(null);
 
-  // The @ search, its saved query and a picked reference name the previous organization's
-  // content, so none of them carries into another organization or past sign-out.
+  // The open picker and a picked reference name content of one organization, so neither carries
+  // into another one or past sign-out.
   const { organizationId } = useAuth();
   const [stateOrganizationId, setStateOrganizationId] = useState(organizationId);
   if (stateOrganizationId !== organizationId) {
     setStateOrganizationId(organizationId);
-    setAtOpen(false);
-    setAtFromEditor(false);
-    setReturnToAt(false);
-    setSavedAtState(null);
+    setReferencePickerOpen(false);
     setPendingReference(null);
   }
 
-  const openAt = useCallback((fromEditor = false) => {
-    setAtFromEditor(fromEditor);
-    setAtOpen(true);
+  const openReferencePicker = useCallback(() => {
+    setReferencePickerScope("all");
+    setReferencePickerOpen(true);
   }, []);
-  const closeAt = useCallback(() => {
-    setAtOpen(false);
-    setAtFromEditor(false);
+  const openFilePicker = useCallback(() => {
+    setReferencePickerScope("files");
+    setReferencePickerOpen(true);
   }, []);
-  const toggleAt = useCallback(
-    () =>
-      setAtOpen((v) => {
-        if (v) setAtFromEditor(false);
-        return !v;
-      }),
-    [],
-  );
-  const saveAtState = useCallback((state: AtState) => setSavedAtState(state), []);
+  const closeReferencePicker = useCallback(() => setReferencePickerOpen(false), []);
   const insertReference = useCallback((item: ReferenceItem) => setPendingReference(item), []);
   const clearPendingReference = useCallback(() => setPendingReference(null), []);
 
-  return (
-    <UniffyContext.Provider
-      value={{
-        activeTab,
-        setActiveTab,
-        atOpen,
-        atFromEditor,
-        openAt,
-        closeAt,
-        toggleAt,
-        returnToAt,
-        setReturnToAt,
-        savedAtState,
-        saveAtState,
-        pendingReference,
-        insertReference,
-        clearPendingReference,
-      }}
-    >
-      {children}
-    </UniffyContext.Provider>
+  const value = useMemo(
+    () => ({
+      referencePickerOpen,
+      referencePickerScope,
+      openReferencePicker,
+      openFilePicker,
+      closeReferencePicker,
+      pendingReference,
+      insertReference,
+      clearPendingReference,
+    }),
+    [
+      referencePickerOpen,
+      referencePickerScope,
+      openReferencePicker,
+      openFilePicker,
+      closeReferencePicker,
+      pendingReference,
+      insertReference,
+      clearPendingReference,
+    ],
   );
+
+  return <UniffyContext.Provider value={value}>{children}</UniffyContext.Provider>;
 }
 
 export function useUniffy() {

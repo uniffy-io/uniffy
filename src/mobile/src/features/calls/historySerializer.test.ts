@@ -22,7 +22,7 @@ describe("call history", () => {
     );
     expect(record.attended).toBe(true);
     expect(record.outcome).toBe("Missed");
-    expect(callDuration(record)).toBe("2m 10s");
+    expect(callDuration(record)).toBe("2 min");
   });
   it("opens search, web and native links at the same record", () => {
     expect(nativeRouteFor(SearchResultType.CALL, "call")).toBe("/calls/call");

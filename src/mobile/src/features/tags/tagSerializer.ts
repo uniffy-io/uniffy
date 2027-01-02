@@ -4,7 +4,7 @@ import type { UrnMetadata } from "@uniffy/proto/search/v1/search_pb";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import type { Domain } from "@core/types";
 import { urnTypeOf, type UrnType } from "@shared/lib/contentTypes";
-import { isHexColor } from "@theme/brandRamp";
+import { isHexColor } from "@theme/colorUtils";
 import { routeFromUrn } from "@features/notifications/notificationSerializer";
 
 export interface SerializedTag {
@@ -22,7 +22,7 @@ export interface SerializedTaggedItem {
   type: UrnType | null;
   domain: Domain | null;
   route: string | null;
-  /** Last content change, ISO; the library card's age. */
+  /** Last content change, ISO. */
   updatedAt: string;
 }
 
@@ -36,22 +36,36 @@ const CONTENT_TYPE_DOMAIN: Partial<Record<number, Domain>> = {
   [ContentType.CHAT]: "chat",
 };
 
-export function contentTypeToDomain(type: ContentType): Domain | null {
+function contentTypeToDomain(type: ContentType): Domain | null {
   return CONTENT_TYPE_DOMAIN[type] ?? null;
 }
 
-const DEFAULT_TAG_COLOR = "#7C5CFC";
-
-/** The colour is stored as the client sent it, so anything but "#rrggbb" paints as the default. */
-export function tagColorOrDefault(raw: string | undefined): string {
-  return isHexColor(raw) ? raw : DEFAULT_TAG_COLOR;
+/** The server files a tag under the Latin letters and digits of its name, so it needs one. */
+export function isTagName(name: string): boolean {
+  return /[a-z0-9]/i.test(name);
 }
+
+/** The colors offered for a tag. */
+export const TAG_COLORS = [
+  { value: "#3B82F6", name: "Blue" },
+  { value: "#8B5CF6", name: "Violet" },
+  { value: "#10B981", name: "Green" },
+  { value: "#EF4444", name: "Red" },
+  { value: "#F59E0B", name: "Amber" },
+  { value: "#EC4899", name: "Pink" },
+  { value: "#14B8A6", name: "Teal" },
+  { value: "#6366F1", name: "Indigo" },
+  { value: "#64748B", name: "Slate" },
+];
+
+const VIOLET = TAG_COLORS[1].value;
 
 export function tagToPlain(proto: ProtoTag): SerializedTag {
   return {
     id: proto.id,
     name: proto.name,
-    color: tagColorOrDefault(proto.color),
+    // Stored as the client sent it, so it can be anything.
+    color: isHexColor(proto.color) ? proto.color : VIOLET,
     description: proto.description || "",
     usageCount: proto.usageCount,
   };
@@ -78,15 +92,3 @@ export function taggedItemToPlain(
     updatedAt: changedAt || (stamp ? timestampDate(stamp).toISOString() : ""),
   };
 }
-
-export const TAG_COLORS = [
-  "#3B82F6",
-  "#8B5CF6",
-  "#10B981",
-  "#EF4444",
-  "#F59E0B",
-  "#EC4899",
-  "#14B8A6",
-  "#6366F1",
-  "#64748B",
-];

@@ -1,7 +1,7 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { StyleSheet, View } from "react-native";
+import { Chip } from "@shared/components/Chip";
+import { SPACE } from "@theme/tokens";
 
 export const REMINDER_OPTIONS = [
   { value: 15, label: "15 min before" },
@@ -11,7 +11,7 @@ export const REMINDER_OPTIONS = [
 ] as const;
 
 export function reminderLabel(minutes: number): string {
-  const known = REMINDER_OPTIONS.find((o) => o.value === minutes);
+  const known = REMINDER_OPTIONS.find((option) => option.value === minutes);
   if (known) return known.label;
   if (minutes % 1440 === 0) return `${minutes / 1440} days before`;
   if (minutes % 60 === 0) return `${minutes / 60} hours before`;
@@ -25,47 +25,26 @@ export function ReminderChips({
   value: number[];
   onChange: (reminders: number[]) => void;
 }) {
-  const T = useTheme();
-
-  const toggle = (minutes: number) => {
-    if (value.includes(minutes)) {
-      onChange(value.filter((v) => v !== minutes));
-    } else {
-      onChange([...value, minutes].sort((a, b) => a - b));
-    }
-  };
-
+  const toggle = (minutes: number) =>
+    onChange(
+      value.includes(minutes)
+        ? value.filter((kept) => kept !== minutes)
+        : [...value, minutes].sort((a, b) => a - b),
+    );
   return (
     <View style={styles.row}>
-      {REMINDER_OPTIONS.map((option) => {
-        const active = value.includes(option.value);
-        return (
-          <TouchableOpacity
-            key={option.value}
-            style={[
-              styles.chip,
-              {
-                borderColor: active ? T.accent : T.border,
-                backgroundColor: active ? T.accent + "18" : "transparent",
-              },
-            ]}
-            onPress={() => toggle(option.value)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={`Reminder ${option.label}: ${active ? "on" : "off"}`}
-          >
-            <Text style={[styles.chipText, { color: active ? T.accent : T.textDim }]}>
-              {option.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
+      {REMINDER_OPTIONS.map((option) => (
+        <Chip
+          key={option.value}
+          label={option.label}
+          selected={value.includes(option.value)}
+          onPress={() => toggle(option.value)}
+        />
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 9, borderWidth: 1 },
-  chipText: { fontSize: 13, fontFamily: FONT.medium },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
 });

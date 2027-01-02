@@ -3,7 +3,9 @@ import { Alert, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@core/providers/AuthContext";
 import { DOWNLOADS_CACHE_DIRECTORY } from "@core/storage/temporaryFiles";
-import { buildFileUrl, assetAuthHeaders } from "@features/files/fileUrls";
+import { assetAuthHeaders } from "@core/auth/assetAuth";
+import { buildFileUrl } from "@shared/media/fileUrls";
+import { modalsSettled } from "@shared/hooks/useModalTurn";
 import { userFacingError } from "@shared/lib/userFacingError";
 
 // Persisted Android SAF directory grant, so the second and later downloads skip
@@ -136,15 +138,16 @@ export function useFileDownload() {
       try {
         uri = await downloadToCache(fileId, filename);
         if (await mods.Sharing.isAvailableAsync()) {
+          await modalsSettled();
           await mods.Sharing.shareAsync(uri, {
             mimeType: mimeType || undefined,
             dialogTitle: filename,
           });
         } else {
-          Alert.alert("Share failed", "Sharing is not available on this device.");
+          Alert.alert("Could not share", "Sharing is not available on this device.");
         }
       } catch (err) {
-        Alert.alert("Share failed", userFacingError(err, "The file was not shared."));
+        Alert.alert("Could not share", userFacingError(err, "The file was not shared."));
       } finally {
         if (uri) discardDownload(mods.FileSystem, uri);
         setBusyId(null);
@@ -177,7 +180,7 @@ export function useFileDownload() {
         const dest = await writeToSaf(mods.FileSystem, filename, mimeType, base64);
         if (dest) Alert.alert("Saved", `"${filename}" was saved to your device.`);
       } catch (err) {
-        Alert.alert("Download failed", userFacingError(err, "The file was not downloaded."));
+        Alert.alert("Could not download", userFacingError(err, "The file was not downloaded."));
       } finally {
         if (cacheUri) discardDownload(mods.FileSystem, cacheUri);
         setBusyId(null);

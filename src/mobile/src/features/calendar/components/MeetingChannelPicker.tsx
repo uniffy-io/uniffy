@@ -1,249 +1,137 @@
 import React, { useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
-import { Hash, LockSimple, Check, Plus, X, MagnifyingGlass } from "phosphor-react-native";
-import { BottomSheet } from "@shared/components/BottomSheet";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { Alert } from "react-native";
+import { ChatsCircle, Hash, Lock, Plus } from "phosphor-react-native";
 import { useChannels } from "@features/chat/useChat";
 import { useCreateChannel } from "@features/chat/useChatMutations";
+import { BottomSheet } from "@shared/components/BottomSheet";
+import { ListRow } from "@shared/components/ListRow";
+import { LoadingState } from "@shared/components/LoadingState";
+import { NoMatches } from "@shared/components/NoMatches";
+import { RetryLine } from "@shared/components/RetryLine";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetRow } from "@shared/components/SheetRow";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { SheetSearchBar } from "@shared/components/SheetSearchBar";
+import { userFacingError } from "@shared/lib/userFacingError";
 
 interface MeetingChannelPickerProps {
   selectedChannelId: string | null;
   onSelect: (channelId: string | null) => void;
-  /** Reports a channel the picker just created so the event can mark it auto-created. */
+  /** Reports a channel made here, so the event can mark it as its own. */
   onCreateRoom: (channelId: string) => void;
-  /** Used to name a room created from the picker. */
+  /** Names a channel made here. */
   eventTitle: string;
-  accentColor: string;
 }
 
+/** The row for the channel a call of an event runs in, with its sheet. */
 export function MeetingChannelPicker({
   selectedChannelId,
   onSelect,
   onCreateRoom,
   eventTitle,
-  accentColor,
 }: MeetingChannelPickerProps) {
-  const T = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const { channels, isLoading } = useChannels();
+  const { channels, isLoading, isError, refetch } = useChannels();
+  const failed = isError && channels.length === 0;
   const createChannel = useCreateChannel();
 
-  // Agent DMs, self conversations, and archived rooms are never valid meeting targets.
-  const bindable = useMemo(
-    () => channels.filter((c) => !c.isAgentDm && !c.isSelfDm && !c.isArchived),
-    [channels],
-  );
-  const selected = useMemo(
-    () => (selectedChannelId ? (channels.find((c) => c.id === selectedChannelId) ?? null) : null),
-    [channels, selectedChannelId],
-  );
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return bindable;
-    return bindable.filter((c) => (c.displayName || c.name).toLowerCase().includes(q));
-  }, [bindable, query]);
-
-  const handleCreateRoom = () => {
-    if (createChannel.isPending) return;
-    createChannel.mutate(
-      { name: eventTitle.trim() || "Meeting", channelType: "PRIVATE" },
-      {
-        onSuccess: (res) => {
-          const id = res.channel?.id;
-          if (!id) return;
-          onCreateRoom(id);
-          setOpen(false);
-          setQuery("");
-        },
-      },
+  const selected = channels.find((channel) => channel.id === selectedChannelId);
+  const shown = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return channels.filter(
+      (channel) =>
+        // A call needs a room other people can join.
+        !channel.isAgentDm &&
+        !channel.isSelfDm &&
+        !channel.isArchived &&
+        channel.displayName.toLowerCase().includes(text),
     );
-  };
+  }, [channels, query]);
 
-  const handleSelect = (id: string) => {
-    onSelect(id);
+  const close = () => {
     setOpen(false);
     setQuery("");
   };
+  const createRoom = () =>
+    createChannel.mutate(
+      { name: eventTitle.trim() || "Meeting", channelType: "PRIVATE" },
+      {
+        onSuccess: ({ channel }) => {
+          if (!channel) return;
+          onCreateRoom(channel.id);
+          close();
+        },
+        onError: (error) =>
+          Alert.alert(
+            "Could not create the channel",
+            userFacingError(error, "Pick another one, or try again."),
+          ),
+      },
+    );
 
   return (
     <>
-      {selected ? (
-        <View style={[styles.selectedRow, { backgroundColor: T.pageBg, borderColor: T.border }]}>
-          {selected.channelType === "PUBLIC" ? (
-            <Hash size={16} color={T.textDim} weight="duotone" />
-          ) : (
-            <LockSimple size={16} color={T.textDim} weight="duotone" />
-          )}
-          <Text style={[styles.selectedName, { color: T.textBright }]} numberOfLines={1}>
-            {selected.displayName || selected.name}
-          </Text>
-          <TouchableOpacity
-            onPress={() => onSelect(null)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <X size={15} color={T.textDim} weight="bold" />
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <TouchableOpacity
-          style={[styles.triggerRow, { backgroundColor: T.pageBg, borderColor: T.border }]}
-          onPress={() => setOpen(true)}
-          activeOpacity={0.7}
-        >
-          <Hash size={16} color={T.textDim} weight="duotone" />
-          <Text style={[styles.triggerText, { color: T.textDim }]}>Select a channel</Text>
-        </TouchableOpacity>
-      )}
-
-      <BottomSheet visible={open} onClose={() => setOpen(false)}>
-        <View style={styles.headerRow}>
-          <Text style={[styles.title, { color: T.textBright }]}>Uniffy meeting</Text>
-        </View>
-
-        <View style={[styles.searchBar, { backgroundColor: T.pageBg, borderColor: T.border }]}>
-          <MagnifyingGlass size={15} color={T.textDim} weight="bold" />
-          <TextInput
-            style={[styles.searchInput, { color: T.textBright }]}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search channels"
-            placeholderTextColor={T.textDim}
-            autoCorrect={false}
-            returnKeyType="done"
+      <ListRow
+        title="Channel"
+        value={selected?.displayName ?? (selectedChannelId ? "Chosen" : "Choose")}
+        chevron
+        onPress={() => setOpen(true)}
+      />
+      <BottomSheet visible={open} onClose={close}>
+        <SheetHeader
+          title="Channel for the call"
+          busy={createChannel.isPending}
+          actions={
+            selected
+              ? [
+                  {
+                    label: "Remove",
+                    tone: "muted",
+                    onPress: () => {
+                      onSelect(null);
+                      close();
+                    },
+                  },
+                ]
+              : undefined
+          }
+        />
+        <SheetSearchBar value={query} onChangeText={setQuery} placeholder="Search channels" />
+        <SheetScroll>
+          <SheetRow
+            icon={Plus}
+            title="New private channel"
+            subtitle="Named after this event"
+            disabled={createChannel.isPending}
+            onPress={createRoom}
           />
-          {query.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setQuery("")}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <X size={15} color={T.textDim} weight="bold" />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <TouchableOpacity
-          style={[styles.createRow, { borderBottomColor: T.border }]}
-          onPress={handleCreateRoom}
-          activeOpacity={0.7}
-          disabled={createChannel.isPending}
-        >
-          <View style={[styles.dot, { backgroundColor: accentColor }]}>
-            {createChannel.isPending ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Plus size={12} color="#fff" weight="bold" />
-            )}
-          </View>
-          <Text style={[styles.rowText, { color: T.textBright }]}>
-            {createChannel.isPending ? "Creating room" : "Create a new meeting room"}
-          </Text>
-        </TouchableOpacity>
-
-        <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
-          {filtered.map((channel) => {
-            const isSel = channel.id === selectedChannelId;
-            return (
-              <TouchableOpacity
-                key={channel.id}
-                style={[styles.row, { borderBottomColor: T.border }]}
-                onPress={() => handleSelect(channel.id)}
-                activeOpacity={0.7}
-              >
-                {channel.channelType === "PUBLIC" ? (
-                  <Hash size={16} color={T.textDim} weight="duotone" />
-                ) : (
-                  <LockSimple size={16} color={T.textDim} weight="duotone" />
-                )}
-                <Text style={[styles.rowText, { color: T.textBright }]} numberOfLines={1}>
-                  {channel.displayName || channel.name}
-                </Text>
-                {isSel && <Check size={18} color={accentColor} weight="bold" />}
-              </TouchableOpacity>
-            );
-          })}
-          {isLoading && (
-            <View style={styles.loading}>
-              <ActivityIndicator size="small" color={accentColor} />
-            </View>
-          )}
-          {!isLoading && filtered.length === 0 && (
-            <Text style={[styles.empty, { color: T.textDim }]}>No channels found</Text>
-          )}
-        </ScrollView>
+          {shown.map((channel) => (
+            <SheetRow
+              key={channel.id}
+              icon={
+                channel.channelType === "PUBLIC"
+                  ? Hash
+                  : channel.channelType === "PRIVATE"
+                    ? Lock
+                    : ChatsCircle
+              }
+              title={channel.displayName}
+              selected={channel.id === selectedChannelId}
+              onPress={() => {
+                onSelect(channel.id);
+                close();
+              }}
+            />
+          ))}
+          {isLoading ? <LoadingState rows={4} leading="none" part /> : null}
+          {failed ? (
+            <RetryLine text="Channels could not be loaded" onRetry={refetch} />
+          ) : !isLoading && shown.length === 0 ? (
+            <NoMatches query={query.trim()} />
+          ) : null}
+        </SheetScroll>
       </BottomSheet>
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  triggerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  triggerText: { fontSize: 14, fontFamily: FONT.regular },
-  selectedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  selectedName: { flex: 1, fontSize: 14, fontFamily: FONT.medium },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  title: { fontSize: 16, fontFamily: FONT.bold },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  searchInput: { flex: 1, fontSize: 15, fontFamily: FONT.regular, padding: 0 },
-  createRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dot: { width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  rowText: { fontSize: 15, fontFamily: FONT.medium, flex: 1 },
-  loading: { padding: 16, alignItems: "center" },
-  empty: { padding: 16, textAlign: "center", fontSize: 14, fontFamily: FONT.regular },
-});

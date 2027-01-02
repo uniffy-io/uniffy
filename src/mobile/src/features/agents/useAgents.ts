@@ -4,6 +4,7 @@ import { agentsApi, providersApi } from "@features/agents/agentsApi";
 import { chatApi } from "@features/chat/chatApi";
 import { agentToPlain, type SerializedAgent } from "@features/agents/agentSerializer";
 import { rememberToolLabels } from "@features/agents/toolLabels";
+import { alertFailure } from "@shared/lib/alertFailure";
 
 export function useAgents() {
   const { organizationId, isAuthenticated } = useAuth();
@@ -117,6 +118,11 @@ export function useAgentImageModels(providerKeyId: string, enabled: boolean) {
   });
 }
 
+const tellChatNotStarted = alertFailure(
+  "Could not start the conversation",
+  "Nothing was created. Try again in a moment.",
+);
+
 /**
  * Open a chat with an agent: resume the most recent existing chat for that
  * agent, or create a fresh one. Returns the channel id to navigate to.
@@ -138,6 +144,7 @@ export function useStartAgentChat() {
       const created = await chatApi.createAgentChat({ organizationId: organizationId!, agentId });
       return created.channel?.id ?? "";
     },
+    onError: tellChatNotStarted,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["chat", "channels", organizationId] });
       queryClient.invalidateQueries({ queryKey: ["chat", "agentChats", organizationId] });
@@ -158,6 +165,7 @@ export function useCreateAgentChat() {
       const created = await chatApi.createAgentChat({ organizationId: organizationId!, agentId });
       return created.channel?.id ?? "";
     },
+    onError: tellChatNotStarted,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["chat", "channels", organizationId] });
       queryClient.invalidateQueries({ queryKey: ["chat", "agentChats", organizationId] });

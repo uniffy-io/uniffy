@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
-import { fromBase64 } from "lib0/buffer";
+import { fromBase64 } from "@core/base64";
 import { realtimeMultiplexer, type UpdateCoverageEvent } from "@shared/realtime/multiplexer";
 import {
   clearUserDrafts,
@@ -17,6 +17,7 @@ import {
   storedGenerations,
   subscribeDraftSaves,
 } from "@shared/realtime/draftStorage";
+import { keptKind } from "@shared/realtime/keptTexts";
 
 // A drain that sees no checkpoint in this window detaches and keeps the draft for the next kick.
 export const DRAIN_TIMEOUT_MS = 60_000;
@@ -133,6 +134,7 @@ export async function settleUnsyncedEdits(userId: string): Promise<string[]> {
   // An edit can be in memory only, when the device could not store it.
   const organizations = new Set(realtimeMultiplexer.pendingOrganizations());
   for (const key of await listDraftKeys(userId)) {
+    if (keptKind(key)) continue;
     const [, , organizationId, contentType, contentId] = key.split(".");
     if (organizations.has(organizationId)) continue;
     const name = `${contentType}:${contentId}`;

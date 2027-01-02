@@ -1,8 +1,6 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { Check } from "phosphor-react-native";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { ListRow } from "@shared/components/ListRow";
 
 /**
  * One selectable line in a `BottomSheet` list: an optional leading slot, a
@@ -10,16 +8,19 @@ import { FONT } from "@theme/typography";
  */
 export function SheetRow({
   leading,
+  icon,
   title,
   subtitle,
   muted,
   selected,
   trailing,
-  accentColor,
+  disabled,
+  destructive,
   accessibilityHint,
   onPress,
 }: {
   leading?: React.ReactNode;
+  icon?: PhosphorIcon;
   title: string;
   subtitle?: string;
   /** For placeholder choices like "None" or "Backlog". */
@@ -27,50 +28,25 @@ export function SheetRow({
   selected?: boolean;
   /** Sits between the label and the check - a status pill, a count. */
   trailing?: React.ReactNode;
-  accentColor?: string;
+  disabled?: boolean;
+  destructive?: boolean;
   accessibilityHint?: string;
   onPress: () => void;
 }) {
-  const T = useTheme();
-  const accent = accentColor || T.accent;
-
   return (
-    <TouchableOpacity
-      style={[styles.row, { borderBottomColor: T.border }]}
-      onPress={onPress}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+    <ListRow
+      leading={leading}
+      icon={icon}
+      title={title}
+      subtitle={subtitle || undefined}
+      muted={muted}
+      selected={selected}
+      trailing={trailing}
+      disabled={disabled}
+      destructive={destructive}
       accessibilityHint={accessibilityHint}
-    >
-      {leading}
-      <View style={styles.labels}>
-        <Text style={[styles.title, { color: muted ? T.textDim : T.textBright }]} numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={[styles.subtitle, { color: T.textDim }]} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      {trailing}
-      {selected && <Check size={18} color={accent} weight="bold" />}
-    </TouchableOpacity>
+      onPress={onPress}
+      separator={false}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  labels: { flex: 1 },
-  title: { fontSize: 15, fontFamily: FONT.medium },
-  subtitle: { fontSize: 12, fontFamily: FONT.regular, marginTop: 1 },
-});

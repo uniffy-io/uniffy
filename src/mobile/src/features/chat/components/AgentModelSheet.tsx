@@ -1,16 +1,14 @@
 import React, { useMemo } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-} from "react-native";
-import { Check, Faders } from "phosphor-react-native";
+import { StyleSheet } from "react-native";
+import { AppText } from "@shared/components/AppText";
 import { BottomSheet } from "@shared/components/BottomSheet";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { ErrorState } from "@shared/components/ErrorState";
+import { LoadingState } from "@shared/components/LoadingState";
+import { SectionHeader } from "@shared/components/SectionHeader";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetRow } from "@shared/components/SheetRow";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { GUTTER, SPACE } from "@theme/tokens";
 import {
   useAgentModels,
   useAgentImageModels,
@@ -52,13 +50,11 @@ function paramsForModelSwitch(
 
 export function AgentModelSheet({
   visible,
-  T,
   channelId,
   agent,
   onClose,
 }: {
   visible: boolean;
-  T: ThemeColors;
   channelId: string;
   agent: SerializedAgent | undefined;
   onClose: () => void;
@@ -118,56 +114,51 @@ export function AgentModelSheet({
   };
 
   const overrideInList = !modelOverride || models.some((m) => m.id === modelOverride);
-  const loading = configQuery.isLoading || modelsQuery.isLoading;
+  const loading = configQuery.isPending || modelsQuery.isPending;
   const disabled = update.isPending || !config;
+
+  const failed = configQuery.isError || modelsQuery.isError;
 
   return (
     <BottomSheet visible={visible} onClose={onClose} style={styles.sheet}>
-      <View style={styles.header}>
-        <Faders size={18} color={T.accent} weight="duotone" />
-        <Text style={[styles.title, { color: T.textBright }]}>Model for this chat</Text>
-      </View>
+      <SheetHeader title="Model for this chat" busy={update.isPending} />
 
-      {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator size="small" color={T.accent} />
-        </View>
+      {failed ? (
+        <ErrorState
+          title="Models could not be loaded"
+          onRetry={() => {
+            void configQuery.refetch();
+            void modelsQuery.refetch();
+          }}
+          retrying={configQuery.isFetching || modelsQuery.isFetching}
+        />
+      ) : loading ? (
+        <LoadingState rows={5} leading="none" />
       ) : (
-        <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Text style={[styles.sectionLabel, { color: T.textDim }]}>MODEL</Text>
-          <ModelRow
-            T={T}
+        <SheetScroll contentContainerStyle={styles.content}>
+          <SheetRow
             title="Agent default"
             subtitle={agent?.primaryModel || undefined}
             selected={!modelOverride}
             onPress={() => pickModel("")}
           />
           {overrideInList ? null : (
-            <ModelRow
-              T={T}
-              title={modelOverride}
-              subtitle="Unavailable"
-              selected
-              onPress={() => {}}
-            />
+            <SheetRow title={modelOverride} subtitle="Unavailable" selected onPress={() => {}} />
           )}
           {models.map((m: AgentModelOption) => (
-            <ModelRow
+            <SheetRow
               key={m.id}
-              T={T}
               title={m.displayName || m.id}
               subtitle={m.provider}
               selected={modelOverride === m.id}
               onPress={() => pickModel(m.id)}
             />
           ))}
-          {models.length === 0 ? (
-            <Text style={[styles.empty, { color: T.textDim }]}>No models available</Text>
-          ) : null}
+          {models.length === 0 ? <Notice>No models available.</Notice> : null}
 
+          <SectionHeader title="Parameters" style={styles.section} />
           {schemaJson ? (
             <ModelParamsSection
-              T={T}
               schemaJson={schemaJson}
               values={config?.modelParams ?? {}}
               inheritedValues={agentParams}
@@ -175,100 +166,45 @@ export function AgentModelSheet({
               onChange={(next) => update.mutate({ modelParams: next })}
             />
           ) : effectiveModelId ? (
-            <Text style={[styles.notice, { color: T.textDim }]}>
-              No tunable parameters for this model.
-            </Text>
+            <Notice>This model has no parameters to change.</Notice>
           ) : (
-            <Text style={[styles.notice, { color: T.textDim }]}>
-              This agent follows the organization default model. Pick a model for this chat to tune
-              its parameters.
-            </Text>
+            <Notice>
+              This agent follows the default model of the organization. Pick a model for this chat
+              to change its parameters.
+            </Notice>
           )}
 
           {imageSchemaJson ? (
-            <ModelParamsSection
-              T={T}
-              title="IMAGE GENERATION"
-              schemaJson={imageSchemaJson}
-              values={config?.imageParams ?? {}}
-              inheritedValues={agentImageParams}
-              disabled={disabled}
-              onChange={(next) => update.mutate({ imageParams: next })}
-            />
+            <>
+              <SectionHeader title="Image generation" style={styles.section} />
+              <ModelParamsSection
+                schemaJson={imageSchemaJson}
+                values={config?.imageParams ?? {}}
+                inheritedValues={agentImageParams}
+                disabled={disabled}
+                onChange={(next) => update.mutate({ imageParams: next })}
+              />
+            </>
           ) : null}
-
-          <View style={styles.bottomPad} />
-        </ScrollView>
+        </SheetScroll>
       )}
     </BottomSheet>
   );
 }
 
-function ModelRow({
-  T,
-  title,
-  subtitle,
-  selected,
-  onPress,
-}: {
-  T: ThemeColors;
-  title: string;
-  subtitle?: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
+function Notice({ children }: { children: string }) {
   return (
-    <TouchableOpacity
-      style={[styles.modelRow, { borderTopColor: T.border }]}
-      onPress={onPress}
-      activeOpacity={0.7}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.modelName, { color: T.textBright }]} numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={[styles.modelMeta, { color: T.textDim }]} numberOfLines={1}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      {selected ? <Check size={16} color={T.accent} weight="bold" /> : null}
-    </TouchableOpacity>
+    <AppText variant="subhead" tone="secondary" style={styles.notice}>
+      {children}
+    </AppText>
   );
 }
 
 const styles = StyleSheet.create({
-  // The knob form is tall enough that the sheet needs a fixed height, or it
+  // The parameters are tall enough that the sheet needs a fixed height, or it
   // grows past the screen as sections appear.
   sheet: { height: "80%", maxHeight: "80%" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingBottom: 4,
-  },
-  title: { fontSize: 16, fontFamily: FONT.semibold, flexShrink: 1 },
-  loading: { paddingVertical: 32, alignItems: "center" },
-  scroll: { paddingHorizontal: 20 },
-  sectionLabel: {
-    fontSize: 11,
-    fontFamily: FONT.semibold,
-    letterSpacing: 0.8,
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  notice: { fontSize: 12, fontFamily: FONT.regular, paddingTop: 18, lineHeight: 17 },
-  empty: { fontSize: 13, fontFamily: FONT.regular, textAlign: "center", paddingVertical: 16 },
-  modelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  modelName: { fontSize: 14, fontFamily: FONT.medium },
-  modelMeta: { fontSize: 11, fontFamily: FONT.regular, marginTop: 1 },
-  bottomPad: { height: 24 },
+  content: { paddingBottom: SPACE.xxl },
+  section: { paddingTop: SPACE.xxl },
+  notice: { paddingHorizontal: GUTTER },
 });

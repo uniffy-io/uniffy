@@ -1,4 +1,3 @@
-import { getEffectiveTimeZone } from "@core/datetimePrefs";
 import type { SerializedEvent, SerializedRecurrence } from "@features/calendar/calendarSerializer";
 
 type EventDisplayInput = Pick<
@@ -35,6 +34,17 @@ export function eventDisplayState(event: EventDisplayInput): EventDisplayState {
   };
 }
 
+/** "9:00 to 9:30 AM", "11:30 AM to 1:00 PM", "All day". */
+export function eventTimeLabel(
+  event: Pick<SerializedEvent, "isAllDay" | "startTimeFormatted" | "endTimeFormatted">,
+): string {
+  if (event.isAllDay) return "All day";
+  const { startTimeFormatted: start, endTimeFormatted: end } = event;
+  if (start === end) return start;
+  const half = /\s(?:AM|PM)$/.exec(start)?.[0];
+  return `${half && end.endsWith(half) ? start.slice(0, -half.length) : start} to ${end}`;
+}
+
 /** Cancelled and free (transparent) events never count as conflicts. */
 export function blocksTime(event: Pick<SerializedEvent, "status" | "transparency">): boolean {
   return event.status !== "cancelled" && event.transparency !== "transparent";
@@ -58,14 +68,20 @@ const PATTERN_BASE: Record<string, { one: string; unit: string }> = {
   YEARLY: { one: "Yearly", unit: "year" },
 };
 
-/** Human summary of a recurrence rule ("Every 2 weeks on Mon, Wed · until Sep 30"). */
-export function recurrenceLabel(recurrence: SerializedRecurrence | undefined): string {
+/**
+ * Human summary of a recurrence rule ("Every 2 weeks on Mon, Wed · until Sep 30"). The last day is
+ * one on the clock of the event, `timeZone`.
+ */
+export function recurrenceLabel(
+  recurrence: SerializedRecurrence | undefined,
+  timeZone: string,
+): string {
   if (!recurrence) return "";
   const base = PATTERN_BASE[recurrence.pattern];
   if (!base) return "Recurring";
-  // BIWEEKLY states its own cadence; applying its interval would double-count.
-  const interval = recurrence.pattern === "BIWEEKLY" ? 1 : recurrence.interval;
-  let label = interval === 1 ? base.one : `Every ${interval} ${base.unit}s`;
+  const { interval } = recurrence;
+  const units = recurrence.pattern === "BIWEEKLY" ? interval * 2 : interval;
+  let label = interval === 1 ? base.one : `Every ${units} ${base.unit}s`;
   const weekOrder = Object.keys(DAY_SHORT);
   const days = [...recurrence.daysOfWeek]
     .sort((a, b) => weekOrder.indexOf(a) - weekOrder.indexOf(b))
@@ -81,7 +97,7 @@ export function recurrenceLabel(recurrence: SerializedRecurrence | undefined): s
     const until = new Date(recurrence.endDate).toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
-      timeZone: getEffectiveTimeZone(),
+      timeZone,
     });
     label += ` · until ${until}`;
   }

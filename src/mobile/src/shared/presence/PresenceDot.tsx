@@ -1,18 +1,18 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
+import { useFills } from "@shared/components/surfaceLevel";
 import { useTheme } from "@shared/hooks/useTheme";
 
 type PresenceDotProps = {
   status: string;
   size?: number;
-  /** Color of the ring separating the dot from whatever it overlaps. */
-  ringColor?: string;
 };
 
 /** Positioned absolute on a relative parent, bottom-right like the web dot. */
-export function PresenceDot({ status, size = 11, ringColor }: PresenceDotProps) {
+export function PresenceDot({ status, size = 11 }: PresenceDotProps) {
   const T = useTheme();
-  const ring = ringColor ?? T.pageBg;
+  // A ring in the color of the ground separates the dot from the avatar.
+  const { background: ring } = useFills();
   const inner = size - 4;
 
   let fill: React.ReactNode;
@@ -32,7 +32,7 @@ export function PresenceDot({ status, size = 11, ringColor }: PresenceDotProps) 
       <View
         style={[
           styles.center,
-          { width: inner, height: inner, borderRadius: inner / 2, backgroundColor: T.red },
+          { width: inner, height: inner, borderRadius: inner / 2, backgroundColor: T.danger },
         ]}
       >
         <View

@@ -1,25 +1,42 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
 import { notesApi } from "@features/notes/notesApi";
-import { noteToPlain, referenceToAncestor, stripMarkdown } from "@features/notes/noteSerializer";
+import { noteToPlain, referenceToAncestor } from "@features/notes/noteSerializer";
+import { previewText } from "@shared/lib/previewText";
 import type { NoteAncestor, SerializedNote } from "@features/notes/noteSerializer";
 import { NOTE_PAGE_SIZE, noteTreeKeys } from "@features/notes/noteTree";
-import { formatRelativeSeconds } from "@shared/lib/dateFormatting";
+import { formatCompactAge } from "@shared/lib/dateFormatting";
 import { NodeType, NoteListOrder, NoteSection } from "@uniffy/proto/notes/v1/notes_pb";
 
 export type NoteListItem = SerializedNote & {
+  /** The start of the text, at least as long as the line a list shows of it. */
   snippet: string;
   editedAt: string;
   refCount: number;
 };
 
-function deriveListItem(note: SerializedNote): NoteListItem {
-  // A canvas keeps board JSON in `content`; running it through stripMarkdown
-  // spills raw JSON into the snippet.
-  const isCanvas = note.nodeType === NodeType.CANVAS;
-  const snippet = isCanvas ? "" : stripMarkdown(note.content || "").slice(0, 120);
+const SNIPPET_LENGTH = 120;
 
-  const editedAt = note.updatedAt ? formatRelativeSeconds(note.updatedAt.seconds) : "just now";
+/** The text of a note on one line of a list. */
+export function noteSnippet(text: string, title: string): string {
+  return previewText(text, title).slice(0, SNIPPET_LENGTH);
+}
+
+/** The names of its mentions are looked up, so the start goes no further than a list shows it. */
+function openingOf(content: string, title: string): string {
+  for (let size = 4 * SNIPPET_LENGTH; size < content.length; size *= 2) {
+    const start = content.slice(0, size);
+    if (previewText(start, title).length > 2 * SNIPPET_LENGTH) return start;
+  }
+  return content;
+}
+
+function deriveListItem(note: SerializedNote): NoteListItem {
+  // The content of a canvas is the JSON of its board.
+  const isCanvas = note.nodeType === NodeType.CANVAS;
+  const snippet = isCanvas ? "" : openingOf(note.content || "", note.title);
+
+  const editedAt = note.updatedAt ? formatCompactAge(note.updatedAt.seconds) : "now";
 
   return {
     ...note,
@@ -88,11 +105,17 @@ export function useNotesTrash() {
 
 export type NoteDetail = SerializedNote & { ancestors: NoteAncestor[] };
 
+export const noteKey = (organizationId: string | null, noteId: string | undefined) => [
+  "note",
+  organizationId,
+  noteId,
+];
+
 export function useNote(noteId: string | undefined) {
   const { organizationId } = useAuth();
 
   return useQuery({
-    queryKey: ["note", organizationId, noteId],
+    queryKey: noteKey(organizationId, noteId),
     queryFn: async (): Promise<NoteDetail> => {
       const response = await notesApi.getNote({
         noteId: noteId!,

@@ -1,128 +1,133 @@
 import React from "react";
-import { formatDateShort } from "@shared/lib/dateFormatting";
-import { isTaskOverdue } from "@features/projects/taskFilters";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { CalendarBlank, ArrowElbowDownRight } from "phosphor-react-native";
+import { StyleSheet, View } from "react-native";
+import { AppText } from "@shared/components/AppText";
+import { StatusPill } from "@shared/components/StatusPill";
+import type { PillTone } from "@shared/components/StatusPill";
+import { SurfaceLevelContext } from "@shared/components/surfaceLevel";
+import { Touch } from "@shared/components/Touch";
 import { SubjectAvatarStack } from "@shared/directory/SubjectAvatarStack";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import { getTaskTypeConfig } from "@features/projects/taskTypes";
-import { TaskPriorityBadge } from "@features/projects/components/TaskPriorityBadge";
-import { NODE_W, NODE_H } from "@features/projects/graphLayout";
+import { SPACE } from "@theme/tokens";
+import { PriorityGlyph } from "@features/projects/components/PriorityGlyph";
+import { StatusGlyph } from "@features/projects/components/StatusGlyph";
+import { NODE_H, NODE_W } from "@features/projects/graphLayout";
 import type { LayoutNode, NodeState } from "@features/projects/graphLayout";
 import type { PlainSelectOption } from "@features/projects/projectsSerializer";
+import { formatTaskDate } from "@features/projects/taskDates";
+import { isTaskOverdue } from "@features/projects/taskFilters";
 
-const BADGE_LABEL: Record<NodeState, string | null> = {
-  completed: null,
-  blocker: "Blocker",
-  blocked: "Blocked",
-  free: "Free",
-  neutral: null,
+/** The smallest avatar whose initials reach the smallest text of the app. */
+const AVATAR = 28;
+
+/** What a task means for the others, in the order the legend explains it. */
+export const NODE_STATES: { state: NodeState; label: string; tone: PillTone; meaning: string }[] = [
+  { state: "blocker", label: "Blocker", tone: "danger", meaning: "Others wait for it" },
+  { state: "blocked", label: "Blocked", tone: "warning", meaning: "Waits for an open task" },
+  { state: "free", label: "Free", tone: "success", meaning: "What blocked it is done" },
+];
+
+const STATE_BY_NAME = new Map(NODE_STATES.map((entry) => [entry.state, entry]));
+
+type GraphTaskNodeProps = {
+  node: LayoutNode;
+  projectSlug: string;
+  status: PlainSelectOption | undefined;
+  priority: PlainSelectOption | undefined;
+  onCriticalPath: boolean;
+  downstreamCount: number;
+  onPress: (taskId: string) => void;
 };
 
 export const GraphTaskNode = React.memo(function GraphTaskNode({
   node,
   projectSlug,
-  statusColor,
-  statusLabel,
-  priorityOptions,
-  stateColor,
+  status,
+  priority,
   onCriticalPath,
   downstreamCount,
   onPress,
-}: {
-  node: LayoutNode;
-  projectSlug: string;
-  statusColor?: string;
-  statusLabel?: string;
-  priorityOptions: PlainSelectOption[];
-  /** The colour the node's blocker state paints it, already resolved from the theme. */
-  stateColor: string | null;
-  onCriticalPath: boolean;
-  downstreamCount: number;
-  onPress: () => void;
-}) {
+}: GraphTaskNodeProps) {
   const T = useTheme();
-  const dueOverdue = !!node.dueDate && !node.completed && isTaskOverdue(node.dueDate);
-  const TypeIcon = getTaskTypeConfig(node.taskType).Icon;
-  const badge = BADGE_LABEL[node.state];
+  const overdue = !!node.dueDate && !node.completed && isTaskOverdue(node.dueDate);
+  const state = STATE_BY_NAME.get(node.state);
+  const edge = { blocker: T.red, blocked: T.yellow, free: T.green, completed: null, neutral: null }[
+    node.state
+  ];
+  const key = `${projectSlug}-${node.number}`;
 
   return (
-    <TouchableOpacity
+    <Touch
       style={[
         styles.node,
         {
           left: node.x,
           top: node.y,
-          backgroundColor: stateColor ? stateColor + "14" : T.bg,
-          borderColor: onCriticalPath ? T.accent : (stateColor ?? T.border),
-          borderWidth: onCriticalPath ? 2 : StyleSheet.hairlineWidth,
-          opacity: node.completed ? 0.65 : 1,
+          backgroundColor: T.card,
+          borderColor: onCriticalPath ? T.accentText : (edge ?? T.border),
+          borderWidth: onCriticalPath ? 2.5 : 1,
         },
       ]}
-      onPress={onPress}
-      activeOpacity={0.8}
+      onPress={() => onPress(node.id)}
+      accessibilityLabel={[
+        node.title,
+        status?.label,
+        key,
+        state?.label,
+        node.dueDate
+          ? `${overdue ? "overdue since" : "due"} ${formatTaskDate(node.dueDate)}`
+          : null,
+        onCriticalPath ? `on the critical path, ${downstreamCount} depend on it` : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}
     >
-      <View style={styles.topRow}>
-        {node.isSubtask && <ArrowElbowDownRight size={10} color={T.textDim} weight="bold" />}
-        <TypeIcon size={11} color={T.textDim} weight="fill" />
-        <Text style={[styles.number, { color: T.textDim }]} numberOfLines={1}>
-          {projectSlug}-{node.number}
-        </Text>
-        <View style={styles.topRowEnd}>
-          {node.priority ? (
-            <TaskPriorityBadge priority={node.priority} options={priorityOptions} />
-          ) : null}
-          {onCriticalPath && downstreamCount > 0 && (
-            <View style={[styles.impact, { backgroundColor: T.accent }]}>
-              <Text style={styles.impactText}>{downstreamCount}</Text>
-            </View>
-          )}
-          {badge && stateColor && (
-            <View style={[styles.badge, { backgroundColor: stateColor + "22" }]}>
-              <Text style={[styles.badgeText, { color: stateColor }]}>{badge}</Text>
-            </View>
-          )}
+      <SurfaceLevelContext.Provider value="card">
+        <View style={styles.top}>
+          <StatusGlyph status={status} size={18} />
+          <AppText
+            variant="caption"
+            tone="secondary"
+            numberOfLines={1}
+            maxFontSizeMultiplier={1}
+            style={styles.key}
+          >
+            {key}
+          </AppText>
+          {priority ? <PriorityGlyph priority={priority} size={14} /> : null}
+          <View style={styles.end}>
+            {onCriticalPath && downstreamCount > 0 ? (
+              <StatusPill label={`${downstreamCount} wait`} tone="accent" />
+            ) : state ? (
+              <StatusPill label={state.label} tone={state.tone} />
+            ) : null}
+          </View>
         </View>
-      </View>
 
-      <Text
-        style={[
-          styles.title,
-          {
-            color: node.completed ? T.textDim : T.textBright,
-            textDecorationLine: node.completed ? "line-through" : "none",
-          },
-        ]}
-        numberOfLines={2}
-      >
-        {node.title}
-      </Text>
+        <AppText
+          variant="subhead"
+          weight="semibold"
+          tone={node.completed ? "secondary" : "primary"}
+          numberOfLines={2}
+          maxFontSizeMultiplier={1}
+          style={styles.title}
+        >
+          {node.title}
+        </AppText>
 
-      <View style={styles.bottomRow}>
-        <View style={styles.bottomLeft}>
-          {statusColor && (
-            <>
-              <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-              <Text style={[styles.meta, { color: T.textDim }]} numberOfLines={1}>
-                {statusLabel}
-              </Text>
-            </>
-          )}
-          {node.dueDate && (
-            <>
-              <CalendarBlank size={10} color={dueOverdue ? T.red : T.textDim} weight="duotone" />
-              <Text style={[styles.meta, { color: dueOverdue ? T.red : T.textDim }]}>
-                {formatDateShort(node.dueDate)}
-              </Text>
-            </>
-          )}
+        <View style={styles.bottom}>
+          <AppText
+            variant="caption"
+            tone={overdue ? "danger" : "secondary"}
+            numberOfLines={1}
+            maxFontSizeMultiplier={1}
+            style={styles.due}
+          >
+            {node.dueDate ? formatTaskDate(node.dueDate) : ""}
+          </AppText>
+          <SubjectAvatarStack subjectIds={node.assigneeIds} size={AVATAR} max={2} />
         </View>
-        {node.assigneeIds.length > 0 && (
-          <SubjectAvatarStack subjectIds={node.assigneeIds} size={16} />
-        )}
-      </View>
-    </TouchableOpacity>
+      </SurfaceLevelContext.Provider>
+    </Touch>
   );
 });
 
@@ -131,39 +136,16 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: NODE_W,
     height: NODE_H,
-    borderRadius: 10,
-    padding: 8,
-    justifyContent: "space-between",
+    borderRadius: 14,
+    borderCurve: "continuous",
+    paddingHorizontal: SPACE.md,
+    paddingVertical: 10,
   },
-  topRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  topRowEnd: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginLeft: "auto",
-    flexShrink: 0,
-  },
-  // Shrinks first: the badges beside it carry more than the task number does.
-  number: { fontSize: 10, fontFamily: FONT.medium, flexShrink: 1 },
-  impact: {
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
-  impactText: { fontSize: 9, fontFamily: FONT.bold, color: "#fff" },
-  badge: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5 },
-  badgeText: { fontSize: 9, fontFamily: FONT.semibold },
-  title: { flex: 1, fontSize: 12, fontFamily: FONT.medium, lineHeight: 16, marginTop: 4 },
-  bottomRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 6,
-  },
-  bottomLeft: { flexDirection: "row", alignItems: "center", gap: 4, flex: 1 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  meta: { fontSize: 10, fontFamily: FONT.regular },
+  top: { flexDirection: "row", alignItems: "center", gap: 6, height: 24 },
+  // Shrinks first: the state beside it carries more than the task number does.
+  key: { flexShrink: 1, fontVariant: ["tabular-nums"] },
+  end: { marginLeft: "auto" },
+  title: { flex: 1, marginTop: SPACE.xs },
+  bottom: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, minHeight: AVATAR },
+  due: { flex: 1 },
 });

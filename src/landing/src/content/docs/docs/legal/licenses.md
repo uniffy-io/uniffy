@@ -19,7 +19,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | Mako                   | 1.4.3      | MIT                                                                                             | https://www.makotemplates.org/                                                     |
 | MarkupSafe             | 3.0.4      | BSD-3-Clause                                                                                    | https://github.com/pallets/markupsafe/                                             |
 | PyJWT                  | 2.15.1     | MIT                                                                                             | https://github.com/jpadilla/pyjwt                                                  |
-| PyOTP                  | 2.12.4     | MIT                                                                                             | https://github.com/pyauth/pyotp                                                    |
+| PyOTP                  | 2.12.5     | MIT                                                                                             | https://github.com/pyauth/pyotp                                                    |
 | Pygments               | 2.21.0     | BSD-2-Clause                                                                                    | https://pygments.org                                                               |
 | SQLAlchemy             | 2.1.10     | MIT                                                                                             | https://www.sqlalchemy.org                                                         |
 | aioboto3               | 15.5.0     | Apache Software License; Apache-2.0                                                             | https://github.com/terricain/aioboto3                                              |
@@ -34,7 +34,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | alembic                | 1.20.1     | MIT                                                                                             | https://alembic.sqlalchemy.org                                                     |
 | annotated-doc          | 0.0.7      | MIT                                                                                             | https://github.com/fastapi/annotated-doc                                           |
 | annotated-types        | 0.8.0      | MIT                                                                                             | https://github.com/annotated-types/annotated-types                                 |
-| anthropic              | 2.19.0     | Apache Software License; Apache-2.0                                                             | https://github.com/anthropics/anthropic-sdk-python                                 |
+| anthropic              | 2.21.0     | Apache Software License; Apache-2.0                                                             | https://github.com/anthropics/anthropic-sdk-python                                 |
 | anyio                  | 4.16.0     | MIT                                                                                             | https://anyio.readthedocs.io/en/stable/versionhistory.html                         |
 | argon2-cffi            | 25.1.0     | MIT                                                                                             | https://github.com/hynek/argon2-cffi/blob/main/CHANGELOG.md                        |
 | argon2-cffi-bindings   | 26.2.0     | MIT                                                                                             | https://github.com/hynek/argon2-cffi-bindings/blob/main/CHANGELOG.md               |
@@ -71,7 +71,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | click                  | 8.5.1      | BSD-3-Clause                                                                                    | https://github.com/pallets/click/                                                  |
 | colorama               | 0.4.6      | BSD License                                                                                     | https://github.com/tartley/colorama                                                |
 | connectrpc             | 0.14.0     | Apache-2.0                                                                                      | https://github.com/connectrpc/connect-py                                           |
-| croniter               | 7.0.0      | MIT                                                                                             | https://github.com/pallets-eco/croniter                                            |
+| croniter               | 8.0.0      | MIT                                                                                             | https://github.com/pallets-eco/croniter                                            |
 | cryptography           | 51.0.1     | Apache-2.0 OR BSD-3-Clause                                                                      | https://github.com/pyca/cryptography                                               |
 | distro                 | 1.9.0      | Apache License, Version 2.0; Apache Software License                                            | https://github.com/python-distro/distro                                            |
 | dnspython              | 2.9.2      | ISC                                                                                             | https://www.dnspython.org                                                          |
@@ -79,17 +79,17 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | email-validator        | 2.4.0      | The Unlicense (Unlicense); Unlicense                                                            | https://github.com/JoshData/python-email-validator                                 |
 | et_xmlfile             | 2.0.0      | MIT; MIT License                                                                                | https://foss.heptapod.net/openpyxl/et_xmlfile                                      |
 | execnet                | 2.1.2      | MIT                                                                                             | https://execnet.readthedocs.io/en/latest/                                          |
-| fastapi                | 0.166.0    | MIT                                                                                             | https://github.com/fastapi/fastapi                                                 |
+| fastapi                | 0.168.1    | MIT                                                                                             | https://github.com/fastapi/fastapi                                                 |
 | frozenlist             | 1.8.0      | Apache-2.0                                                                                      | https://github.com/aio-libs/frozenlist                                             |
-| google-auth            | 2.63.4     | Apache 2.0; Apache Software License                                                             | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth   |
+| google-auth            | 2.63.6     | Apache 2.0; Apache Software License                                                             | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth   |
 | google-genai           | 3.9.0      | Apache-2.0                                                                                      | https://github.com/googleapis/python-genai                                         |
 | granian                | 2.8.10     | BSD License; BSD-3-Clause                                                                       | https://github.com/emmett-framework/granian                                        |
 | greenlet               | 3.5.6      | MIT AND PSF-2.0                                                                                 | https://greenlet.readthedocs.io                                                    |
-| grimp                  | 3.20       | BSD 2-Clause License; BSD License                                                               | https://grimp.readthedocs.io/                                                      |
+| grimp                  | 3.21       | BSD 2-Clause License; BSD License                                                               | https://grimp.readthedocs.io/                                                      |
 | h11                    | 0.16.0     | MIT; MIT License                                                                                | https://github.com/python-hyper/h11                                                |
 | h2                     | 4.4.1      | MIT                                                                                             | https://github.com/python-hyper/h2/                                                |
 | hpack                  | 4.2.0      | MIT                                                                                             | https://github.com/python-hyper/hpack/                                             |
-| http_ece               | 1.2.1      | MIT; MIT License                                                                                | https://github.com/martinthomson/encrypted-content-encoding                        |
+| http_ece               | 1.2.2      | MIT                                                                                             | https://github.com/web-push-libs/encrypted-content-encoding                        |
 | httpcore2              | 2.18.1     | BSD-3-Clause                                                                                    | https://github.com/pydantic/httpx2                                                 |
 | httpx2                 | 2.18.1     | BSD-3-Clause                                                                                    | https://github.com/pydantic/httpx2                                                 |
 | hyperframe             | 6.1.0      | MIT License; The MIT License (MIT)                                                              | https://github.com/python-hyper/hyperframe/                                        |
@@ -115,7 +115,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 |                        |            | THE SOFTWARE.                                                                                   |                                                                                    |
 |                        |            |                                                                                                 |                                                                                    |
 | icalendar              | 7.3.3      | BSD-2-Clause                                                                                    | https://icalendar.readthedocs.io/en/stable/                                        |
-| idna                   | 3.21       | BSD-3-Clause                                                                                    | https://github.com/kjd/idna                                                        |
+| idna                   | 3.22       | BSD-3-Clause                                                                                    | https://github.com/kjd/idna                                                        |
 | ifaddr                 | 0.2.0      | MIT; MIT License                                                                                | https://github.com/pydron/ifaddr                                                   |
 | import-linter          | 2.17       | BSD 2-Clause License; BSD License                                                               | https://import-linter.readthedocs.io/                                              |
 | iniconfig              | 2.3.1      | MIT                                                                                             | https://github.com/pytest-dev/iniconfig                                            |
@@ -149,7 +149,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 |                        |            | SOFTWARE.                                                                                       |                                                                                    |
 | multidict              | 6.9.1      | Apache License 2.0                                                                              | https://github.com/aio-libs/multidict                                              |
 | mutagen                | 1.48.1     | GPL-2.0-or-later                                                                                | https://mutagen.readthedocs.io                                                     |
-| openai                 | 3.66.0     | Apache-2.0                                                                                      | https://github.com/openai/openai-python                                            |
+| openai                 | 3.69.1     | Apache-2.0                                                                                      | https://github.com/openai/openai-python                                            |
 | openpyxl               | 3.1.5      | MIT; MIT License                                                                                | https://openpyxl.readthedocs.io                                                    |
 | opentelemetry-api      | 1.46.1     | Apache-2.0                                                                                      | https://github.com/open-telemetry/opentelemetry-python/tree/main/opentelemetry-api |
 | orjson                 | 3.13.0     | MPL-2.0 AND (Apache-2.0 OR MIT)                                                                 | https://github.com/ijl/orjson                                                      |
@@ -218,7 +218,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | pytest                 | 9.2.0      | MIT                                                                                             | https://docs.pytest.org/en/latest/                                                 |
 | pytest-asyncio         | 1.5.0      | Apache-2.0                                                                                      | https://github.com/pytest-dev/pytest-asyncio                                       |
 | pytest-benchmark       | 5.3.1      | BSD-2-Clause                                                                                    | https://pytest-benchmark.readthedocs.io/en/latest/changelog.html                   |
-| pytest-xdist           | 3.8.0      | MIT                                                                                             | https://github.com/pytest-dev/pytest-xdist                                         |
+| pytest-xdist           | 3.9.0      | MIT                                                                                             | https://github.com/pytest-dev/pytest-xdist                                         |
 | python-dateutil        | 2.9.0post0 | Apache Software License; BSD License; Dual License                                              | https://github.com/dateutil/dateutil                                               |
 | python-docx            | 1.2.0      | MIT; MIT License                                                                                | https://github.com/python-openxml/python-docx                                      |
 | python-dotenv          | 1.2.4      | BSD-3-Clause                                                                                    | https://github.com/theskumar/python-dotenv                                         |
@@ -228,7 +228,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | reportlab              | 5.1.3      | BSD License; BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc. | https://www.reportlab.com/                                                         |
 | requests               | 2.34.2     | Apache Software License; Apache-2.0                                                             | https://github.com/psf/requests                                                    |
 | rich                   | 15.0.0     | MIT; MIT License                                                                                | https://github.com/Textualize/rich                                                 |
-| ruff                   | 0.17.6     | MIT                                                                                             | https://docs.astral.sh/ruff                                                        |
+| ruff                   | 0.17.7     | MIT                                                                                             | https://docs.astral.sh/ruff                                                        |
 | s3transfer             | 0.14.0     | Apache License 2.0; Apache Software License                                                     | https://github.com/boto/s3transfer                                                 |
 | segno                  | 1.6.6      | BSD License                                                                                     | https://github.com/heuer/segno/                                                    |
 | six                    | 1.17.0     | MIT; MIT License                                                                                | https://github.com/benjaminp/six                                                   |
@@ -256,14 +256,14 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | starlette              | 1.10.0     | BSD-3-Clause                                                                                    | https://github.com/Kludex/starlette                                                |
 | tenacity               | 9.1.4      | Apache 2.0; Apache Software License                                                             | https://github.com/jd/tenacity                                                     |
 | truststore             | 0.10.5     | MIT                                                                                             | https://github.com/sethmlarson/truststore                                          |
-| ty                     | 1.3.0      | MIT License                                                                                     | https://github.com/astral-sh/ty/                                                   |
+| ty                     | 1.4.0      | MIT License                                                                                     | https://github.com/astral-sh/ty/                                                   |
 | types-aiobotocore      | 3.10.0     | MIT                                                                                             | https://github.com/youtype/mypy_boto3_builder                                      |
 | types-aiobotocore-s3   | 3.10.0     | MIT                                                                                             | https://github.com/youtype/mypy_boto3_builder                                      |
 | typing-inspection      | 0.4.5      | MIT                                                                                             | https://github.com/pydantic/typing-inspection                                      |
 | typing_extensions      | 4.16.0     | PSF-2.0                                                                                         | https://github.com/python/typing_extensions                                        |
 | tzdata                 | 2026.6     | Apache-2.0                                                                                      | https://github.com/python/tzdata                                                   |
 | uniffy-proto           | 0.0.0      | UNKNOWN                                                                                         | UNKNOWN                                                                            |
-| urllib3                | 2.8.0      | MIT                                                                                             | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst                           |
+| urllib3                | 2.8.1      | MIT                                                                                             | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst                           |
 | valkey                 | 6.2.0      | MIT License; MIT License                                                                        | https://github.com/valkey-io/valkey-py                                             |
 |                        |            |                                                                                                 |                                                                                    |
 |                        |            | Copyright (c) 2022-2023, Redis, inc.                                                            |                                                                                    |
@@ -289,14 +289,13 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | watchfiles             | 1.3.0      | MIT; MIT License                                                                                | https://github.com/samuelcolvin/watchfiles                                         |
 | websockets             | 17.4       | BSD-3-Clause                                                                                    | https://github.com/python-websockets/websockets                                    |
 | wrapt                  | 1.17.3     | BSD; BSD License                                                                                | https://github.com/GrahamDumpleton/wrapt                                           |
-| xlsxwriter             | 3.3.5      | BSD-2-Clause                                                                                    | https://github.com/jmcnamara/XlsxWriter                                            |
+| xlsxwriter             | 3.3.6      | BSD-2-Clause                                                                                    | https://github.com/jmcnamara/XlsxWriter                                            |
 | yarl                   | 1.25.1     | Apache-2.0                                                                                      | https://github.com/aio-libs/yarl                                                   |
 
 ## Node.js dependencies
 
 | Package | License | Homepage |
 |---------|---------|----------|
-| @adobe/css-tools@4.5.0 | MIT | https://github.com/adobe/css-tools#readme |
 | @astrojs/check@0.9.9 | MIT | https://github.com/withastro/astro/tree/main/packages/language-tools/astro-check |
 | @astrojs/compiler-binding-linux-x64-gnu@0.3.0 | MIT | https://astro.build |
 | @astrojs/compiler-binding@0.3.0 | MIT | https://astro.build |
@@ -325,20 +324,16 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @babel/helper-annotate-as-pure@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-annotate-as-pure |
 | @babel/helper-compilation-targets@7.28.6 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-compilation-targets@7.29.7 | MIT | https://github.com/babel/babel#readme |
-| @babel/helper-create-class-features-plugin@7.28.6 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-create-class-features-plugin@7.29.7 | MIT | https://github.com/babel/babel#readme |
-| @babel/helper-create-regexp-features-plugin@7.28.5 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-create-regexp-features-plugin@7.29.7 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-define-polyfill-provider@0.6.8 | MIT | https://github.com/babel/babel-polyfills#readme |
 | @babel/helper-globals@7.28.0 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-globals@7.29.7 | MIT | https://github.com/babel/babel#readme |
-| @babel/helper-member-expression-to-functions@7.28.5 | MIT | https://babel.dev/docs/en/next/babel-helper-member-expression-to-functions |
 | @babel/helper-member-expression-to-functions@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-member-expression-to-functions |
 | @babel/helper-module-imports@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-helper-module-imports |
 | @babel/helper-module-imports@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-module-imports |
 | @babel/helper-module-transforms@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-helper-module-transforms |
 | @babel/helper-module-transforms@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-module-transforms |
-| @babel/helper-optimise-call-expression@7.27.1 | MIT | https://babel.dev/docs/en/next/babel-helper-optimise-call-expression |
 | @babel/helper-optimise-call-expression@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-optimise-call-expression |
 | @babel/helper-plugin-utils@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-plugin-utils |
 | @babel/helper-remap-async-to-generator@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-remap-async-to-generator |
@@ -346,7 +341,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @babel/helper-skip-transparent-expression-wrappers@7.29.7 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-string-parser@7.27.1 | MIT | https://babel.dev/docs/en/next/babel-helper-string-parser |
 | @babel/helper-string-parser@7.29.11 | MIT | https://babel.dev/docs/en/next/babel-helper-string-parser |
-| @babel/helper-string-parser@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-helper-string-parser |
 | @babel/helper-validator-identifier@7.28.5 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-validator-identifier@7.29.7 | MIT | https://github.com/babel/babel#readme |
 | @babel/helper-validator-option@7.27.1 | MIT | https://github.com/babel/babel#readme |
@@ -371,10 +365,8 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @babel/plugin-transform-async-generator-functions@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-async-generator-functions |
 | @babel/plugin-transform-async-to-generator@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-async-to-generator |
 | @babel/plugin-transform-block-scoping@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-block-scoping |
-| @babel/plugin-transform-class-properties@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-class-properties |
 | @babel/plugin-transform-class-properties@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-class-properties |
 | @babel/plugin-transform-class-static-block@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-class-static-block |
-| @babel/plugin-transform-classes@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-classes |
 | @babel/plugin-transform-classes@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-classes |
 | @babel/plugin-transform-destructuring@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-destructuring |
 | @babel/plugin-transform-export-namespace-from@7.27.1 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-export-namespace-from |
@@ -383,11 +375,9 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @babel/plugin-transform-logical-assignment-operators@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-logical-assignment-operators |
 | @babel/plugin-transform-modules-commonjs@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-modules-commonjs |
 | @babel/plugin-transform-named-capturing-groups-regex@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-named-capturing-groups-regex |
-| @babel/plugin-transform-nullish-coalescing-operator@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-nullish-coalescing-operator |
 | @babel/plugin-transform-nullish-coalescing-operator@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-nullish-coalescing-operator |
 | @babel/plugin-transform-object-rest-spread@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-object-rest-spread |
 | @babel/plugin-transform-optional-catch-binding@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-optional-catch-binding |
-| @babel/plugin-transform-optional-chaining@7.28.6 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-optional-chaining |
 | @babel/plugin-transform-optional-chaining@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-optional-chaining |
 | @babel/plugin-transform-parameters@7.27.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-parameters |
 | @babel/plugin-transform-private-methods@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-private-methods |
@@ -403,7 +393,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @babel/plugin-transform-shorthand-properties@7.27.1 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-shorthand-properties |
 | @babel/plugin-transform-template-literals@7.27.1 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-template-literals |
 | @babel/plugin-transform-typescript@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-typescript |
-| @babel/plugin-transform-unicode-regex@7.27.1 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-unicode-regex |
 | @babel/plugin-transform-unicode-regex@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-plugin-transform-unicode-regex |
 | @babel/preset-typescript@7.28.5 | MIT | https://babel.dev/docs/en/next/babel-preset-typescript |
 | @babel/runtime@7.29.2 | MIT | https://babel.dev/docs/en/next/babel-runtime |
@@ -414,13 +403,11 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @babel/traverse@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-traverse |
 | @babel/types@7.29.0 | MIT | https://babel.dev/docs/en/next/babel-types |
 | @babel/types@7.29.11 | MIT | https://babel.dev/docs/en/next/babel-types |
-| @babel/types@7.29.7 | MIT | https://babel.dev/docs/en/next/babel-types |
 | @bacons/apple-targets@5.0.0 | MIT | https://github.com/evanbacon/expo-apple-targets |
 | @bacons/xcode@1.0.0-alpha.32 | MIT | https://github.com/EvanBacon/xcode#readme |
 | @bruits/satteri-linux-x64-gnu@0.9.4 | Unknown | https://github.com/bruits/satteri#readme |
 | @bufbuild/protobuf@1.10.1 | (Apache-2.0 AND BSD-3-Clause) | https://protobufes.com/ |
 | @bufbuild/protobuf@2.16.0 | (Apache-2.0 AND BSD-3-Clause) | https://protobufes.com/ |
-| @callstack/liquid-glass@0.8.0 | MIT | https://github.com/callstack/liquid-glass#readme |
 | @capsizecss/unpack@4.0.0 | MIT | https://github.com/seek-oss/capsize#readme |
 | @clack/core@1.3.1 | MIT | https://github.com/bombshell-dev/clack/tree/main/packages/core#readme |
 | @clack/prompts@1.4.0 | MIT | https://github.com/bombshell-dev/clack/tree/main/packages/prompts#readme |
@@ -480,47 +467,49 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @esbuild/linux-x64@0.28.1 | MIT | https://github.com/evanw/esbuild#readme |
 | @expo-google-fonts/material-symbols@0.4.38 | MIT AND Apache-2.0 | https://github.com/expo/google-fonts/tree/master/font-packages/material-symbols#readme |
 | @expo-google-fonts/poppins@0.4.1 | MIT AND OFL-1.1 | https://github.com/expo/google-fonts/tree/master/font-packages/poppins#readme |
-| @expo/cli@57.0.6 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/cli |
+| @expo/cli@57.0.35 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/cli |
 | @expo/code-signing-certificates@0.0.6 | MIT | https://github.com/expo/code-signing-certificates/tree/main#readme |
 | @expo/config-plugins@55.0.11 | MIT | https://docs.expo.dev/guides/config-plugins/ |
-| @expo/config-plugins@57.0.3 | MIT | https://docs.expo.dev/guides/config-plugins/ |
+| @expo/config-plugins@57.0.13 | MIT | https://docs.expo.dev/guides/config-plugins/ |
 | @expo/config-types@55.0.6 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/config-types#readme |
-| @expo/config-types@57.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/config-types#readme |
+| @expo/config-types@57.0.2 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/config-types#readme |
 | @expo/config@55.0.21 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/config#readme |
-| @expo/config@57.0.3 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/config#readme |
+| @expo/config@57.0.12 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/config#readme |
 | @expo/devcert@1.2.1 | MIT | https://github.com/expo/devcert#readme |
-| @expo/devtools@57.0.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/devtools#readme |
-| @expo/dom-webview@57.0.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/dom-webview |
-| @expo/env@2.4.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/env#readme |
-| @expo/expo-modules-macros-plugin@0.3.0 | MIT | https://github.com/expo/expo-modules-macros-plugin |
-| @expo/fingerprint@0.20.3 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/fingerprint#readme |
-| @expo/image-utils@0.11.1 | MIT | https://github.com/expo/expo/tree/main/packages/%40expo/image-utils#readme |
+| @expo/devtools@57.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/devtools#readme |
+| @expo/dom-webview@57.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/dom-webview |
+| @expo/env@2.4.4 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/env#readme |
+| @expo/env@2.6.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/env#readme |
+| @expo/expo-modules-macros-plugin@0.6.1 | MIT | https://github.com/expo/expo-modules-macros-plugin |
+| @expo/fingerprint@0.20.17 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/fingerprint#readme |
+| @expo/image-utils@0.11.7 | MIT | https://github.com/expo/expo/tree/main/packages/%40expo/image-utils#readme |
 | @expo/image-utils@0.8.17 | MIT | https://github.com/expo/expo/tree/main/packages/%40expo/image-utils#readme |
-| @expo/inline-modules@0.1.2 | MIT | https://github.com/expo/expo#readme |
+| @expo/inline-modules@0.1.10 | MIT | https://github.com/expo/expo#readme |
 | @expo/json-file@10.0.16 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/json-file#readme |
 | @expo/json-file@10.2.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/json-file#readme |
-| @expo/json-file@11.0.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/json-file#readme |
-| @expo/local-build-cache-provider@57.0.2 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/local-build-cache-provider#readme |
-| @expo/log-box@57.0.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/log-box |
-| @expo/metro-config@57.0.3 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/metro-config#readme |
-| @expo/metro-file-map@57.0.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/metro-file-map#readme |
-| @expo/metro-runtime@57.0.3 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/metro-runtime |
-| @expo/metro@56.0.0 | MIT | https://github.com/expo/expo-metro#readme |
-| @expo/osascript@2.7.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/osascript#readme |
-| @expo/package-manager@1.13.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/package-manager#readme |
+| @expo/json-file@11.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/json-file#readme |
+| @expo/json-file@11.2.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/json-file#readme |
+| @expo/local-build-cache-provider@57.0.10 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/local-build-cache-provider#readme |
+| @expo/log-box@57.0.5 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/log-box |
+| @expo/metro-config@57.0.14 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/metro-config#readme |
+| @expo/metro-file-map@57.0.5 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/metro-file-map#readme |
+| @expo/metro-runtime@57.0.19 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/metro-runtime |
+| @expo/metro@56.0.2 | MIT | https://github.com/expo/expo-metro#readme |
+| @expo/osascript@2.8.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/osascript#readme |
+| @expo/package-manager@1.14.2 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/package-manager#readme |
 | @expo/plist@0.0.18 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/plist#readme |
 | @expo/plist@0.5.4 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/plist#readme |
-| @expo/plist@0.8.0 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/plist#readme |
+| @expo/plist@0.8.2 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/plist#readme |
 | @expo/prebuild-config@55.0.22 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/prebuild-config#readme |
-| @expo/prebuild-config@57.0.5 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/prebuild-config#readme |
+| @expo/prebuild-config@57.0.21 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/prebuild-config#readme |
 | @expo/require-utils@55.0.8 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/require-utils#readme |
-| @expo/require-utils@57.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/require-utils#readme |
-| @expo/router-server@57.0.2 | MIT | https://docs.expo.dev/routing/introduction/ |
-| @expo/schema-utils@57.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/schema-utils#readme |
+| @expo/require-utils@57.0.7 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/require-utils#readme |
+| @expo/router-server@57.0.16 | MIT | https://docs.expo.dev/routing/introduction/ |
+| @expo/schema-utils@57.0.3 | MIT | https://github.com/expo/expo/tree/main/packages/@expo/schema-utils#readme |
 | @expo/sdk-runtime-versions@1.0.0 | MIT |  |
 | @expo/spawn-async@1.8.0 | MIT | https://github.com/expo/spawn-async#readme |
 | @expo/sudo-prompt@9.3.2 | MIT | https://github.com/expo/sudo-prompt |
-| @expo/ui@57.0.4 | MIT | https://docs.expo.dev/versions/latest/sdk/ui/ |
+| @expo/ui@57.0.26 | MIT | https://docs.expo.dev/versions/latest/sdk/ui/ |
 | @expo/vector-icons@15.1.1 | MIT | https://expo.github.io/vector-icons |
 | @expo/ws-tunnel@2.0.0 | MIT |  |
 | @expo/xcpretty@4.4.4 | BSD-3-Clause | https://github.com/expo/expo-cli |
@@ -544,6 +533,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @internationalized/number@3.6.9 | Apache-2.0 | https://github.com/adobe/react-spectrum#readme |
 | @internationalized/string@3.2.10 | Apache-2.0 | https://github.com/adobe/react-spectrum#readme |
 | @isaacs/cliui@8.0.2 | ISC | https://github.com/yargs/cliui#readme |
+| @isaacs/nonrecursive-glob-match@1.1.10 | BlueOak-1.0.0 | https://github.com/isaacs/nonrecursive-glob-match#readme |
 | @isaacs/ttlcache@1.4.1 | ISC | https://github.com/isaacs/ttlcache#readme |
 | @jest/schemas@29.6.3 | MIT | https://github.com/jestjs/jest#readme |
 | @jest/types@29.6.3 | MIT | https://github.com/jestjs/jest#readme |
@@ -639,7 +629,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @radix-ui/react-progress@1.2.1 | MIT | https://radix-ui.com/primitives |
 | @radix-ui/react-roving-focus@1.1.11 | MIT | https://radix-ui.com/primitives |
 | @radix-ui/react-slot@1.2.3 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-slot@1.2.4 | MIT | https://radix-ui.com/primitives |
 | @radix-ui/react-slot@1.5.0 | MIT | https://radix-ui.com/primitives |
 | @radix-ui/react-tabs@1.1.13 | MIT | https://radix-ui.com/primitives |
 | @radix-ui/react-use-callback-ref@1.1.1 | MIT | https://radix-ui.com/primitives |
@@ -652,23 +641,23 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @react-native-async-storage/async-storage@2.2.0 | MIT | https://github.com/react-native-async-storage/async-storage#readme |
 | @react-native-community/netinfo@12.0.1 | MIT | https://github.com/react-native-netinfo/react-native-netinfo#readme |
 | @react-native-masked-view/masked-view@0.3.2 | MIT | https://github.com/react-native-masked-view/masked-view#readme |
-| @react-native/assets-registry@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/assets#readme |
-| @react-native/babel-plugin-codegen@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/babel-plugin-codegen#readme |
-| @react-native/babel-preset@0.86.0 | MIT | https://github.com/facebook/react-native#readme |
-| @react-native/codegen@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/react-native-codegen#readme |
-| @react-native/community-cli-plugin@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/community-cli-plugin#readme |
-| @react-native/debugger-frontend@0.86.0 | BSD-3-Clause | https://github.com/facebook/react-native/tree/HEAD/packages/debugger-frontend#readme |
-| @react-native/debugger-shell@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/debugger-shell#readme |
-| @react-native/dev-middleware@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/dev-middleware#readme |
-| @react-native/gradle-plugin@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/gradle-plugin#readme |
-| @react-native/js-polyfills@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/polyfills#readme |
-| @react-native/metro-babel-transformer@0.86.0 | MIT | https://github.com/facebook/react-native#readme |
-| @react-native/metro-config@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/metro-config#readme |
-| @react-native/normalize-colors@0.74.89 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/normalize-color#readme |
-| @react-native/normalize-colors@0.79.7 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/normalize-color#readme |
-| @react-native/normalize-colors@0.83.10 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/normalize-color#readme |
-| @react-native/normalize-colors@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/normalize-color#readme |
-| @react-native/virtualized-lists@0.86.0 | MIT | https://github.com/facebook/react-native/tree/HEAD/packages/virtualized-lists#readme |
+| @react-native/assets-registry@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/assets#readme |
+| @react-native/babel-plugin-codegen@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/babel-plugin-codegen#readme |
+| @react-native/babel-preset@0.86.3 | MIT | https://github.com/react/react-native#readme |
+| @react-native/codegen@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/react-native-codegen#readme |
+| @react-native/community-cli-plugin@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/community-cli-plugin#readme |
+| @react-native/debugger-frontend@0.86.3 | BSD-3-Clause | https://github.com/react/react-native/tree/HEAD/packages/debugger-frontend#readme |
+| @react-native/debugger-shell@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/debugger-shell#readme |
+| @react-native/dev-middleware@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/dev-middleware#readme |
+| @react-native/gradle-plugin@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/gradle-plugin#readme |
+| @react-native/js-polyfills@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/polyfills#readme |
+| @react-native/metro-babel-transformer@0.86.3 | MIT | https://github.com/react/react-native#readme |
+| @react-native/metro-config@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/metro-config#readme |
+| @react-native/normalize-colors@0.74.89 | MIT | https://github.com/react/react-native/tree/HEAD/packages/normalize-color#readme |
+| @react-native/normalize-colors@0.79.7 | MIT | https://github.com/react/react-native/tree/HEAD/packages/normalize-color#readme |
+| @react-native/normalize-colors@0.83.10 | MIT | https://github.com/react/react-native/tree/HEAD/packages/normalize-color#readme |
+| @react-native/normalize-colors@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/normalize-color#readme |
+| @react-native/virtualized-lists@0.86.3 | MIT | https://github.com/react/react-native/tree/HEAD/packages/virtualized-lists#readme |
 | @react-types/shared@3.37.0 | Apache-2.0 | https://github.com/adobe/react-spectrum#readme |
 | @reduxjs/toolkit@2.13.0 | MIT | https://redux-toolkit.js.org |
 | @rolldown/binding-linux-x64-gnu@1.1.4 | MIT | https://rolldown.rs/ |
@@ -697,11 +686,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @tanstack/react-query@5.101.2 | MIT | https://tanstack.com/query |
 | @tanstack/react-virtual@3.14.24 | MIT | https://tanstack.com/virtual |
 | @tanstack/virtual-core@3.19.9 | MIT | https://tanstack.com/virtual |
-| @testing-library/dom@10.4.1 | MIT | https://github.com/testing-library/dom-testing-library#readme |
-| @testing-library/jest-dom@6.9.1 | MIT | https://github.com/testing-library/jest-dom#readme |
-| @testing-library/user-event@14.6.1 | MIT | https://github.com/testing-library/user-event#readme |
 | @tweenjs/tween.js@25.0.0 | MIT | https://github.com/tweenjs/tween.js |
-| @types/aria-query@5.0.4 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/aria-query |
 | @types/d3-array@3.2.2 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/d3-array |
 | @types/d3-color@3.1.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/d3-color |
 | @types/d3-drag@3.0.7 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/d3-drag |
@@ -750,7 +735,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @types/use-sync-external-store@0.0.6 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/use-sync-external-store |
 | @types/yargs-parser@21.0.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/yargs-parser |
 | @types/yargs@17.0.35 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/yargs |
-| @ungap/structured-clone@1.3.2 | ISC | https://github.com/ungap/structured-clone#readme |
 | @ungap/structured-clone@1.3.3 | ISC | https://github.com/ungap/structured-clone#readme |
 | @videojs/http-streaming@3.17.4 | Apache-2.0 | https://github.com/videojs/http-streaming#readme |
 | @videojs/vhs-utils@4.1.1 | MIT | https://github.com/videojs/vhs-utils#readme |
@@ -774,6 +758,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | @vue/shared@3.5.44 | MIT | https://github.com/vuejs/core/tree/main/packages/shared#readme |
 | @xmldom/xmldom@0.7.13 | MIT | https://github.com/xmldom/xmldom |
 | @xmldom/xmldom@0.8.11 | MIT | https://github.com/xmldom/xmldom |
+| @xmldom/xmldom@0.9.12 | MIT | https://github.com/xmldom/xmldom |
 | @xyflow/react@12.12.0 | MIT | https://reactflow.dev |
 | @xyflow/system@0.0.83 | MIT | https://github.com/xyflow/xyflow#readme |
 | abort-controller@3.0.0 | MIT | https://github.com/mysticatea/abort-controller#readme |
@@ -784,7 +769,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | acorn@8.16.0 | MIT | https://github.com/acornjs/acorn |
 | aes-decrypter@4.0.2 | Apache-2.0 | https://github.com/videojs/aes-decrypter#readme |
 | agent-base@7.1.4 | MIT | https://github.com/TooTallNate/proxy-agents#readme |
-| agent-cli-detector@0.1.2 | MIT |  |
+| agent-cli-detector@0.1.8 | MIT | https://github.com/expo/agent-cli-detector#readme |
 | ajv-draft-04@1.0.0 | MIT | https://github.com/ajv-validator/ajv-draft-04#readme |
 | ajv@8.20.0 | MIT | https://ajv.js.org |
 | am-i-vibing@0.4.0 | MIT | https://github.com/ascorbic/am-i-vibing |
@@ -801,7 +786,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | arg@5.0.2 | MIT | https://github.com/vercel/arg#readme |
 | argparse@2.0.1 | Python-2.0 | https://github.com/nodeca/argparse#readme |
 | aria-hidden@1.2.6 | MIT | https://github.com/theKashey/aria-hidden#readme |
-| aria-query@5.3.0 | Apache-2.0 | https://github.com/A11yance/aria-query#readme |
 | aria-query@5.3.2 | Apache-2.0 | https://github.com/A11yance/aria-query#readme |
 | array-buffer-byte-length@1.0.2 | MIT | https://github.com/inspect-js/array-buffer-byte-length#readme |
 | array-iterate@2.0.1 | MIT | https://github.com/wooorm/array-iterate#readme |
@@ -824,7 +808,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | babel-plugin-syntax-hermes-parser@0.36.0 | MIT | https://github.com/facebook/hermes#readme |
 | babel-plugin-syntax-hermes-parser@0.36.1 | MIT | https://github.com/facebook/hermes#readme |
 | babel-plugin-transform-flow-enums@0.0.2 | MIT | https://github.com/facebook/flow#readme |
-| babel-preset-expo@57.0.2 | MIT | https://github.com/expo/expo/tree/main/packages/babel-preset-expo#readme |
+| babel-preset-expo@57.0.17 | MIT | https://github.com/expo/expo/tree/main/packages/babel-preset-expo#readme |
 | bail@2.0.2 | MIT | https://github.com/wooorm/bail#readme |
 | balanced-match@1.0.2 | MIT | https://github.com/juliangruber/balanced-match#readme |
 | balanced-match@4.0.4 | MIT | https://github.com/juliangruber/balanced-match#readme |
@@ -842,6 +826,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | bplist-parser@0.3.2 | MIT | https://github.com/nearinfinity/node-bplist-parser |
 | brace-expansion@2.1.4 | MIT | https://github.com/juliangruber/brace-expansion#readme |
 | brace-expansion@5.0.4 | MIT | https://github.com/juliangruber/brace-expansion#readme |
+| brace-expansion@5.1.6 | MIT | https://github.com/juliangruber/brace-expansion#readme |
 | braces@3.0.3 | MIT | https://github.com/micromatch/braces |
 | browserslist@4.28.1 | MIT | https://github.com/browserslist/browserslist#readme |
 | browserslist@4.28.5 | MIT | https://github.com/browserslist/browserslist#readme |
@@ -890,6 +875,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | comma-separated-tokens@2.0.3 | MIT | https://github.com/wooorm/comma-separated-tokens#readme |
 | commander@11.1.0 | MIT | https://github.com/tj/commander.js#readme |
 | commander@12.1.0 | MIT | https://github.com/tj/commander.js#readme |
+| commander@13.1.0 | MIT | https://github.com/tj/commander.js#readme |
 | commander@15.0.0 | MIT | https://github.com/tj/commander.js#readme |
 | commander@2.20.3 | MIT | https://github.com/tj/commander.js#readme |
 | commander@7.2.0 | MIT | https://github.com/tj/commander.js#readme |
@@ -915,7 +901,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | css-tree@2.2.1 | MIT | https://github.com/csstree/csstree#readme |
 | css-tree@3.2.1 | MIT | https://github.com/csstree/csstree#readme |
 | css-what@6.2.2 | BSD-2-Clause | https://github.com/fb55/css-what#readme |
-| css.escape@1.5.1 | MIT | https://mths.be/cssescape |
 | cssesc@3.0.0 | MIT | https://mths.be/cssesc |
 | csso@5.0.5 | MIT | https://github.com/css/csso#readme |
 | csstype@3.2.3 | MIT | https://github.com/frenic/csstype#readme |
@@ -971,8 +956,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | diff@9.0.0 | BSD-3-Clause | https://github.com/kpdecker/jsdiff#readme |
 | direction@2.0.1 | MIT | https://github.com/wooorm/direction#readme |
 | dnssd-advertise@1.1.6 | MIT | https://github.com/kitten/dnssd-advertise#readme |
-| dom-accessibility-api@0.5.16 | MIT | https://github.com/eps1lon/dom-accessibility-api#readme |
-| dom-accessibility-api@0.6.3 | MIT | https://github.com/eps1lon/dom-accessibility-api#readme |
 | dom-serializer@2.0.0 | MIT | https://github.com/cheeriojs/dom-serializer#readme |
 | dom-walk@0.1.2 | MIT | https://github.com/Raynos/dom-walk |
 | domelementtype@2.3.0 | BSD-2-Clause | https://github.com/fb55/domelementtype#readme |
@@ -1017,6 +1000,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | escape-string-regexp@1.0.5 | MIT | https://github.com/sindresorhus/escape-string-regexp#readme |
 | escape-string-regexp@4.0.0 | MIT | https://github.com/sindresorhus/escape-string-regexp#readme |
 | escape-string-regexp@5.0.0 | MIT | https://github.com/sindresorhus/escape-string-regexp#readme |
+| esm@3.2.25 | MIT | https://github.com/standard-things/esm#readme |
 | estree-util-attach-comments@3.0.0 | MIT | https://github.com/syntax-tree/estree-util-attach-comments#readme |
 | estree-util-build-jsx@3.0.1 | MIT | https://github.com/syntax-tree/estree-util-build-jsx#readme |
 | estree-util-is-identifier-name@3.0.0 | MIT | https://github.com/syntax-tree/estree-util-is-identifier-name#readme |
@@ -1030,39 +1014,40 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | eventemitter3@5.0.4 | MIT | https://github.com/primus/eventemitter3#readme |
 | events@3.3.0 | MIT | https://github.com/Gozala/events#readme |
 | expand-template@2.0.3 | (MIT OR WTFPL) | https://github.com/ralphtheninja/expand-template |
-| expo-asset@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/asset/ |
-| expo-audio@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/audio/ |
-| expo-blur@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/blur-view/ |
-| expo-clipboard@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/clipboard |
-| expo-constants@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/constants/ |
-| expo-crypto@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/crypto/ |
-| expo-document-picker@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/document-picker/ |
-| expo-file-system@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/filesystem/ |
-| expo-font@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/font/ |
-| expo-glass-effect@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/glass-effect/ |
-| expo-haptics@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/haptics/ |
-| expo-image-loader@57.0.0 | MIT | https://github.com/expo/expo/tree/main/packages/expo-image-loader |
-| expo-image-picker@57.0.2 | MIT | https://docs.expo.dev/versions/latest/sdk/imagepicker/ |
-| expo-image@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/image/ |
-| expo-keep-awake@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/keep-awake/ |
-| expo-linear-gradient@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/linear-gradient/ |
-| expo-linking@57.0.2 | MIT | https://docs.expo.dev/versions/latest/sdk/linking |
-| expo-modules-autolinking@57.0.5 | MIT | https://github.com/expo/expo/tree/main/packages/expo-modules-autolinking#readme |
-| expo-modules-core@57.0.3 | MIT | https://github.com/expo/expo/tree/main/packages/expo-modules-core |
-| expo-modules-jsi@57.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/expo-modules-jsi |
-| expo-navigation-bar@57.0.1 | MIT | https://docs.expo.dev/versions/latest/sdk/navigation-bar |
-| expo-router@57.0.4 | MIT | https://docs.expo.dev/routing/introduction/ |
-| expo-secure-store@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/securestore/ |
-| expo-server@57.0.0 | MIT | https://github.com/expo/expo/tree/main/packages/expo-server#readme |
-| expo-sharing@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/sharing/ |
-| expo-splash-screen@57.0.2 | MIT | https://docs.expo.dev/versions/latest/sdk/splash-screen/ |
-| expo-sqlite@57.0.4 | MIT | https://docs.expo.dev/versions/latest/sdk/sqlite/ |
-| expo-status-bar@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/status-bar/ |
-| expo-symbols@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/symbols/ |
-| expo-system-ui@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/system-ui |
-| expo-video@57.0.4 | MIT | https://docs.expo.dev/versions/latest/sdk/video/ |
-| expo-web-browser@57.0.0 | MIT | https://docs.expo.dev/versions/latest/sdk/webbrowser/ |
-| expo@57.0.4 | MIT | https://github.com/expo/expo/tree/main/packages/expo |
+| expo-asset@57.0.22 | MIT | https://docs.expo.dev/versions/latest/sdk/asset/ |
+| expo-audio@57.0.5 | MIT | https://docs.expo.dev/versions/latest/sdk/audio/ |
+| expo-blur@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/blur-view/ |
+| expo-build-properties@57.0.24 | MIT | https://docs.expo.dev/versions/latest/sdk/build-properties |
+| expo-clipboard@57.0.2 | MIT | https://docs.expo.dev/versions/latest/sdk/clipboard |
+| expo-constants@57.0.25 | MIT | https://docs.expo.dev/versions/latest/sdk/constants/ |
+| expo-crypto@57.0.4 | MIT | https://docs.expo.dev/versions/latest/sdk/crypto/ |
+| expo-document-picker@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/document-picker/ |
+| expo-file-system@57.0.7 | MIT | https://docs.expo.dev/versions/latest/sdk/filesystem/ |
+| expo-font@57.0.4 | MIT | https://docs.expo.dev/versions/latest/sdk/font/ |
+| expo-glass-effect@57.0.5 | MIT | https://docs.expo.dev/versions/latest/sdk/glass-effect/ |
+| expo-haptics@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/haptics/ |
+| expo-image-loader@57.0.1 | MIT | https://github.com/expo/expo/tree/main/packages/expo-image-loader |
+| expo-image-picker@57.0.22 | MIT | https://docs.expo.dev/versions/latest/sdk/imagepicker/ |
+| expo-image@57.0.5 | MIT | https://docs.expo.dev/versions/latest/sdk/image/ |
+| expo-keep-awake@57.0.2 | MIT | https://docs.expo.dev/versions/latest/sdk/keep-awake/ |
+| expo-linear-gradient@57.0.2 | MIT | https://docs.expo.dev/versions/latest/sdk/linear-gradient/ |
+| expo-linking@57.0.14 | MIT | https://docs.expo.dev/versions/latest/sdk/linking |
+| expo-modules-autolinking@57.0.18 | MIT | https://github.com/expo/expo/tree/main/packages/expo-modules-autolinking#readme |
+| expo-modules-core@57.0.26 | MIT | https://github.com/expo/expo/tree/main/packages/expo-modules-core |
+| expo-modules-jsi@57.1.3 | MIT | https://github.com/expo/expo/tree/main/packages/expo-modules-jsi |
+| expo-navigation-bar@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/navigation-bar |
+| expo-router@57.0.32 | MIT | https://docs.expo.dev/routing/introduction/ |
+| expo-secure-store@57.0.4 | MIT | https://docs.expo.dev/versions/latest/sdk/securestore/ |
+| expo-server@57.0.3 | MIT | https://github.com/expo/expo/tree/main/packages/expo-server#readme |
+| expo-sharing@57.0.27 | MIT | https://docs.expo.dev/versions/latest/sdk/sharing/ |
+| expo-splash-screen@57.0.12 | MIT | https://docs.expo.dev/versions/latest/sdk/splash-screen/ |
+| expo-sqlite@57.0.7 | MIT | https://docs.expo.dev/versions/latest/sdk/sqlite/ |
+| expo-status-bar@57.0.1 | MIT | https://docs.expo.dev/versions/latest/sdk/status-bar/ |
+| expo-symbols@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/symbols/ |
+| expo-system-ui@57.0.4 | MIT | https://docs.expo.dev/versions/latest/sdk/system-ui |
+| expo-video@57.0.5 | MIT | https://docs.expo.dev/versions/latest/sdk/video/ |
+| expo-web-browser@57.0.3 | MIT | https://docs.expo.dev/versions/latest/sdk/webbrowser/ |
+| expo@57.0.34 | MIT | https://github.com/expo/expo/tree/main/packages/expo |
 | exponential-backoff@3.1.3 | Apache-2.0 | https://github.com/coveooss/exponential-backoff#readme |
 | expressive-code@0.44.0 | MIT | https://github.com/expressive-code/expressive-code#readme |
 | extend@3.0.2 | MIT | https://github.com/justmoon/node-extend#readme |
@@ -1107,6 +1092,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | github-slugger@2.0.0 | ISC | https://github.com/Flet/github-slugger |
 | glob@10.5.0 | ISC | https://github.com/isaacs/node-glob#readme |
 | glob@13.0.6 | BlueOak-1.0.0 | https://github.com/isaacs/node-glob#readme |
+| glob@14.0.9 | BlueOak-1.0.0 | https://github.com/isaacs/node-glob#readme |
 | global@4.4.0 | MIT | https://github.com/Raynos/global |
 | globalthis@1.0.4 | MIT | https://github.com/ljharb/System.global#readme |
 | gopd@1.2.0 | MIT | https://github.com/ljharb/gopd#readme |
@@ -1140,7 +1126,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | hast-util-to-text@4.0.2 | MIT | https://github.com/syntax-tree/hast-util-to-text#readme |
 | hast-util-whitespace@3.0.0 | MIT | https://github.com/syntax-tree/hast-util-whitespace#readme |
 | hastscript@9.0.1 | MIT | https://github.com/syntax-tree/hastscript#readme |
-| hermes-compiler@250829098.0.14 | MIT | https://github.com/facebook/hermes#readme |
+| hermes-compiler@250829098.0.17 | MIT | https://github.com/facebook/hermes#readme |
 | hermes-estree@0.35.0 | MIT | https://github.com/facebook/hermes#readme |
 | hermes-estree@0.36.0 | MIT | https://github.com/facebook/hermes#readme |
 | hermes-estree@0.36.1 | MIT | https://github.com/facebook/hermes#readme |
@@ -1165,7 +1151,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | image-size@1.2.1 | MIT | https://github.com/image-size/image-size#readme |
 | immediate@3.0.6 | MIT | https://github.com/calvinmetcalf/immediate#readme |
 | immer@11.2.9 | MIT | https://github.com/immerjs/immer#readme |
-| indent-string@4.0.0 | MIT | https://github.com/sindresorhus/indent-string#readme |
 | index-array-by@1.4.2 | MIT | https://github.com/vasturiano/index-array-by |
 | inherits@2.0.4 | ISC | https://github.com/isaacs/inherits#readme |
 | ini@1.3.8 | ISC | https://github.com/isaacs/ini#readme |
@@ -1265,7 +1250,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | lru-cache@10.4.3 | ISC | https://github.com/isaacs/node-lru-cache#readme |
 | lru-cache@11.2.7 | BlueOak-1.0.0 | https://github.com/isaacs/node-lru-cache#readme |
 | lru-cache@5.1.1 | ISC | https://github.com/isaacs/node-lru-cache#readme |
-| lz-string@1.5.0 | MIT | http://pieroxy.net/blog/pages/lz-string/index.html |
 | m3u8-parser@7.2.0 | Apache-2.0 | https://github.com/videojs/m3u8-parser#readme |
 | magic-string@0.30.21 | MIT | https://github.com/Rich-Harris/magic-string#readme |
 | magicast@0.5.2 | MIT | https://github.com/unjs/magicast#readme |
@@ -1276,10 +1260,10 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | markdown-table@3.0.4 | MIT | https://github.com/wooorm/markdown-table#readme |
 | marky@1.3.0 | Apache-2.0 | https://github.com/nolanlawson/marky#readme |
 | math-intrinsics@1.1.0 | MIT | https://github.com/es-shims/math-intrinsics#readme |
+| mathjax-full@3.2.2 | Apache-2.0 | https://github.com/mathjax/Mathjax-src#readme |
 | mdast-util-definitions@6.0.0 | MIT | https://github.com/syntax-tree/mdast-util-definitions#readme |
 | mdast-util-directive@3.1.0 | MIT | https://github.com/syntax-tree/mdast-util-directive#readme |
 | mdast-util-find-and-replace@3.0.2 | MIT | https://github.com/syntax-tree/mdast-util-find-and-replace#readme |
-| mdast-util-from-markdown@2.0.3 | MIT | https://github.com/syntax-tree/mdast-util-from-markdown#readme |
 | mdast-util-from-markdown@2.1.0 | MIT | https://github.com/syntax-tree/mdast-util-from-markdown#readme |
 | mdast-util-gfm-autolink-literal@2.0.1 | MIT | https://github.com/syntax-tree/mdast-util-gfm-autolink-literal#readme |
 | mdast-util-gfm-footnote@2.1.0 | MIT | https://github.com/syntax-tree/mdast-util-gfm-footnote#readme |
@@ -1305,21 +1289,35 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | merge-options@3.0.4 | MIT | https://github.com/schnittstabil/merge-options#readme |
 | merge-refs@1.3.0 | MIT | https://github.com/wojtekmaj/merge-refs#readme |
 | merge-stream@2.0.0 | MIT | https://github.com/grncdr/merge-stream#readme |
-| metro-babel-transformer@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-cache-key@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-cache@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-config@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-core@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-file-map@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-minify-terser@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-resolver@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-runtime@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-source-map@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-symbolicate@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-transform-plugins@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro-transform-worker@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| metro@0.84.4 | MIT | https://github.com/facebook/metro#readme |
-| micromark-core-commonmark@2.0.3 | MIT | https://github.com/micromark/micromark/tree/main#readme |
+| metro-babel-transformer@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-babel-transformer@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-cache-key@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-cache-key@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-cache@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-cache@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-config@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-config@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-core@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-core@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-file-map@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-file-map@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-minify-terser@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-minify-terser@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-resolver@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-resolver@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-runtime@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-runtime@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-source-map@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-source-map@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-symbolicate@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-symbolicate@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-transform-plugins@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-transform-plugins@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro-transform-worker@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro-transform-worker@0.84.5 | MIT | https://github.com/react/metro#readme |
+| metro@0.84.4 | MIT | https://github.com/react/metro#readme |
+| metro@0.84.5 | MIT | https://github.com/react/metro#readme |
+| mhchemparser@4.2.1 | Apache-2.0 | https://github.com/mhchem/mhchemParser |
 | micromark-core-commonmark@2.0.4 | MIT | https://github.com/micromark/micromark/tree/main#readme |
 | micromark-extension-directive@4.0.0 | MIT | https://github.com/micromark/micromark-extension-directive#readme |
 | micromark-extension-gfm-autolink-literal@2.1.0 | MIT | https://github.com/micromark/micromark-extension-gfm-autolink-literal#readme |
@@ -1357,9 +1355,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | micromark-util-sanitize-uri@2.0.1 | MIT | https://github.com/micromark/micromark/tree/main#readme |
 | micromark-util-subtokenize@2.1.0 | MIT | https://github.com/micromark/micromark/tree/main#readme |
 | micromark-util-symbol@2.0.1 | MIT | https://github.com/micromark/micromark/tree/main#readme |
-| micromark-util-types@2.0.2 | MIT | https://github.com/micromark/micromark/tree/main#readme |
 | micromark-util-types@2.0.3 | MIT | https://github.com/micromark/micromark/tree/main#readme |
-| micromark@4.0.2 | MIT | https://github.com/micromark/micromark/tree/main#readme |
 | micromark@4.0.3 | MIT | https://github.com/micromark/micromark/tree/main#readme |
 | micromatch@4.0.8 | MIT | https://github.com/micromatch/micromatch |
 | mime-db@1.52.0 | MIT | https://github.com/jshttp/mime-db#readme |
@@ -1370,11 +1366,13 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | mimic-fn@1.2.0 | MIT | https://github.com/sindresorhus/mimic-fn#readme |
 | mimic-response@3.1.0 | MIT | https://github.com/sindresorhus/mimic-response#readme |
 | min-document@2.19.2 | MIT | https://github.com/Raynos/min-document |
-| min-indent@1.0.1 | MIT | https://github.com/thejameskyle/min-indent#readme |
 | minimatch@10.2.4 | BlueOak-1.0.0 | https://github.com/isaacs/minimatch#readme |
+| minimatch@10.2.6 | BlueOak-1.0.0 | https://github.com/isaacs/minimatch#readme |
+| minimatch@11.0.22 | BlueOak-1.0.0 | https://github.com/isaacs/minimatch#readme |
 | minimatch@9.0.9 | ISC | https://github.com/isaacs/minimatch#readme |
 | minimist@1.2.8 | MIT | https://github.com/minimistjs/minimist |
 | minipass@7.1.3 | BlueOak-1.0.0 | https://github.com/isaacs/minipass#readme |
+| mj-context-menu@0.6.1 | Apache-2.0 | https://github.com/zorkow/context-menu |
 | mkdirp-classic@0.5.3 | MIT | https://github.com/mafintosh/mkdirp-classic |
 | mkdirp@1.0.4 | MIT | https://github.com/isaacs/node-mkdirp#readme |
 | mpd-parser@1.3.1 | Apache-2.0 | https://github.com/videojs/mpd-parser#readme |
@@ -1383,9 +1381,8 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | ms@2.1.2 | MIT | https://github.com/vercel/ms#readme |
 | ms@2.1.3 | MIT | https://github.com/vercel/ms#readme |
 | muggle-string@0.4.1 | MIT | https://github.com/johnsoncodehk/muggle-string#readme |
-| multitars@1.0.0 | MIT | https://github.com/kitten/multitars#readme |
+| multitars@1.0.6 | MIT | https://github.com/expo/multitars#readme |
 | mux.js@7.1.0 | Apache-2.0 | https://github.com/videojs/mux.js#readme |
-| nanoid@3.3.15 | MIT | https://github.com/ai/nanoid#readme |
 | nanoid@3.3.20 | MIT | https://github.com/ai/nanoid#readme |
 | nanoid@6.0.2 | MIT | https://github.com/ai/nanoid#readme |
 | napi-build-utils@2.0.0 | MIT | https://github.com/inspiredware/napi-build-utils#readme |
@@ -1407,7 +1404,8 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | npm-package-arg@11.0.3 | ISC | https://github.com/npm/npm-package-arg |
 | nth-check@2.1.1 | BSD-2-Clause | https://github.com/fb55/nth-check |
 | nullthrows@1.1.1 | MIT | https://github.com/zertosh/nullthrows#readme |
-| ob1@0.84.4 | MIT | https://github.com/facebook/metro#readme |
+| ob1@0.84.4 | MIT | https://github.com/react/metro#readme |
+| ob1@0.84.5 | MIT | https://github.com/react/metro#readme |
 | object-assign@4.1.1 | MIT | https://github.com/sindresorhus/object-assign#readme |
 | object-inspect@1.13.4 | MIT | https://github.com/inspect-js/object-inspect |
 | object-keys@1.1.1 | MIT | https://github.com/ljharb/object-keys#readme |
@@ -1443,6 +1441,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | path-parse@1.0.7 | MIT | https://github.com/jbgutierrez/path-parse#readme |
 | path-scurry@1.11.1 | BlueOak-1.0.0 | https://github.com/isaacs/path-scurry#readme |
 | path-scurry@2.0.2 | BlueOak-1.0.0 | https://github.com/isaacs/path-scurry#readme |
+| path-scurry@3.0.3 | BlueOak-1.0.0 | https://github.com/isaacs/path-scurry#readme |
 | path2d@0.2.2 | MIT | https://github.com/nilzona/path2d-polyfill#readme |
 | pdf-lib@1.17.1 | MIT | https://pdf-lib.js.org |
 | pdfjs-dist@4.8.69 | Apache-2.0 | https://mozilla.github.io/pdf.js/ |
@@ -1459,12 +1458,10 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | postcss-nested@6.2.0 | MIT | https://github.com/postcss/postcss-nested#readme |
 | postcss-selector-parser@6.1.2 | MIT | https://github.com/postcss/postcss-selector-parser |
 | postcss-value-parser@4.2.0 | MIT | https://github.com/TrySound/postcss-value-parser |
-| postcss@8.5.16 | MIT | https://postcss.org/ |
 | postcss@8.5.32 | MIT | https://postcss.org/ |
 | preact@10.29.8 | MIT | https://preactjs.com |
 | prebuild-install@7.1.3 | MIT | https://github.com/prebuild/prebuild-install |
 | prettier@3.9.4 | MIT | https://prettier.io |
-| pretty-format@27.5.1 | MIT | https://github.com/jestjs/jest#readme |
 | pretty-format@29.7.0 | MIT | https://github.com/jestjs/jest#readme |
 | prismjs@1.30.0 | MIT | https://github.com/PrismJS/prism#readme |
 | proc-log@4.2.0 | ISC | https://github.com/npm/proc-log#readme |
@@ -1510,24 +1507,23 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | react-force-graph-2d@1.29.2 | MIT | https://github.com/vasturiano/react-force-graph |
 | react-freeze@1.0.4 | MIT | https://github.com/software-mansion/react-freeze#readme |
 | react-is@16.13.1 | MIT | https://react.dev/ |
-| react-is@17.0.2 | MIT | https://react.dev/ |
 | react-is@18.3.1 | MIT | https://react.dev/ |
 | react-is@19.2.4 | MIT | https://react.dev/ |
 | react-kapsule@2.6.0 | MIT | https://github.com/vasturiano/react-kapsule |
 | react-markdown@10.1.0 | MIT | https://github.com/remarkjs/react-markdown#readme |
-| react-native-drawer-layout@4.2.7 | MIT | https://reactnavigation.org/docs/drawer-layout/ |
+| react-native-drawer-layout@4.2.14 | MIT | https://reactnavigation.org/docs/drawer-layout/ |
 | react-native-gesture-handler@2.32.0 | MIT | https://docs.swmansion.com/react-native-gesture-handler/ |
 | react-native-is-edge-to-edge@1.3.1 | MIT | https://github.com/zoontek/react-native-edge-to-edge |
 | react-native-keyboard-controller@1.21.14 | MIT | https://kirillzyusko.github.io/react-native-keyboard-controller/ |
-| react-native-reanimated@4.5.0 | MIT | https://docs.swmansion.com/react-native-reanimated |
+| react-native-reanimated@4.5.5 | MIT | https://docs.swmansion.com/react-native-reanimated |
 | react-native-safe-area-context@5.7.0 | MIT | https://github.com/AppAndFlow/react-native-safe-area-context#readme |
-| react-native-screens@4.25.2 | MIT | https://github.com/software-mansion/react-native-screens#readme |
+| react-native-screens@4.26.2 | MIT | https://github.com/software-mansion/react-native-screens#readme |
 | react-native-svg@15.15.4 | MIT | https://github.com/react-native-community/react-native-svg |
 | react-native-url-polyfill@3.0.0 | MIT | https://github.com/charpeni/react-native-url-polyfill |
 | react-native-web@0.21.2 | MIT | https://github.com/necolas/react-native-web#readme |
-| react-native-webview@13.15.0 | MIT | https://github.com/react-native-webview/react-native-webview#readme |
-| react-native-worklets@0.10.0 | MIT | https://docs.swmansion.com/react-native-worklets |
-| react-native@0.86.0 | MIT | https://reactnative.dev/ |
+| react-native-webview@13.16.1 | MIT | https://github.com/react-native-webview/react-native-webview#readme |
+| react-native-worklets@0.10.1 | MIT | https://docs.swmansion.com/react-native-worklets |
+| react-native@0.86.3 | MIT | https://reactnative.dev/ |
 | react-pdf@9.2.1 | MIT | https://github.com/wojtekmaj/react-pdf#readme |
 | react-redux@9.3.1 | MIT | https://github.com/reduxjs/react-redux |
 | react-refresh@0.14.2 | MIT | https://reactjs.org/ |
@@ -1550,7 +1546,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | recma-jsx@1.0.1 | MIT | https://github.com/mdx-js/recma |
 | recma-parse@1.0.0 | MIT | https://github.com/mdx-js/recma |
 | recma-stringify@1.0.0 | MIT | https://github.com/mdx-js/recma |
-| redent@3.0.0 | MIT | https://github.com/sindresorhus/redent#readme |
 | redux-persist@6.0.0 | MIT | https://github.com/rt2zz/redux-persist#readme |
 | redux-thunk@3.1.0 | MIT | https://github.com/reduxjs/redux-thunk |
 | redux@5.0.1 | MIT | http://redux.js.org |
@@ -1607,6 +1602,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | safe-buffer@5.2.1 | MIT | https://github.com/feross/safe-buffer |
 | safe-push-apply@1.0.0 | MIT | https://github.com/ljharb/safe-push-apply#readme |
 | safe-regex-test@1.1.0 | MIT | https://github.com/ljharb/safe-regex-test#readme |
+| sandbox-cli-detector@0.2.0 | MIT | https://github.com/davidmokos/sandbox-cli-detector#readme |
 | satteri@0.9.4 | MIT | https://github.com/bruits/satteri#readme |
 | sax@1.6.0 | BlueOak-1.0.0 | https://github.com/isaacs/sax-js#readme |
 | scheduler@0.27.0 | MIT | https://react.dev/ |
@@ -1655,6 +1651,7 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | source-map@0.6.1 | BSD-3-Clause | https://github.com/mozilla/source-map |
 | source-map@0.7.6 | BSD-3-Clause | https://github.com/mozilla/source-map |
 | space-separated-tokens@2.0.2 | MIT | https://github.com/wooorm/space-separated-tokens#readme |
+| speech-rule-engine@4.1.6 | Apache-2.0 | https://github.com/zorkow/speech-rule-engine |
 | split-on-first@1.1.0 | MIT | https://github.com/sindresorhus/split-on-first#readme |
 | stackframe@1.3.4 | MIT | https://www.stacktracejs.com |
 | stacktrace-parser@0.1.11 | MIT | https://github.com/errwischt/stacktrace-parser |
@@ -1676,7 +1673,6 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | strip-ansi@5.2.0 | MIT | https://github.com/chalk/strip-ansi#readme |
 | strip-ansi@6.0.1 | MIT | https://github.com/chalk/strip-ansi#readme |
 | strip-ansi@7.2.0 | MIT | https://github.com/chalk/strip-ansi#readme |
-| strip-indent@3.0.0 | MIT | https://github.com/sindresorhus/strip-indent#readme |
 | strip-json-comments@2.0.1 | MIT | https://github.com/sindresorhus/strip-json-comments#readme |
 | structured-headers@0.4.1 | MIT | https://github.com/evert/structured-header#readme |
 | style-mod@4.1.4 | MIT | https://code.haverbeke.berlin/marijn/style-mod |
@@ -1816,12 +1812,14 @@ Provider names and logos are covered in [trademarks](https://uniffy.io/docs/lega
 | which-pm-runs@1.1.0 | MIT | https://github.com/zkochan/packages/tree/main/which-pm-runs#readme |
 | which-typed-array@1.1.20 | MIT | https://github.com/inspect-js/which-typed-array#readme |
 | which@2.0.2 | ISC | https://github.com/isaacs/node-which#readme |
+| wicked-good-xpath@1.3.0 | MIT | https://github.com/google/wicked-good-xpath |
 | wrap-ansi@7.0.0 | MIT | https://github.com/chalk/wrap-ansi#readme |
 | wrap-ansi@8.1.0 | MIT | https://github.com/chalk/wrap-ansi#readme |
 | wrappy@1.0.2 | ISC | https://github.com/npm/wrappy |
 | ws@7.5.10 | MIT | https://github.com/websockets/ws |
 | ws@8.19.0 | MIT | https://github.com/websockets/ws |
 | xcode@3.0.1 | Apache-2.0 | https://github.com/apache/cordova-node-xcode#readme |
+| xcode@4.0.0 | Apache-2.0 | https://github.com/apache/cordova-node-xcode#readme |
 | xml2js@0.6.0 | MIT | https://github.com/Leonidas-from-XIV/node-xml2js |
 | xmlbuilder@11.0.1 | MIT | http://github.com/oozcitak/xmlbuilder-js |
 | xmlbuilder@14.0.0 | MIT | http://github.com/oozcitak/xmlbuilder-js |

@@ -1,5 +1,6 @@
 import type { CallRecord, CallAttendance } from "@uniffy/proto/calls/v1/calls_pb";
 import { CallInvitationOutcome } from "@uniffy/proto/calls/v1/calls_pb";
+import { shortDuration } from "@features/calls/activityPresentation";
 
 export interface CallHistoryRecord {
   id: string;
@@ -11,6 +12,7 @@ export interface CallHistoryRecord {
   participantCount: number;
   attended: boolean;
   outcome: string;
+  initiatorUserId: string;
 }
 export interface CallActivityBucket {
   offsetSeconds: number;
@@ -59,6 +61,7 @@ export function historyRecordToPlain(record: CallRecord): CallHistoryRecord {
     participantCount: record.participantCount,
     attended: record.attended,
     outcome: outcomeLabel(record.invitationOutcome),
+    initiatorUserId: record.call.initiatorUserId,
   };
 }
 export function historyPersonToPlain(person: CallAttendance): CallHistoryPerson {
@@ -87,13 +90,5 @@ export function historyPersonToPlain(person: CallAttendance): CallHistoryPerson 
 }
 export function callDuration(record: CallHistoryRecord): string {
   if (!record.endedAt) return "Live";
-  const seconds = Math.max(
-    0,
-    Math.floor((Date.parse(record.endedAt) - Date.parse(record.startedAt)) / 1000),
-  );
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  return minutes < 60
-    ? `${minutes}m ${seconds % 60}s`
-    : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return shortDuration((Date.parse(record.endedAt) - Date.parse(record.startedAt)) / 1000);
 }

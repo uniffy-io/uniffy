@@ -11,10 +11,12 @@ import Animated, {
 } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { ArrowBendUpLeft } from "phosphor-react-native";
-import type { ThemeColors } from "@theme/theme";
+import { useTheme } from "@shared/hooks/useTheme";
+import { MESSAGE_AVATAR } from "@features/chat/messageMetrics";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { TYPE } from "@theme/typography";
 
-const BADGE_SIZE = 34;
-const BADGE_GAP = 10;
+const BADGE_SIZE = 36;
 // Horizontal travel before releasing commits to a reply.
 const TRIGGER_DISTANCE = 56;
 // Past the trigger the row keeps moving, but heavily damped, so the gesture has
@@ -31,8 +33,8 @@ const SPRING = { damping: 22, stiffness: 260, mass: 0.6 };
 // message that opens a group and with the single text line on one that
 // continues it. Both offsets centre it on that first line; the grouped one is
 // negative because the row is shorter than the badge.
-const BADGE_TOP_WITH_AVATAR = 11;
-const BADGE_TOP_GROUPED = -6;
+const BADGE_TOP_WITH_AVATAR = SPACE.lg + (MESSAGE_AVATAR - BADGE_SIZE) / 2;
+const BADGE_TOP_GROUPED = SPACE.sm + (TYPE.body.lineHeight - BADGE_SIZE) / 2;
 
 /**
  * Drag a message to the right to reply to it, the way Messenger and iMessage do
@@ -40,18 +42,17 @@ const BADGE_TOP_GROUPED = -6;
  * point where releasing commits.
  */
 export function SwipeToReply({
-  T,
   enabled = true,
   hasAvatar,
   onReply,
   children,
 }: {
-  T: ThemeColors;
   enabled?: boolean;
   hasAvatar: boolean;
   onReply: () => void;
   children: React.ReactNode;
 }) {
+  const T = useTheme();
   const offset = useSharedValue(0);
   const armed = useSharedValue(false);
 
@@ -98,12 +99,11 @@ export function SwipeToReply({
       // Parked off the left edge and pushed in by the drag, so it trails the
       // row instead of sitting under the transparent message body.
       transform: [
-        { translateX: offset.value - BADGE_SIZE - BADGE_GAP },
+        { translateX: offset.value - BADGE_SIZE - GUTTER },
         { scale: interpolate(progress, [0, 1], [0.7, 1]) },
       ],
       opacity: progress,
       backgroundColor: interpolateColor(progress, [0, 1], [T.surface, T.accentSoft]),
-      borderColor: interpolateColor(progress, [0, 1], [T.border, T.accent]),
     };
   });
 
@@ -117,7 +117,7 @@ export function SwipeToReply({
         ]}
         pointerEvents="none"
       >
-        <ArrowBendUpLeft size={18} color={T.accent} weight="bold" />
+        <ArrowBendUpLeft size={18} color={T.accentText} />
       </Animated.View>
       <GestureDetector gesture={pan}>
         <Animated.View style={rowStyle}>{children}</Animated.View>
@@ -134,7 +134,6 @@ const styles = StyleSheet.create({
     width: BADGE_SIZE,
     height: BADGE_SIZE,
     borderRadius: BADGE_SIZE / 2,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },

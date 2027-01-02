@@ -16,8 +16,11 @@ export interface SerializedMember {
 
 export interface SerializedPolicy {
   ownerId: string;
-  accessMode: AccessModeName;
+  /** Null while the item has no mode of its own and follows the default of the organization. */
+  accessMode: AccessModeName | null;
+  /** Who can open it now, the default included. */
   effectiveAccessMode: AccessModeName;
+  /** Null under `OPEN_TO_ORG` leaves the role of everybody to the default of the organization. */
   baselineRole: RoleName | null;
   callerRole: RoleName | null;
 }
@@ -62,19 +65,26 @@ export const ROLE_LABEL: Record<RoleName, string> = {
 };
 
 /** Roles that can be assigned to a member in the picker (no OWNER/BLOCKED). */
-export const ASSIGNABLE_ROLES: RoleName[] = ["VIEWER", "COMMENTER", "EDITOR", "ADMIN"];
+export const ASSIGNABLE_ROLES = ["VIEWER", "COMMENTER", "EDITOR", "ADMIN"] as const;
+
+export const ROLE_DESCRIPTION: Record<(typeof ASSIGNABLE_ROLES)[number], string> = {
+  VIEWER: "Can read it",
+  COMMENTER: "Can read and comment",
+  EDITOR: "Can change it",
+  ADMIN: "Can change and share it",
+};
 
 export const ACCESS_MODE_META: { key: AccessModeName; label: string; description: string }[] = [
-  { key: "OWNER_ONLY", label: "Only you", description: "Private - only the owner can access" },
+  { key: "OWNER_ONLY", label: "Only you", description: "Nobody else can open it" },
   {
     key: "EXPLICIT_MEMBERS",
     label: "Specific people",
-    description: "Only invited members and groups can access",
+    description: "Only the people and groups you add",
   },
   {
     key: "OPEN_TO_ORG",
-    label: "Everyone in org",
-    description: "All members of the organization can access",
+    label: "Everyone in the organization",
+    description: "All members can open it",
   },
 ];
 
@@ -86,8 +96,9 @@ export function roleToProto(role: RoleName): ContentRole {
   return ROLE_PROTO[role];
 }
 
-export function accessModeToProto(mode: AccessModeName): AccessMode {
-  return ACCESS_PROTO[mode];
+/** Null hands the item back to the default of the organization. */
+export function accessModeToProto(mode: AccessModeName | null): AccessMode {
+  return mode ? ACCESS_PROTO[mode] : AccessMode.UNSPECIFIED;
 }
 
 export function memberToPlain(proto: ProtoMember): SerializedMember {
@@ -99,15 +110,12 @@ export function memberToPlain(proto: ProtoMember): SerializedMember {
 }
 
 export function policyToPlain(proto: ContentAccessPolicy): SerializedPolicy {
-  const effective =
-    proto.effectiveAccessMode !== undefined && proto.effectiveAccessMode !== AccessMode.UNSPECIFIED
-      ? ACCESS_NAME[proto.effectiveAccessMode]
-      : (ACCESS_NAME[proto.accessMode] ?? "OWNER_ONLY");
+  const accessMode = ACCESS_NAME[proto.accessMode] ?? null;
   return {
     ownerId: proto.ownerId,
-    accessMode: ACCESS_NAME[proto.accessMode] ?? "OWNER_ONLY",
-    effectiveAccessMode: effective ?? "OWNER_ONLY",
-    baselineRole: proto.baselineRole !== undefined ? roleName(proto.baselineRole) : null,
-    callerRole: proto.callerRole !== undefined ? roleName(proto.callerRole) : null,
+    accessMode,
+    effectiveAccessMode: ACCESS_NAME[proto.effectiveAccessMode ?? 0] ?? accessMode ?? "OWNER_ONLY",
+    baselineRole: proto.baselineRole ? roleName(proto.baselineRole) : null,
+    callerRole: proto.callerRole ? roleName(proto.callerRole) : null,
   };
 }

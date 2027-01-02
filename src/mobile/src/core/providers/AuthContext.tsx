@@ -1,14 +1,17 @@
 import React, {
   createContext,
-  useContext,
+  use,
   useCallback,
   useEffect,
   useReducer,
+  useRef,
   useState,
 } from "react";
 import { AppState } from "react-native";
 import { Image } from "expo-image";
 import type { GetCurrentUserResponse } from "@uniffy/proto/auth/v1/auth_pb";
+import { addOnlineListener } from "@core/api/connectivity";
+import { askUntilAnswered, type PatientQuestion } from "@core/auth/askUntilAnswered";
 import type { CurrentUser } from "@core/types";
 import { queryClient } from "@core/api/queryClient";
 import {
@@ -23,7 +26,7 @@ import {
   clearAuthStorage,
 } from "@core/auth/auth";
 import { authApi } from "@core/auth/authApi";
-import { isTokenExpiring } from "@core/auth/jwt";
+import { getTokenUserId, isTokenExpiring } from "@core/auth/jwt";
 import { toLoginOutcome, type LoginOutcome } from "@core/auth/loginOutcome";
 import { isAuthRejection, refreshSession, withRefreshLock } from "@core/auth/refresh";
 import {
@@ -32,7 +35,8 @@ import {
   clearUserSessionData,
   dropOrganizationData,
   emitAuthBoundary,
-  findUnsyncedOrganizations,
+  findUnsyncedEdits,
+  type UnsyncedEdits,
   settleDeviceWrites,
 } from "@core/auth/sessionEvents";
 import { resetSessionScope } from "@core/auth/sessionScope";
@@ -69,6 +73,8 @@ interface AuthState {
   domainAdminDomains: number[];
   isAuthenticated: boolean;
   isRehydrating: boolean;
+  /** A stored session waits for the server longer than a start usually takes. */
+  serverSilent: boolean;
 }
 
 type AuthAction =
@@ -85,7 +91,8 @@ type AuthAction =
       organizationRole: string | null;
       domainAdminDomains: number[];
     }
-  | { type: "SET_REHYDRATING"; value: boolean }
+  | { type: "NO_SESSION" }
+  | { type: "SERVER_SILENT" }
   | { type: "LOGOUT" };
 
 function authReducer(state: AuthState, action: AuthAction): AuthState {
@@ -99,6 +106,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         domainAdminDomains: action.domainAdminDomains,
         isAuthenticated: true,
         isRehydrating: false,
+        serverSilent: false,
       };
     case "SET_ORGANIZATION":
       // No org means no role in one: a lost grant takes its admin powers with it.
@@ -108,8 +116,10 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         organizationRole: action.organizationId ? action.organizationRole : null,
         domainAdminDomains: action.organizationId ? action.domainAdminDomains : [],
       };
-    case "SET_REHYDRATING":
-      return { ...state, isRehydrating: action.value };
+    case "NO_SESSION":
+      return { ...state, isRehydrating: false };
+    case "SERVER_SILENT":
+      return { ...state, serverSilent: state.isRehydrating };
     case "LOGOUT":
       return {
         user: null,
@@ -118,6 +128,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         domainAdminDomains: [],
         isAuthenticated: false,
         isRehydrating: false,
+        serverSilent: false,
       };
     default:
       return state;
@@ -141,11 +152,9 @@ function toCurrentUser(response: GetCurrentUserResponse): CurrentUser {
 
 export type LoginResult = { status: "ok" } | Exclude<LoginOutcome, { status: "session" }>;
 
-/** `unsynced` names the organizations whose edits only this device holds. An empty list means
- * the check failed and could not tell which. */
-export type LogoutResult =
-  | { status: "signed_out" }
-  | { status: "unsynced"; organizationIds: readonly string[] };
+/** `unsynced` says what only this device holds. Nothing in it means
+ * the check failed and could not tell. */
+export type LogoutResult = { status: "signed_out" } | { status: "unsynced"; edits: UnsyncedEdits };
 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<LoginResult>;
@@ -161,6 +170,8 @@ interface AuthContextValue extends AuthState {
   completeEnrollment: (tokens: AuthTokens) => Promise<void>;
   /** Asks for the organization by id when the caller knows it, since a slug can be renamed. */
   selectOrganization: (slug: string, organizationId?: string) => Promise<void>;
+  /** Asks a silent server at once. Resolves with the end of that attempt. */
+  askServerAgain: () => Promise<void>;
   /** Resolves `unsynced` without signing out while edits only this device holds would be
    * deleted; callers confirm and retry with `discardUnsynced`. */
   logout: (options?: { discardUnsynced?: boolean }) => Promise<LogoutResult>;
@@ -176,10 +187,21 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const REHYDRATE_RETRY_BASE_MS = 3000;
-const REHYDRATE_RETRY_MAX_MS = 15000;
+/**
+ * The session the open screens were opened in. A context of its own: React renders every reader of
+ * a context again when an outer provider changes, even below an inner one that did not.
+ */
+const ScreensAuthContext = createContext<AuthContextValue | null>(null);
+export const ScreensAuthProvider = ScreensAuthContext.Provider;
+
+// Longer than a slow start usually takes.
+const SERVER_ANSWER_MS = 5_000;
+// A server that did not answer so far gets no more time than this to end the session.
+const SILENT_SIGN_OUT_MS = 3_000;
 /** Time for the editors on screen to unmount and store their last keystrokes. */
 const EDITOR_CLOSE_MS = 500;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // Wiping caches on every auth boundary keeps one user's content (query data,
 // decoded images and downloaded files on disk) from surviving into another session on the device.
@@ -246,78 +268,84 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     domainAdminDomains: [],
     isAuthenticated: false,
     isRehydrating: true,
+    serverSilent: false,
   });
 
-  // Rehydrate on mount: check for stored refresh token
+  const restoring = useRef<PatientQuestion | null>(null);
+  // Restores the stored session. Without an answer it is still valid, so this asks until there is one
+  // instead of dropping the person on the sign-in screen.
   useEffect(() => {
-    let cancelled = false;
+    let over = false;
 
-    async function rehydrate() {
-      // Whatever a killed app had no chance to delete.
-      deleteTemporaryFiles();
-      void Image.clearDiskCache();
-      let retryDelayMs = REHYDRATE_RETRY_BASE_MS;
-      while (!cancelled) {
-        try {
-          // Load the persisted server before any request so refreshSession and
-          // the first queries hit the deployment the user last signed in to.
-          await hydrateServerUrl();
-          // iOS keeps the keychain when the app is removed. A token found there without the
-          // address of its server must not go to the default one.
-          if (!(await hasStoredServerUrl())) await clearAuthStorage();
+    /** True once it is known who is signed in. */
+    async function restore(): Promise<boolean> {
+      try {
+        // Load the persisted server before any request so refreshSession and
+        // the first queries hit the deployment the user last signed in to.
+        await hydrateServerUrl();
+        // iOS keeps the keychain when the app is removed. A token found there without the
+        // address of its server must not go to the default one.
+        if (!(await hasStoredServerUrl())) await clearAuthStorage();
 
-          const heldOrganizationId = await getStoredOrgId();
-          const refreshToken = await getRefreshToken();
-          if (!refreshToken) {
-            dispatch({ type: "SET_REHYDRATING", value: false });
-            return;
-          }
-
-          const response = await refreshSession();
-
-          if (cancelled) return;
-
-          if (!response) {
-            dispatch({ type: "LOGOUT" });
-            return;
-          }
-
-          // The server's answer is the org this device is in. refreshSession already stored it,
-          // or dropped a stored org the server no longer grants.
-          const orgId = response.organizationId || null;
-
-          const user = await authApi.getCurrentUser();
-
-          if (cancelled) return;
-
-          if (heldOrganizationId && !orgId) void dropOrganizationData(user.id, heldOrganizationId);
-          dispatch({
-            type: "SET_AUTHENTICATED",
-            user: toCurrentUser(user),
-            organizationId: orgId,
-            organizationRole: response.organizationRole || null,
-            domainAdminDomains: [...response.domainAdminDomains],
-          });
-          return;
-        } catch (err) {
-          if (cancelled) return;
-          if (isAuthRejection(err)) {
-            dispatch({ type: "LOGOUT" });
-            return;
-          }
-          // Offline cold start: the stored session is still valid, so keep
-          // the splash and retry until the network gives a definitive answer
-          // instead of dumping the user on the login screen.
-          await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
-          retryDelayMs = Math.min(retryDelayMs * 2, REHYDRATE_RETRY_MAX_MS);
+        const heldOrganizationId = await getStoredOrgId();
+        if (!(await getRefreshToken())) {
+          if (!over) dispatch({ type: "NO_SESSION" });
+          return true;
         }
+
+        const response = await refreshSession();
+        if (over) return true;
+        if (!response) {
+          dispatch({ type: "LOGOUT" });
+          return true;
+        }
+
+        // The server's answer is the org this device is in. refreshSession already stored it,
+        // or dropped a stored org the server no longer grants.
+        const orgId = response.organizationId || null;
+        const user = await authApi.getCurrentUser();
+        if (over) return true;
+
+        if (heldOrganizationId && !orgId) void dropOrganizationData(user.id, heldOrganizationId);
+        dispatch({
+          type: "SET_AUTHENTICATED",
+          user: toCurrentUser(user),
+          organizationId: orgId,
+          organizationRole: response.organizationRole || null,
+          domainAdminDomains: [...response.domainAdminDomains],
+        });
+        return true;
+      } catch (err) {
+        if (over) return true;
+        if (!isAuthRejection(err)) return false;
+        dispatch({ type: "LOGOUT" });
+        return true;
       }
     }
 
-    rehydrate();
-    return () => {
-      cancelled = true;
+    // Whatever a killed app had no chance to delete.
+    deleteTemporaryFiles();
+    void Image.clearDiskCache();
+    const question = askUntilAnswered(restore);
+    restoring.current = {
+      askNow: question.askNow,
+      stop: () => {
+        over = true;
+        question.stop();
+      },
     };
+    const silent = setTimeout(() => dispatch({ type: "SERVER_SILENT" }), SERVER_ANSWER_MS);
+    const removeOnline = addOnlineListener((online) => {
+      if (online) void question.askNow();
+    });
+    return () => {
+      restoring.current?.stop();
+      clearTimeout(silent);
+      removeOnline();
+    };
+  }, []);
+  const askServerAgain = useCallback(async () => {
+    await restoring.current?.askNow();
   }, []);
 
   // A rejected refresh anywhere (interceptor, image retry) ends the session:
@@ -356,6 +384,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (status) => {
       if (status !== "active") return;
+      void restoring.current?.askNow();
       const token = getAccessToken();
       if (token && isTokenExpiring(token)) {
         void refreshSession().catch(() => {});
@@ -458,19 +487,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(
     async (options?: { discardUnsynced?: boolean }): Promise<LogoutResult> => {
-      const userId = state.user?.id;
+      const refreshToken = await getRefreshToken().catch(() => null);
+      // Before the server answered once, only the token says whose data is on this phone.
+      const userId = state.user?.id ?? (refreshToken && getTokenUserId(refreshToken));
       if (userId && !options?.discardUnsynced) {
-        const organizationIds = await findUnsyncedOrganizations(userId);
-        if (organizationIds) return { status: "unsynced", organizationIds };
+        const edits = await findUnsyncedEdits(userId);
+        if (edits) return { status: "unsynced", edits };
       }
+      // An answer that comes from here on must not bring the session back.
+      restoring.current?.stop();
       if (userId) await clearUserSessionData(userId);
-      const refreshToken = await getRefreshToken();
       if (refreshToken) {
-        try {
-          await authApi.logout(refreshToken);
-        } catch {
-          // Non-fatal: clear local state even if server revocation fails
-        }
+        // Never rejects, since the phone is cleared also when the server could not end the session.
+        const ended = authApi.logout(refreshToken);
+        await (state.user ? ended : Promise.race([ended, wait(SILENT_SIGN_OUT_MS)]));
       }
       // Before the storage is cleared, so a refresh still under way cannot fill it again.
       clearSessionCaches();
@@ -493,6 +523,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     beginForcedEnrollment,
     completeEnrollment,
     selectOrganization,
+    askServerAgain,
     logout,
     holdNavigation,
     setHoldNavigation,
@@ -506,7 +537,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
+  const ctx = use(ScreensAuthContext) ?? use(AuthContext);
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }

@@ -1,19 +1,23 @@
 import React from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { AppText } from "@shared/components/AppText";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { ErrorState } from "@shared/components/ErrorState";
+import { LoadingState } from "@shared/components/LoadingState";
 import { MarkdownRenderer } from "@shared/components/MarkdownRenderer";
-import { useMessageRevisions } from "@features/chat/useChat";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { MentionSheetScope } from "@shared/mentions/MentionSheet";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { SurfaceLevelContext, useFills } from "@shared/components/surfaceLevel";
+import { GUTTER, SPACE } from "@theme/tokens";
 import { formatMessageTime, type SerializedMessage } from "@features/chat/chatSerializer";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { useMessageRevisions } from "@features/chat/useChat";
 
 export function EditHistorySheet({
   message,
-  T,
   onClose,
 }: {
   message: SerializedMessage | null;
-  T: ThemeColors;
   onClose: () => void;
 }) {
   const revisionsQuery = useMessageRevisions(message?.channelId, message?.id);
@@ -21,49 +25,60 @@ export function EditHistorySheet({
 
   return (
     <BottomSheet visible={!!message} onClose={onClose}>
-      <Text style={[styles.title, { color: T.text }]}>Edit history</Text>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {message ? (
-          <View style={[styles.entry, { borderColor: T.border }]}>
-            <Text style={[styles.entryLabel, { color: T.textDim }]}>
-              Current, edited {formatMessageTime(message.editedAtSeconds ?? 0)}
-            </Text>
-            <MarkdownRenderer content={message.content} />
-          </View>
-        ) : null}
-        {revisionsQuery.isError ? (
-          <Text style={[styles.hint, { color: T.textDim }]}>Could not load edit history.</Text>
-        ) : revisions === undefined ? (
-          <Text style={[styles.hint, { color: T.textDim }]}>Loading...</Text>
-        ) : revisions.length === 0 ? (
-          <Text style={[styles.hint, { color: T.textDim }]}>No earlier versions recorded.</Text>
-        ) : (
-          [...revisions].reverse().map((revision) => (
-            <View key={revision.revisionNo} style={[styles.entry, { borderColor: T.border }]}>
-              <Text style={[styles.entryLabel, { color: T.textDim }]}>
-                {revision.revisionNo === 1 ? "Original" : "Revision"}, until{" "}
-                {formatMessageTime(revision.editedAtSeconds)}
-              </Text>
-              <MarkdownRenderer content={revision.content} />
-            </View>
-          ))
-        )}
-      </ScrollView>
+      <MentionSheetScope>
+        <SheetHeader title="Edit history" />
+        <SheetScroll contentContainerStyle={styles.content}>
+          {message ? (
+            <Version
+              label={`Current, since ${formatMessageTime(message.editedAtSeconds ?? 0)}`}
+              content={message.content}
+            />
+          ) : null}
+          {revisionsQuery.isError ? (
+            <ErrorState
+              title="Edit history could not be loaded"
+              onRetry={() => void revisionsQuery.refetch()}
+              retrying={revisionsQuery.isFetching}
+            />
+          ) : revisions === undefined ? (
+            <LoadingState rows={2} leading="none" part />
+          ) : revisions.length === 0 ? (
+            <AppText variant="subhead" tone="secondary">
+              No earlier versions recorded.
+            </AppText>
+          ) : (
+            [...revisions]
+              .reverse()
+              .map((revision) => (
+                <Version
+                  key={revision.revisionNo}
+                  label={`${revision.revisionNo === 1 ? "Original" : "Earlier"}, until ${formatMessageTime(revision.editedAtSeconds)}`}
+                  content={revision.content}
+                />
+              ))
+          )}
+        </SheetScroll>
+      </MentionSheetScope>
     </BottomSheet>
   );
 }
 
+function Version({ label, content }: { label: string; content: string }) {
+  const fills = useFills();
+  return (
+    <View style={[styles.version, { backgroundColor: fills.group }]}>
+      <AppText variant="footnote" weight="semibold" tone="secondary" style={styles.label}>
+        {label}
+      </AppText>
+      <SurfaceLevelContext.Provider value={fills.groupLevel}>
+        <MarkdownRenderer content={content} density="message" />
+      </SurfaceLevelContext.Provider>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  title: {
-    fontSize: 16,
-    fontFamily: FONT.semibold,
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 10,
-  },
-  scroll: { maxHeight: 420 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
-  entry: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 10 },
-  entryLabel: { fontSize: 11, fontFamily: FONT.regular, marginBottom: 4 },
-  hint: { fontSize: 13, fontFamily: FONT.regular, paddingVertical: 8 },
+  content: { paddingHorizontal: GUTTER, paddingBottom: SPACE.sm, gap: SPACE.sm },
+  version: { borderRadius: 16, borderCurve: "continuous", padding: SPACE.md },
+  label: { marginBottom: SPACE.xs },
 });

@@ -13,7 +13,7 @@ import { folderFileRows } from "@features/files/folderFiles";
 vi.mock("@features/search/searchApi", () => ({
   searchApi: { search: vi.fn() },
 }));
-vi.mock("@features/files/filesApi", () => ({ filesApi: {} }));
+vi.mock("@shared/files/filesApi", () => ({ filesApi: {} }));
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 

@@ -12,8 +12,10 @@ import {
   type SerializedWorklog,
 } from "@features/projects/timeSerializer";
 import { taskWorklogOptions } from "@features/projects/timeQueries";
+import { useTaskKeyLookup } from "@features/projects/useTaskKeyLookup";
 import { taskUrn } from "@features/projects/useTaskLabels";
 import { searchApi } from "@features/search/searchApi";
+import { resolveUrns } from "@shared/mentions/mentionApi";
 import { idFromUrn } from "@features/search/searchSerializer";
 
 export { taskWorklogsQueryKey } from "@features/projects/timeQueries";
@@ -112,24 +114,38 @@ export interface TaskHit {
 /** Tasks matching a typed query, for picking one the week does not show yet. */
 export function useTaskSearch(query: string) {
   const { organizationId } = useAuth();
+  const findByKey = useTaskKeyLookup();
   const trimmed = query.trim();
   return useQuery({
     queryKey: ["task-search", organizationId, trimmed],
-    queryFn: async (): Promise<TaskHit[]> => {
-      const response = await searchApi.search({
-        organizationId: organizationId!,
-        query: trimmed,
-        typeFilters: [SearchResultType.TASK],
-        limit: SEARCH_LIMIT,
-      });
+    queryFn: async ({ signal }): Promise<TaskHit[]> => {
+      const [named, response] = await Promise.all([
+        findByKey(trimmed, signal),
+        searchApi.search(
+          {
+            organizationId: organizationId!,
+            query: trimmed,
+            typeFilters: [SearchResultType.TASK],
+            limit: SEARCH_LIMIT,
+          },
+          { signal },
+        ),
+      ]);
+      const found = response.items.map(({ urn, title }) => ({ urn, title }));
+      const items = named
+        ? [
+            { urn: taskUrn(named.id), title: named.title },
+            ...found.filter(({ urn }) => idFromUrn(urn) !== named.id),
+          ]
+        : found;
       // The index carries only the title; the resolver adds the code, type and project
       // so tasks with the same title can be told apart.
-      const urns = response.items.map((item) => item.urn);
+      const urns = items.map((item) => item.urn);
       const resolved =
         urns.length > 0
-          ? (await searchApi.resolveUrns({ organizationId: organizationId!, urns })).resolved
+          ? (await resolveUrns({ organizationId: organizationId!, urns })).resolved
           : {};
-      return response.items.map((item) => {
+      return items.map((item) => {
         const id = idFromUrn(item.urn);
         const meta = resolved[taskUrn(id)];
         return {

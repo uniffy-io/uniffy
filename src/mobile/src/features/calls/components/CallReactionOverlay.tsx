@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ThumbsUp, HandsClapping, Heart, Confetti } from "phosphor-react-native";
 import { CallReaction } from "@uniffy/proto/calls/v1/calls_pb";
 import { useCall } from "@features/calls/CallContext";
 import { useCallReactions } from "@features/calls/useCallsState";
+import { AppText } from "@shared/components/AppText";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { SPACE } from "@theme/tokens";
 
 const icons = {
   [CallReaction.AGREE]: ThumbsUp,
@@ -34,14 +35,11 @@ export function CallReactionOverlay() {
           const Icon = icons[r.reaction as keyof typeof icons];
           if (!Icon) return null;
           return (
-            <View
-              key={r.id}
-              style={[styles.pill, { backgroundColor: T.surface, borderColor: T.border }]}
-            >
-              <Icon size={16} color={T.accent} weight="fill" />
-              <Text style={[styles.name, { color: T.text }]} numberOfLines={1}>
+            <View key={r.id} style={[styles.pill, { backgroundColor: T.surfaceHigh }]}>
+              <Icon size={20} color={T.accentText} weight="fill" />
+              <AppText variant="subhead" weight="medium" numberOfLines={1} style={styles.name}>
                 {r.displayName}
-              </Text>
+              </AppText>
             </View>
           );
         })}
@@ -52,21 +50,22 @@ export function CallReactionOverlay() {
 const styles = StyleSheet.create({
   overlay: {
     position: "absolute",
-    left: 18,
-    right: 18,
-    bottom: 8,
-    gap: 6,
+    left: SPACE.xxl,
+    right: SPACE.xxl,
+    // Above the name of the tile below it.
+    bottom: 44,
+    gap: SPACE.sm,
     alignItems: "flex-start",
   },
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: SPACE.sm,
     maxWidth: "100%",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
+    height: 36,
+    paddingLeft: SPACE.md,
+    paddingRight: SPACE.lg,
+    borderRadius: 18,
   },
-  name: { flexShrink: 1, fontSize: 12, fontFamily: FONT.medium },
+  name: { flexShrink: 1 },
 });

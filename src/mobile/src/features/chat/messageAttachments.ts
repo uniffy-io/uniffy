@@ -1,4 +1,4 @@
-import { filesApi } from "@features/files/filesApi";
+import { filesApi } from "@shared/files/filesApi";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import type { SerializedMessage } from "@features/chat/chatSerializer";
 

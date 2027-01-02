@@ -1,97 +1,56 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { DotsThree, Folder } from "phosphor-react-native";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { View } from "react-native";
+import { IconTile } from "@shared/components/IconTile";
+import { ItemCard } from "@shared/components/ItemCard";
+import { ListRow } from "@shared/components/ListRow";
+import { useTheme } from "@shared/hooks/useTheme";
+import { CONTENT_ICONS } from "@shared/lib/contentIcons";
+import { NoteMark } from "@features/notes/components/NoteMark";
 import type { TreeNode } from "@features/notes/noteTree";
-import { NoteGlyph } from "@features/notes/components/NoteGlyph";
 
-/**
- * One line per note or folder, the way the web tree lists them: the web's icon, the title and the
- * last edit. Snippets stay out - a note's first line is often a table or a heading and reads as
- * noise at this size.
- */
-export function NoteRow({
-  node,
-  T,
-  onPress,
-  onDots,
-}: {
+type NoteTreeItemProps = {
   node: TreeNode;
-  T: ThemeColors;
+  /** A dragged note hovers over this folder. */
+  highlighted?: boolean;
   onPress: () => void;
-  onDots: () => void;
-}) {
+  onMore: () => void;
+};
+
+function Mark({ node }: { node: TreeNode }) {
+  if (node.type === "folder") return <IconTile icon={CONTENT_ICONS.FOLDER} />;
+  return <NoteMark icon={node.icon} isCanvas={node.isCanvas} />;
+}
+
+/** A folder only has its name, here and among the files. Its own last edit says nothing about it. */
+function editedLine(node: TreeNode): string | undefined {
+  if (node.type === "folder" || !node.editedAt) return undefined;
+  return `Edited ${node.editedAt.toLowerCase()}`;
+}
+
+/** One note or folder of a list. */
+export function NoteTreeRow({ node, highlighted = false, onPress, onMore }: NoteTreeItemProps) {
+  const T = useTheme();
   return (
-    <TouchableOpacity
-      style={[styles.row, { borderBottomColor: T.border }]}
-      onPress={onPress}
-      activeOpacity={0.7}
-    >
-      <View style={styles.icon}>
-        <NoteGlyph icon={node.icon} isCanvas={node.isCanvas} size={19} color={T.textDim} />
-      </View>
-      <Text style={[styles.title, { color: T.textBright }]} numberOfLines={1}>
-        {node.title || "Untitled"}
-      </Text>
-      {node.editedAt ? (
-        <Text style={[styles.meta, { color: T.textDim }]}>{node.editedAt}</Text>
-      ) : null}
-      <TouchableOpacity onPress={onDots} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
-        <DotsThree size={18} color={T.textDim} weight="bold" />
-      </TouchableOpacity>
-    </TouchableOpacity>
+    <View style={highlighted ? { backgroundColor: T.accentSoft } : undefined}>
+      <ListRow
+        leading={<Mark node={node} />}
+        title={node.title || "Untitled"}
+        subtitle={editedLine(node)}
+        onPress={onPress}
+        onMore={onMore}
+      />
+    </View>
   );
 }
 
-export function FolderRow({
-  node,
-  T,
-  highlighted,
-  onPress,
-  onDots,
-}: {
-  node: TreeNode;
-  T: ThemeColors;
-  /** A dragged note hovers over it. */
-  highlighted: boolean;
-  onPress: () => void;
-  onDots: () => void;
-}) {
+/** The same as a card, two of them in a row. */
+export function NoteTreeCard({ node, ...card }: NoteTreeItemProps) {
   return (
-    <TouchableOpacity
-      style={[
-        styles.row,
-        { borderBottomColor: T.border },
-        highlighted && { backgroundColor: T.accentSoft },
-      ]}
-      onPress={onPress}
-      activeOpacity={0.7}
-    >
-      <View style={styles.icon}>
-        <Folder size={20} color={T.textDim} weight="duotone" />
-      </View>
-      <Text style={[styles.title, { color: T.textBright }]} numberOfLines={1}>
-        {node.title || "Untitled"}
-      </Text>
-      <TouchableOpacity onPress={onDots} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
-        <DotsThree size={18} color={T.textDim} weight="bold" />
-      </TouchableOpacity>
-    </TouchableOpacity>
+    <ItemCard
+      {...card}
+      title={node.title || "Untitled"}
+      subtitle={editedLine(node)}
+      mark={<Mark node={node} />}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  icon: { width: 22, alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  title: { flex: 1, fontSize: 15, fontFamily: FONT.medium },
-  meta: { fontSize: 12, fontFamily: FONT.regular, flexShrink: 0 },
-});

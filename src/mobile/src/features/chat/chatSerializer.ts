@@ -1,5 +1,6 @@
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { formatCompactAge } from "@shared/lib/dateFormatting";
+import { timestampSeconds } from "@shared/lib/timestamps";
 import {
   ChannelType as ProtoChannelType,
   ChannelRole as ProtoChannelRole,
@@ -101,10 +102,13 @@ export interface SerializedMessage {
   isDeleted: boolean;
   isPinned: boolean;
   metadata: Record<string, string>;
+  /** With the fraction, which alone orders messages of the same second. */
   createdAtSeconds: number;
   createdAtIso: string;
   timeLabel: string;
   replyCount: number;
+  /** Some of the people who replied in the thread, for its avatars. */
+  replyParticipantIds?: string[];
   reactions: SerializedReaction[];
   senderName: string;
   senderAvatarUrl: string | null;
@@ -130,6 +134,7 @@ export interface SerializedThreadInboxItem {
   channelId: string;
   channelName: string;
   rootSenderName: string;
+  rootSenderAvatarUrl: string | null;
   rootPreview: string;
   latestReplyPreview: string | null;
   replyCount: number;
@@ -164,14 +169,15 @@ const NOTIFICATION_LEVEL_MAP: Record<number, NotificationLevel> = {
   [ProtoNotificationLevel.NONE]: "NONE",
 };
 
-function tsToSeconds(ts: Timestamp | undefined): number {
-  if (!ts) return 0;
-  return typeof ts.seconds === "bigint" ? Number(ts.seconds) : ts.seconds;
+export function tsToIso(ts: Timestamp | undefined): string {
+  const seconds = timestampSeconds(ts);
+  return seconds ? new Date(seconds * 1000).toISOString() : "";
 }
 
-export function tsToIso(ts: Timestamp | undefined): string {
-  const seconds = tsToSeconds(ts);
-  return seconds ? new Date(seconds * 1000).toISOString() : "";
+/** Time of day alone, for a transcript whose day separators carry the date. */
+export function formatClock(seconds: number): string {
+  if (!seconds) return "";
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 /** Discord/Slack-style time label: time of day for today, "Yesterday", else date. */
@@ -180,7 +186,7 @@ export function formatMessageTime(seconds: number): string {
   const date = new Date(seconds * 1000);
   const now = new Date();
   const sameDay = date.toDateString() === now.toDateString();
-  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = formatClock(seconds);
   if (sameDay) return time;
 
   const yesterday = new Date(now);
@@ -217,7 +223,8 @@ export function channelToPlain(proto: ProtoChatChannel): SerializedChannel {
     agentFolderId: proto.agentFolderId || null,
     messageCount: proto.messageCount,
     memberCount: proto.memberCount,
-    lastMessageAtSeconds: tsToSeconds(proto.lastMessageAt) || tsToSeconds(proto.lastRootMessageAt),
+    lastMessageAtSeconds:
+      timestampSeconds(proto.lastMessageAt) || timestampSeconds(proto.lastRootMessageAt),
     createdAtIso: tsToIso(proto.createdAt),
     dmMemberIds: [...proto.dmMemberIds],
     currentUserRole:
@@ -241,7 +248,7 @@ function reactionToPlain(rg: ProtoReactionGroup): SerializedReaction {
 }
 
 export function messageToPlain(proto: ProtoChatMessage): SerializedMessage {
-  const createdAtSeconds = tsToSeconds(proto.createdAt);
+  const createdAtSeconds = timestampSeconds(proto.createdAt) + (proto.createdAt?.nanos ?? 0) / 1e9;
   const senderType = SENDER_TYPE_MAP[proto.senderType] ?? "USER";
   return {
     id: proto.id,
@@ -265,7 +272,7 @@ export function messageToPlain(proto: ProtoChatMessage): SerializedMessage {
           replyMessageId: proto.threadReplyContext.replyMessageId,
         }
       : null,
-    editedAtSeconds: proto.editedAt ? tsToSeconds(proto.editedAt) : null,
+    editedAtSeconds: proto.editedAt ? timestampSeconds(proto.editedAt) : null,
     isDeleted: proto.isDeleted,
     isPinned: proto.isPinned,
     metadata: { ...proto.metadata },
@@ -273,6 +280,7 @@ export function messageToPlain(proto: ProtoChatMessage): SerializedMessage {
     createdAtIso: createdAtSeconds ? new Date(createdAtSeconds * 1000).toISOString() : "",
     timeLabel: formatMessageTime(createdAtSeconds),
     replyCount: proto.thread?.replyCount ?? 0,
+    replyParticipantIds: proto.thread ? [...proto.thread.participantIds] : [],
     reactions: proto.reactions.map(reactionToPlain),
     // Agent messages carry no senderName; screens resolve the live agent
     // name by senderId and this fallback only covers the pre-load gap.
@@ -295,7 +303,7 @@ export function memberToPlain(proto: ProtoChatChannelMember): SerializedMember {
     role: CHANNEL_ROLE_MAP[proto.role] ?? "MEMBER",
     notificationLevel: NOTIFICATION_LEVEL_MAP[proto.notificationLevel] ?? "ALL",
     isMuted: proto.isMuted,
-    joinedAtSeconds: tsToSeconds(proto.joinedAt),
+    joinedAtSeconds: timestampSeconds(proto.joinedAt),
   };
 }
 
@@ -321,12 +329,13 @@ export function agentFolderToPlain(proto: ProtoAgentChatFolder): SerializedAgent
 }
 
 export function threadInboxItemToPlain(proto: ProtoThreadInboxItem): SerializedThreadInboxItem {
-  const lastReplyAtSeconds = tsToSeconds(proto.lastReplyAt);
+  const lastReplyAtSeconds = timestampSeconds(proto.lastReplyAt);
   return {
     rootMessageId: proto.rootMessageId,
     channelId: proto.channelId,
     channelName: proto.channelName,
     rootSenderName: proto.rootMessage?.senderName || "Unknown",
+    rootSenderAvatarUrl: proto.rootMessage?.senderAvatarUrl || null,
     rootPreview: proto.rootMessage?.isDeleted
       ? "This message was deleted"
       : proto.rootMessage?.content || "",
@@ -342,7 +351,7 @@ export interface SerializedDraft {
   channelId: string;
   rootMessageId: string | null;
   content: string;
-  updatedAt: string;
+  updatedAtMs: number;
 }
 
 /** Cache key for a draft: "channelId" for the channel composer, "channelId:rootId" for a thread. */
@@ -355,7 +364,7 @@ export function draftToPlain(proto: ProtoChatDraft): SerializedDraft {
     channelId: proto.channelId,
     rootMessageId: proto.rootMessageId || null,
     content: proto.content,
-    updatedAt: tsToIso(proto.updatedAt),
+    updatedAtMs: proto.updatedAt ? timestampMs(proto.updatedAt) : 0,
   };
 }
 
@@ -378,8 +387,8 @@ export function approvalToPlain(proto: ProtoPendingAgentApproval): SerializedPen
     toolName: proto.toolName,
     argsPreview: proto.argsPreview,
     actorUserId: proto.actorUserId,
-    requestedAtSeconds: tsToSeconds(proto.requestedAt),
-    expiresAtSeconds: proto.expiresAt ? tsToSeconds(proto.expiresAt) : null,
+    requestedAtSeconds: timestampSeconds(proto.requestedAt),
+    expiresAtSeconds: proto.expiresAt ? timestampSeconds(proto.expiresAt) : null,
   };
 }
 
@@ -461,7 +470,7 @@ export function revisionToPlain(proto: {
   return {
     revisionNo: proto.revisionNo,
     content: proto.content,
-    editedAtSeconds: tsToSeconds(proto.editedAt),
+    editedAtSeconds: timestampSeconds(proto.editedAt),
   };
 }
 
@@ -481,6 +490,35 @@ export function dmPeerId(
   return channel.dmMemberIds.find((memberId) => !!memberId && memberId !== currentUserId) ?? null;
 }
 
+/** The others in a conversation between people. A channel names nobody. */
+export function conversationPeopleIds(
+  channel: Pick<SerializedChannel, "channelType" | "isAgentDm" | "isSelfDm" | "dmMemberIds">,
+  currentUserId: string,
+): string[] {
+  if (channel.isSelfDm || channel.isAgentDm) return [];
+  if (channel.channelType !== "DIRECT" && channel.channelType !== "GROUP_DM") return [];
+  return channel.dmMemberIds.filter((memberId) => !!memberId && memberId !== currentUserId);
+}
+
+/** Sorted, so a list and the open conversation name the same group the same way. */
+function joinPeople(names: string[]): string {
+  return [...names].sort((a, b) => a.localeCompare(b)).join(", ");
+}
+
+/** The title for a list, where only the ids of the members are at hand. */
+export function conversationTitle(
+  channel: SerializedChannel,
+  currentUserId: string,
+  nameOf: (userId: string) => string | undefined,
+): string {
+  if (channel.customName) return channel.customName;
+  const names = conversationPeopleIds(channel, currentUserId).map(nameOf);
+  const known = names.filter((name) => !!name) as string[];
+  return known.length > 0 && known.length === names.length
+    ? joinPeople(known)
+    : channel.displayName;
+}
+
 /** Resolve the human-facing title for a channel given the viewer + members. */
 export function resolveChannelTitle(
   channel: SerializedChannel,
@@ -495,7 +533,7 @@ export function resolveChannelTitle(
   if (channel.channelType === "DIRECT" || channel.channelType === "GROUP_DM") {
     const others = (members ?? []).filter((m) => m.subjectId !== currentUserId);
     if (others.length > 0) {
-      return others.map((m) => m.displayName).join(", ");
+      return joinPeople(others.map((m) => m.displayName));
     }
   }
   return channel.name;

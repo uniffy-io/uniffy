@@ -1,27 +1,30 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
-  CheckCircle,
-  XCircle,
-  Warning,
-  FileText,
   ArrowClockwise,
+  CheckCircle,
+  FileText,
   Lightning,
-  CaretDown,
-  CaretUp,
+  Warning,
+  XCircle,
 } from "phosphor-react-native";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { AppText } from "@shared/components/AppText";
+import { MarkdownRenderer } from "@shared/components/MarkdownRenderer";
+import { useTheme } from "@shared/hooks/useTheme";
+import { SPACE } from "@theme/tokens";
 import type { SerializedMessage } from "@features/chat/chatSerializer";
 import { parseImageMeta } from "@features/agents/imageMeta";
 import { internalToolName, toolActionLabel, useToolLabels } from "@features/agents/toolLabels";
 import { GeneratedImageCard } from "@features/agents/components/GeneratedImageCard";
-import { DetailsCaret, MonoBlock, MONO_FONT } from "@features/agents/components/AgentDetailsBlock";
+import { AgentPane, MonoBlock } from "@features/agents/components/AgentDetailsBlock";
 import { ToolActivityPane, type ToolStep } from "@features/agents/components/ToolActivityPane";
 
 const ERROR_RESULT_RE = /^(Error|Permission denied|Not found|Validation error)/i;
 
-const IMAGE_TOOL_HINT = "Image generation can take up to 5 minutes - hang tight.";
+// A longer text is not a title any more.
+const ERROR_TITLE_MAX_CHARS = 90;
+
+const IMAGE_TOOL_HINT = "Image generation can take up to 5 minutes.";
 
 function meta(message: SerializedMessage, key: string): string | undefined {
   const value = message.metadata?.[key];
@@ -36,14 +39,12 @@ export function isSpecialAgentKind(message: SerializedMessage): boolean {
 
 export function AgentMessageBody({
   message,
-  T,
   agentActive,
   toolRun,
   toolResultFor,
   resolveUserName,
 }: {
   message: SerializedMessage;
-  T: ThemeColors;
   agentActive: boolean;
   /** A folded run of consecutive tool calls, oldest first; absent for a lone call. */
   toolRun?: SerializedMessage[];
@@ -60,7 +61,6 @@ export function AgentMessageBody({
       return (
         <AgentToolActivityPane
           toolMessages={toolRun && toolRun.length > 0 ? toolRun : [message]}
-          T={T}
           agentActive={agentActive}
           toolResultFor={toolResultFor}
         />
@@ -68,21 +68,21 @@ export function AgentMessageBody({
     case "tool_result":
       // A result whose call row is present is absorbed into the run pane (the
       // list drops it); this only renders an orphan.
-      return <ToolResultRow message={message} T={T} />;
+      return <ToolResultRow message={message} />;
     case "summary":
-      return <SummaryRow message={message} T={T} />;
+      return <SummaryRow message={message} />;
     case "context_reset":
-      return <ContextResetRow message={message} T={T} resolveUserName={resolveUserName} />;
+      return <ContextResetRow message={message} resolveUserName={resolveUserName} />;
     case "agent_error":
-      return <AgentErrorRow message={message} T={T} />;
+      return <AgentErrorRow message={message} />;
     case "confirmation_resolved":
-      return <ConfirmationResolvedRow message={message} T={T} />;
+      return <ConfirmationResolvedRow message={message} />;
     case "confirmation_request":
       // Live approval cards render above the composer from the pending
       // approvals query; the persisted message row stays silent.
       return null;
     case "skill_draft":
-      return <SkillDraftRow message={message} T={T} />;
+      return <SkillDraftRow message={message} />;
     default:
       return null;
   }
@@ -95,12 +95,10 @@ export function AgentMessageBody({
  */
 function AgentToolActivityPane({
   toolMessages,
-  T,
   agentActive,
   toolResultFor,
 }: {
   toolMessages: SerializedMessage[];
-  T: ThemeColors;
   agentActive: boolean;
   toolResultFor: (toolCallId: string) => SerializedMessage | undefined;
 }) {
@@ -129,7 +127,7 @@ function AgentToolActivityPane({
                 ? "failed"
                 : "completed",
           durationSecs: resultMsg
-            ? Math.max(0, resultMsg.createdAtSeconds - message.createdAtSeconds)
+            ? Math.max(0, Math.round(resultMsg.createdAtSeconds - message.createdAtSeconds))
             : undefined,
           hint: running && isImage ? IMAGE_TOOL_HINT : undefined,
         };
@@ -156,11 +154,10 @@ function AgentToolActivityPane({
 
   return (
     <View style={styles.toolPane}>
-      <ToolActivityPane T={T} steps={steps} live={live} answerStarted={!live} />
+      <ToolActivityPane steps={steps} live={live} answerStarted={!live} />
       {imageResults.map(({ messageId, meta: imageMeta }) => (
         <GeneratedImageCard
           key={messageId}
-          T={T}
           meta={imageMeta}
           channelId={toolMessages[0].channelId}
           messageId={messageId}
@@ -171,7 +168,7 @@ function AgentToolActivityPane({
 }
 
 /** An orphan tool result whose call row never arrived; a single settled step. */
-function ToolResultRow({ message, T }: { message: SerializedMessage; T: ThemeColors }) {
+function ToolResultRow({ message }: { message: SerializedMessage }) {
   const toolName = meta(message, "tool_name") ?? "tool";
   const result = message.content || meta(message, "tool_result") || "";
   const steps: ToolStep[] = [
@@ -186,7 +183,7 @@ function ToolResultRow({ message, T }: { message: SerializedMessage; T: ThemeCol
 
   return (
     <View style={styles.toolPane}>
-      <ToolActivityPane T={T} steps={steps} live={false} answerStarted />
+      <ToolActivityPane steps={steps} live={false} answerStarted />
     </View>
   );
 }
@@ -201,165 +198,123 @@ function compactedCount(raw: string | undefined): number {
     .filter((entry) => entry.trim().length > 0).length;
 }
 
-function SummaryRow({ message, T }: { message: SerializedMessage; T: ThemeColors }) {
+function SummaryRow({ message }: { message: SerializedMessage }) {
   const [expanded, setExpanded] = useState(false);
   const rolledUp = compactedCount(message.metadata?.compacted_msg_ids);
   return (
-    <View>
-      <TouchableOpacity
-        style={styles.summaryHeader}
-        onPress={() => setExpanded((v) => !v)}
-        activeOpacity={0.7}
-      >
-        <FileText size={14} color={T.textDim} weight="duotone" />
-        <Text style={[styles.summaryLabel, { color: T.textDim }]}>
-          Conversation summary
-          {rolledUp > 0 ? ` (${rolledUp} messages rolled up)` : ""}
-        </Text>
-        {expanded ? (
-          <CaretUp size={10} color={T.textDim} weight="bold" />
-        ) : (
-          <CaretDown size={10} color={T.textDim} weight="bold" />
-        )}
-      </TouchableOpacity>
-      {expanded && message.content ? (
-        <Text style={[styles.summaryBody, { color: T.textDim }]}>{message.content}</Text>
-      ) : null}
+    <AgentPane
+      icon={FileText}
+      title="Conversation summary"
+      note={rolledUp > 0 ? `${rolledUp} messages` : undefined}
+      open={expanded}
+      onToggle={message.content ? () => setExpanded((v) => !v) : undefined}
+    >
+      {expanded ? <MarkdownRenderer content={message.content} density="message" /> : null}
+    </AgentPane>
+  );
+}
+
+/** A quiet line with an icon, for something that happened and needs no answer. */
+function EventLine({ icon, children }: { icon: React.ReactNode; children: string }) {
+  return (
+    <View style={styles.event}>
+      {icon}
+      <AppText variant="footnote" tone="secondary" style={styles.eventText}>
+        {children}
+      </AppText>
     </View>
   );
 }
 
 function ContextResetRow({
   message,
-  T,
   resolveUserName,
 }: {
   message: SerializedMessage;
-  T: ThemeColors;
   resolveUserName?: (userId: string) => string | undefined;
 }) {
+  const T = useTheme();
   const resetByUserId = meta(message, "reset_by_user_id") ?? "";
   const name =
     meta(message, "reset_by_name") ??
     (resetByUserId ? resolveUserName?.(resetByUserId) : undefined) ??
     "someone";
   return (
-    <View style={styles.resetRow}>
-      <View style={[styles.resetLine, { backgroundColor: T.border }]} />
-      <View style={[styles.resetPill, { backgroundColor: T.surface, borderColor: T.border }]}>
-        <ArrowClockwise size={11} color={T.textDim} weight="bold" />
-        <Text style={[styles.resetText, { color: T.textDim }]}>
-          Conversation reset by {name} - {message.timeLabel}
-        </Text>
-      </View>
-      <View style={[styles.resetLine, { backgroundColor: T.border }]} />
-    </View>
+    <EventLine icon={<ArrowClockwise size={16} color={T.textDim} />}>
+      {`Conversation reset by ${name}`}
+    </EventLine>
   );
 }
 
-function AgentErrorRow({ message, T }: { message: SerializedMessage; T: ThemeColors }) {
+function AgentErrorRow({ message }: { message: SerializedMessage }) {
   const [showRaw, setShowRaw] = useState(false);
   const display = message.content || "Unknown error";
   const raw = meta(message, "raw_error");
   const hasMore = !!raw && raw !== display;
+  const long = display.length > ERROR_TITLE_MAX_CHARS;
 
   return (
-    <View style={[styles.card, { backgroundColor: T.red + "14", borderColor: T.red + "50" }]}>
-      <TouchableOpacity
-        style={styles.cardHeader}
-        onPress={() => setShowRaw(!showRaw)}
-        disabled={!hasMore}
-        activeOpacity={0.6}
-      >
-        <Warning size={16} color={T.red} weight="fill" />
-        <View style={styles.cardHeaderText}>
-          <Text style={[styles.errorLabel, { color: T.red }]}>AGENT ERROR</Text>
-          <Text style={[styles.cardTitle, { color: T.text }]}>{display}</Text>
-        </View>
-        {hasMore ? <DetailsCaret T={T} open={showRaw} /> : null}
-      </TouchableOpacity>
-      {showRaw && raw ? <MonoBlock T={T} text={raw} /> : null}
-    </View>
+    <AgentPane
+      icon={Warning}
+      iconTone="danger"
+      title={long ? "The agent stopped with an error" : display}
+      titleLines={4}
+      open={showRaw}
+      onToggle={hasMore ? () => setShowRaw(!showRaw) : undefined}
+    >
+      {long || showRaw ? (
+        <>
+          {long ? (
+            <AppText variant="callout" selectable>
+              {display}
+            </AppText>
+          ) : null}
+          {showRaw && raw ? <MonoBlock text={raw} /> : null}
+        </>
+      ) : null}
+    </AgentPane>
   );
 }
 
-function ConfirmationResolvedRow({ message, T }: { message: SerializedMessage; T: ThemeColors }) {
+function ConfirmationResolvedRow({ message }: { message: SerializedMessage }) {
+  const T = useTheme();
   const decision = meta(message, "decision") ?? "approved";
   const toolName = meta(message, "tool_name") ?? "tool";
   const approved = decision === "approved";
   return (
-    <View style={styles.resolvedRow}>
-      {approved ? (
-        <CheckCircle size={14} color={T.green} weight="fill" />
-      ) : (
-        <XCircle size={14} color={T.red} weight="fill" />
-      )}
-      <Text style={[styles.resolvedText, { color: T.textDim }]}>
-        {approved ? "Approved" : "Denied"}: {toolActionLabel(toolName)}
-      </Text>
-    </View>
+    <EventLine
+      icon={
+        approved ? (
+          <CheckCircle size={16} color={T.green} weight="fill" />
+        ) : (
+          <XCircle size={16} color={T.red} weight="fill" />
+        )
+      }
+    >
+      {`${approved ? "Allowed" : "Denied"}: ${toolActionLabel(toolName)}`}
+    </EventLine>
   );
 }
 
-function SkillDraftRow({ message, T }: { message: SerializedMessage; T: ThemeColors }) {
+function SkillDraftRow({ message }: { message: SerializedMessage }) {
   const title =
     meta(message, "draft_display_name") ?? meta(message, "draft_name") ?? "Proposed skill";
   const status = meta(message, "draft_status") ?? "pending";
   return (
-    <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.accent + "50" }]}>
-      <View style={styles.cardHeader}>
-        <Lightning size={16} color={T.accent} weight="fill" />
-        <View style={styles.cardHeaderText}>
-          <Text style={[styles.cardTitle, { color: T.text }]}>Proposed skill: {title}</Text>
-          <Text style={[styles.cardMono, { color: T.textDim }]}>
-            {status === "pending"
-              ? "Review and save from the web app"
-              : status === "saved"
-                ? "Saved to skills"
-                : "Discarded"}
-          </Text>
-        </View>
-      </View>
-    </View>
+    <AgentPane icon={Lightning} title={`Proposed skill: ${title}`} titleLines={2}>
+      <AppText variant="callout" tone="secondary">
+        {status === "pending"
+          ? "Review and save it in the web app."
+          : status === "saved"
+            ? "Saved to skills."
+            : "Discarded."}
+      </AppText>
+    </AgentPane>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 6,
-    alignSelf: "stretch",
-  },
-  cardHeader: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  cardHeaderText: { flex: 1 },
-  toolPane: { alignSelf: "stretch", marginBottom: 4, gap: 6 },
-  cardTitle: { fontSize: 13, fontFamily: FONT.medium, lineHeight: 18 },
-  cardMono: { fontSize: 11, fontFamily: MONO_FONT, marginTop: 1 },
-  errorLabel: { fontSize: 10, fontFamily: FONT.bold, letterSpacing: 0.6, marginBottom: 1 },
-  summaryHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
-  summaryLabel: { fontSize: 11, fontFamily: FONT.medium, letterSpacing: 0.4, flexShrink: 1 },
-  summaryBody: {
-    fontSize: 12,
-    fontFamily: FONT.regular,
-    fontStyle: "italic",
-    marginTop: 4,
-    lineHeight: 17,
-  },
-  resetRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
-  resetLine: { flex: 1, height: StyleSheet.hairlineWidth },
-  resetPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  resetText: { fontSize: 11, fontFamily: FONT.regular },
-  resolvedRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  resolvedText: { fontSize: 12, fontFamily: FONT.regular },
+  toolPane: { alignSelf: "stretch" },
+  event: { flexDirection: "row", alignItems: "center", gap: SPACE.xs, paddingVertical: SPACE.xxs },
+  eventText: { flexShrink: 1 },
 });

@@ -1,50 +1,39 @@
 import React, { useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-  ActivityIndicator,
-} from "react-native";
-import {
-  ArrowUp,
-  ArrowDown,
-  PencilSimple,
-  Trash,
-  Plus,
-  CaretRight,
-  Lock,
-  Info,
-} from "phosphor-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
-import { DomainHeader } from "@shared/components/DomainHeader";
-import { ScreenError } from "@shared/components/ScreenError";
-import { ShareSheet } from "@shared/permissions/ShareSheet";
+import { StyleSheet, View } from "react-native";
+import { ArrowDown, ArrowUp, Lock, Plus, Trash, Warning } from "phosphor-react-native";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { StackActions } from "expo-router/react-navigation";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { ActionSheet } from "@shared/components/ActionSheet";
+import type { ActionItem } from "@shared/components/ActionSheet";
+import { AppText } from "@shared/components/AppText";
+import { NotOpened } from "@shared/components/ErrorState";
+import { HEADER_ICONS } from "@shared/components/headerIcons";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
+import { readState } from "@shared/lib/failedRead";
+import { ShareSheet } from "@shared/permissions/ShareSheet";
 import { roleCanManage } from "@shared/permissions/contentRoles";
 import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT, STATUS_PALETTE } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { STATUS_PALETTE } from "@theme/theme";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { OptionPickerSheet } from "@features/projects/components/OptionPickerSheet";
+import { StatusEditorSheet } from "@features/projects/components/StatusEditorSheet";
+import { StatusGlyph } from "@features/projects/components/StatusGlyph";
 import {
-  useProject,
-  useProjectShade,
-  useStatusTaskCounts,
-  type StatusTaskCount,
-} from "@features/projects/useProjects";
-import {
-  useUpdateField,
   useDeleteProject,
   useDeleteStatus,
+  useUpdateField,
 } from "@features/projects/useProjectMutations";
-import { buildFieldConfigJson, STATUS_FIELD_ID } from "@features/projects/projectsSerializer";
-import { isRequiredStatusOption, statusIdForSemantic } from "@features/projects/statusSemantics";
-import { StatusEditorSheet } from "@features/projects/components/StatusEditorSheet";
-import { OptionPickerSheet } from "@features/projects/components/OptionPickerSheet";
+import { useProject, useStatusTaskCounts } from "@features/projects/useProjects";
+import type { StatusTaskCount } from "@features/projects/useProjects";
+import { STATUS_FIELD_ID, buildFieldConfigJson } from "@features/projects/projectsSerializer";
 import type { PlainSelectOption } from "@features/projects/projectsSerializer";
+import { isRequiredStatusOption, statusIdForSemantic } from "@features/projects/statusSemantics";
 
 type EditTarget = { mode: "add" } | { mode: "edit"; option: PlainSelectOption } | null;
 
@@ -52,23 +41,25 @@ function newStatusId(): string {
   return `status_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function taskCountLabel({ count, capped }: StatusTaskCount): string {
-  return `${count}${capped ? "+" : ""} task${count === 1 ? "" : "s"}`;
+/** Every task in a status, subtasks too, which the progress of the project leaves out. */
+function inUseLabel({ count, capped }: StatusTaskCount): string {
+  if (count === 1) return "1 task or subtask";
+  return `${count}${capped ? "+" : ""} tasks and subtasks`;
 }
 
 export function ProjectSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const navigation = useNavigation();
   const T = useTheme();
-  const insets = useSafeAreaInsets();
 
   const projectQuery = useProject(id);
-  const projectColor = useProjectShade(id);
   const updateField = useUpdateField();
   const deleteStatus = useDeleteStatus();
   const deleteProject = useDeleteProject();
 
   const [editTarget, setEditTarget] = useState<EditTarget>(null);
   const [migrateFrom, setMigrateFrom] = useState<PlainSelectOption | null>(null);
+  const [menuStatusId, setMenuStatusId] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
 
   const project = projectQuery.data;
@@ -84,9 +75,6 @@ export function ProjectSettingsScreen() {
   const missingDoneStatus =
     statuses.length > 0 && statusIdForSemantic(statuses, "completed") === null;
   const canManage = project ? roleCanManage(project.userRole) : false;
-
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
 
   const statusIds = useMemo(() => statuses.map((status) => status.id), [statuses]);
   const { data: taskCounts } = useStatusTaskCounts(id, statusIds);
@@ -147,232 +135,161 @@ export function ProjectSettingsScreen() {
     });
   };
 
-  if (projectQuery.isLoading) {
-    return (
-      <View style={[styles.container, styles.centered, { backgroundColor: T.pageBg }]}>
-        <ActivityIndicator size="large" color={T.accent} />
-      </View>
-    );
-  }
-
   if (!project) {
     return (
-      <ScreenError
-        title="Project settings"
-        icon="projects"
-        color={T.accent}
-        onRetry={() => projectQuery.refetch()}
-      />
+      <Screen background="grouped" header={<ScreenHeader title="Settings" />}>
+        <ScreenScroll
+          state={readState(projectQuery)}
+          error={
+            <NotOpened
+              what="project"
+              error={projectQuery.error}
+              retrying={projectQuery.isFetching}
+              onRetry={() => void projectQuery.refetch()}
+            />
+          }
+        />
+      </Screen>
     );
   }
 
   const busy = updateField.isPending || deleteStatus.isPending;
+  const menuIndex = statuses.findIndex((status) => status.id === menuStatusId);
+  const menuStatus = statuses[menuIndex];
+
+  const statusActions = (option: PlainSelectOption, index: number): ActionItem[] => [
+    {
+      icon: ArrowUp,
+      label: "Move up",
+      disabled: index === 0,
+      onPress: () => move(index, -1),
+    },
+    {
+      icon: ArrowDown,
+      label: "Move down",
+      disabled: index === statuses.length - 1,
+      onPress: () => move(index, 1),
+    },
+    {
+      icon: HEADER_ICONS.edit,
+      label: "Edit",
+      onPress: () => setEditTarget({ mode: "edit", option }),
+    },
+    ...(isRequiredStatusOption(option)
+      ? [
+          {
+            icon: Lock,
+            label: "Delete",
+            sublabel: "Every project needs this status",
+            disabled: true,
+            onPress: () => {},
+          },
+        ]
+      : [
+          {
+            icon: HEADER_ICONS.trash,
+            label: "Delete",
+            isDanger: true,
+            onPress: () => requestDelete(option),
+          },
+        ]),
+  ];
+
+  const statusFooter = !statusField
+    ? "This project has no status field, so there is nothing to edit here. It has to be restored on the web app before statuses can be added."
+    : statuses.length === 0
+      ? "This project has no statuses yet."
+      : "The order here is the order of the board and of every status picker. Locked statuses can be changed but not deleted, since finished tasks, repeats and blockers rely on them.";
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title="Project settings"
-        subtitle={project.name}
-        color={projectColor}
-        icon="projects"
-        rightActions={busy ? <ActivityIndicator size="small" color={T.accent} /> : undefined}
-      />
-
-      <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: bottomPad }}
-        showsVerticalScrollIndicator={false}
-      >
-        {!canManage && (
-          <View style={[styles.notice, { backgroundColor: T.surface, borderColor: T.border }]}>
-            <Lock size={15} color={T.textDim} weight="fill" />
-            <Text style={[styles.noticeText, { color: T.textDim }]}>
-              You need admin access on this project to change its settings.
-            </Text>
-          </View>
+    <Screen
+      background="grouped"
+      header={<ScreenHeader title="Settings" subtitle={busy ? "Saving" : project.name} />}
+    >
+      <ScreenScroll>
+        {canManage ? null : (
+          <Notice text="You need admin access to this project to change its settings." />
         )}
+        {missingDoneStatus ? (
+          <Notice
+            alert
+            text="No status in this project marks work as completed, so nothing can be finished and status changes cannot be saved. An administrator has to repair the status list."
+          />
+        ) : null}
 
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.sectionTitle, { color: T.textDim }]}>Statuses</Text>
-          <Text style={[styles.sectionHint, { color: T.textDim }]}>
-            Order here controls the board columns and every status picker.
-          </Text>
+        <ListGroup title="Statuses" footer={statusFooter}>
+          {statuses.map((option) => {
+            const inUse = taskCounts?.get(option.id);
+            return (
+              <ListRow
+                key={option.id}
+                leading={<StatusGlyph status={option} size={24} />}
+                title={option.label}
+                titleAccessory={
+                  isRequiredStatusOption(option) ? <Lock size={14} color={T.textDim} /> : undefined
+                }
+                subtitle={inUse ? inUseLabel(inUse) : undefined}
+                density="two"
+                onPress={canManage ? () => setEditTarget({ mode: "edit", option }) : undefined}
+                onMore={canManage ? () => setMenuStatusId(option.id) : undefined}
+              />
+            );
+          })}
+          {canManage && statusField ? (
+            <ListRow
+              icon={Plus}
+              title="New status"
+              muted
+              onPress={() => setEditTarget({ mode: "add" })}
+            />
+          ) : null}
+        </ListGroup>
 
-          {missingDoneStatus && (
-            <View style={[styles.notice, { backgroundColor: T.red + "14", borderColor: T.red }]}>
-              <Info size={15} color={T.red} weight="fill" />
-              <Text style={[styles.noticeText, { color: T.red }]}>
-                No status in this project marks work as completed, so nothing can be finished and
-                status changes cannot be saved. An administrator has to repair the status list.
-              </Text>
-            </View>
-          )}
+        <ListGroup title="General">
+          <ListRow
+            title="Name and icon"
+            subtitle={project.name}
+            chevron
+            onPress={() => router.push({ pathname: "/projects/create", params: { projectId: id } })}
+          />
+          <ListRow
+            title="Members and access"
+            subtitle={`${project.memberCount} member${project.memberCount === 1 ? "" : "s"}, ${
+              project.visibility === "ORGANIZATION" ? "open to the organization" : "private"
+            }`}
+            chevron
+            onPress={() => setShareOpen(true)}
+          />
+        </ListGroup>
 
-          <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
-            {!statusField && (
-              <Text style={[styles.emptyText, { color: T.textDim }]}>
-                This project has no status field, so there is nothing to edit here. It has to be
-                restored on the web app before statuses can be added.
-              </Text>
-            )}
-            {statusField && statuses.length === 0 && (
-              <Text style={[styles.emptyText, { color: T.textDim }]}>
-                This project has no statuses defined yet.
-              </Text>
-            )}
-            {statuses.map((option, index) => {
-              const isProtected = isRequiredStatusOption(option);
-              const inUse = taskCounts?.get(option.id);
-              return (
-                <View
-                  key={option.id}
-                  style={[
-                    styles.statusRow,
-                    index < statuses.length - 1 && {
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: T.border,
-                    },
-                  ]}
-                >
-                  <View style={[styles.statusDot, { backgroundColor: option.color }]} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.statusLabel, { color: T.textBright }]} numberOfLines={1}>
-                      {option.label}
-                    </Text>
-                    <Text style={[styles.statusMeta, { color: T.textDim }]}>
-                      {inUse ? taskCountLabel(inUse) : " "}
-                    </Text>
-                  </View>
-
-                  {canManage && (
-                    <View style={styles.rowActions}>
-                      <TouchableOpacity
-                        onPress={() => move(index, -1)}
-                        disabled={index === 0}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <ArrowUp
-                          size={16}
-                          color={index === 0 ? T.border : T.textDim}
-                          weight="bold"
-                        />
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() => move(index, 1)}
-                        disabled={index === statuses.length - 1}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <ArrowDown
-                          size={16}
-                          color={index === statuses.length - 1 ? T.border : T.textDim}
-                          weight="bold"
-                        />
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() => setEditTarget({ mode: "edit", option })}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <PencilSimple size={16} color={T.textDim} weight="bold" />
-                      </TouchableOpacity>
-                      {isProtected ? (
-                        <Lock size={16} color={T.border} weight="fill" />
-                      ) : (
-                        <TouchableOpacity
-                          onPress={() => requestDelete(option)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Trash size={16} color={T.red} weight="bold" />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  )}
-                </View>
-              );
-            })}
-
-            {canManage && statusField && (
-              <TouchableOpacity
-                style={[styles.addRow, { borderColor: T.border }]}
-                onPress={() => setEditTarget({ mode: "add" })}
-                activeOpacity={0.7}
-              >
-                <Plus size={15} color={T.textDim} weight="bold" />
-                <Text style={[styles.addText, { color: T.textDim }]}>Add status</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.hintRow}>
-            <Info size={13} color={T.textDim} weight="duotone" />
-            <Text style={[styles.sectionHint, { color: T.textDim, flex: 1 }]}>
-              Locked statuses mark to do, in progress and completed work. They can be renamed,
-              recoloured and reordered but not deleted - task completion, recurring tasks and
-              blocker checks rely on them.
-            </Text>
-          </View>
-        </View>
-
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.sectionTitle, { color: T.textDim }]}>General</Text>
-          <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
-            <TouchableOpacity
-              style={[
-                styles.linkRow,
-                { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.border },
-              ]}
-              onPress={() =>
-                router.push({ pathname: "/projects/create" as any, params: { projectId: id } })
-              }
-              activeOpacity={0.7}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.linkLabel, { color: T.textBright }]}>Name and appearance</Text>
-                <Text style={[styles.linkSub, { color: T.textDim }]} numberOfLines={1}>
-                  {project.name}
-                </Text>
-              </View>
-              <CaretRight size={16} color={T.textDim} weight="bold" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.linkRow}
-              onPress={() => setShareOpen(true)}
-              activeOpacity={0.7}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.linkLabel, { color: T.textBright }]}>Members and access</Text>
-                <Text style={[styles.linkSub, { color: T.textDim }]}>
-                  {project.memberCount} member{project.memberCount === 1 ? "" : "s"} -{" "}
-                  {project.visibility === "ORGANIZATION" ? "Organization" : "Private"}
-                </Text>
-              </View>
-              <CaretRight size={16} color={T.textDim} weight="bold" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {canManage && (
-          <View style={{ gap: 8 }}>
-            <Text style={[styles.sectionTitle, { color: T.red }]}>Danger zone</Text>
-            <TouchableOpacity
-              style={[styles.dangerBtn, { borderColor: T.red }]}
-              activeOpacity={0.7}
+        {canManage ? (
+          <ListGroup>
+            <ListRow
+              icon={Trash}
+              title="Delete project"
+              destructive
               onPress={() =>
                 confirmDestructive({
                   title: "Delete project",
-                  message: `"${project.name}" and its ${project.taskCount} task${project.taskCount === 1 ? "" : "s"} will be moved to the trash.`,
+                  message: `"${project.name}" and its ${project.taskCount} task${project.taskCount === 1 ? "" : "s"} will move to trash.`,
                   onConfirm: () =>
                     deleteProject.mutate(project.id, {
-                      onSuccess: () => router.dismissAll(),
+                      onSuccess: () => navigation.dispatch(StackActions.popToTop()),
                     }),
                 })
               }
-            >
-              <Trash size={15} color={T.red} weight="bold" />
-              <Text style={[styles.dangerText, { color: T.red }]}>Delete project</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </ScrollView>
+            />
+          </ListGroup>
+        ) : null}
+      </ScreenScroll>
+
+      <ActionSheet
+        visible={!!menuStatus}
+        onClose={() => setMenuStatusId(null)}
+        title={menuStatus?.label ?? ""}
+        leading={menuStatus ? <StatusGlyph status={menuStatus} size={28} /> : undefined}
+        actions={menuStatus ? statusActions(menuStatus, menuIndex) : []}
+      />
 
       <StatusEditorSheet
         visible={!!editTarget}
@@ -386,11 +303,11 @@ export function ProjectSettingsScreen() {
       <OptionPickerSheet
         visible={!!migrateFrom}
         onClose={() => setMigrateFrom(null)}
-        title={migrateCount ? `Move ${taskCountLabel(migrateCount)} to` : ""}
+        title={migrateCount ? `Move ${inUseLabel(migrateCount)} to` : "Move the tasks to"}
+        kind="status"
         options={statuses.filter((s) => s.id !== migrateFrom?.id)}
         selectedId={undefined}
         onSelect={migrateAndDelete}
-        accentColor={T.accent}
       />
 
       <ShareSheet
@@ -398,71 +315,26 @@ export function ProjectSettingsScreen() {
         onClose={() => setShareOpen(false)}
         contentType={ContentType.PROJECT}
         contentId={project.id}
-        color={T.accent}
       />
+    </Screen>
+  );
+}
+
+function Notice({ text, alert = false }: { text: string; alert?: boolean }) {
+  const T = useTheme();
+  const color = alert ? T.red : T.textDim;
+  const Icon = alert ? Warning : Lock;
+  return (
+    <View style={styles.notice} accessibilityRole={alert ? "alert" : undefined}>
+      <Icon size={18} color={color} />
+      <AppText variant="subhead" style={[styles.noticeText, { color }]}>
+        {text}
+      </AppText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  centered: { alignItems: "center", justifyContent: "center" },
-  notice: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  noticeText: { flex: 1, fontSize: 13, fontFamily: FONT.regular, lineHeight: 18 },
-  sectionTitle: {
-    fontSize: 11,
-    fontFamily: FONT.semibold,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  sectionHint: { fontSize: 12, fontFamily: FONT.regular, lineHeight: 17 },
-  hintRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  statusRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  statusDot: { width: 12, height: 12, borderRadius: 6 },
-  statusLabel: { fontSize: 15, fontFamily: FONT.medium },
-  statusMeta: { fontSize: 11, fontFamily: FONT.regular, marginTop: 1 },
-  rowActions: { flexDirection: "row", alignItems: "center", gap: 14 },
-  addRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  addText: { fontSize: 14, fontFamily: FONT.regular },
-  emptyText: { fontSize: 13, fontFamily: FONT.regular, textAlign: "center", padding: 18 },
-  linkRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  linkLabel: { fontSize: 15, fontFamily: FONT.medium },
-  linkSub: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-  dangerBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  dangerText: { fontSize: 14, fontFamily: FONT.semibold },
+  notice: { flexDirection: "row", gap: SPACE.sm, paddingHorizontal: GUTTER },
+  noticeText: { flex: 1 },
 });

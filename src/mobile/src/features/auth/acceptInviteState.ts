@@ -1,19 +1,30 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { decodeErrorReason } from "@core/api/errorInfo";
 
-/** What the accept screen offers a signed-out holder: the account form, or the way to sign in. */
-export type AcceptInviteState = "form" | "sign-in";
+/**
+ * What the accept screen offers: the form for a new account, the way to sign in, the invitations of
+ * the account that is signed in, or signing out of an account the invitation is not for.
+ */
+export type AcceptInviteState = "form" | "sign-in" | "invitations" | "sign-out";
 
 export interface AcceptInviteInput {
+  /** Address the invitation was sent to. */
+  email: string;
   accountExists: boolean;
   /** The anonymous accept was refused because the email already has an account. */
   signInRequired: boolean;
+  /** Address of the open session, or null. */
+  signedInEmail: string | null;
 }
 
 export function resolveAcceptState({
+  email,
   accountExists,
   signInRequired,
+  signedInEmail,
 }: AcceptInviteInput): AcceptInviteState {
+  if (signedInEmail !== null)
+    return signedInEmail.toLowerCase() === email.toLowerCase() ? "invitations" : "sign-out";
   return accountExists || signInRequired ? "sign-in" : "form";
 }
 

@@ -1,52 +1,48 @@
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Buildings, EnvelopeSimple } from "phosphor-react-native";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import { useAuth } from "@core/providers/AuthContext";
+import React, { useCallback, useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { router, useLocalSearchParams, type Href } from "expo-router";
+import { EnvelopeSimple } from "phosphor-react-native";
 import { authApi } from "@core/auth/authApi";
+import { getServerUrl } from "@core/config/serverUrl";
+import { useAuth } from "@core/providers/AuthContext";
 import {
+  MEMBER_LIMIT_MESSAGE,
   isMemberLimitReached,
   isSignInRequired,
-  MEMBER_LIMIT_MESSAGE,
   resolveAcceptState,
 } from "@features/auth/acceptInviteState";
+import { authErrorMessage } from "@features/auth/authError";
+import { EntryScreen } from "@features/auth/components/EntryScreen";
+import { useSignOut } from "@features/auth/useSignOut";
+import { FormNotice } from "@shared/components/FormNotice";
+import { AppText } from "@shared/components/AppText";
+import { Avatar } from "@shared/components/Avatar";
+import { Button } from "@shared/components/Button";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { LoadingState } from "@shared/components/LoadingState";
+import { TextField } from "@shared/components/TextField";
+import { openRoute } from "@shared/navigation/openRoute";
+import { GUTTER, SPACE } from "@theme/tokens";
 
-interface InvitePreview {
+const MIN_PASSWORD_LENGTH = 8;
+const AVATAR_SIZE = 40;
+
+type InvitePreview = {
   email: string;
   organizationName: string;
   inviterDisplayName?: string;
   accountExists: boolean;
-}
+};
 
 export function AcceptInviteScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ token?: string }>();
-  const { acceptInvitation, setHoldNavigation } = useAuth();
-
+  const { user, organizationId, setHoldNavigation } = useAuth();
   const [token, setToken] = useState(params.token ?? "");
   const [tokenInput, setTokenInput] = useState("");
   const [preview, setPreview] = useState<InvitePreview | null>(null);
-  const [loadingPreview, setLoadingPreview] = useState(!!params.token);
+  const [loading, setLoading] = useState(!!params.token);
   const [error, setError] = useState<string | null>(null);
-
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [signInRequired, setSignInRequired] = useState(false);
 
   useEffect(() => {
@@ -54,37 +50,163 @@ export function AcceptInviteScreen() {
     return () => setHoldNavigation(false);
   }, [setHoldNavigation]);
 
-  const loadPreview = useCallback(async (t: string) => {
-    setLoadingPreview(true);
+  const loadPreview = useCallback(async (code: string) => {
+    setLoading(true);
     setError(null);
     setSignInRequired(false);
     try {
-      const res = await authApi.getInvitation(t);
+      const response = await authApi.getInvitation(code);
       setPreview({
-        email: res.email,
-        organizationName: res.organizationName,
-        inviterDisplayName: res.inviterDisplayName,
-        accountExists: res.accountExists,
+        email: response.email,
+        organizationName: response.organizationName,
+        inviterDisplayName: response.inviterDisplayName,
+        accountExists: response.accountExists,
       });
-      setToken(t);
-    } catch (err: any) {
-      setError(friendly(err) || "This invitation is invalid or has expired.");
+      setToken(code);
+    } catch (err) {
+      setError(authErrorMessage(err, getServerUrl()));
       setPreview(null);
     } finally {
-      setLoadingPreview(false);
+      setLoading(false);
     }
   }, []);
 
-  // A token arriving on the deep link is external input, so fetching its preview
-  // is the effect's job; nothing here is derivable during render. The compiler
-  // flags it because loadPreview raises its own loading flag before awaiting.
+  // The token of a link comes from outside, so its preview is loaded by an effect. What the
+  // compiler sees in it is the loading flag that is raised before the request.
   useEffect(() => {
     // eslint-disable-next-line react/react-compiler
     if (params.token) loadPreview(params.token);
   }, [params.token, loadPreview]);
 
+  const toSignIn = () => {
+    setHoldNavigation(false);
+    router.dismissTo("/auth" as Href);
+  };
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const code = tokenInput.trim();
+  const state = preview
+    ? resolveAcceptState({
+        email: preview.email,
+        accountExists: preview.accountExists,
+        signInRequired,
+        signedInEmail: user?.email ?? null,
+      })
+    : null;
+
+  return (
+    <EntryScreen
+      title="Accept invitation"
+      text={
+        preview || loading ? undefined : "Paste the invitation code from your email to continue."
+      }
+    >
+      {loading ? (
+        <LoadingState rows={2} />
+      ) : preview ? (
+        <InvitationCard preview={preview} />
+      ) : (
+        <View style={styles.form}>
+          {error ? <FormNotice>{error}</FormNotice> : null}
+          <TextField
+            label="Invitation code"
+            value={tokenInput}
+            onChangeText={setTokenInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="go"
+            onSubmitEditing={() => (code ? void loadPreview(code) : undefined)}
+          />
+          <Button full label="Continue" onPress={() => void loadPreview(code)} disabled={!code} />
+        </View>
+      )}
+      {preview && !loading ? (
+        state === "sign-in" ? (
+          <View style={styles.form}>
+            <AppText variant="callout" tone="secondary">
+              {`You already have an account for ${preview.email}. Sign in, then accept the invitation from your organizations list.`}
+            </AppText>
+            <Button full label="Go to sign in" onPress={toSignIn} />
+          </View>
+        ) : state === "invitations" ? (
+          <View style={styles.form}>
+            <AppText variant="callout" tone="secondary">
+              {`You are signed in as ${preview.email}. Accept the invitation from your organizations list.`}
+            </AppText>
+            <Button
+              full
+              label="Open organizations"
+              // Without an organization AuthGate opens the list, once nothing holds it back.
+              onPress={() =>
+                organizationId ? openRoute("/you/organization") : setHoldNavigation(false)
+              }
+            />
+          </View>
+        ) : state === "sign-out" ? (
+          <OtherAccount invited={preview.email} signedIn={user?.email ?? ""} />
+        ) : (
+          <NewAccount
+            token={token}
+            organizationName={preview.organizationName}
+            onSignInRequired={() => setSignInRequired(true)}
+          />
+        )
+      ) : null}
+      {user ? (
+        <Button kind="plain" label="Not now" onPress={leave} />
+      ) : state === "sign-in" ? null : (
+        <Button kind="plain" label="Back to sign in" onPress={toSignIn} />
+      )}
+    </EntryScreen>
+  );
+}
+
+function InvitationCard({ preview }: { preview: InvitePreview }) {
+  const { email, organizationName, inviterDisplayName } = preview;
+  return (
+    <ListGroup>
+      <ListRow
+        leading={<Avatar name={organizationName} size={AVATAR_SIZE} shape="org" />}
+        title={organizationName}
+        titleLines={2}
+        subtitle={inviterDisplayName ? `Invited by ${inviterDisplayName}` : undefined}
+      />
+      <ListRow icon={EnvelopeSimple} iconSlot={AVATAR_SIZE} title={email} titleLines={2} />
+    </ListGroup>
+  );
+}
+
+/** Two sessions cannot share the phone, and only a sign out saves and clears what this one left. */
+function OtherAccount({ invited, signedIn }: { invited: string; signedIn: string }) {
+  const { signOut, signingOut } = useSignOut();
+  return (
+    <View style={styles.form}>
+      <AppText variant="callout" tone="secondary">
+        {`This invitation is for ${invited}, and you are signed in as ${signedIn}. Sign out to accept it.`}
+      </AppText>
+      <Button full label="Sign out" busy={signingOut} onPress={() => void signOut()} />
+    </View>
+  );
+}
+
+function NewAccount({
+  token,
+  organizationName,
+  onSignInRequired,
+}: {
+  token: string;
+  organizationName: string;
+  onSignInRequired: () => void;
+}) {
+  const { acceptInvitation, setHoldNavigation } = useAuth();
+  const [username, setUsername] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const ready = username.trim().length > 0 && password.length >= MIN_PASSWORD_LENGTH;
+
   const accept = async () => {
-    if (!username.trim() || password.length < 8) return;
+    if (!ready || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -98,245 +220,61 @@ export function AcceptInviteScreen() {
         router.replace({
           pathname: "/enroll-mfa",
           params: { token: result.enrollmentToken },
-        } as any);
+        } as Href);
       } else {
+        // AuthGate opens the app. A route change of our own would undo its fresh stack.
         setHoldNavigation(false);
-        router.replace("/" as any);
       }
-    } catch (err: any) {
-      if (isSignInRequired(err)) setSignInRequired(true);
-      else if (isMemberLimitReached(err)) setError(MEMBER_LIMIT_MESSAGE);
-      else setError(friendly(err));
+    } catch (err) {
+      if (isSignInRequired(err)) onSignInRequired();
+      else setError(isMemberLimitReached(err) ? MEMBER_LIMIT_MESSAGE : authErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const view =
-    preview && !loadingPreview
-      ? resolveAcceptState({ accountExists: preview.accountExists, signInRequired })
-      : null;
-
-  const back = () => {
-    setHoldNavigation(false);
-    router.replace("/auth" as any);
-  };
-
   return (
-    <View style={[styles.root, { backgroundColor: T.pageBg, paddingTop: insets.top + 8 }]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{ flex: 1 }}
-      >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={[styles.heading, { color: T.textBright }]}>Accept invitation</Text>
-
-          {!preview && !loadingPreview ? (
-            <>
-              <Text style={[styles.sub, { color: T.textDim }]}>
-                Paste the invitation code from your email to continue.
-              </Text>
-              {error ? <Text style={[styles.err, { color: T.red }]}>{error}</Text> : null}
-              <TextInput
-                value={tokenInput}
-                onChangeText={setTokenInput}
-                placeholder="Invitation code"
-                placeholderTextColor={T.textDim}
-                autoCapitalize="none"
-                style={[
-                  styles.input,
-                  { color: T.textBright, backgroundColor: T.surface, borderColor: T.border },
-                ]}
-              />
-              <TouchableOpacity
-                style={[
-                  styles.btn,
-                  { backgroundColor: tokenInput.trim() ? T.accent : T.surfaceHover },
-                ]}
-                onPress={() => loadPreview(tokenInput.trim())}
-                disabled={!tokenInput.trim()}
-              >
-                <Text style={[styles.btnText, { color: tokenInput.trim() ? "#fff" : T.textDim }]}>
-                  Continue
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : loadingPreview ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={T.accent} />
-            </View>
-          ) : preview ? (
-            <>
-              <View
-                style={[styles.previewCard, { backgroundColor: T.surface, borderColor: T.border }]}
-              >
-                <View style={[styles.orgIcon, { backgroundColor: T.accentSoft }]}>
-                  <Buildings size={22} color={T.accent} weight="duotone" />
-                </View>
-                <Text style={[styles.orgName, { color: T.textBright }]}>
-                  {preview.organizationName}
-                </Text>
-                {preview.inviterDisplayName ? (
-                  <Text style={[styles.inviter, { color: T.textDim }]}>
-                    Invited by {preview.inviterDisplayName}
-                  </Text>
-                ) : null}
-                <View style={[styles.emailRow, { borderTopColor: T.border }]}>
-                  <EnvelopeSimple size={15} color={T.textDim} weight="duotone" />
-                  <Text style={[styles.emailText, { color: T.text }]}>{preview.email}</Text>
-                </View>
-              </View>
-
-              {view === "sign-in" ? (
-                <>
-                  <Text style={[styles.sub, { color: T.textDim }]}>
-                    You already have an account for {preview.email}. Sign in, then accept the
-                    invitation from your organizations list.
-                  </Text>
-                  <TouchableOpacity
-                    style={[styles.btn, { backgroundColor: T.accent }]}
-                    onPress={back}
-                  >
-                    <Text style={[styles.btnText, { color: "#fff" }]}>Go to sign in</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <>
-                  <Text style={[styles.sub, { color: T.textDim }]}>
-                    Set up your account to join.
-                  </Text>
-                  {error ? <Text style={[styles.err, { color: T.red }]}>{error}</Text> : null}
-
-                  <TextInput
-                    value={username}
-                    onChangeText={setUsername}
-                    placeholder="Username"
-                    placeholderTextColor={T.textDim}
-                    autoCapitalize="none"
-                    style={[
-                      styles.input,
-                      { color: T.textBright, backgroundColor: T.surface, borderColor: T.border },
-                    ]}
-                  />
-                  <TextInput
-                    value={fullName}
-                    onChangeText={setFullName}
-                    placeholder="Full name (optional)"
-                    placeholderTextColor={T.textDim}
-                    autoCapitalize="words"
-                    style={[
-                      styles.input,
-                      { color: T.textBright, backgroundColor: T.surface, borderColor: T.border },
-                    ]}
-                  />
-                  <TextInput
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder="Password (min 8 characters)"
-                    placeholderTextColor={T.textDim}
-                    secureTextEntry
-                    style={[
-                      styles.input,
-                      { color: T.textBright, backgroundColor: T.surface, borderColor: T.border },
-                    ]}
-                  />
-
-                  <TouchableOpacity
-                    style={[
-                      styles.btn,
-                      {
-                        backgroundColor:
-                          username.trim() && password.length >= 8 ? T.accent : T.surfaceHover,
-                      },
-                    ]}
-                    onPress={accept}
-                    disabled={!username.trim() || password.length < 8 || submitting}
-                  >
-                    {submitting ? (
-                      <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                      <Text
-                        style={[
-                          styles.btnText,
-                          { color: username.trim() && password.length >= 8 ? "#fff" : T.textDim },
-                        ]}
-                      >
-                        Join {preview.organizationName}
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                </>
-              )}
-            </>
-          ) : null}
-
-          {view !== "sign-in" ? (
-            <TouchableOpacity style={styles.backBtn} onPress={back} activeOpacity={0.7}>
-              <Text style={[styles.backText, { color: T.textDim }]}>Back to sign in</Text>
-            </TouchableOpacity>
-          ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+    <View style={styles.form}>
+      <AppText variant="title3" accessibilityRole="header">
+        Set up your account
+      </AppText>
+      {error ? <FormNotice>{error}</FormNotice> : null}
+      <TextField
+        label="Username"
+        value={username}
+        onChangeText={setUsername}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username-new"
+      />
+      <TextField
+        label="Full name (optional)"
+        value={fullName}
+        onChangeText={setFullName}
+        autoCapitalize="words"
+        autoCorrect={false}
+        autoComplete="name"
+      />
+      <TextField
+        label="Password"
+        help={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoCapitalize="none"
+        autoComplete="new-password"
+        returnKeyType="go"
+        onSubmitEditing={() => void accept()}
+      />
+      <Button
+        full
+        label={`Join ${organizationName}`}
+        onPress={() => void accept()}
+        disabled={!ready}
+        busy={submitting}
+      />
     </View>
   );
 }
 
-function friendly(err: any): string {
-  const msg = err?.message || "Something went wrong";
-  const match = msg.includes("[") ? msg.match(/\] (.+)/) : null;
-  return match ? match[1] : msg;
-}
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  content: { padding: 24, gap: 14 },
-  center: { paddingVertical: 40, alignItems: "center" },
-  heading: { fontSize: 22, fontFamily: FONT.bold },
-  sub: { fontSize: 14, fontFamily: FONT.regular, lineHeight: 20 },
-  err: { fontSize: 13, fontFamily: FONT.medium },
-  input: {
-    height: 48,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    fontFamily: FONT.regular,
-  },
-  btn: {
-    height: 48,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 4,
-  },
-  btnText: { fontSize: 15, fontFamily: FONT.semibold },
-  previewCard: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 18,
-    alignItems: "center",
-    gap: 6,
-  },
-  orgIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  orgName: { fontSize: 17, fontFamily: FONT.bold, marginTop: 4 },
-  inviter: { fontSize: 13, fontFamily: FONT.regular },
-  emailRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    alignSelf: "stretch",
-    justifyContent: "center",
-  },
-  emailText: { fontSize: 13, fontFamily: FONT.medium },
-  backBtn: { alignItems: "center", paddingVertical: 12, marginTop: 4 },
-  backText: { fontSize: 14, fontFamily: FONT.medium },
-});
+const styles = StyleSheet.create({ form: { gap: SPACE.lg, marginHorizontal: GUTTER } });

@@ -1,43 +1,35 @@
-import { CallActivity } from "@features/calls/components/CallActivity";
-import React, { useCallback, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  Platform,
-} from "react-native";
-import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DotsThree } from "phosphor-react-native";
+import React, { useCallback } from "react";
+import { Alert, StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getServerUrl } from "@core/config/serverUrl";
-import { ActionSheet } from "@shared/components/ActionSheet";
+import { AppText } from "@shared/components/AppText";
 import { Avatar } from "@shared/components/Avatar";
-import { DomainHeader } from "@shared/components/DomainHeader";
-import { ScreenError } from "@shared/components/ScreenError";
-import { useTheme } from "@shared/hooks/useTheme";
+import { NotOpened } from "@shared/components/ErrorState";
+import { HEADER_ICONS } from "@shared/components/headerIcons";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { referenceLinkItem } from "@shared/components/menuItems";
+import { NextPage } from "@shared/components/NextPage";
+import { PageTitle } from "@shared/components/PageTitle";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import { sanitizeMentionLabel } from "@shared/mentions/mentionLabel";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { useCallHistory } from "@features/calls/useCallHistory";
-import { callDuration } from "@features/calls/historySerializer";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { CallActivity } from "@features/calls/components/CallActivity";
 import { formatCallClock, formatCallStart } from "@features/calls/historyFormat";
+import { callDuration, type CallHistoryPerson } from "@features/calls/historySerializer";
+import { useCallHistory } from "@features/calls/useCallHistory";
 
 const TITLE = "Call summary";
 
 export function CallRecordScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
   const { id } = useLocalSearchParams<{ id: string }>();
   const history = useCallHistory(undefined, id);
   const { refetch } = history;
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const refresh = usePullRefresh(refetch);
   useFocusEffect(
     useCallback(() => {
       void refetch();
@@ -45,169 +37,108 @@ export function CallRecordScreen() {
   );
   const record = history.data?.pages[0]?.records[0];
   const people = history.data?.pages.flatMap((page) => page.people) ?? [];
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/calls"));
-
-  // Only transient failures retain cached history; denied reads clear it in the query.
-  if (history.isError && !record) {
-    return (
-      <ScreenError
-        title={TITLE}
-        icon="chat"
-        color={T.accent}
-        message="This call could not be loaded. You may no longer have access to its conversation."
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-
-  if (!record) {
-    return (
-      <View style={[styles.screen, { backgroundColor: T.pageBg }]}>
-        <DomainHeader title={TITLE} icon="chat" color={T.accent} onBack={goBack} />
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={T.accent} />
-        </View>
-      </View>
-    );
-  }
-
-  const copy = async (text: string, what: string) => {
-    await Clipboard.setStringAsync(text);
-    Alert.alert("Copied", `${what} copied to clipboard.`);
-  };
 
   return (
-    <View style={[styles.screen, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title={TITLE}
-        icon="chat"
-        color={T.accent}
-        onBack={goBack}
-        rightActions={
-          <TouchableOpacity
-            onPress={() => setSheetOpen(true)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="Call actions"
-          >
-            <DotsThree size={22} color={T.text} weight="bold" />
-          </TouchableOpacity>
+    <Screen
+      header={
+        <ScreenHeader
+          title={record?.title ?? TITLE}
+          titleOnScroll={!!record}
+          menu={
+            record
+              ? [
+                  {
+                    items: [
+                      {
+                        key: "conversation",
+                        label: "Open conversation",
+                        icon: HEADER_ICONS.message,
+                        onPress: () => router.push(`/chat/${record.channelId}`),
+                      },
+                      {
+                        key: "link",
+                        label: "Copy link",
+                        icon: HEADER_ICONS.link,
+                        onPress: () => {
+                          void Clipboard.setStringAsync(`${getServerUrl()}/calls/${record.id}`);
+                          Alert.alert("Copied", "The link is on the clipboard.");
+                        },
+                      },
+                      referenceLinkItem(
+                        `[[[${sanitizeMentionLabel(record.title)}|${record.urn}]]]`,
+                      ),
+                    ],
+                  },
+                ]
+              : undefined
+          }
+        />
+      }
+    >
+      <ScreenScroll
+        // Only a passing failure keeps the last answer. A refused read clears it in the query.
+        state={record ? "ready" : history.isPending ? "loading" : "error"}
+        error={
+          <NotOpened
+            what="call"
+            error={history.error}
+            onRetry={() => void refetch()}
+            retrying={history.isFetching}
+          />
         }
-      />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}>
-        <Text style={[styles.title, { color: T.textBright }]}>{record.title}</Text>
-        <Text style={[styles.caption, { color: T.textDim }]}>
-          {formatCallStart(record.startedAt)}
-        </Text>
-        <Text style={[styles.caption, { color: T.text }]}>
-          {callDuration(record)} · {record.participantCount} participants
-          {record.attended ? " · You joined" : ""}
-        </Text>
-        {!!record.outcome && (
-          <Text style={[styles.caption, { color: T.textDim }]}>{record.outcome} invite</Text>
-        )}
+        refresh={refresh}
+      >
+        {record ? <PageTitle>{record.title}</PageTitle> : null}
+        {record ? (
+          <View style={styles.meta}>
+            <AppText variant="callout" tone="secondary">
+              {formatCallStart(record.startedAt)}
+            </AppText>
+            <AppText variant="callout" tone="secondary">
+              {[
+                callDuration(record),
+                `${record.participantCount} ${record.participantCount === 1 ? "person" : "people"}`,
+                ...(record.attended ? ["you joined"] : []),
+                ...(record.outcome ? [`${record.outcome.toLowerCase()} invite`] : []),
+              ].join(", ")}
+            </AppText>
+          </View>
+        ) : null}
         <CallActivity people={people} />
-        <Text style={[styles.sectionLabel, { color: T.textDim }]}>PEOPLE</Text>
-        <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
-          {people.map((person, index) => (
-            <View
-              key={person.userId}
-              style={[
-                styles.person,
-                index < people.length - 1 && {
-                  borderBottomColor: T.border,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                },
-              ]}
-            >
-              <Avatar name={person.name} avatarUrl={person.avatarUrl ?? undefined} size={32} />
-              <View style={styles.personText}>
-                <Text style={[styles.personName, { color: T.textBright }]} numberOfLines={1}>
-                  {person.name}
-                </Text>
-                <Text style={[styles.personSub, { color: T.textDim }]}>
-                  {person.joinedAt
-                    ? `Joined at ${formatCallClock(person.joinedAt)}`
-                    : person.outcome || "Invited"}
-                  {person.joinedAt && person.outcome && person.outcome !== "Answered"
-                    ? ` · ${person.outcome} invite`
-                    : ""}
-                </Text>
-              </View>
-            </View>
-          ))}
-        </View>
-        {history.hasNextPage && (
-          <TouchableOpacity
-            accessibilityRole="button"
-            activeOpacity={0.7}
-            style={styles.more}
-            disabled={history.isFetchingNextPage}
-            onPress={() => void history.fetchNextPage()}
-          >
-            {history.isFetchingNextPage ? (
-              <ActivityIndicator size="small" color={T.accent} />
-            ) : (
-              <Text style={[styles.moreLabel, { color: T.accent }]}>Show more people</Text>
-            )}
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-
-      <ActionSheet
-        visible={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title={record.title}
-        subtitle={formatCallStart(record.startedAt)}
-        icon="chat"
-        iconColor={T.accent}
-        actions={[
-          {
-            icon: "message-square",
-            label: "Open conversation",
-            onPress: () => router.push(`/chat/${record.channelId}`),
-          },
-          {
-            icon: "link-2",
-            label: "Copy link",
-            onPress: () => void copy(`${getServerUrl()}/calls/${record.id}`, "Link"),
-          },
-          {
-            icon: "at-sign",
-            label: "Copy reference",
-            onPress: () =>
-              void copy(`[[[${sanitizeMentionLabel(record.title)}|${record.urn}]]]`, "Reference"),
-          },
-        ]}
-      />
-    </View>
+        {people.length > 0 ? (
+          <ListGroup title="People">
+            {people.map((person) => (
+              <ListRow
+                key={person.userId}
+                leading={
+                  <Avatar name={person.name} avatarUrl={person.avatarUrl ?? undefined} size={40} />
+                }
+                title={person.name}
+                subtitle={attendance(person)}
+              />
+            ))}
+          </ListGroup>
+        ) : null}
+        {history.hasNextPage ? (
+          <NextPage
+            loading={history.isFetchingNextPage}
+            onMore={() => void history.fetchNextPage()}
+          />
+        ) : null}
+      </ScreenScroll>
+    </Screen>
   );
 }
 
+function attendance(person: CallHistoryPerson): string {
+  if (!person.joinedAt) return person.outcome || "Invited";
+  const joined = `Joined at ${formatCallClock(person.joinedAt)}`;
+  return person.outcome && person.outcome !== "Answered"
+    ? `${joined}, ${person.outcome.toLowerCase()} invite`
+    : joined;
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
-  content: { padding: 20 },
-  title: { fontFamily: FONT.semibold, fontSize: 22 },
-  caption: { fontFamily: FONT.regular, fontSize: 13, marginTop: 8 },
-  sectionLabel: {
-    fontSize: 11,
-    fontFamily: FONT.semibold,
-    letterSpacing: 0.8,
-    marginTop: 24,
-    marginBottom: 8,
-  },
-  card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  person: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  personText: { flex: 1, minWidth: 0 },
-  personName: { fontSize: 14, fontFamily: FONT.medium },
-  personSub: { fontSize: 12, fontFamily: FONT.regular, marginTop: 1 },
-  more: { minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 8 },
-  moreLabel: { fontSize: 14, fontFamily: FONT.semibold },
+  // Belongs to the title above, closer than the space between groups.
+  meta: { paddingHorizontal: GUTTER, marginTop: -SPACE.lg, gap: SPACE.xxs },
 });

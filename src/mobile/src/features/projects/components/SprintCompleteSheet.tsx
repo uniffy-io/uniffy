@@ -1,16 +1,12 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
-import { Check, CaretDown } from "phosphor-react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { BottomSheet } from "@shared/components/BottomSheet";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { Button } from "@shared/components/Button";
+import { Chip } from "@shared/components/Chip";
+import { ListRow } from "@shared/components/ListRow";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetRow } from "@shared/components/SheetRow";
+import { GUTTER, SPACE } from "@theme/tokens";
 import type { SerializedSprint, SerializedTask } from "@features/projects/projectsSerializer";
 
 const BACKLOG = "__backlog__";
@@ -25,9 +21,9 @@ export function SprintCompleteSheet({
   onClose,
   sprint,
   incompleteTasks,
+  openSubtasks,
   plannedSprints,
   projectSlug,
-  accentColor,
   busy,
   onConfirm,
 }: {
@@ -35,15 +31,16 @@ export function SprintCompleteSheet({
   onClose: () => void;
   sprint: SerializedSprint;
   incompleteTasks: SerializedTask[];
+  /** Unfinished subtasks. They are not planned on their own, so they are only counted. */
+  openSubtasks: number;
   plannedSprints: SerializedSprint[];
   projectSlug: string;
-  accentColor: string;
   busy: boolean;
   onConfirm: (moves: { taskId: string; sprintId: string | null }[]) => void;
 }) {
-  const T = useTheme();
   const [destinations, setDestinations] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const options = [{ id: BACKLOG, name: "Backlog" }, ...plannedSprints];
 
   const close = () => {
     setDestinations({});
@@ -51,176 +48,89 @@ export function SprintCompleteSheet({
     onClose();
   };
 
-  const destinationLabel = (taskId: string) => {
-    const value = destinations[taskId] ?? BACKLOG;
-    if (value === BACKLOG) return "Backlog";
-    return plannedSprints.find((s) => s.id === value)?.name ?? "Backlog";
-  };
+  const destinationOf = (taskId: string) =>
+    options.find((option) => option.id === destinations[taskId]) ?? options[0];
 
-  const confirm = () => {
+  const confirm = () =>
     onConfirm(
       incompleteTasks.map((task) => {
-        const value = destinations[task.id] ?? BACKLOG;
-        return { taskId: task.id, sprintId: value === BACKLOG ? null : value };
+        const { id } = destinationOf(task.id);
+        return { taskId: task.id, sprintId: id === BACKLOG ? null : id };
       }),
     );
-  };
+
+  const count = `${incompleteTasks.length} unfinished task${incompleteTasks.length === 1 ? "" : "s"}`;
+  const allDone =
+    openSubtasks === 0
+      ? "Every task in this sprint is done."
+      : `${openSubtasks} unfinished subtask${openSubtasks === 1 ? " stays" : "s stay"} in this sprint.`;
 
   return (
     <BottomSheet visible={visible} onClose={close}>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: T.textBright }]}>Complete sprint</Text>
-        <Text style={[styles.subtitle, { color: T.textDim }]}>
-          {incompleteTasks.length === 0
-            ? `Every task in "${sprint.name}" is done.`
+      <SheetHeader
+        title={`Complete ${sprint.name}`}
+        subtitle={
+          incompleteTasks.length === 0
+            ? allDone
             : plannedSprints.length === 0
-              ? `${incompleteTasks.length} unfinished task${incompleteTasks.length === 1 ? "" : "s"} will move back to the backlog.`
-              : `${incompleteTasks.length} unfinished task${incompleteTasks.length === 1 ? "" : "s"}. Choose where each one goes.`}
-        </Text>
-      </View>
+              ? `${count} will move back to the backlog.`
+              : `${count}. Choose where each one goes.`
+        }
+      />
 
-      {incompleteTasks.length > 0 && (
-        <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
-          {incompleteTasks.map((task) => {
-            const expanded = expandedId === task.id;
-            const selected = destinations[task.id] ?? BACKLOG;
-            return (
-              <View key={task.id} style={[styles.taskRow, { borderBottomColor: T.border }]}>
-                <View style={styles.taskLine}>
-                  <Text style={[styles.taskNumber, { color: T.textDim }]}>
-                    {projectSlug}-{task.number}
-                  </Text>
-                  <Text style={[styles.taskTitle, { color: T.textBright }]} numberOfLines={1}>
-                    {task.title}
-                  </Text>
-                  {plannedSprints.length > 0 ? (
-                    <TouchableOpacity
-                      style={[
-                        styles.destChip,
-                        { borderColor: T.border, backgroundColor: T.surface },
-                      ]}
+      <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
+        {incompleteTasks.map((task) => {
+          const expanded = expandedId === task.id;
+          const destination = destinationOf(task.id);
+          return (
+            <React.Fragment key={task.id}>
+              <ListRow
+                title={task.title}
+                subtitle={`${projectSlug}-${task.number}`}
+                separator={false}
+                trailing={
+                  plannedSprints.length > 0 ? (
+                    <Chip
+                      label={destination.name}
+                      caret
+                      selected={expanded}
                       onPress={() => setExpandedId(expanded ? null : task.id)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.destText, { color: T.text }]} numberOfLines={1}>
-                        {destinationLabel(task.id)}
-                      </Text>
-                      <CaretDown size={11} color={T.textDim} weight="bold" />
-                    </TouchableOpacity>
-                  ) : (
-                    <Text style={[styles.destText, { color: T.textDim }]}>Backlog</Text>
-                  )}
-                </View>
-
-                {expanded && (
-                  <View style={styles.options}>
-                    {[{ id: BACKLOG, name: "Backlog" }, ...plannedSprints].map((option) => (
-                      <TouchableOpacity
-                        key={option.id}
-                        style={styles.option}
-                        activeOpacity={0.7}
+                      accessibilityLabel={`${task.title} goes to ${destination.name}`}
+                      style={styles.destination}
+                    />
+                  ) : undefined
+                }
+              />
+              {expanded
+                ? options.map((option) => (
+                    <View key={option.id} style={styles.option}>
+                      <SheetRow
+                        title={option.name}
+                        selected={destination.id === option.id}
                         onPress={() => {
                           setDestinations((prev) => ({ ...prev, [task.id]: option.id }));
                           setExpandedId(null);
                         }}
-                      >
-                        <Text style={[styles.optionText, { color: T.text }]} numberOfLines={1}>
-                          {option.name}
-                        </Text>
-                        {selected === option.id && (
-                          <Check size={15} color={accentColor} weight="bold" />
-                        )}
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </ScrollView>
-      )}
+                      />
+                    </View>
+                  ))
+                : null}
+            </React.Fragment>
+          );
+        })}
+      </ScrollView>
 
       <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.cancelBtn, { borderColor: T.border }]}
-          onPress={close}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.cancelText, { color: T.text }]}>Cancel</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.confirmBtn, { backgroundColor: accentColor }]}
-          onPress={confirm}
-          activeOpacity={0.8}
-          disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <Text style={styles.confirmText}>Complete sprint</Text>
-          )}
-        </TouchableOpacity>
+        <Button full label="Complete sprint" onPress={confirm} busy={busy} />
       </View>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 4 },
-  title: { fontSize: 16, fontFamily: FONT.bold },
-  subtitle: { fontSize: 13, fontFamily: FONT.regular, lineHeight: 18 },
-  list: { maxHeight: 340 },
-  taskRow: { borderBottomWidth: StyleSheet.hairlineWidth },
-  taskLine: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  taskNumber: { fontSize: 11, fontFamily: FONT.medium },
-  taskTitle: { flex: 1, fontSize: 14, fontFamily: FONT.medium },
-  destChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    maxWidth: 130,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  destText: { fontSize: 12, fontFamily: FONT.medium },
-  options: { paddingBottom: 8 },
-  option: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingHorizontal: 28,
-    paddingVertical: 9,
-  },
-  optionText: { flex: 1, fontSize: 13, fontFamily: FONT.regular },
-  footer: {
-    flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
-  cancelBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  cancelText: { fontSize: 14, fontFamily: FONT.medium },
-  confirmBtn: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 11,
-    borderRadius: 10,
-  },
-  confirmText: { fontSize: 14, fontFamily: FONT.semibold, color: "#fff" },
+  // Gives way to the button, which has to stay on screen.
+  list: { flexShrink: 1 },
+  destination: { maxWidth: 150 },
+  option: { paddingLeft: GUTTER },
+  footer: { paddingHorizontal: GUTTER, paddingTop: SPACE.md },
 });

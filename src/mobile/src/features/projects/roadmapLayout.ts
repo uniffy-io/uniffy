@@ -1,5 +1,8 @@
-import { parseCalendarDate, startOfToday } from "@shared/lib/dateFormatting";
+import { formatMonthDay, parseCalendarDate, startOfToday } from "@shared/lib/dateFormatting";
+import { addDays, daysInMonth, isSameDay, startOfMonth, startOfWeek } from "@shared/lib/days";
 import type { SerializedTask } from "@features/projects/projectsSerializer";
+import { areaAround } from "@features/projects/tileGrid";
+import type { Rect } from "@features/projects/tileGrid";
 
 export type ZoomLevel = "day" | "week" | "month";
 
@@ -8,10 +11,10 @@ export const ZOOM_LEVELS: ZoomLevel[] = ["day", "week", "month"];
 /** One column is one period, so the width sets both the grid and the day scale. */
 export const COLUMN_WIDTH: Record<ZoomLevel, number> = { day: 40, week: 84, month: 108 };
 
-export const ROW_HEIGHT = 44;
-export const LABEL_WIDTH = 116;
-export const MONTH_BAND_HEIGHT = 22;
-export const PERIOD_BAND_HEIGHT = 26;
+export const ROW_HEIGHT = 52;
+export const LABEL_WIDTH = 132;
+export const MONTH_BAND_HEIGHT = 26;
+export const PERIOD_BAND_HEIGHT = 30;
 export const HEADER_HEIGHT = MONTH_BAND_HEIGHT + PERIOD_BAND_HEIGHT;
 
 /** Enough timeline that a project with two dates a week apart still reads as a timeline. */
@@ -25,12 +28,6 @@ const PAD_PERIODS: Record<ZoomLevel, number> = { day: 2, week: 1, month: 1 };
 const TAIL_PERIODS: Record<ZoomLevel, number> = { day: 8, week: 3, month: 2 };
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-export function addDays(date: Date, days: number): Date {
-  const d = new Date(date);
-  d.setDate(d.getDate() + days);
-  return d;
-}
-
 export function addMonths(date: Date, months: number): Date {
   const d = new Date(date.getFullYear(), date.getMonth() + months, 1);
   return d;
@@ -43,24 +40,10 @@ export function diffDays(from: Date, to: Date): number {
   return Math.round((b - a) / MS_PER_DAY);
 }
 
-export function startOfWeek(date: Date): Date {
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  // Monday-based, matching the web roadmap and the calendar domain.
-  const shift = (d.getDay() + 6) % 7;
-  return addDays(d, -shift);
-}
-
-export function startOfMonth(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function daysInMonth(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-}
-
 function startOfPeriod(date: Date, zoom: ZoomLevel): Date {
   if (zoom === "day") return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  if (zoom === "week") return startOfWeek(date);
+  // Monday, like the roadmap on the web.
+  if (zoom === "week") return startOfWeek(date, 1);
   return startOfMonth(date);
 }
 
@@ -68,14 +51,6 @@ function addPeriods(date: Date, count: number, zoom: ZoomLevel): Date {
   if (zoom === "day") return addDays(date, count);
   if (zoom === "week") return addDays(date, count * 7);
   return addMonths(date, count);
-}
-
-function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
 }
 
 /**
@@ -304,16 +279,23 @@ export function taskBar(task: SerializedTask, rollup: Map<string, Span>): TaskBa
 
 export type BarGeometry = { left: number; width: number };
 
+/** How far a connector runs straight out of the blocker and into the blocked bar. */
+const STUB = 14;
+
+/** The area a connector and its arrow take. */
+export function dependencyBounds(sx: number, sy: number, ex: number, ey: number): Rect {
+  return areaAround([sx, sx + STUB, ex - STUB, ex], [sy, ey], 6);
+}
+
 /** Orthogonal blocker connector: a stub out of the blocker, then across and into the blocked bar. */
 export function dependencyPath(sx: number, sy: number, ex: number, ey: number): string {
-  const stub = 14;
   const radius = 6;
   if (sy === ey) return `M ${sx} ${sy} L ${ex} ${ey}`;
 
   const down = ey > sy;
-  if (ex - sx > stub * 2) {
-    const turn = sx + stub;
-    const r = Math.min(radius, stub, Math.abs(ey - sy) / 2);
+  if (ex - sx > STUB * 2) {
+    const turn = sx + STUB;
+    const r = Math.min(radius, STUB, Math.abs(ey - sy) / 2);
     const ry = down ? r : -r;
     return [
       `M ${sx} ${sy}`,
@@ -327,9 +309,9 @@ export function dependencyPath(sx: number, sy: number, ex: number, ey: number): 
 
   // The blocked task starts at or before its blocker's end, so the line has to
   // double back through the gap between the two rows.
-  const out = sx + stub;
+  const out = sx + STUB;
   const midY = (sy + ey) / 2;
-  const enter = ex - stub;
+  const enter = ex - STUB;
   const r = Math.min(radius, Math.abs(midY - sy) / 2, Math.abs(enter - out) / 2 || radius);
   const ry = down ? r : -r;
   const rx = enter < out ? -r : r;
@@ -354,16 +336,33 @@ export function barGeometry(bar: TaskBar, viewStart: Date, zoom: ZoomLevel): Bar
   return { left, width: Math.max(right - left, zoom === "day" ? 24 : 14) };
 }
 
-/** "3 Aug", "3 - 12 Aug", "24 Aug - 4 Sep" - the month is only repeated when it changes. */
+/** "Aug 3", "Aug 3 to 12" or "Aug 24 to Sep 4". The month is only repeated when it changes. */
 export function formatSpan(start: Date, end: Date): string {
-  const day = (d: Date) => String(d.getDate());
-  const monthDay = (d: Date) =>
-    `${d.getDate()} ${d.toLocaleDateString(undefined, { month: "short" })}`;
-  if (start.getTime() === end.getTime()) return monthDay(start);
-  if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
-    return `${day(start)} - ${monthDay(end)}`;
+  if (start.getTime() === end.getTime()) return formatMonthDay(start);
+  const sameMonth =
+    start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth();
+  return `${formatMonthDay(start)} to ${sameMonth ? end.getDate() : formatMonthDay(end)}`;
+}
+
+// Width of a letter of a row's name, a little more than the average of both platforms.
+const LETTER_WIDTH = 6.8;
+
+/** Whether a name stands in full on the two lines that its row has. */
+export function nameFits(name: string, width: number): boolean {
+  const letters = Math.floor(width / LETTER_WIDTH);
+  let lines = 1;
+  let used = 0;
+  for (const word of name.trim().split(/\s+/)) {
+    if (word.length > letters) return false;
+    const next = used === 0 ? word.length : used + 1 + word.length;
+    if (next <= letters) {
+      used = next;
+    } else {
+      lines += 1;
+      used = word.length;
+    }
   }
-  return `${monthDay(start)} - ${monthDay(end)}`;
+  return lines <= 2;
 }
 
 export function isOverdue(task: SerializedTask): boolean {

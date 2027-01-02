@@ -7,10 +7,10 @@ const TYPE_LABELS: Partial<Record<SearchResultType, string>> = {
   [SearchResultType.FOLDER]: "Folder",
   [SearchResultType.CHAT]: "Chat",
   [SearchResultType.CALL]: "Call",
-  [SearchResultType.AGENT_CHAT]: "Agent Chat",
-  [SearchResultType.AGENT_FOLDER]: "Agent Chat Folder",
+  [SearchResultType.AGENT_CHAT]: "Agent chat",
+  [SearchResultType.AGENT_FOLDER]: "Agent folder",
   [SearchResultType.CHAT_MESSAGE]: "Message",
-  [SearchResultType.USER]: "User",
+  [SearchResultType.USER]: "Person",
   [SearchResultType.TEAM]: "Team",
   [SearchResultType.CALENDAR]: "Calendar",
   [SearchResultType.CALENDAR_EVENT]: "Event",
@@ -103,7 +103,7 @@ export function domainForType(type: SearchResultType): Domain | null {
 /**
  * Native route for a resolved content item. The backend `url` targets the web app,
  * whose paths differ from expo-router, so build the path from type + metadata.
- * Chat messages open their channel via the authorized `channel_id` metadata.
+ * Chat messages open their channel via the authorized `channel_id` metadata, at their place.
  */
 export function nativeRouteFor(
   type: SearchResultType,
@@ -116,7 +116,7 @@ export function nativeRouteFor(
     case SearchResultType.FILE:
       return `/files/${id}`;
     case SearchResultType.FOLDER:
-      return `/files?folder=${id}`;
+      return `/files/folder/${id}`;
     case SearchResultType.CALL:
       return `/calls/${id}`;
     case SearchResultType.CHAT:
@@ -124,7 +124,7 @@ export function nativeRouteFor(
       return `/chat/${id}`;
     case SearchResultType.CHAT_MESSAGE: {
       const channelId = metadata["channel_id"];
-      return channelId ? `/chat/${channelId}` : null;
+      return channelId ? `/chat/${channelId}?message=${id}` : null;
     }
     case SearchResultType.CALENDAR:
       return `/calendar?calendar=${encodeURIComponent(id)}`;

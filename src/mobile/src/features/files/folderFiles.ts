@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
 import { FileSortField, FileViewScope } from "@uniffy/proto/files/v1/files_pb";
-import { filesApi } from "@features/files/filesApi";
+import { filesApi } from "@shared/files/filesApi";
 import { fileToRow, type FileRow } from "@features/files/fileSerializer";
 
 export type FilesScope = "all" | "personal";

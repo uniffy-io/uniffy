@@ -8,6 +8,8 @@ import {
   RemoveMemberRequestSchema,
   SetAccessModeRequestSchema,
   TransferOwnershipRequestSchema,
+  RequestAccessRequestSchema,
+  GetMyAccessRequestStatusesRequestSchema,
 } from "@uniffy/proto/permissions/v1/permissions_pb";
 import { transport } from "@core/api/transport";
 
@@ -24,4 +26,9 @@ export const permissionsApi = {
     client.setAccessMode(req),
   transferOwnership: (req: MessageInitShape<typeof TransferOwnershipRequestSchema>) =>
     client.transferOwnership(req),
+  requestAccess: (req: MessageInitShape<typeof RequestAccessRequestSchema>) =>
+    client.requestAccess(req),
+  getMyAccessRequestStatuses: (
+    req: MessageInitShape<typeof GetMyAccessRequestStatusesRequestSchema>,
+  ) => client.getMyAccessRequestStatuses(req),
 };

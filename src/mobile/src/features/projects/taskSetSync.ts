@@ -5,6 +5,7 @@
 
 import { hashKey, type QueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { throwIfAborted } from "@core/api/throwIfAborted";
 import { isCurrentSession, sessionGeneration } from "@core/auth/sessionScope";
 import type { SerializedTask } from "@features/projects/projectsSerializer";
 import {
@@ -107,7 +108,7 @@ async function syncTaskSet(
       if (!signal.aborted && endsAccess(error)) dropTaskSet(client, organizationId, projectId);
       throw error;
     }
-    if (signal.aborted) throw new Error("The read was called off");
+    throwIfAborted(signal);
 
     if (page.reset) {
       cursor = "";

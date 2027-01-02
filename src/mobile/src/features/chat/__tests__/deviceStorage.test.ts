@@ -1,5 +1,5 @@
 import { nativeStorage } from "@shared/realtime/__tests__/storageHarness";
-import { toBase64 } from "lib0/buffer";
+import { toBase64 } from "@core/base64";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 
@@ -507,6 +507,17 @@ describe("unsent messages", () => {
     expect(await (await startApp()).sendTexts()).toEqual([request.content]);
     await app.forgetPendingSend(sent);
     expect(rows()).toEqual([]);
+  });
+
+  it("are found after a restart while a slow check of the seed holds the key", async () => {
+    await (await startApp()).preparePendingSend("alice", "org", request);
+    const app = await startApp();
+    await app.storageSeed("alice");
+    nativeStorage.seedDelay = new Promise((resolve) => setTimeout(resolve, 700));
+    const found = app.sendTexts();
+    void app.openStorageSeed("alice");
+    expect(await found).toEqual([request.content]);
+    nativeStorage.seedDelay = null;
   });
 
   it("on screen stay retryable after the phone was cleared", async () => {

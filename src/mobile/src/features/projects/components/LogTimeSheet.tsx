@@ -1,16 +1,18 @@
 import React, { useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, StyleSheet, TouchableOpacity } from "react-native";
-import { X } from "phosphor-react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Clock, X } from "phosphor-react-native";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
 import { SheetHeader } from "@shared/components/SheetHeader";
-import { useTheme } from "@shared/hooks/useTheme";
-import { instantFromZonedWall, zonedParts } from "@shared/lib/zonedTime";
-import { FONT } from "@theme/typography";
-import { CalendarPicker } from "@features/calendar/components/CalendarPicker";
-import { TimePicker } from "@features/calendar/components/TimePicker";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { TextField } from "@shared/components/TextField";
+import { instantFromZonedWall, localDayKey, zonedParts } from "@shared/lib/zonedTime";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { DateRow } from "@features/calendar/components/DateRow";
+import { TimeRow } from "@features/calendar/components/TimeRow";
 import { endOf, entryProblem, minutesOfDay, wallOf } from "@features/projects/timeClock";
 import { formatMinutes, parseTimeInput } from "@features/projects/timeFormatting";
-import { localDayKey } from "@features/projects/timeSerializer";
 
 export interface LogTimeEntry {
   workDate: string;
@@ -35,7 +37,6 @@ export function LogTimeSheet({
   onClose,
   taskTitle,
   onSave,
-  accentColor,
   saving = false,
   initial,
   defaultDay,
@@ -45,7 +46,6 @@ export function LogTimeSheet({
   onClose: () => void;
   taskTitle: string;
   onSave: (entry: LogTimeEntry) => void;
-  accentColor?: string;
   saving?: boolean;
   /** The entry being edited; absent when logging a new one. */
   initial?: LogTimeEntry;
@@ -53,10 +53,8 @@ export function LogTimeSheet({
   defaultDay?: string;
   title?: string;
 }) {
-  const T = useTheme();
-  const accent = accentColor || T.accent;
   const scroll = useRef<ScrollView>(null);
-  const [workDate, setWorkDate] = useState<string | null>(localDayKey());
+  const [workDate, setWorkDate] = useState(localDayKey(new Date()));
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
   const [start, setStart] = useState<string | null>(null);
@@ -66,7 +64,7 @@ export function LogTimeSheet({
   const [open, setOpen] = useState(false);
   if (visible && !open) {
     setOpen(true);
-    setWorkDate(initial?.workDate ?? defaultDay ?? localDayKey());
+    setWorkDate(initial?.workDate ?? defaultDay ?? localDayKey(new Date()));
     setValue(initial ? formatMinutes(initial.durationMinutes) : "");
     setNote(initial?.description ?? "");
     setStart(initial?.startedAt ? wallOfInstant(initial.startedAt) : null);
@@ -77,11 +75,11 @@ export function LogTimeSheet({
   const parsed = trimmed ? parseTimeInput(trimmed) : null;
   const invalid = trimmed.length > 0 && parsed === null;
   const problem = entryProblem(parsed, start);
-  const canSave = Boolean(workDate) && parsed !== null && parsed > 0 && problem === null && !saving;
+  const canSave = parsed !== null && parsed > 0 && problem === null && !saving;
   const end = start ? endOf(start, parsed ?? 0) : null;
 
   const save = () => {
-    if (!canSave || parsed === null || !workDate) return;
+    if (!canSave || parsed === null) return;
     onSave({
       workDate,
       durationMinutes: parsed,
@@ -102,112 +100,82 @@ export function LogTimeSheet({
     if (minutes > 0) setValue(formatMinutes(minutes));
   };
 
-  const inputStyle = [
-    styles.input,
-    { backgroundColor: T.pageBg, borderColor: T.border, color: T.textBright },
-  ];
-
-  const hint = invalid
-    ? "Use a format like 2h, 30m, 2h 30m, or a plain number of minutes."
-    : problem
-      ? problem
-      : parsed !== null
-        ? `Logs ${formatMinutes(parsed)}`
-        : "How long you worked on this task that day.";
-
   return (
     <BottomSheet visible={visible} onClose={onClose}>
       <SheetHeader
         title={title ?? "Log time"}
-        accentColor={accent}
-        actions={[
-          {
-            label: saving ? "Saving" : initial ? "Save" : "Log",
-            onPress: save,
-            disabled: !canSave,
-          },
-        ]}
+        subtitle={taskTitle}
+        busy={saving}
+        actions={[{ label: initial ? "Save" : "Log", onPress: save, disabled: !canSave }]}
       />
 
-      <ScrollView
+      <SheetScroll
         ref={scroll}
         style={styles.scroll}
         contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
+
         showsVerticalScrollIndicator={false}
       >
-        <Text numberOfLines={1} style={[styles.task, { color: T.textDim }]}>
-          {taskTitle}
-        </Text>
-
-        <Text style={[styles.label, { color: T.textDim }]}>Day</Text>
-        <CalendarPicker
-          value={workDate}
-          onChange={setWorkDate}
-          placeholder="Pick a day"
-          accentColor={accent}
-        />
-
-        <Text style={[styles.label, { color: T.textDim }]}>Duration</Text>
-        <TextInput
-          style={[inputStyle, (invalid || problem) && { borderColor: T.red }]}
+        <TextField
+          label="Duration"
           value={value}
           onChangeText={setValue}
-          placeholder="e.g. 2h 30m"
-          placeholderTextColor={T.textDim}
+          placeholder="2h 30m"
           autoFocus
           autoCorrect={false}
           returnKeyType="done"
           onSubmitEditing={save}
+          error={
+            invalid ? "Use a format like 2h, 30m, 2h 30m, or a plain number of minutes." : problem
+          }
+          help={
+            parsed !== null
+              ? `Logs ${formatMinutes(parsed)}`
+              : "How long you worked on this task that day."
+          }
+          style={styles.field}
           testID="log-time-duration"
         />
-        <Text
-          style={[styles.hint, { color: invalid || problem ? T.red : T.textDim }]}
-          testID={problem ? "log-time-problem" : undefined}
-        >
-          {hint}
-        </Text>
 
-        {start && end ? (
-          <View style={styles.clockRow} testID="log-time-clock">
-            <View style={styles.clockField}>
-              <Text style={[styles.label, { color: T.textDim }]}>Start</Text>
-              <TimePicker value={start} onChange={setStart} accentColor={accent} />
-            </View>
-            <View style={styles.clockField}>
-              <Text style={[styles.label, { color: T.textDim }]}>End</Text>
-              <TimePicker value={end} onChange={pickEnd} accentColor={accent} />
-            </View>
-            <TouchableOpacity
-              onPress={() => setStart(null)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Remove start and end"
-              testID="log-time-clear-clock"
-              style={styles.clear}
-            >
-              <X size={16} color={T.textDim} />
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <TouchableOpacity onPress={addTimes} testID="log-time-add-clock">
-            <Text style={[styles.link, { color: accent }]}>Add start and end time</Text>
-          </TouchableOpacity>
-        )}
+        <ListGroup>
+          <DateRow required title="Day" value={workDate} onChange={setWorkDate} />
+          {start && end ? (
+            <>
+              <View testID="log-time-clock">
+                <TimeRow title="Starts" value={start} onChange={setStart} />
+                <TimeRow title="Ends" value={end} onChange={pickEnd} />
+              </View>
+              <ListRow
+                icon={X}
+                title="Remove start and end"
+                muted
+                onPress={() => setStart(null)}
+                testID="log-time-clear-clock"
+              />
+            </>
+          ) : (
+            <ListRow
+              icon={Clock}
+              title="Add start and end time"
+              onPress={addTimes}
+              testID="log-time-add-clock"
+            />
+          )}
+        </ListGroup>
 
-        <Text style={[styles.label, { color: T.textDim }]}>Note (optional)</Text>
-        <TextInput
-          style={[inputStyle, styles.note]}
+        <TextField
+          label="Note (optional)"
           value={note}
           onChangeText={setNote}
           onFocus={() =>
             setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), KEYBOARD_SETTLE_MS)
           }
           placeholder="What did you work on?"
-          placeholderTextColor={T.textDim}
           multiline
+          style={styles.field}
           testID="log-time-note"
         />
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
@@ -215,21 +183,6 @@ export function LogTimeSheet({
 const styles = StyleSheet.create({
   // Shrinks with the sheet's keyboard-lowered cap so the fields scroll instead of clipping.
   scroll: { flexShrink: 1 },
-  body: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
-  task: { fontSize: 13, fontFamily: FONT.regular, marginBottom: 4 },
-  label: { fontSize: 12, fontFamily: FONT.medium, marginTop: 4 },
-  input: {
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    fontFamily: FONT.regular,
-  },
-  note: { minHeight: 72, textAlignVertical: "top" },
-  hint: { fontSize: 12, fontFamily: FONT.regular },
-  link: { fontSize: 13, fontFamily: FONT.semibold, paddingVertical: 4 },
-  clockRow: { flexDirection: "row", alignItems: "flex-end", gap: 12 },
-  clockField: { gap: 4 },
-  clear: { paddingBottom: 10 },
+  body: { gap: SPACE.xl, paddingTop: SPACE.xs, paddingBottom: SPACE.lg },
+  field: { paddingHorizontal: GUTTER },
 });

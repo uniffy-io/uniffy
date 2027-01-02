@@ -1,4 +1,3 @@
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import {
   CallType as ProtoCallType,
   CallEndReason as ProtoCallEndReason,
@@ -8,6 +7,7 @@ import type {
   CallParticipant as ProtoCallParticipant,
 } from "@uniffy/proto/calls/v1/calls_pb";
 import type { CallRingPayload } from "@uniffy/proto/chat/v1/chat_stream_pb";
+import { timestampSeconds } from "@shared/lib/timestamps";
 
 export type CallKind = "DIRECT" | "GROUP_DM" | "CHANNEL";
 export type CallEndReason =
@@ -74,11 +74,6 @@ const END_REASON_MAP: Record<number, CallEndReason> = {
   [ProtoCallEndReason.ORG_DELETED]: "ORG_DELETED",
 };
 
-function tsToSeconds(ts: Timestamp | undefined): number {
-  if (!ts) return 0;
-  return typeof ts.seconds === "bigint" ? Number(ts.seconds) : ts.seconds;
-}
-
 export function endReasonToPlain(reason: ProtoCallEndReason | undefined): CallEndReason {
   if (reason === undefined) return "UNKNOWN";
   return END_REASON_MAP[reason] ?? "UNKNOWN";
@@ -91,7 +86,7 @@ export function participantToPlain(proto: ProtoCallParticipant): PlainParticipan
     identity: proto.identity,
     displayName: proto.displayName,
     avatarUrl: proto.avatarUrl ?? null,
-    joinedAtSeconds: tsToSeconds(proto.joinedAt) + (proto.joinedAt?.nanos ?? 0) / 1e9,
+    joinedAtSeconds: timestampSeconds(proto.joinedAt) + (proto.joinedAt?.nanos ?? 0) / 1e9,
     micEnabled: proto.micEnabled,
     cameraEnabled: proto.cameraEnabled,
     screenSharing: proto.screenSharing,
@@ -114,7 +109,7 @@ export function callToPlain(proto: ProtoCall): PlainCall {
     townHall: proto.townHall,
     speakerUserIds: [...proto.speakerUserIds],
     publishingRevision: proto.publishingRevision,
-    startedAtSeconds: tsToSeconds(proto.startedAt),
+    startedAtSeconds: timestampSeconds(proto.startedAt),
     participants: proto.participants.map(participantToPlain),
   };
 }
@@ -143,6 +138,6 @@ export function ringToInvite(payload: CallRingPayload, channelId: string): RingI
     callerUserId: payload.callerUserId,
     callerName: payload.callerName,
     callerAvatarUrl: payload.callerAvatarUrl ?? null,
-    expiresAtSeconds: tsToSeconds(payload.expiresAt),
+    expiresAtSeconds: timestampSeconds(payload.expiresAt),
   };
 }

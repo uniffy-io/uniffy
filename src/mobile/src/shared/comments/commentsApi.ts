@@ -10,7 +10,6 @@ import {
   ReopenCommentRequestSchema,
   AddReactionRequestSchema,
   RemoveReactionRequestSchema,
-  GetCommentCountsRequestSchema,
 } from "@uniffy/proto/comments/v1/comments_pb";
 import { transport } from "@core/api/transport";
 
@@ -32,6 +31,4 @@ export const commentsApi = {
   addReaction: (req: MessageInitShape<typeof AddReactionRequestSchema>) => client.addReaction(req),
   removeReaction: (req: MessageInitShape<typeof RemoveReactionRequestSchema>) =>
     client.removeReaction(req),
-  getCommentCounts: (req: MessageInitShape<typeof GetCommentCountsRequestSchema>) =>
-    client.getCommentCounts(req),
 };

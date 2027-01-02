@@ -18,6 +18,7 @@ import {
   RemoveMembersRequestSchema,
   UpdateChannelMemberRequestSchema,
   SendMessageRequestSchema,
+  GetMessageRequestSchema,
   GetMessagesRequestSchema,
   GetMessageRevisionsRequestSchema,
   UpdateMessageRequestSchema,
@@ -105,6 +106,7 @@ export const chatApi = {
     req: MessageInitShape<typeof GetMessagesRequestSchema>,
     options?: { signal?: AbortSignal },
   ) => client.getMessages(req, options),
+  getMessage: (req: MessageInitShape<typeof GetMessageRequestSchema>) => client.getMessage(req),
   updateMessage: (req: MessageInitShape<typeof UpdateMessageRequestSchema>) =>
     client.updateMessage(req),
   getMessageRevisions: (req: MessageInitShape<typeof GetMessageRevisionsRequestSchema>) =>

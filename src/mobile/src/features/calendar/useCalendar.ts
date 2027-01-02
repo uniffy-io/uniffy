@@ -1,8 +1,8 @@
 import { useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { create } from "@bufbuild/protobuf";
-import { TimestampSchema } from "@bufbuild/protobuf/wkt";
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { throwIfAborted } from "@core/api/throwIfAborted";
 import { useAuth } from "@core/providers/AuthContext";
+import { isoToTimestamp } from "@shared/lib/timestamps";
 import { calendarApi } from "@features/calendar/calendarApi";
 import { calendarLabel } from "@features/calendar/calendarList";
 import {
@@ -13,14 +13,6 @@ import {
   templateToPlain,
   type SerializedCalendar,
 } from "@features/calendar/calendarSerializer";
-
-function isoToTimestamp(iso: string) {
-  const date = new Date(iso);
-  return create(TimestampSchema, {
-    seconds: BigInt(Math.floor(date.getTime() / 1000)),
-    nanos: 0,
-  });
-}
 
 export function useEventsInRange(startDate: string, endDate: string) {
   const { organizationId } = useAuth();
@@ -39,10 +31,11 @@ export function useEventsInRange(startDate: string, endDate: string) {
   });
 }
 
-export function useEvent(eventId: string | undefined) {
-  const { organizationId } = useAuth();
-
-  return useQuery({
+export function eventQueryOptions(
+  organizationId: string | null | undefined,
+  eventId: string | undefined,
+) {
+  return queryOptions({
     queryKey: ["event", organizationId, eventId],
     queryFn: async () => {
       const response = await calendarApi.getEvent({
@@ -53,6 +46,15 @@ export function useEvent(eventId: string | undefined) {
       return eventToPlain(response.event);
     },
     enabled: !!organizationId && !!eventId,
+  });
+}
+
+export function useEvent(eventId: string | undefined) {
+  const { organizationId } = useAuth();
+  return useQuery({
+    ...eventQueryOptions(organizationId, eventId),
+    // A day gets another name when its series is saved, and its page goes on with what it shows.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -119,7 +121,7 @@ export function useCalendars() {
       const calendars: SerializedCalendar[] = [];
       let pageToken = "";
       do {
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         const response = await calendarApi.listCalendars({
           organizationId: organizationId!,
           pageToken,

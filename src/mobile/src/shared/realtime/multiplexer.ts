@@ -72,6 +72,9 @@ const MAX_LOCAL_BYTES = 8 * 1024 * 1024;
 // y-protocols/awareness GCs peer entries after `outdatedTimeout` (30s);
 // without periodic keep-alive, peer presence vanishes on typing pauses.
 const AWARENESS_KEEPALIVE_MS = 15_000;
+// The server drops a second question about the same document for five seconds, also after a page
+// closed it and the next one opened it again.
+const AWARENESS_QUERY_GAP_MS = 5_500;
 
 // iOS passes through inactive on the way to the app switcher, which can kill the app without a
 // background event, so both states flush.
@@ -209,6 +212,7 @@ interface DocEntry {
   savingUnavailable: boolean;
   retryTimer: ReturnType<typeof setTimeout> | null;
   retryDelayMs: number;
+  awarenessQueryTimer: ReturnType<typeof setTimeout> | null;
   state: RealtimeDocState;
   updateHandler: (update: Uint8Array, origin: unknown) => void;
   awarenessHandler: (
@@ -238,6 +242,11 @@ class RealtimeMultiplexer {
   private destroyed = false;
   // Set by close 4426 and kept until the app runs a build that speaks the server's protocol.
   private upgradeRequired = false;
+  // Documents this socket may not show. The server hears nothing about them on it any more, also
+  // after access came back.
+  private refusedDocs = new Set<string>();
+  // When this socket last asked who else has a document open.
+  private awarenessQueriedAt = new Map<string, number>();
   // The access token close 4403 refused. The server refuses it the same way on every reconnect,
   // so the transport waits for a refresh, a sign-in or a workspace switch to replace it.
   private forbiddenToken: string | null = null;
@@ -318,6 +327,7 @@ class RealtimeMultiplexer {
       savingUnavailable: false,
       retryTimer: null,
       retryDelayMs: UNAVAILABLE_RETRY_MS,
+      awarenessQueryTimer: null,
       state: DETACHED_DOC_STATE,
       updateHandler: (update, origin) => {
         // Skip echoes of frames we just applied from the wire.
@@ -351,8 +361,9 @@ class RealtimeMultiplexer {
     this.cancelIdleClose();
     // A socket serves the organization it was opened for, idle or live. A doc of another one
     // moves it there, and the docs left behind go quiet on the replacement.
-    if (this.ws && this.socketOrgId !== opts.organizationId) {
-      this.dropSocket("organization changed");
+    const moves = this.socketOrgId !== opts.organizationId;
+    if (this.ws && (moves || this.refusedDocs.has(docName))) {
+      this.dropSocket(moves ? "organization changed" : "access changed");
       this.reconnectDelayMs = RECONNECT_INITIAL_MS;
     }
     this.openIfNeeded();
@@ -383,6 +394,7 @@ class RealtimeMultiplexer {
     entry.flushBatch();
     if (entry.syncDeadline) clearTimeout(entry.syncDeadline);
     if (entry.retryTimer !== null) clearTimeout(entry.retryTimer);
+    if (entry.awarenessQueryTimer !== null) clearTimeout(entry.awarenessQueryTimer);
     entry.ydoc.off("update", entry.updateHandler);
     entry.ydoc.off("afterAllTransactions", entry.scheduleBatch);
     entry.awareness.off("change", entry.awarenessHandler);
@@ -543,6 +555,8 @@ class RealtimeMultiplexer {
     }
     this.ws = null;
     this.socketOrgId = null;
+    this.refusedDocs.clear();
+    this.awarenessQueriedAt.clear();
     this.wsConnected = false;
     this.wsConnecting = false;
     this.stopResyncTimer();
@@ -820,6 +834,7 @@ class RealtimeMultiplexer {
         return;
       }
       entry.denied = scope === 1;
+      if (entry.denied) this.refusedDocs.add(docName);
       entry.readOnly = true;
       if (reason.includes("too large")) {
         this.rejectOversized(entry);
@@ -1071,9 +1086,23 @@ class RealtimeMultiplexer {
     // ...and ask peers to re-announce theirs. The backend keeps no awareness
     // map, so without this an idle peer's presence stays hidden until their
     // next keep-alive. Peers reply via their MESSAGE_QUERY_AWARENESS handler.
+    this.queryAwareness(entry);
+  }
+
+  private queryAwareness(entry: DocEntry): void {
+    if (entry.awarenessQueryTimer !== null) clearTimeout(entry.awarenessQueryTimer);
+    entry.awarenessQueryTimer = null;
+    const queriedAt = this.awarenessQueriedAt.get(entry.docName);
+    const wait = queriedAt === undefined ? 0 : queriedAt + AWARENESS_QUERY_GAP_MS - Date.now();
+    if (wait > 0) {
+      entry.awarenessQueryTimer = setTimeout(() => this.queryAwareness(entry), wait);
+      return;
+    }
     const enc = encoding.createEncoder();
     encoding.writeVarUint(enc, MESSAGE_QUERY_AWARENESS);
-    this.sendForDoc(entry.docName, encoding.toUint8Array(enc));
+    if (this.sendForDoc(entry.docName, encoding.toUint8Array(enc))) {
+      this.awarenessQueriedAt.set(entry.docName, Date.now());
+    }
   }
 
   private sendInitialSync(entry: DocEntry): void {
@@ -1121,13 +1150,16 @@ class RealtimeMultiplexer {
         return;
       }
       if (state !== "active") return;
+      // The next document can attach to this socket, so the timers run without one as well.
+      if (this.wsConnected) {
+        this.startResyncTimer();
+        this.startAwarenessKeepaliveTimer();
+      }
       if (this.docs.size === 0) return;
       this.authAttempts = 0;
       if (!this.wsConnected && !this.wsConnecting) {
         this.forceReconnect();
       } else if (this.wsConnected) {
-        this.startResyncTimer();
-        this.startAwarenessKeepaliveTimer();
         // Catch up in one round: peers GC'd our awareness while suspended,
         // and the doc may have moved without us.
         for (const entry of this.docs.values()) {
@@ -1177,6 +1209,7 @@ class RealtimeMultiplexer {
         if (entry.syncDeadline) clearTimeout(entry.syncDeadline);
         if (entry.batchTimer !== null) clearTimeout(entry.batchTimer);
         if (entry.retryTimer !== null) clearTimeout(entry.retryTimer);
+        if (entry.awarenessQueryTimer !== null) clearTimeout(entry.awarenessQueryTimer);
         entry.ydoc.off("update", entry.updateHandler);
         entry.ydoc.off("afterAllTransactions", entry.scheduleBatch);
         entry.awareness.off("change", entry.awarenessHandler);

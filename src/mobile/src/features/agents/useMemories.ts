@@ -7,6 +7,7 @@ import {
   type MemorySubject,
   type SerializedMemory,
 } from "@features/agents/memorySerializer";
+import { alertFailure } from "@shared/lib/alertFailure";
 
 const PAGE_SIZE = 100;
 
@@ -63,6 +64,7 @@ export function useMemoryMutations(subject: MemorySubject) {
         ...args,
       }),
     onSuccess: invalidate,
+    onError: alertFailure("Could not save", "The memory was not created."),
   });
 
   const update = useMutation({
@@ -73,18 +75,21 @@ export function useMemoryMutations(subject: MemorySubject) {
       category?: MemoryCategory;
     }) => memoriesApi.updateMemory({ organizationId: organizationId!, ...args }),
     onSuccess: invalidate,
+    onError: alertFailure("Could not save", "The memory is still the same."),
   });
 
   const remove = useMutation({
     mutationFn: (memoryId: string) =>
       memoriesApi.deleteMemory({ organizationId: organizationId!, memoryId }),
     onSuccess: invalidate,
+    onError: alertFailure("Could not forget", "The memory is still there."),
   });
 
   const setPinned = useMutation({
     mutationFn: (args: { memoryId: string; pinned: boolean }) =>
       memoriesApi.setMemoryPinned({ organizationId: organizationId!, ...args }),
     onSuccess: invalidate,
+    onError: alertFailure("Could not change the pin", "The memory is still the same."),
   });
 
   return { create, update, remove, setPinned };

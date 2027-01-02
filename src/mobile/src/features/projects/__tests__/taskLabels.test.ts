@@ -19,6 +19,7 @@ describe("resolveTaskLabels", () => {
               availability: UrnAvailability.AVAILABLE,
               title: urn,
               projectSlug: "proj",
+              projectName: "Project",
               taskNumber: 1,
             },
           ]),
@@ -29,7 +30,11 @@ describe("resolveTaskLabels", () => {
     const labels = await resolveTaskLabels("org", [...ids, ids[0]], resolve, signal);
     expect(resolve.mock.calls.map(([request]) => request.urns.length)).toEqual([100, 100, 5]);
     expect(Object.keys(labels)).toHaveLength(205);
-    expect(labels[ids[204]]).toEqual({ title: taskUrn(ids[204]), code: "PROJ-1" });
+    expect(labels[ids[204]]).toEqual({
+      title: taskUrn(ids[204]),
+      code: "PROJ-1",
+      projectName: "Project",
+    });
     expect(resolve).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "org" }), {
       signal,
     });
@@ -47,7 +52,7 @@ describe("resolveTaskLabels", () => {
     );
     expect(
       await resolveTaskLabels("org", ["revoked", "deleted", "live", "missing"], resolve),
-    ).toEqual({ live: { title: "Visible", code: null } });
+    ).toEqual({ live: { title: "Visible", code: null, projectName: "" } });
   });
 
   it("stops before another batch when canceled", async () => {

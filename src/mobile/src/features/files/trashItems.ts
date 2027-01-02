@@ -1,6 +1,7 @@
 import { infiniteQueryOptions } from "@tanstack/react-query";
-import { filesApi } from "@features/files/filesApi";
-import { fileToRow, formatSize, type FileRow } from "@features/files/fileSerializer";
+import { filesApi } from "@shared/files/filesApi";
+import { fileToRow, type FileRow } from "@features/files/fileSerializer";
+import { formatSize } from "@shared/media/serializedFile";
 import { FOCUS_REFETCH_MAX_PAGES } from "@features/files/folderFiles";
 
 export const TRASH_PAGE_SIZE = 50;
@@ -11,15 +12,23 @@ export interface TrashFolderRow {
   // Trashed direct children, as the server counts them.
   itemCount: number;
   size: string;
+  /** Epoch seconds. */
+  deletedAt?: number;
 }
+
+type TrashFileRow = FileRow & Pick<TrashFolderRow, "deletedAt">;
 
 export interface TrashPage {
   folders: TrashFolderRow[];
-  files: FileRow[];
+  files: TrashFileRow[];
   nextCursor?: string;
 }
 
-export type TrashRow = { kind: "folder"; folder: TrashFolderRow } | { kind: "file"; file: FileRow };
+export type TrashRow =
+  | { kind: "folder"; folder: TrashFolderRow }
+  | { kind: "file"; file: TrashFileRow };
+
+const secondsOf = (time: { seconds: bigint } | undefined) => time && Number(time.seconds);
 
 /**
  * Items deleted on their own, folders first, each most recently deleted first. A file trashed
@@ -44,9 +53,13 @@ export function trashItemsOptions(organizationId: string | null) {
             name: folder.name,
             itemCount: summary?.itemCount ?? 0,
             size: formatSize(Number(summary?.sizeBytes ?? 0n)),
+            deletedAt: secondsOf(folder.deletedAt),
           };
         }),
-        files: response.files.map(fileToRow),
+        files: response.files.map((file) => ({
+          ...fileToRow(file),
+          deletedAt: secondsOf(file.deletedAt),
+        })),
         nextCursor: response.nextCursor || undefined,
       };
     },

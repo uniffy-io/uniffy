@@ -1,7 +1,12 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { AppText } from "@shared/components/AppText";
+import { SheetDragArea } from "@shared/components/BottomSheet";
+import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { perPlatform } from "@theme/platform";
+import { GUTTER, SPACE, TOUCH } from "@theme/tokens";
+import { CHROME_MAX_FONT_SCALE } from "@theme/typography";
 
 export interface SheetHeaderAction {
   label: string;
@@ -17,47 +22,53 @@ export interface SheetHeaderAction {
  */
 export function SheetHeader({
   title,
+  subtitle,
   actions,
   busy,
-  accentColor,
 }: {
   title: string;
+  subtitle?: string;
   actions?: SheetHeaderAction[];
   busy?: boolean;
-  accentColor?: string;
 }) {
   const T = useTheme();
-  const accent = accentColor || T.accent;
 
   return (
-    <View style={styles.row}>
-      <Text style={[styles.title, { color: T.textBright }]}>{title}</Text>
-      <View style={styles.actions}>
-        {busy && <ActivityIndicator size="small" color={accent} />}
+    <SheetDragArea>
+      <View style={styles.row}>
+        <View style={styles.titles}>
+          <AppText variant="title3" numberOfLines={2} accessibilityRole="header">
+            {title}
+          </AppText>
+          {subtitle ? (
+            <AppText variant="footnote" tone="secondary" numberOfLines={2}>
+              {subtitle}
+            </AppText>
+          ) : null}
+        </View>
+        {busy ? <ActivityIndicator size="small" color={T.accentText} /> : null}
         {actions?.map((action) => (
-          <TouchableOpacity
+          <Touch
             key={action.label}
             onPress={action.onPress}
             disabled={action.disabled}
-            hitSlop={{ left: 8, right: 8 }}
+            hitSlop={{ left: SPACE.sm, right: SPACE.sm }}
             style={styles.action}
             accessibilityRole="button"
             accessibilityState={{ disabled: action.disabled }}
           >
-            <Text
-              style={[
-                action.tone === "muted" ? styles.muted : styles.primary,
-                {
-                  color: action.disabled ? T.textDim : action.tone === "muted" ? T.textDim : accent,
-                },
-              ]}
+            <AppText
+              variant={action.tone === "muted" ? "body" : "headline"}
+              tone={action.disabled ? "faint" : action.tone === "muted" ? "secondary" : "accent"}
+              numberOfLines={1}
+              maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
             >
               {action.label}
-            </Text>
-          </TouchableOpacity>
+            </AppText>
+          </Touch>
         ))}
       </View>
-    </View>
+    </SheetDragArea>
   );
 }
 
@@ -65,13 +76,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    minHeight: 44,
+    gap: SPACE.lg,
+    paddingHorizontal: GUTTER,
+    paddingBottom: SPACE.sm,
+    minHeight: perPlatform(TOUCH) + SPACE.sm,
   },
-  title: { fontSize: 16, fontFamily: FONT.bold },
-  actions: { flexDirection: "row", alignItems: "center", gap: 16 },
-  action: { minHeight: 44, justifyContent: "center" },
-  primary: { fontSize: 15, fontFamily: FONT.semibold },
-  muted: { fontSize: 14, fontFamily: FONT.regular },
+  titles: { flex: 1, minWidth: 0, gap: 2 },
+  action: { minHeight: perPlatform(TOUCH), justifyContent: "center" },
 });

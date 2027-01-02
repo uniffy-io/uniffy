@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView } from "react-native";
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
+import { useBottomInset } from "@shared/navigation/barInsets";
 
 /**
  * How long the finger has to rest on a card before it lifts. Long enough that a
@@ -14,7 +15,7 @@ const AUTOSCROLL_EDGE = 72;
 const AUTOSCROLL_STEP = 14;
 const AUTOSCROLL_INTERVAL_MS = 16;
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   width: number;
@@ -53,12 +54,17 @@ export function useTaskDrag(params: {
   enabled: boolean;
   /** Which way the columns are laid out, and so which axis picks the drop column. */
   axis: "vertical" | "horizontal";
+  /** What is on screen. The measurements of one layout say nothing about the next. */
+  surface: string;
+  /** Height of a header that lies over the top of the scroll view. */
+  insetTop: number;
   /** Spacing between two cards, which the gap that opens has to account for. */
   itemGap: number;
   columns: DragColumn[];
   onDrop: (taskId: string, target: DropTarget) => void;
 }) {
-  const { enabled, axis, itemGap } = params;
+  const { enabled, axis, surface, insetTop, itemGap } = params;
+  const insetBottom = useBottomInset(0);
 
   const containerRef = useRef<View>(null);
   const verticalRef = useRef<ScrollView>(null);
@@ -102,13 +108,17 @@ export function useTaskDrag(params: {
   } | null>(null);
   const [containerOrigin, setContainerOrigin] = useState({ x: 0, y: 0 });
 
-  // A view switch relays everything from scratch; stale rects would otherwise
-  // answer hit tests for cards that are no longer on screen.
-  useEffect(() => {
+  // Stale rects would answer hit tests for cards that are no longer on screen.
+  useLayoutEffect(() => {
     groupRects.current.clear();
     listRects.current.clear();
     itemRects.current.clear();
-  }, [axis]);
+  }, [surface]);
+
+  // A scroll view reports its position only once it moves, and it starts below the header.
+  useLayoutEffect(() => {
+    scroll.current = { x: 0, y: -insetTop };
+  }, [surface, insetTop]);
 
   const measureOrigin = useCallback(() => {
     containerRef.current?.measureInWindow((x, y) => {
@@ -117,12 +127,13 @@ export function useTaskDrag(params: {
     });
   }, []);
 
-  const registerGroup = useCallback((columnKey: string, event: LayoutChangeEvent) => {
-    groupRects.current.set(columnKey, { ...event.nativeEvent.layout });
+  const registerGroup = useCallback((columnKey: string, rect: Rect) => {
+    groupRects.current.set(columnKey, rect);
   }, []);
 
-  const registerList = useCallback((columnKey: string, event: LayoutChangeEvent) => {
-    listRects.current.set(columnKey, { ...event.nativeEvent.layout });
+  /** Within its group. */
+  const registerList = useCallback((columnKey: string, rect: Rect) => {
+    listRects.current.set(columnKey, rect);
   }, []);
 
   const registerItem = useCallback(
@@ -222,9 +233,9 @@ export function useTaskDrag(params: {
   const stepAutoScroll = useCallback(() => {
     const { x: fx, y: fy } = finger.current;
     const left = origin.current.x;
-    const top = origin.current.y;
+    const top = origin.current.y + insetTop;
     const right = left + viewport.current.width;
-    const bottom = top + viewport.current.height;
+    const bottom = origin.current.y + viewport.current.height - insetBottom;
 
     let scrolled = false;
 
@@ -243,7 +254,7 @@ export function useTaskDrag(params: {
     if (verticalRef.current && viewport.current.height > 0) {
       const max = Math.max(0, content.current.height - viewport.current.height);
       let next = scroll.current.y;
-      if (fy < top + AUTOSCROLL_EDGE) next = Math.max(0, next - AUTOSCROLL_STEP);
+      if (fy < top + AUTOSCROLL_EDGE) next = Math.max(-insetTop, next - AUTOSCROLL_STEP);
       else if (fy > bottom - AUTOSCROLL_EDGE) next = Math.min(max, next + AUTOSCROLL_STEP);
       if (next !== scroll.current.y) {
         scroll.current.y = next;
@@ -254,7 +265,7 @@ export function useTaskDrag(params: {
 
     // The content moved under a stationary finger, so the drop slot changed.
     if (scrolled) applyTarget(hitTest(fx, fy));
-  }, [applyTarget, hitTest]);
+  }, [applyTarget, hitTest, insetBottom, insetTop]);
 
   const stopAutoScroll = useCallback(() => {
     if (autoScrollTimer.current === null) return;

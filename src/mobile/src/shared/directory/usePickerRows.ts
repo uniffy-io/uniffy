@@ -15,29 +15,29 @@ export function usePickerRows({
   query,
   selectedIds,
   enabled,
-  includeGroups = false,
   pinned = NO_PINNED,
   notSuggested,
 }: {
   query: string;
   selectedIds: string[];
   enabled: boolean;
-  includeGroups?: boolean;
   pinned?: PickerPinnedRow[];
   /** People who need no suggestion, such as those already added. A search still finds them. */
   notSuggested?: readonly string[];
 }): {
   rows: PickerRows;
   isLoading: boolean;
+  failed: boolean;
+  retry: () => unknown;
   searching: boolean;
   notePick: (subject: DirectorySubject) => void;
 } {
   // People picked from a search may sit beyond the cached directory page; remember them.
   const [picked, setPicked] = useState<Map<string, DirectorySubject>>(() => new Map());
   const { byId } = useDirectory(selectedIds);
-  const { results, isLoading, searching, recordPick } = usePeoplePicker({
+  const { results, isLoading, failed, retry, searching, recordPick } = usePeoplePicker({
     query,
-    includeGroups,
+    includeGroups: false,
     enabled,
     notSuggested,
   });
@@ -58,5 +58,5 @@ export function usePickerRows({
     [recordPick],
   );
 
-  return { rows, isLoading, searching, notePick };
+  return { rows, isLoading, failed, retry, searching, notePick };
 }

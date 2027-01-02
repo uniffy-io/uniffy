@@ -1,11 +1,10 @@
 import { CheckSquare, Bug, Star, BookOpen, Lightning } from "phosphor-react-native";
-import type { IconProps } from "phosphor-react-native";
-import type React from "react";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
 
 export interface TaskTypeConfig {
   value: string;
   label: string;
-  Icon: React.ComponentType<IconProps>;
+  Icon: PhosphorIcon;
   description: string;
 }
 

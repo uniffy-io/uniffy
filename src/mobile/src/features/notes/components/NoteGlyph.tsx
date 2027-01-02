@@ -346,9 +346,14 @@ export function NoteGlyph({
   size: number;
   color: string;
 }) {
-  if (isCanvas) return <SelectionAll size={size} color={color} weight="duotone" />;
+  if (isCanvas) return <SelectionAll size={size} color={color} />;
   if (icon?.value && icon.type === "emoji") {
-    return <Text style={{ fontSize: size - 2 }}>{icon.value}</Text>;
+    // An emoji is a drawing here. It keeps the size of the icons around it.
+    return (
+      <Text allowFontScaling={false} style={{ fontSize: size - 4, lineHeight: size }}>
+        {icon.value}
+      </Text>
+    );
   }
   const Named =
     icon?.value && Object.hasOwn(NOTE_ICONS, icon.value) ? NOTE_ICONS[icon.value] : FileText;

@@ -5,7 +5,8 @@ import { historyPersonToPlain } from "@features/calls/historySerializer";
 import {
   activityRuns,
   activityDescription,
-  activityCoverage,
+  missesPart,
+  shortDuration,
 } from "@features/calls/activityPresentation";
 
 describe("speaking timeline", () => {
@@ -31,7 +32,7 @@ describe("speaking timeline", () => {
         person.activityDurationSeconds,
       ),
     ).toBe("0:15 to 0:17. 1s speaking, 0s quiet, 1s unavailable.");
-    expect(activityCoverage(person.observedSeconds, person.presentSeconds)).toBe("50% observed");
+    expect(missesPart(person.observedSeconds, person.presentSeconds)).toBe(true);
     expect(person.speakingSeconds).toBe(1);
   });
   it("distinguishes silence, missing samples and non-attendance", () => {
@@ -72,4 +73,20 @@ it("combines matching samples without hiding unknown time or changing input", ()
   expect(runs[1].observedSeconds).toBe(0);
   expect(samples).toHaveLength(240);
   expect(samples[0]).not.toHaveProperty("durationSeconds");
+});
+
+describe("durations", () => {
+  it("counts in minutes and only names seconds below one", () => {
+    expect(shortDuration(42)).toBe("42 sec");
+    expect(shortDuration(60)).toBe("1 min");
+    expect(shortDuration(1450)).toBe("24 min");
+    expect(shortDuration(3900)).toBe("1 h 5 min");
+    expect(shortDuration(7200)).toBe("2 h");
+  });
+
+  it("only speaks of a gap that changes the picture", () => {
+    expect(missesPart(0, 0)).toBe(false);
+    expect(missesPart(590, 600)).toBe(false);
+    expect(missesPart(400, 600)).toBe(true);
+  });
 });

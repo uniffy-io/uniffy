@@ -1,6 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
+import { alertFailure } from "@shared/lib/alertFailure";
 import { commentsApi } from "@shared/comments/commentsApi";
+import type { CommentAnchor } from "@shared/comments/commentPlaces";
 import { commentToPlain, type SerializedComment } from "@shared/comments/commentSerializer";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { CommentAnchorType } from "@uniffy/proto/comments/v1/comments_pb";
@@ -40,43 +42,24 @@ export function useComments(contentType: ContentType, contentId: string | undefi
   });
 }
 
-/** Lightweight count for header badges. */
-export function useCommentCount(contentType: ContentType, contentId: string | undefined) {
-  const { organizationId, isAuthenticated } = useAuth();
-
-  return useQuery({
-    queryKey: ["comment-count", organizationId, contentType, contentId],
-    enabled: !!organizationId && !!contentId && isAuthenticated,
-    queryFn: async () => {
-      const res = await commentsApi.getCommentCounts({
-        organizationId: organizationId!,
-        contentRefs: [{ contentType, contentId: contentId! }],
-      });
-      return res.counts[`${contentType}:${contentId}`] ?? 0;
-    },
-  });
-}
-
 export function useCommentMutations(contentType: ContentType, contentId: string) {
   const { organizationId } = useAuth();
   const queryClient = useQueryClient();
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: key(organizationId, contentType, contentId) });
-    queryClient.invalidateQueries({
-      queryKey: ["comment-count", organizationId, contentType, contentId],
-    });
   };
 
   const create = useMutation({
-    mutationFn: (args: { body: string; parentCommentId?: string }) =>
+    mutationFn: (args: { body: string; parentCommentId?: string; anchor?: CommentAnchor }) =>
       commentsApi.createComment({
         organizationId: organizationId!,
         contentType,
         contentId,
         body: args.body,
         parentCommentId: args.parentCommentId,
-        anchorType: CommentAnchorType.PAGE,
+        anchorType: args.anchor ? CommentAnchorType.SELECTION : CommentAnchorType.PAGE,
+        anchorData: args.anchor,
       }),
     onSuccess: invalidate,
   });
@@ -95,6 +78,7 @@ export function useCommentMutations(contentType: ContentType, contentId: string)
     mutationFn: (commentId: string) =>
       commentsApi.deleteComment({ organizationId: organizationId!, commentId }),
     onSuccess: invalidate,
+    onError: alertFailure("Could not delete", "The comment was not deleted."),
   });
 
   const setResolved = useMutation({
@@ -112,9 +96,14 @@ export function useCommentMutations(contentType: ContentType, contentId: string)
       }
     },
     onSuccess: invalidate,
+    onError: (error, { resolved }) =>
+      resolved
+        ? alertFailure("Could not resolve", "The comment is still open.")(error)
+        : alertFailure("Could not reopen", "The comment is still resolved.")(error),
   });
 
   const toggleReaction = useMutation({
+    networkMode: "online",
     mutationFn: async (args: { commentId: string; emoji: string; add: boolean }) => {
       if (args.add) {
         await commentsApi.addReaction({
@@ -131,6 +120,7 @@ export function useCommentMutations(contentType: ContentType, contentId: string)
       }
     },
     onSuccess: invalidate,
+    onError: alertFailure("Could not react", "The reaction was not saved."),
   });
 
   return { create, update, remove, setResolved, toggleReaction };

@@ -63,14 +63,14 @@ export function useNoteSectionRoots(section: ContentBucket, order: TreeOrder, en
 type SectionRootsQuery = ReturnType<typeof useNoteSectionRoots>;
 
 function useSectionStream(query: SectionRootsQuery): NoteStream {
-  const { data, isPending, isError, hasNextPage } = query;
+  const { data, isPending, hasNextPage } = query;
   return useMemo(
     () => ({
       items: flattenTreePages(data?.pages),
       // A section still loading holds the merge back; a failed one drops out of it.
-      hasMore: isPending ? !isError : hasNextPage,
+      hasMore: data ? hasNextPage : isPending,
     }),
-    [data, isPending, isError, hasNextPage],
+    [data, isPending, hasNextPage],
   );
 }
 
@@ -109,7 +109,9 @@ export function useMergedSectionRoots(shown: ContentBucket[], order: TreeOrder) 
   if (showsOrganization) queries.push(organization);
   return {
     items: merged.items,
-    isLoading: queries.some((q) => q.isPending && !q.isError) && merged.items.length === 0,
+    isLoading: queries.some((q) => q.isPending) && merged.items.length === 0,
+    /** Nothing to show, and at least one section did not answer. */
+    isError: queries.some((q) => q.isLoadingError) && merged.items.length === 0,
     isFetchingMore: queries.some((q) => q.isFetchingNextPage),
     isRefreshing: queries.some((q) => q.isFetching && !q.isPending && !q.isFetchingNextPage),
     loadMore: () => {
@@ -125,19 +127,19 @@ export function useMergedSectionRoots(shown: ContentBucket[], order: TreeOrder) 
 }
 
 /** Every live child of a note the viewer can see, whatever section each sits in. */
-export function useNoteFolderChildren(folderId: string | undefined) {
+export function useNoteFolderChildren(folderId: string | undefined, order: TreeOrder) {
   const { organizationId, user } = useAuth();
   const userId = user?.id;
 
   return useInfiniteQuery({
-    queryKey: noteTreeKeys.children(organizationId, userId, folderId ?? ""),
+    queryKey: noteTreeKeys.childrenInOrder(organizationId, userId, folderId ?? "", order),
     enabled: !!organizationId && !!userId && !!folderId,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       fetchNoteTreePage({
         organizationId: organizationId!,
         parentId: folderId!,
-        order: NoteListOrder.TREE,
+        order: NOTE_LIST_ORDER_FOR[order],
         limit: NOTE_PAGE_SIZE,
         cursor: pageParam,
         includeCounts: pageParam === undefined,

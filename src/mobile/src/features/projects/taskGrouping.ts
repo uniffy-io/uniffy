@@ -6,6 +6,7 @@ import {
   TaskPseudoField as Pseudo,
 } from "@uniffy/proto/projects/v1/projects_pb";
 import type { TaskGroupBy } from "@uniffy/proto/projects/v1/projects_pb";
+import { addDaysToKey } from "@shared/lib/days";
 import {
   ASSIGNEE_FIELD_ID,
   DUE_DATE_FIELD_ID,
@@ -198,15 +199,9 @@ export function parseIdList(raw: string | undefined): string[] {
   return [raw];
 }
 
-function addDays(iso: string, days: number): string {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
 function weekStart(iso: string, weekStartsOn: number): string {
   const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
-  return addDays(iso, -((day - weekStartsOn + 7) % 7));
+  return addDaysToKey(iso, -((day - weekStartsOn + 7) % 7));
 }
 
 const DUE_BUCKETS = [
@@ -224,9 +219,9 @@ function dueBucket(task: SerializedTask, ctx: GroupContext): string {
   if (!due) return NONE_GROUP_KEY;
   if (due < ctx.today) return task.completedAt ? "earlier" : "overdue";
   if (due === ctx.today) return "today";
-  const nextWeek = addDays(weekStart(ctx.today, ctx.weekStartsOn), 7);
+  const nextWeek = addDaysToKey(weekStart(ctx.today, ctx.weekStartsOn), 7);
   if (due < nextWeek) return "thisWeek";
-  if (due < addDays(nextWeek, 7)) return "nextWeek";
+  if (due < addDaysToKey(nextWeek, 7)) return "nextWeek";
   return "later";
 }
 

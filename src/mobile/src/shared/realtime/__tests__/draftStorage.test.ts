@@ -1,7 +1,7 @@
 import { nativeStorage } from "@shared/realtime/__tests__/storageHarness";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { toBase64 } from "lib0/buffer";
+import { toBase64 } from "@core/base64";
 import {
   discardDraft,
   discardGeneration,

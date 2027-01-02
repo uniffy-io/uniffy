@@ -13,6 +13,7 @@ import {
   bookmarkItemToPlain,
   type SerializedBookmarkItem,
 } from "@features/bookmarks/bookmarksSerializer";
+import { alertFailure } from "@shared/lib/alertFailure";
 
 /** See the web counterpart: an empty page can still carry a continuation token. */
 const BOOKMARK_MAX_PAGES_PER_FETCH = 4;
@@ -85,11 +86,13 @@ export function useToggleBookmark() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    networkMode: "online",
     mutationFn: (urn: string) =>
       bookmarksApi.toggleBookmark({
         organizationId: organizationId!,
         urn,
       }),
+    onError: alertFailure("Could not change the bookmark", "Your bookmarks are still the same."),
     onSuccess: (response, urn) => {
       // Invalidating the whole list key refetches every loaded infinite-query page,
       // so a single star tap on a deep list costs one request per page. Write the

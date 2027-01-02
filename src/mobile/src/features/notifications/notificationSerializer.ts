@@ -1,6 +1,9 @@
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { JOIN_CALL_PARAM, JOIN_CALL_VALUE } from "@features/chat/useJoinCallParam";
-import { formatRelativeSeconds } from "@shared/lib/dateFormatting";
+import { formatCompactAge } from "@shared/lib/dateFormatting";
+import { timestampSeconds } from "@shared/lib/timestamps";
+import { deletedName, mentionName } from "@shared/mentions/mentionFacts";
+import type { MentionState } from "@shared/mentions/mentionState";
+import { mentionsAsWords } from "@shared/mentions/mentionText";
 import type { Notification as ProtoNotification } from "@uniffy/proto/notifications/v1/notifications_pb";
 import { NotificationType } from "@uniffy/proto/notifications/v1/notifications_pb";
 
@@ -30,17 +33,6 @@ export interface SerializedNotification {
   notificationType: number;
   /** For a calendar invite: the event to answer, so the row can RSVP inline. */
   eventId: string | null;
-}
-
-function tsToSeconds(ts: Timestamp | undefined): number {
-  if (!ts) return 0;
-  return typeof ts.seconds === "bigint" ? Number(ts.seconds) : ts.seconds;
-}
-
-const MENTION_RE = /\[\[\[([^[\]|]+)\|[^\]]+\]\]\]/g;
-
-function stripMentions(text: string): string {
-  return text.replace(MENTION_RE, (_, label) => `@${label}`);
 }
 
 type TypeMeta = { kind: NotificationIconKind; tone?: "danger" | "warning" };
@@ -133,16 +125,16 @@ export function notificationToPlain(proto: ProtoNotification): SerializedNotific
   const meta = TYPE_META[proto.notificationType] ?? {
     kind: "system" as const,
   };
-  const createdAtSeconds = tsToSeconds(proto.createdAt);
+  const createdAtSeconds = timestampSeconds(proto.createdAt);
   return {
     id: proto.id,
-    title: stripMentions(proto.title),
-    body: stripMentions(proto.body),
+    title: proto.title,
+    body: proto.body,
     actorName: proto.actorName || "",
     actorAvatarUrl: proto.actorAvatarUrl || null,
     isRead: proto.isRead,
     createdAtSeconds,
-    timeLabel: formatRelativeSeconds(createdAtSeconds),
+    timeLabel: formatCompactAge(createdAtSeconds),
     sourceUrn: proto.sourceUrn,
     route: routeForNotification(proto),
     iconKind: meta.kind,
@@ -150,4 +142,35 @@ export function notificationToPlain(proto: ProtoNotification): SerializedNotific
     notificationType: proto.notificationType,
     eventId: inviteEventId(proto),
   };
+}
+
+// "Mentioned you in: Plan", where the last part is the name the item had then.
+const NAMED_TITLE = /^([^:]+): .+$/s;
+
+/**
+ * The words of a notification with the names of now. Nothing tells the name or the text of an item
+ * that was deleted, except the notice that an event is cancelled, which says nothing without it.
+ */
+export function liveNotification(
+  item: SerializedNotification,
+  source: MentionState | undefined,
+  liveNames: (text: string) => string,
+): SerializedNotification {
+  const words = {
+    title: mentionsAsWords(liveNames(item.title)),
+    body: mentionsAsWords(liveNames(item.body)),
+  };
+  const [, what] = NAMED_TITLE.exec(words.title) ?? [];
+  if (item.notificationType === NotificationType.CALENDAR_CANCELLED) return { ...item, ...words };
+  if (source?.availability === "deleted") {
+    return {
+      ...item,
+      title: what ? `${what}: ${deletedName(item.sourceUrn)}` : words.title,
+      body: "",
+    };
+  }
+  if (what && source?.availability === "available") {
+    words.title = `${what}: ${mentionName(item.sourceUrn, "", source)}`;
+  }
+  return { ...item, ...words };
 }

@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { fromBase64, toBase64 } from "lib0/buffer";
+import { fromBase64, toBase64 } from "@core/base64";
 
 import {
   chunkedDraftKeys,

@@ -8,14 +8,24 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { usePageInterval } from "@shared/hooks/usePageInterval";
 import { useAuth } from "@core/providers/AuthContext";
 import { chatApi } from "@features/chat/chatApi";
 import { attachAttachments } from "@features/chat/messageAttachments";
-import { mergeSendRows } from "@features/chat/sendState";
+import { rowsToKeep } from "@features/chat/messageList";
+import { isUnsent, mergeSendRows, newestFirst } from "@features/chat/sendState";
 import { STREAM_HEALTH_KEY } from "@features/chat/useChatStream";
-import { draftsKey, agentFoldersKey } from "@features/chat/useChatMutations";
-import { messageWindowOptions, MESSAGE_WINDOW_SIZE } from "@features/chat/messageWindow";
+import { draftsKey, withOwnDrafts } from "@features/chat/drafts";
+import { agentFoldersKey } from "@features/chat/useChatMutations";
+import {
+  chooseWindow,
+  messageWindowOptions,
+  messageWindowSize,
+  type WindowChoice,
+} from "@features/chat/messageWindow";
 import { draftChannelIds } from "@features/chat/draftIndicators";
+import { failedWithoutData } from "@shared/lib/failedRead";
+import { keepReactions } from "@features/chat/threadCache";
 import {
   channelToPlain,
   messageToPlain,
@@ -49,6 +59,15 @@ const UNREAD_POLL_STREAMING_MS = 30000;
 
 function isStreamHealthy(queryClient: QueryClient): boolean {
   return queryClient.getQueryData<boolean>(STREAM_HEALTH_KEY) === true;
+}
+
+/** The stream brings messages at once. Asking on a timer only repairs what it missed. */
+function useMessagePoll(enabled = true): () => number | false {
+  const queryClient = useQueryClient();
+  return usePageInterval(() => {
+    if (!enabled) return false;
+    return isStreamHealthy(queryClient) ? MESSAGE_POLL_STREAMING_MS : MESSAGE_POLL_MS;
+  });
 }
 
 export function useArchivedChannels(enabled: boolean) {
@@ -113,7 +132,9 @@ export function useChannels() {
 
   return {
     channels,
-    isLoading: channelsQuery.isLoading,
+    isLoading: channelsQuery.isPending,
+    isError: channelsQuery.isError,
+    isLoadingError: channelsQuery.isLoadingError,
     isFetching: channelsQuery.isFetching,
     refetch: channelsQuery.refetch,
   };
@@ -137,6 +158,7 @@ export function useUnreadCounts() {
           mentions: c.mentionCount,
           lastReadMessageId: c.lastReadMessageId,
           firstUnreadMessageId: c.firstUnreadMessageId,
+          latestMessageId: c.latestMessageId,
         };
       }
       return map;
@@ -150,14 +172,17 @@ export function useDrafts() {
   return useQuery({
     queryKey: draftsKey(organizationId),
     enabled: !!organizationId,
-    queryFn: async () => {
+    // Holds text that a message on its way may take from the server.
+    gcTime: Infinity,
+    queryFn: async ({ client, queryKey }) => {
+      const before = client.getQueryData<Record<string, SerializedDraft>>(queryKey);
       const res = await chatApi.listDrafts({ organizationId: organizationId! });
       const map: Record<string, SerializedDraft> = {};
       for (const proto of res.drafts) {
         const draft = draftToPlain(proto);
         map[draftKey(draft.channelId, draft.rootMessageId)] = draft;
       }
-      return map;
+      return withOwnDrafts(client, organizationId!, before, map);
     },
   });
 }
@@ -203,16 +228,11 @@ export function useAgentChats() {
 /** Threads the user follows or participates in, newest activity first. */
 export function useThreadsInbox(enabled: boolean) {
   const { organizationId } = useAuth();
-  const queryClient = useQueryClient();
+  const refetchInterval = useMessagePoll(enabled);
   return useQuery({
     queryKey: ["chat", "threads", organizationId],
     enabled: enabled && !!organizationId,
-    refetchInterval: () =>
-      enabled
-        ? isStreamHealthy(queryClient)
-          ? MESSAGE_POLL_STREAMING_MS
-          : MESSAGE_POLL_MS
-        : false,
+    refetchInterval,
     queryFn: async () => {
       const res = await chatApi.getThreadsInbox({ organizationId: organizationId!, limit: 50 });
       const threads: SerializedThreadInboxItem[] = res.threads.map(threadInboxItemToPlain);
@@ -315,10 +335,13 @@ export function useMessageRevisions(channelId: string | undefined, messageId: st
 
 const MESSAGE_PAGE_SIZE = 50;
 
+const NO_MESSAGES: SerializedMessage[] = [];
+
 /** Keep history separate so polling only refreshes the newest page. */
 export function useMessages(channelId: string | undefined) {
   const { organizationId } = useAuth();
   const queryClient = useQueryClient();
+  const refetchInterval = useMessagePoll();
   const key = ["chat", "messages", organizationId, channelId];
 
   const headHasMoreRef = useRef(false);
@@ -329,15 +352,15 @@ export function useMessages(channelId: string | undefined) {
     enabled: false,
     initialData: [],
   });
-  const olderMessages = olderQuery.data;
+  // A conversation the reader may not see is taken out of the cache while the screen is open.
+  const olderMessages = olderQuery.data ?? NO_MESSAGES;
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [olderExhausted, setOlderExhausted] = useState(false);
 
   const headQuery = useQuery({
     queryKey: key,
     enabled: !!organizationId && !!channelId,
-    refetchInterval: () =>
-      isStreamHealthy(queryClient) ? MESSAGE_POLL_STREAMING_MS : MESSAGE_POLL_MS,
+    refetchInterval,
     queryFn: async () => {
       const res = await chatApi.getMessages({
         organizationId: organizationId!,
@@ -348,14 +371,12 @@ export function useMessages(channelId: string | undefined) {
       headHasMoreRef.current = res.hasMore;
       const messages: SerializedMessage[] = res.messages.map(messageToPlain);
       await attachAttachments(organizationId!, messages);
-      // Carry optimistic rows (in-flight and failed sends) across refetches;
-      // the send mutation removes or flags them when it settles.
-      const local = (queryClient.getQueryData<SerializedMessage[]>(key) ?? []).filter(
-        (m) => m.metadata.optimistic === "1",
-      );
-      return mergeSendRows(local, messages);
+      return mergeSendRows(rowsToKeep(queryClient, key), messages);
     },
   });
+  // Messages sent or received before the first answer stand alone until it lands.
+  const missesHistory = headQuery.data !== undefined && headQuery.dataUpdatedAt === 0;
+  const isError = headQuery.isError || failedWithoutData(headQuery);
 
   const data = useMemo(() => {
     const head = headQuery.data ?? [];
@@ -382,7 +403,7 @@ export function useMessages(channelId: string | undefined) {
       channelId,
     ]);
     const current = dataRef.current;
-    const oldest = [...current].reverse().find((m) => m.metadata.optimistic !== "1");
+    const oldest = [...current].reverse().find((m) => !isUnsent(m));
     if (!oldest) return;
     if (current.length <= MESSAGE_PAGE_SIZE && !headHasMoreRef.current) return;
     setIsLoadingOlder(true);
@@ -394,9 +415,7 @@ export function useMessages(channelId: string | undefined) {
         rootOnly: true,
         beforeId: oldest.id,
       });
-      const older: SerializedMessage[] = res.messages
-        .map(messageToPlain)
-        .sort((a, b) => b.createdAtSeconds - a.createdAtSeconds);
+      const older: SerializedMessage[] = res.messages.map(messageToPlain).sort(newestFirst);
       await attachAttachments(organizationId, older);
       if (
         generation !== getAuthGeneration() ||
@@ -417,8 +436,10 @@ export function useMessages(channelId: string | undefined) {
 
   return {
     data,
-    isLoading: headQuery.isLoading,
-    isError: headQuery.isError,
+    // `isLoading` of the query is false while a request waits for the network or for its turn.
+    isLoading: !isError && (headQuery.isPending || (missesHistory && !headQuery.data.length)),
+    missesHistory,
+    isError,
     refetch: headQuery.refetch,
     loadOlder,
     isLoadingOlder,
@@ -431,21 +452,23 @@ export function useUnreadMessageWindow(
   head: ReturnType<typeof useMessages>,
 ) {
   const { organizationId } = useAuth();
-  const queryClient = useQueryClient();
-  const [choice, setChoice] = useState<{ key: string; windowed: boolean } | null>(null);
+  const [choice, setChoice] = useState<WindowChoice | null>(null);
   const [latestEntry, setLatestEntry] = useState<string | null>(null);
+  const { key: entryKey, target, ready } = entry;
+  const headIsPart = head.isLoading || head.missesHistory;
   useEffect(() => {
-    if (!entry.ready || head.isLoading || choice?.key === entry.key) return;
-    // Latched once per entry, so a later head refetch cannot flip the window
-    // choice under a list that already opened on it.
     // eslint-disable-next-line react/react-compiler
-    setChoice({
-      key: entry.key,
-      windowed: !!entry.target && !head.data.some((message) => message.id === entry.target),
-    });
-  }, [entry.ready, entry.key, entry.target, head.isLoading, head.data, choice?.key]);
+    setChoice((current) =>
+      chooseWindow(
+        current,
+        { key: entryKey, target, ready },
+        { isLoading: headIsPart, data: head.data },
+      ),
+    );
+  }, [entryKey, target, ready, headIsPart, head.data]);
   const pending = !entry.ready || choice?.key !== entry.key;
   const windowed = !pending && choice.windowed && latestEntry !== entry.key;
+  const refetchInterval = useMessagePoll(windowed);
   const windowQuery = useInfiniteQuery({
     ...messageWindowOptions(
       organizationId ?? "",
@@ -458,7 +481,7 @@ export function useUnreadMessageWindow(
             organizationId: organizationId!,
             channelId,
             rootOnly: true,
-            limit: MESSAGE_WINDOW_SIZE,
+            limit: messageWindowSize(cursor),
             ...cursor,
           },
           { signal },
@@ -469,22 +492,21 @@ export function useUnreadMessageWindow(
       },
     ),
     enabled: !!organizationId && windowed,
-    refetchInterval: windowed
-      ? () => (isStreamHealthy(queryClient) ? MESSAGE_POLL_STREAMING_MS : MESSAGE_POLL_MS)
-      : false,
+    refetchInterval,
   });
   const windowMessages = useMemo(() => {
     const messages = windowQuery.data?.pages.flatMap((page) => page.messages) ?? [];
     return [...new Map(messages.map((message) => [message.id, message])).values()];
   }, [windowQuery.data]);
+  const windowFailed = windowQuery.isError || failedWithoutData(windowQuery);
   return {
     ...head,
     data: windowed ? windowMessages : head.data,
-    isLoading: windowed ? windowQuery.isLoading : head.isLoading,
+    isLoading: windowed ? windowQuery.isPending && !windowFailed : head.isLoading,
     blocksRead: pending || windowed,
     windowed,
-    error: windowed && windowQuery.isError,
-    retry: () => void windowQuery.refetch(),
+    error: windowed && windowFailed,
+    retry: windowQuery.refetch,
     jumpToLatest: () => setLatestEntry(entry.key),
     hasNewer: windowed && windowQuery.hasPreviousPage,
     isLoadingNewer: windowQuery.isFetchingPreviousPage,
@@ -520,8 +542,10 @@ export function useChannelMembers(channelId: string | undefined) {
 /** Thread root + reply metadata. */
 export function useThread(channelId: string | undefined, rootMessageId: string | undefined) {
   const { organizationId } = useAuth();
+  const queryClient = useQueryClient();
+  const key = ["chat", "thread", organizationId, channelId, rootMessageId];
   return useQuery({
-    queryKey: ["chat", "thread", organizationId, channelId, rootMessageId],
+    queryKey: key,
     enabled: !!organizationId && !!channelId && !!rootMessageId,
     queryFn: async () => {
       const res = await chatApi.getThread({
@@ -529,8 +553,18 @@ export function useThread(channelId: string | undefined, rootMessageId: string |
         channelId: channelId!,
         rootMessageId: rootMessageId!,
       });
+      const held = queryClient.getQueryData<{ rootMessage: SerializedMessage | null }>(key);
+      const shown =
+        held?.rootMessage ??
+        queryClient
+          .getQueryData<SerializedMessage[]>(["chat", "messages", organizationId, channelId])
+          ?.find((message) => message.id === rootMessageId);
+      const [rootMessage = null] = keepReactions(
+        res.rootMessage ? [messageToPlain(res.rootMessage)] : [],
+        shown ? [shown] : [],
+      );
       return {
-        rootMessage: res.rootMessage ? messageToPlain(res.rootMessage) : null,
+        rootMessage,
         replyCount: res.replyCount,
         totalParticipants: res.totalParticipants,
       };
@@ -545,11 +579,12 @@ export function useThreadMessages(
 ) {
   const { organizationId } = useAuth();
   const queryClient = useQueryClient();
+  const refetchInterval = useMessagePoll();
+  const key = ["chat", "threadMessages", organizationId, channelId, rootMessageId];
   return useQuery({
-    queryKey: ["chat", "threadMessages", organizationId, channelId, rootMessageId],
+    queryKey: key,
     enabled: !!organizationId && !!channelId && !!rootMessageId,
-    refetchInterval: () =>
-      isStreamHealthy(queryClient) ? MESSAGE_POLL_STREAMING_MS : MESSAGE_POLL_MS,
+    refetchInterval,
     queryFn: async () => {
       const res = await chatApi.getThreadMessages({
         organizationId: organizationId!,
@@ -559,17 +594,8 @@ export function useThreadMessages(
       });
       const messages: SerializedMessage[] = res.messages.map(messageToPlain);
       await attachAttachments(organizationId!, messages);
-      const pending =
-        queryClient
-          .getQueryData<SerializedMessage[]>([
-            "chat",
-            "threadMessages",
-            organizationId,
-            channelId,
-            rootMessageId,
-          ])
-          ?.filter((row) => row.metadata.optimistic === "1") ?? [];
-      return mergeSendRows(pending, messages);
+      const held = queryClient.getQueryData<SerializedMessage[]>(key) ?? [];
+      return mergeSendRows(rowsToKeep(queryClient, key), keepReactions(messages, held));
     },
   });
 }
@@ -586,7 +612,7 @@ export function usePinnedMessages(channelId: string | undefined, enabled: boolea
         channelId: channelId!,
       });
       const messages: SerializedMessage[] = res.messages.map(messageToPlain);
-      return messages.sort((a, b) => b.createdAtSeconds - a.createdAtSeconds);
+      return messages.sort(newestFirst);
     },
   });
 }
@@ -600,10 +626,13 @@ export function usePinnedMessages(channelId: string | undefined, enabled: boolea
 export function useChannelPendingApprovals(channelId: string | undefined, enabled: boolean) {
   const { organizationId } = useAuth();
   const queryClient = useQueryClient();
+  const refetchInterval = usePageInterval(() =>
+    isStreamHealthy(queryClient) ? false : UNREAD_POLL_MS,
+  );
   return useQuery({
     queryKey: ["chat", "approvals", organizationId, channelId],
     enabled: enabled && !!organizationId && !!channelId,
-    refetchInterval: () => (isStreamHealthy(queryClient) ? false : UNREAD_POLL_MS),
+    refetchInterval,
     queryFn: async () => {
       const res = await chatApi.getChannelPendingApprovals({
         organizationId: organizationId!,

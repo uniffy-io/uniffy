@@ -25,16 +25,35 @@ function refusal(code: Code, detail?: Uint8Array): ConnectError {
 }
 
 describe("resolveAcceptState", () => {
+  const invitation = {
+    email: "ada@example.com",
+    accountExists: false,
+    signInRequired: false,
+    signedInEmail: null,
+  };
+
   it("offers the account form when the email has no account", () => {
-    expect(resolveAcceptState({ accountExists: false, signInRequired: false })).toBe("form");
+    expect(resolveAcceptState(invitation)).toBe("form");
   });
 
   it("asks to sign in when the email already has an account", () => {
-    expect(resolveAcceptState({ accountExists: true, signInRequired: false })).toBe("sign-in");
+    expect(resolveAcceptState({ ...invitation, accountExists: true })).toBe("sign-in");
   });
 
   it("asks to sign in once the anonymous accept was refused for an existing account", () => {
-    expect(resolveAcceptState({ accountExists: false, signInRequired: true })).toBe("sign-in");
+    expect(resolveAcceptState({ ...invitation, signInRequired: true })).toBe("sign-in");
+  });
+
+  it("shows the person their own invitations", () => {
+    const own = { ...invitation, accountExists: true, signedInEmail: "Ada@Example.com" };
+    expect(resolveAcceptState(own)).toBe("invitations");
+  });
+
+  it("never offers the form to somebody who is signed in", () => {
+    for (const accountExists of [true, false]) {
+      const other = { ...invitation, accountExists, signedInEmail: "bob@example.com" };
+      expect(resolveAcceptState(other)).toBe("sign-out");
+    }
   });
 });
 

@@ -81,14 +81,16 @@ async function doRefresh(): Promise<RefreshTokenResponse | null> {
     if (!isCurrentSession(session)) return null;
     setAccessToken(response.accessToken);
     setAssetCookie(response.assetCookie);
-    await setRefreshToken(response.refreshToken);
-    if (response.organizationId) {
-      await setStoredOrgId(response.organizationId, response.organizationSlug);
-    } else if (storedOrgId) {
-      // The grant is gone (membership removed, org suspended or deleted) but the session is not.
-      await clearStoredOrgId();
-      emitOrganizationLost();
-    }
+    // The grant is gone (membership removed, org suspended or deleted) but the session is not.
+    const organizationLost = !response.organizationId && !!storedOrgId;
+    // All in one go, so a sign-out finds nothing that is written after it cleared the storage.
+    await Promise.all([
+      setRefreshToken(response.refreshToken),
+      response.organizationId
+        ? setStoredOrgId(response.organizationId, response.organizationSlug)
+        : organizationLost && clearStoredOrgId(),
+    ]);
+    if (organizationLost && isCurrentSession(session)) emitOrganizationLost();
     return response;
   } catch (err) {
     // Only a definitive rejection ends the session; a network blip while

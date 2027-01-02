@@ -61,9 +61,8 @@ export function toolActionLabel(toolName: string): string {
   if (known) return known;
 
   const parts = internal.split(".");
-  const action = parts[parts.length - 1] ?? "";
-  return action
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+  const words = (parts.at(-1) ?? "").split("_");
+  // A verb alone, as in `cron.delete`, does not say what it acts on.
+  const named = words.length === 1 ? [...parts.slice(-2, -1), ...words] : words;
+  return named.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 }

@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
 import { BottomSheet } from "@shared/components/BottomSheet";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-
-type IconComponent = React.ComponentType<{ size: number; color: string; weight: "duotone" }>;
+import { Button } from "@shared/components/Button";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { TextField } from "@shared/components/TextField";
+import { GUTTER, SPACE } from "@theme/tokens";
 
 /**
  * Asks for a single name - a new folder, a category, a rename. A sheet rather
@@ -22,8 +24,7 @@ export function NamePromptSheet({
   lockedSuffix = "",
   placeholder = "Name",
   pending = false,
-  icon: Icon,
-  accentColor,
+  icon,
 }: {
   visible: boolean;
   title: string;
@@ -35,11 +36,8 @@ export function NamePromptSheet({
   lockedSuffix?: string;
   placeholder?: string;
   pending?: boolean;
-  icon?: IconComponent;
-  accentColor?: string;
+  icon?: PhosphorIcon;
 }) {
-  const T = useTheme();
-  const accent = accentColor || T.accent;
   const fullInitial = initialName ?? "";
   const suffix = lockedSuffix && fullInitial.endsWith(lockedSuffix) ? lockedSuffix : "";
   const editableInitial = fullInitial.slice(0, fullInitial.length - suffix.length);
@@ -60,72 +58,25 @@ export function NamePromptSheet({
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} style={styles.sheet}>
-      <View style={styles.header}>
-        {Icon ? <Icon size={20} color={accent} weight="duotone" /> : null}
-        <Text style={[styles.title, { color: T.textBright }]}>{title}</Text>
-      </View>
-
-      <View style={[styles.field, { backgroundColor: T.bg, borderColor: T.border }]}>
-        <TextInput
+    <BottomSheet visible={visible} onClose={onClose}>
+      <SheetHeader title={title} />
+      <View style={styles.body}>
+        <TextField
           value={name}
           onChangeText={setName}
           placeholder={placeholder}
-          placeholderTextColor={T.textDim}
+          leading={icon}
+          trailing={suffix ? <AppText tone="secondary">{suffix}</AppText> : undefined}
           autoFocus
           returnKeyType="done"
           onSubmitEditing={submit}
-          style={[styles.input, { color: T.textBright }]}
         />
-        {suffix ? <Text style={[styles.suffix, { color: T.textDim }]}>{suffix}</Text> : null}
+        <Button label={cta} onPress={submit} disabled={!trimmed} busy={pending} full />
       </View>
-
-      <TouchableOpacity
-        style={[styles.cta, { backgroundColor: trimmed ? accent : T.surfaceHover }]}
-        disabled={!trimmed || pending}
-        onPress={submit}
-        activeOpacity={0.8}
-      >
-        <Text style={[styles.ctaText, { color: trimmed ? "#fff" : T.textDim }]}>
-          {pending ? "Saving..." : cta}
-        </Text>
-      </TouchableOpacity>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: 16 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingBottom: 14,
-  },
-  title: { fontSize: 16, fontFamily: FONT.semibold, flex: 1 },
-  field: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-  },
-  input: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: 15,
-    fontFamily: FONT.regular,
-  },
-  suffix: {
-    marginLeft: 4,
-    fontSize: 15,
-    fontFamily: FONT.regular,
-  },
-  cta: {
-    marginTop: 14,
-    paddingVertical: 13,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  ctaText: { fontSize: 15, fontFamily: FONT.semibold },
+  body: { paddingHorizontal: GUTTER, paddingBottom: SPACE.sm, gap: SPACE.lg },
 });

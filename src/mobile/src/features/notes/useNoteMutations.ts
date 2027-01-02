@@ -1,7 +1,7 @@
-import { Alert } from "react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
+import { alertFailure } from "@shared/lib/alertFailure";
 import { notesApi } from "@features/notes/notesApi";
 import { noteToPlain } from "@features/notes/noteSerializer";
 import {
@@ -11,6 +11,9 @@ import {
   sectionOfPlacement,
 } from "@features/notes/noteTree";
 import type { NotePlacement, NoteTreePage, TreeNode } from "@features/notes/noteTree";
+import { permissionsApi } from "@shared/permissions/permissionsApi";
+import { MEMBERS_KEY } from "@shared/permissions/usePermissions";
+import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import type { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import type { Note, NodeType } from "@uniffy/proto/notes/v1/notes_pb";
 
@@ -110,10 +113,12 @@ export function useCreateNote() {
   });
 }
 
-export function useUpdateNote() {
+/** `networkMode` is "online" for the title of an open note, which waits for the network as its text does. */
+export function useUpdateNote({ networkMode }: { networkMode?: "online" } = {}) {
   const scope = useScope();
 
   return useMutation({
+    ...(networkMode && { networkMode }),
     mutationFn: (args: {
       noteId: string;
       title?: string;
@@ -164,6 +169,7 @@ export function useDeleteNote() {
       invalidateCrossSectionViews(scope);
       invalidateNote(scope, note.id);
     },
+    onError: alertFailure("Could not delete", "It is still in your notes."),
   });
 }
 
@@ -179,6 +185,7 @@ export function useRestoreNote() {
       invalidateCrossSectionViews(scope);
       invalidateNote(scope, noteId);
     },
+    onError: alertFailure("Could not restore", "It is still in the trash."),
   });
 }
 
@@ -188,6 +195,7 @@ export function useEmptyNotesTrash() {
   return useMutation({
     mutationFn: () => notesApi.emptyTrash({ organizationId: scope.orgId! }),
     onSuccess: () => invalidateTrash(scope),
+    onError: alertFailure("Could not empty trash", "The items are still there."),
   });
 }
 
@@ -202,10 +210,20 @@ export function useMoveNote() {
     mutationFn: async (args: {
       from: NotePlacement;
       targetAccessMode?: AccessMode;
+      /** The server refuses to leave only the owner while others were added. */
+      removeMembers?: boolean;
       /** Empty string detaches the note from its folder. */
       parentId?: string;
     }) => {
-      if (args.targetAccessMode !== undefined) {
+      if (args.targetAccessMode !== undefined && args.removeMembers) {
+        await permissionsApi.setAccessMode({
+          organizationId: scope.orgId!,
+          contentType: ContentType.NOTE,
+          contentId: args.from.id,
+          accessMode: args.targetAccessMode,
+          removeMembersOnNarrow: true,
+        });
+      } else if (args.targetAccessMode !== undefined) {
         await notesApi.moveNote({
           noteId: args.from.id,
           organizationId: scope.orgId!,
@@ -226,7 +244,7 @@ export function useMoveNote() {
     // whatever actually landed, and the failure is surfaced. A folder's children
     // keep their own space, so they become roots of the space it left: refreshing
     // the old section's roots shows them there.
-    onSettled: (_data, error, { from, targetAccessMode, parentId }) => {
+    onSettled: (_data, _error, { from, targetAccessMode, parentId }) => {
       invalidatePlacement(scope, from);
       invalidatePlacement(scope, {
         ...from,
@@ -235,9 +253,8 @@ export function useMoveNote() {
       });
       invalidateCrossSectionViews(scope);
       invalidateNote(scope, from.id);
-      if (error) {
-        Alert.alert("Move failed", "The item could not be moved. It may have changed elsewhere.");
-      }
+      void scope.queryClient.invalidateQueries({ queryKey: MEMBERS_KEY });
     },
+    onError: alertFailure("Could not move", "It may have changed elsewhere."),
   });
 }

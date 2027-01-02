@@ -27,7 +27,7 @@ export function statusLook(
   periodClosed: boolean,
 ): { label: string; tone: SheetTone } {
   if (periodClosed) return { label: "Closed", tone: "default" };
-  if (locked && status === "open") return { label: "Locked", tone: "warning" };
+  if (locked && status === "open") return { label: "Locked", tone: "default" };
   return { label: STATUS_LABEL[status], tone: STATUS_TONE[status] };
 }
 
@@ -47,21 +47,17 @@ export function sheetFor(
   return sheets.find((sheet) => sheet && sheet.periodStart <= day && sheet.periodEnd >= day);
 }
 
-/** Why the day refuses writes, or undefined while it accepts them. */
-export function lockHint(sheet: SerializedTimesheet | undefined): string | undefined {
-  if (!sheet?.locked) return undefined;
-  if (sheet.periodClosed) return "This period is closed.";
-  if (sheet.status === "submitted") return "Submitted for review; recall it to edit.";
-  if (sheet.status === "approved") return "Approved; ask your reviewer to reopen it.";
-  return "This period has locked; ask your reviewer to reopen it.";
-}
-
 export function canSubmit(sheet: SerializedTimesheet, now: number = Date.now()): boolean {
   return (
     !sheet.periodClosed &&
     (sheet.status === "open" || sheet.status === "rejected") &&
     (!sheet.locked || graceActive(sheet, now))
   );
+}
+
+/** A sheet nobody sent or locked says nothing that the days and their total do not. */
+export function hasNews(sheet: SerializedTimesheet, now: number = Date.now()): boolean {
+  return sheet.status !== "open" || sheet.locked || sheet.periodClosed || graceActive(sheet, now);
 }
 
 export function canRecall(sheet: SerializedTimesheet): boolean {
@@ -74,7 +70,7 @@ function sentence(text: string): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-function shortDate(iso: string): string {
+export function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
@@ -109,6 +105,7 @@ export function sheetSummary(
     detail = sheet.submittedAt
       ? `Waiting for review${by} since ${shortDate(sheet.submittedAt)}.`
       : `Waiting for review${by}.`;
+    if (sheet.locked) detail += " Recall it to change the hours.";
   } else if (sheet.status === "rejected") {
     detail = sheet.reviewComment
       ? `Rejected: ${sentence(sheet.reviewComment)}`
@@ -116,7 +113,7 @@ export function sheetSummary(
   } else if (sheet.locked) {
     detail = "The period ended and its lock date has passed; ask your reviewer to reopen it.";
   } else {
-    detail = "Open. Submit it to your reviewer when the period is done.";
+    detail = "Submit it to your reviewer when the period is done.";
   }
   if (graceActive(sheet, now) && sheet.graceUntil) {
     detail += ` Open for edits ${hoursLeft(sheet.graceUntil, now)}.`;

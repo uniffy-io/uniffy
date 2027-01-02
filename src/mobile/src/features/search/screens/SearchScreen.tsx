@@ -1,403 +1,299 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  FlatList,
-  Platform,
-  ScrollView,
-  ActivityIndicator,
-  Keyboard,
-} from "react-native";
-import { MagnifyingGlass, X, BookmarkSimple, Tag as TagIcon } from "phosphor-react-native";
-import { router } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DomainHeader } from "@shared/components/DomainHeader";
-import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { useAuth } from "@core/providers/AuthContext";
-import { searchApi } from "@features/search/searchApi";
-import { bookmarksApi } from "@features/bookmarks/bookmarksApi";
-import { useToggleBookmark } from "@features/bookmarks/useBookmarks";
-import { searchResultToPlain } from "@features/search/searchSerializer";
-import type { SerializedSearchResult } from "@features/search/searchSerializer";
-import { parseSearchQuery } from "@features/search/searchQuery";
+import React, { useMemo, useState } from "react";
+import { Keyboard, StyleSheet } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { BookmarkSimple, ClockCounterClockwise, MagnifyingGlass } from "phosphor-react-native";
 import { SearchResultType } from "@uniffy/proto/search/v1/search_pb";
-import type { Domain } from "@core/types";
-import { DOMAIN_ICON } from "@shared/mentions/ReferenceChip";
+import { useAuth } from "@core/providers/AuthContext";
+import { useStartAgentChat } from "@features/agents/useAgents";
+import { useCreateDm } from "@features/chat/useChatMutations";
+import { SearchFilterSheet } from "@features/search/components/SearchFilterSheet";
+import { useRecentItems } from "@features/search/recentItems";
+import { forgetSearches, rememberSearch, useRecentSearches } from "@features/search/recentSearches";
+import { NO_FILTERS, filterCount, filterLine } from "@features/search/searchFilters";
+import { resultIcon } from "@features/search/searchResult";
+import type { SerializedSearchResult } from "@features/search/searchSerializer";
+import { useResultLine } from "@features/search/useResultLine";
+import { useContentSearch, useResultBookmarks } from "@features/search/useContentSearch";
+import { SEARCH_SCOPES } from "@features/search/searchScopes";
+import type { SearchScope } from "@features/search/searchScopes";
+import { Avatar } from "@shared/components/Avatar";
+import { ChipRow } from "@shared/components/ChipRow";
+import { ControlRow } from "@shared/components/ControlRow";
+import { EmptyState } from "@shared/components/EmptyState";
+import { FilterButton } from "@shared/components/FilterButton";
+import { IconButton } from "@shared/components/IconButton";
+import { IconTile } from "@shared/components/IconTile";
+import { ListRow } from "@shared/components/ListRow";
+import { NoMatches } from "@shared/components/NoMatches";
+import { OfflineState } from "@shared/components/OfflineState";
+import { Rows } from "@shared/components/Rows";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenList } from "@shared/components/ScreenList";
+import { SectionHeader } from "@shared/components/SectionHeader";
+import { useOffline } from "@shared/hooks/useOffline";
+import { readState } from "@shared/lib/failedRead";
+import { openRoute } from "@shared/navigation/openRoute";
+import { SPACE } from "@theme/tokens";
 
-const DEBOUNCE_MS = 220;
+const MARK = 40;
 
-const FILTERS: { key: "all" | Domain; label: string; types: SearchResultType[] }[] = [
-  { key: "all", label: "All", types: [] },
-  { key: "notes", label: "Notes", types: [SearchResultType.NOTE] },
-  { key: "files", label: "Files", types: [SearchResultType.FILE] },
-  { key: "chat", label: "Chat", types: [SearchResultType.CHAT] },
-  {
-    key: "calendar",
-    label: "Calendar",
-    types: [SearchResultType.CALENDAR, SearchResultType.CALENDAR_EVENT],
-  },
-  {
-    key: "projects",
-    label: "Projects",
-    types: [SearchResultType.PROJECT, SearchResultType.TASK],
-  },
-];
+function isScope(value: string | undefined): value is SearchScope {
+  return SEARCH_SCOPES.some((scope) => scope.value === value);
+}
 
 export function SearchScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
-  const { organizationId } = useAuth();
-  const toggleBookmark = useToggleBookmark();
-
+  const { user } = useAuth();
+  const { domain } = useLocalSearchParams<{ domain?: string }>();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SerializedSearchResult[]>([]);
-  const [bookmarked, setBookmarked] = useState<Record<string, boolean>>({});
-  const [isLoading, setIsLoading] = useState(false);
-  const [filter, setFilter] = useState<"all" | Domain>("all");
+  const [scope, setScope] = useState<SearchScope>(isScope(domain) ? domain : "all");
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const search = useContentSearch(query, scope, filters);
+  const results = search.data;
+  const urns = useMemo(() => (results ?? []).map((result) => result.urn), [results]);
+  const bookmarks = useResultBookmarks(urns);
+  const startAgentChat = useStartAgentChat();
+  const createDm = useCreateDm();
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const inputRef = useRef<TextInput>(null);
+  const openChat = (channelId: string | undefined) => {
+    if (channelId) router.push(`/chat/${channelId}`);
+  };
 
-  const parsed = useMemo(() => parseSearchQuery(query), [query]);
-
-  const runSearch = useCallback(
-    async (raw: string, activeFilter: "all" | Domain) => {
-      const p = parseSearchQuery(raw);
-      if (!p.text.trim() && p.types.length === 0 && p.tags.length === 0) {
-        setResults([]);
-        setIsLoading(false);
-        return;
-      }
-      if (!organizationId) return;
-
-      abortRef.current?.abort();
-      abortRef.current = new AbortController();
-      setIsLoading(true);
-
-      const chipTypes = FILTERS.find((f) => f.key === activeFilter)?.types ?? [];
-      const typeFilters = Array.from(new Set([...p.types, ...chipTypes]));
-
-      try {
-        const response = await searchApi.search({
-          organizationId,
-          query: p.text,
-          typeFilters,
-          tagFilters: p.tags,
-          myContentOnly: p.myContentOnly,
-          limit: 40,
+  // A person and an agent have no page of their own on the phone. Their conversation opens.
+  const actionOf = (item: SerializedSearchResult): (() => void) | undefined => {
+    if (item.type === SearchResultType.AGENT) {
+      return () => startAgentChat.mutate(item.id, { onSuccess: openChat });
+    }
+    if (item.type === SearchResultType.USER) {
+      if (item.id === user?.id) return () => router.push("/you");
+      return () =>
+        createDm.mutate([item.id], {
+          onSuccess: ({ channel }) => openChat(channel?.id),
         });
-        const serialized = response.items.map(searchResultToPlain);
-        setResults(serialized);
+    }
+    const { route } = item;
+    return route ? () => openRoute(route) : undefined;
+  };
 
-        const urns = serialized.map((r) => r.urn);
-        if (urns.length > 0) {
-          bookmarksApi
-            .bulkCheckBookmarks({ organizationId, urns })
-            .then((res) => setBookmarked(res.bookmarkedUrns))
-            .catch(() => {});
-        }
-      } catch (err) {
-        if (err instanceof Error && err.name === "AbortError") return;
-        setResults([]);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [organizationId],
-  );
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => runSearch(query, filter), DEBOUNCE_MS);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [query, filter, runSearch]);
-
-  const handleToggleBookmark = useCallback(
-    (urn: string) => {
-      setBookmarked((prev) => ({ ...prev, [urn]: !prev[urn] }));
-      toggleBookmark.mutate(urn);
-    },
-    [toggleBookmark],
-  );
-
-  const openResult = useCallback((item: SerializedSearchResult) => {
-    Keyboard.dismiss();
-    if (item.route) router.push(item.route as any);
-  }, []);
-
-  const renderItem = useCallback(
-    ({ item }: { item: SerializedSearchResult }) => (
-      <ResultRow
-        item={item}
-        T={T}
-        bookmarked={!!bookmarked[item.urn]}
-        onPress={() => openResult(item)}
-        onBookmark={() => handleToggleBookmark(item.urn)}
-      />
-    ),
-    [T, bookmarked, openResult, handleToggleBookmark],
-  );
-
-  const showFilterHint = parsed.tags.length > 0 || parsed.myContentOnly;
-  // The field and the empty state name whatever the chips are currently set to,
-  // so a search opened from notes never claims to be searching everything.
-  const scope = FILTERS.find((f) => f.key === filter);
-  const scopeLabel = filter === "all" ? "everything" : (scope?.label ?? "").toLowerCase();
+  const lineOf = useResultLine(search.active ? results : undefined);
+  const narrowed = filterLine(search.parsed);
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title="Search"
-        color={T.accent}
-        icon="search"
-        rightActions={
-          <TouchableOpacity
-            onPress={() => router.push("/library/tags" as any)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <TagIcon size={20} color={T.text} weight="duotone" />
-          </TouchableOpacity>
-        }
-      />
-
-      <View style={[styles.searchBarWrap, { borderBottomColor: T.border }]}>
-        <View style={[styles.searchRow, { backgroundColor: T.surface, borderColor: T.border }]}>
-          <MagnifyingGlass size={17} color={T.textDim} weight="bold" />
-          <TextInput
-            ref={inputRef}
-            style={[styles.input, { color: T.textBright }]}
-            // Android wraps a placeholder that outruns the field even on a
-            // single-line input, and the row is a fixed 44 high - the second
-            // line was being sliced through the middle. The query syntax the
-            // old placeholder advertised now lives in the empty state, which
-            // has the room to show it.
-            placeholder={`Search ${scopeLabel}...`}
-            placeholderTextColor={T.textDim}
-            value={query}
-            onChangeText={setQuery}
-            autoFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-          {query.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setQuery("")}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <X size={15} color={T.textDim} weight="bold" />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={[styles.filterBar, { borderBottomColor: T.border }]}
-        contentContainerStyle={styles.filterBarContent}
-      >
-        {FILTERS.map((f) => {
-          const active = filter === f.key;
-          const color = T.accent;
-          return (
-            <TouchableOpacity
-              key={f.key}
-              style={[
-                styles.filterPill,
-                {
-                  backgroundColor: active ? color + "22" : T.surface,
-                  borderColor: active ? color : T.border,
-                },
-              ]}
-              onPress={() => setFilter(f.key)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.filterText, { color: active ? color : T.textDim }]}>
-                {f.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
-      {showFilterHint && (
-        <View style={[styles.hintRow, { backgroundColor: T.surface }]}>
-          {parsed.myContentOnly && (
-            <View style={[styles.hintChip, { backgroundColor: T.accentSoft }]}>
-              <Text style={[styles.hintChipText, { color: T.accent }]}>my content</Text>
-            </View>
-          )}
-          {parsed.tags.map((tag) => (
-            <View key={tag} style={[styles.hintChip, { backgroundColor: T.accentSoft }]}>
-              <Text style={[styles.hintChipText, { color: T.accent }]}>#{tag}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      <FlatList
-        data={results}
-        renderItem={renderItem}
+    <Screen
+      header={
+        <ScreenHeader
+          title="Search"
+          search={{
+            mode: "field",
+            placeholder:
+              scope === "all" ? "Search everything" : `Search ${labelOf(scope).toLowerCase()}`,
+            value: query,
+            onChangeText: setQuery,
+            autoFocus: true,
+          }}
+        />
+      }
+    >
+      <ScreenList
+        data={search.active ? results : []}
         keyExtractor={(item) => item.urn}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          results.length === 0 ? styles.emptyContent : styles.listContent,
-          { paddingBottom: bottomPad },
-        ]}
-        ListEmptyComponent={
-          isLoading ? (
-            <View style={styles.empty}>
-              <ActivityIndicator color={T.accent} />
-            </View>
+        state={!search.active || results ? "ready" : search.isError ? "error" : "loading"}
+        onRetry={() => void search.refetch()}
+        controlRow={
+          <ControlRow
+            trailing={
+              <FilterButton count={filterCount(filters)} onPress={() => setFilterOpen(true)} />
+            }
+          >
+            <ChipRow
+              items={SEARCH_SCOPES}
+              value={scope}
+              onChange={setScope}
+              accessibilityLabel="Where to search"
+            />
+          </ControlRow>
+        }
+        ListHeaderComponent={
+          search.active && narrowed ? (
+            <SectionHeader
+              title={narrowed}
+              action={
+                filterCount(filters) > 0
+                  ? { label: "Clear", onPress: () => setFilters(NO_FILTERS) }
+                  : undefined
+              }
+              style={styles.narrowed}
+            />
+          ) : undefined
+        }
+        renderItem={({ item }) => {
+          const open = actionOf(item);
+          return (
+            <ResultRow
+              item={item}
+              line={lineOf(item)}
+              bookmarked={bookmarks.isBookmarked(item.urn)}
+              onBookmark={() => bookmarks.toggle(item.urn)}
+              onPress={
+                open &&
+                (() => {
+                  Keyboard.dismiss();
+                  rememberSearch(query);
+                  open();
+                })
+              }
+            />
+          );
+        }}
+        empty={
+          search.active ? (
+            <NoMatches
+              text={
+                scope !== "all"
+                  ? `Nothing in ${labelOf(scope).toLowerCase()} matches.`
+                  : search.parsed.text
+                    ? "Try another word, or fewer of them."
+                    : "Nothing fits these filters. Turn one off to see more."
+              }
+              action={
+                scope === "all"
+                  ? undefined
+                  : { label: "Search everything", onPress: () => setScope("all") }
+              }
+            />
           ) : (
-            <View style={styles.empty}>
-              <Text style={[styles.emptyText, { color: T.textDim }]}>
-                {query.trim() ? "No results found" : `Type to search across ${scopeLabel}`}
-              </Text>
-              {!query.trim() && (
-                <Text style={[styles.emptyHint, { color: T.textDim }]}>
-                  {filter === "all"
-                    ? "Narrow it with type:note, tag:design or is:mine"
-                    : "Narrow it with tag:design or is:mine"}
-                </Text>
-              )}
-            </View>
+            <StartPage onSearch={setQuery} />
           )
         }
       />
-    </View>
+      <SearchFilterSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        filters={filters}
+        onChange={setFilters}
+      />
+    </Screen>
   );
+}
+
+function labelOf(scope: SearchScope): string {
+  return SEARCH_SCOPES.find((candidate) => candidate.value === scope)?.label ?? "";
 }
 
 function ResultRow({
   item,
-  T,
+  line,
   bookmarked,
   onPress,
   onBookmark,
 }: {
   item: SerializedSearchResult;
-  T: ThemeColors;
+  line: string;
   bookmarked: boolean;
-  onPress: () => void;
+  onPress?: () => void;
   onBookmark: () => void;
 }) {
-  const domain = (item.domain ?? "notes") as Domain;
-  const Icon = DOMAIN_ICON[domain];
+  const bookmark = {
+    label: bookmarked ? `Remove bookmark of ${item.title}` : `Bookmark ${item.title}`,
+    onPress: onBookmark,
+  };
   return (
-    <TouchableOpacity
-      style={[styles.resultRow, { borderBottomColor: T.border }]}
+    <ListRow
+      leading={<ResultMark item={item} />}
+      title={item.title}
+      subtitle={line}
       onPress={onPress}
-      activeOpacity={0.7}
-    >
-      <View style={[styles.domainIcon, { backgroundColor: T.accentSoft }]}>
-        <Icon size={16} color={T.accent} weight="bold" />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.resultTitle, { color: T.textBright }]} numberOfLines={1}>
-          {item.title}
-        </Text>
-        <View style={styles.resultMeta}>
-          <View style={[styles.domainBadge, { backgroundColor: T.accentSoft }]}>
-            <Text style={[styles.domainBadgeText, { color: T.accent }]}>
-              {domain.toUpperCase()}
-            </Text>
-          </View>
-          {item.description ? (
-            <Text style={[styles.resultSub, { color: T.textDim }]} numberOfLines={1}>
-              {item.description}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-      <TouchableOpacity
-        onPress={onBookmark}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        style={styles.bookmarkBtn}
-      >
-        <BookmarkSimple
-          key={bookmarked ? "fill" : "regular"}
-          size={18}
-          color={bookmarked ? T.accent : T.textDim}
-          weight={bookmarked ? "fill" : "regular"}
+      trailing={
+        <IconButton
+          icon={BookmarkSimple}
+          iconSize={22}
+          tone="secondary"
+          active={bookmarked}
+          {...bookmark}
+          style={styles.bookmark}
         />
-      </TouchableOpacity>
-    </TouchableOpacity>
+      }
+      spokenActions={[bookmark]}
+    />
+  );
+}
+
+function ResultMark({ item }: { item: SerializedSearchResult }) {
+  switch (item.type) {
+    case SearchResultType.USER:
+      return <Avatar name={item.title} size={40} />;
+    case SearchResultType.AGENT:
+      return <Avatar name={item.title} size={40} isAgent />;
+    case SearchResultType.TEAM:
+      return <Avatar name={item.title} size={40} shape="team" />;
+    default:
+      return <IconTile icon={resultIcon(item)} />;
+  }
+}
+
+/** Before the first letter: what was searched and opened last. */
+function StartPage({ onSearch }: { onSearch: (text: string) => void }) {
+  const searches = useRecentSearches();
+  const recentQuery = useRecentItems();
+  const offline = useOffline();
+  const recent = recentQuery.data ?? [];
+  const lineOf = useResultLine(recent);
+  if (searches.length === 0 && recent.length === 0) {
+    if (readState(recentQuery) === "loading") return offline ? <OfflineState /> : null;
+    return (
+      <EmptyState
+        icon={MagnifyingGlass}
+        title="Find anything"
+        text="Notes, files, chats, events, tasks, people and agents."
+      />
+    );
+  }
+  return (
+    <>
+      {searches.length > 0 ? (
+        <>
+          <SectionHeader
+            title="Recent searches"
+            action={{ label: "Clear", onPress: forgetSearches }}
+            style={styles.section}
+          />
+          <Rows>
+            {searches.map((text) => (
+              <ListRow
+                key={text}
+                icon={ClockCounterClockwise}
+                iconSlot={MARK}
+                title={text}
+                onPress={() => onSearch(text)}
+              />
+            ))}
+          </Rows>
+        </>
+      ) : null}
+      {recent.length > 0 ? (
+        <>
+          <SectionHeader title="Recently opened" style={styles.section} />
+          <Rows>
+            {recent.map((item) => (
+              <ListRow
+                key={item.urn}
+                leading={<IconTile icon={resultIcon(item)} />}
+                title={item.title || "Untitled"}
+                subtitle={lineOf(item)}
+                onPress={item.route ? () => openRoute(item.route!) : undefined}
+                accessibilityRole="link"
+              />
+            ))}
+          </Rows>
+        </>
+      ) : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  searchBarWrap: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  input: {
-    flex: 1,
-    fontSize: 15,
-    fontFamily: FONT.regular,
-    paddingVertical: 0,
-    includeFontPadding: false,
-  },
-  filterBar: { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth },
-  filterBarContent: { paddingHorizontal: 16, gap: 8, paddingVertical: 10, flexDirection: "row" },
-  filterPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
-  filterText: { fontSize: 12, fontFamily: FONT.medium },
-  hintRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  hintChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
-  hintChipText: { fontSize: 11, fontFamily: FONT.semibold },
-  listContent: { paddingBottom: 24 },
-  emptyContent: { flexGrow: 1 },
-  resultRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  domainIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  resultTitle: { fontSize: 14, fontFamily: FONT.medium, marginBottom: 4 },
-  resultMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
-  domainBadge: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
-  domainBadgeText: { fontSize: 9, fontFamily: FONT.bold, letterSpacing: 0.4 },
-  resultSub: { fontSize: 11, fontFamily: FONT.regular, flex: 1 },
-  bookmarkBtn: { padding: 4 },
-  empty: { flex: 1, padding: 40, alignItems: "center", justifyContent: "center" },
-  emptyText: { fontSize: 15, fontFamily: FONT.regular, textAlign: "center" },
-  emptyHint: { fontSize: 13, fontFamily: FONT.regular, textAlign: "center", marginTop: 6 },
+  bookmark: { marginRight: -SPACE.md, marginVertical: -SPACE.sm },
+  section: { paddingTop: SPACE.xl },
+  narrowed: { paddingTop: SPACE.sm },
 });

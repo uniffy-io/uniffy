@@ -1,7 +1,13 @@
 import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { BottomSheet } from "@shared/components/BottomSheet";
-import type { ThemeColors } from "@theme/theme";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { Touch } from "@shared/components/Touch";
+import { perPlatform } from "@theme/platform";
+import { SPACE, TOUCH } from "@theme/tokens";
+
+const COLUMNS = 7;
 
 const EMOJI_PALETTE = [
   "👍",
@@ -48,48 +54,42 @@ const EMOJI_PALETTE = [
 
 export function EmojiPickerSheet({
   visible,
-  T,
   onClose,
   onPick,
 }: {
   visible: boolean;
-  T: ThemeColors;
   onClose: () => void;
   onPick: (emoji: string) => void;
 }) {
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <ScrollView contentContainerStyle={styles.emojiGrid}>
+      <SheetHeader title="Emoji" />
+      <SheetScroll contentContainerStyle={styles.grid}>
         {EMOJI_PALETTE.map((emoji) => (
-          <TouchableOpacity
+          <Touch
             key={emoji}
-            style={[styles.emojiGridBtn, { backgroundColor: T.bg }]}
+            style={styles.cell}
             onPress={() => onPick(emoji)}
-            activeOpacity={0.7}
+            accessibilityLabel={emoji}
           >
-            <Text style={styles.emojiGridText}>{emoji}</Text>
-          </TouchableOpacity>
+            <Text style={styles.emoji} allowFontScaling={false}>
+              {emoji}
+            </Text>
+          </Touch>
         ))}
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  emojiGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    justifyContent: "space-between",
-  },
-  emojiGridBtn: {
-    width: 46,
-    height: 46,
+  grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SPACE.sm },
+  cell: {
+    width: `${100 / COLUMNS}%`,
+    height: perPlatform(TOUCH) + SPACE.xs,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
-  emojiGridText: { fontSize: 24 },
+  emoji: { fontSize: 28, lineHeight: 36 },
 });

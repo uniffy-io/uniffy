@@ -1,5 +1,7 @@
 /** Channel-wide broadcast mentions (@channel/@here) carried as broadcast URNs. */
 
+import { referencesIn } from "@shared/mentions/pieces";
+
 export const BROADCAST_URN_PREFIX = "urn:uniffy:broadcast:";
 
 export type BroadcastKind = "channel" | "here";
@@ -23,12 +25,10 @@ export function broadcastKindFromUrn(urn: string): BroadcastKind | null {
   return (BROADCAST_KINDS as readonly string[]).includes(kind) ? (kind as BroadcastKind) : null;
 }
 
-const MENTION_RE = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
-
 export function broadcastMentionsIn(canonical: string): BroadcastKind[] {
   const kinds = new Set<BroadcastKind>();
-  for (const match of canonical.matchAll(MENTION_RE)) {
-    const kind = broadcastKindFromUrn(match[2]);
+  for (const { urn } of referencesIn(canonical)) {
+    const kind = broadcastKindFromUrn(urn);
     if (kind) kinds.add(kind);
   }
   return [...kinds];

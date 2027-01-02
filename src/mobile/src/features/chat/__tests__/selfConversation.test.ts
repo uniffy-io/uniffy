@@ -3,6 +3,7 @@ import { ChannelType, ChatChannelSchema } from "@uniffy/proto/chat/v1/chat_pb";
 import { describe, expect, it } from "vitest";
 import {
   channelToPlain,
+  conversationTitle,
   dmPeerId,
   resolveChannelTitle,
   selfConversationLabel,
@@ -55,5 +56,40 @@ describe("self conversation", () => {
 
   it("uses a neutral label when the name is blank", () => {
     expect(selfConversationLabel(" ")).toBe("You");
+  });
+});
+
+describe("group conversation", () => {
+  const group = channel({
+    channelType: ChannelType.GROUP_DM,
+    name: "Ada Lovelace, Grace Hopper, Alan Turing",
+    dmMemberIds: ["me", "grace", "alan"],
+  });
+  const names: Record<string, string> = {
+    me: "Ada Lovelace",
+    grace: "Grace Hopper",
+    alan: "Alan Turing",
+  };
+
+  it("has one name in a list and in the open conversation, without the reader", () => {
+    const members = Object.entries(names).map(
+      ([subjectId, displayName]) => ({ subjectId, displayName }) as SerializedMember,
+    );
+    const title = conversationTitle(group, "me", (id) => names[id]);
+    expect(title).toBe("Alan Turing, Grace Hopper");
+    expect(resolveChannelTitle(group, members, "me")).toBe(title);
+  });
+
+  it("keeps the stored name until everybody is known", () => {
+    expect(conversationTitle(group, "me", (id) => (id === "alan" ? names[id] : undefined))).toBe(
+      group.displayName,
+    );
+  });
+
+  it("keeps a name that somebody chose, and the one of a channel", () => {
+    const named = { ...group, customName: "Lunch" };
+    expect(conversationTitle(named, "me", (id) => names[id])).toBe("Lunch");
+    const open = channel({ channelType: ChannelType.PUBLIC, name: "general" });
+    expect(conversationTitle(open, "me", (id) => names[id])).toBe("general");
   });
 });

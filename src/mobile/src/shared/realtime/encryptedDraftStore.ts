@@ -1,6 +1,6 @@
 import { aesEncryptAsync } from "expo-crypto";
 import { deleteDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
-import { fromBase64 } from "lib0/buffer";
+import { fromBase64 } from "@core/base64";
 import { encodeUtf8 } from "lib0/string";
 import {
   discardStorageKey,

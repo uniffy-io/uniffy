@@ -9,14 +9,18 @@ export function confirmDestructive({
   message,
   confirmLabel = "Delete",
   onConfirm,
+  instead,
 }: {
   title: string;
   message?: string;
   confirmLabel?: string;
   onConfirm: () => void;
+  /** A way that keeps the data. Android has room for three buttons. */
+  instead?: { label: string; onPress: () => void };
 }) {
   Alert.alert(title, message, [
     { text: "Cancel", style: "cancel" },
+    ...(instead ? [{ text: instead.label, onPress: instead.onPress }] : []),
     { text: confirmLabel, style: "destructive", onPress: onConfirm },
   ]);
 }

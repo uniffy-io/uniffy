@@ -1,17 +1,22 @@
 import type { WeekStartDay } from "@core/datetimePrefs";
+import { daysInMonth, startOfMonth, startOfWeek } from "@shared/lib/days";
+import { pad2 } from "@shared/lib/zonedTime";
 
+export type CalendarView = "day" | "week" | "month" | "agenda";
 export type RailUnit = "day" | "week" | "month";
 
 export interface RailItem {
   key: string;
   /** Day, week start, or month start - the period the pill stands for. */
   date: Date;
+  /** Small line of the pill: the weekday, the month of a week, the year of a month. */
+  caption: string;
   primary: string;
-  /** Rollover label drawn before the pill: a month, a year, or both. */
+  /** Name of the month, before its first day. */
   marker?: string;
   markerWidth: number;
   isToday: boolean;
-  /** Marker plus pill plus trailing gap, so the list can lay itself out. */
+  /** Marker, pill and gap, so the list can lay itself out. */
   width: number;
   offset: number;
 }
@@ -57,33 +62,38 @@ const SPAN: Record<RailUnit, number> = { day: 45, week: 26, month: 24 };
 // rebuilds, and the runway left on either side is always SPAN minus STRIDE.
 const STRIDE: Record<RailUnit, number> = { day: 15, week: 8, month: 8 };
 
-const PILL_WIDTH: Record<RailUnit, number> = { day: 78, week: 92, month: 68 };
-const MARKER_WIDTH = 40;
-const MARKER_WIDTH_WITH_YEAR = 68;
-const ITEM_GAP = 8;
+const PILL_WIDTH: Record<RailUnit, number> = { day: 44, week: 64, month: 52 };
+export const RAIL_GAP = 4;
 
 /**
- * Pill geometry is computed rather than measured: exact offsets are what let
- * the rail centre a period instantly instead of scrolling to a guess. Text
- * scales with the reader's font size, so the widths do too.
+ * Width of one place on the rail, a pill and its gap. Whole places fill the rail, because a cut
+ * "4 to 10" reads as another date. Computed and not measured: exact offsets let the rail center a
+ * period at once instead of scrolling to a guess.
  */
-export function railWidths(unit: RailUnit, fontScale: number) {
-  return {
-    pill: Math.round(PILL_WIDTH[unit] * fontScale),
-    gap: ITEM_GAP,
-  };
+export function railPlace(unit: RailUnit, fontScale: number, railWidth: number): number {
+  const smallest = Math.round(PILL_WIDTH[unit] * fontScale) + RAIL_GAP;
+  const room = railWidth + RAIL_GAP;
+  return Math.floor(room / Math.max(1, Math.floor(room / smallest)));
 }
 
-// A pill names the pinned label only once this much of it shows, so the
-// sub-point sliver a fractional offset can leave does not count as leftmost.
-const LEADING_MIN_VISIBLE = 4;
-
-/** The pill the pinned label names at a scroll offset: the leftmost one actually showing. */
-export function railLeadingItem(items: RailItem[], x: number): RailItem | undefined {
-  return items.find((i) => i.offset + i.width - ITEM_GAP - x > LEADING_MIN_VISIBLE) ?? items[0];
+/** The item to start the rail with, so the chosen one stands in the middle. */
+export function railStartIndex(
+  items: readonly RailItem[],
+  activeIndex: number,
+  railWidth: number,
+): number {
+  const active = items[activeIndex];
+  if (!active) return 0;
+  const pillCenter = active.offset + (active.width + active.markerWidth) / 2;
+  const ideal = pillCenter - railWidth / 2;
+  return items.reduce(
+    (best, item, index) =>
+      Math.abs(item.offset - ideal) < Math.abs(items[best].offset - ideal) ? index : best,
+    0,
+  );
 }
 
-export function railUnitFor(viewMode: "day" | "week" | "month" | "agenda"): RailUnit {
+export function railUnitFor(viewMode: CalendarView): RailUnit {
   if (viewMode === "day") return "day";
   if (viewMode === "week") return "week";
   return "month";
@@ -93,24 +103,10 @@ function startOfDayToken(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-function startOfWeekToken(date: Date, weekStartsOn: WeekStartDay): Date {
-  const d = startOfDayToken(date);
-  d.setDate(d.getDate() - ((d.getDay() - weekStartsOn + 7) % 7));
-  return d;
-}
-
-function startOfMonthToken(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-
 function periodStart(unit: RailUnit, date: Date, weekStartsOn: WeekStartDay): Date {
   if (unit === "day") return startOfDayToken(date);
-  if (unit === "week") return startOfWeekToken(date, weekStartsOn);
-  return startOfMonthToken(date);
+  if (unit === "week") return startOfWeek(date, weekStartsOn);
+  return startOfMonth(date);
 }
 
 /** The key of the period containing a date, so the rail can find it without scanning dates. */
@@ -168,85 +164,67 @@ export function buildRailItems({
   anchorKey,
   today,
   weekStartsOn,
-  fontScale,
+  place,
 }: {
   unit: RailUnit;
   anchorKey: string;
   today: Date;
   weekStartsOn: WeekStartDay;
-  fontScale: number;
+  place: number;
 }): RailItem[] {
-  const widths = railWidths(unit, fontScale);
   const center = periodStart(unit, dateFromRailKey(anchorKey), weekStartsOn);
   const span = SPAN[unit];
   const items: RailItem[] = [];
   let offset = 0;
   let previousMonth = -1;
-  let previousYear = -1;
 
   for (let step = -span; step <= span; step++) {
     const date = shifted(unit, center, step);
-    // A window can span two years, and the pinned year only names its left
-    // edge, so a rollover is marked inline: the month where the day and week
-    // rails cross one, the year itself where the pills already say the month.
-    const yearRolled = date.getFullYear() !== previousYear;
-    const monthRolled = date.getMonth() !== previousMonth;
-    let marker: string | undefined;
-    if (unit === "month") {
-      marker = yearRolled ? String(date.getFullYear()) : undefined;
-    } else if (monthRolled) {
-      marker = yearRolled
-        ? `${MONTH_SHORT[date.getMonth()]} ${date.getFullYear()}`
-        : MONTH_SHORT[date.getMonth()];
-    }
-    const markerWidth = marker
-      ? Math.round(
-          (yearRolled && unit !== "month" ? MARKER_WIDTH_WITH_YEAR : MARKER_WIDTH) * fontScale,
-        )
-      : 0;
-    previousMonth = date.getMonth();
-    previousYear = date.getFullYear();
-
+    const month = MONTH_SHORT[date.getMonth()];
+    let caption: string;
     let primary: string;
     let isToday: boolean;
     if (unit === "day") {
-      primary = `${DAY_SHORT[date.getDay()]} · ${date.getDate()}`;
+      caption = DAY_SHORT[date.getDay()];
+      primary = String(date.getDate());
       isToday = sameDay(date, today);
     } else if (unit === "week") {
       const end = new Date(date);
       end.setDate(end.getDate() + 6);
-      primary = `${date.getDate()} – ${end.getDate()}`;
+      caption = month;
+      primary = `${date.getDate()} to ${end.getDate()}`;
       isToday = today >= date && today <= end;
     } else {
-      primary = MONTH_SHORT[date.getMonth()];
+      caption = String(date.getFullYear());
+      primary = month;
       isToday = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth();
     }
+    // The other pills name their month themselves.
+    const marker = unit === "day" && date.getMonth() !== previousMonth ? month : undefined;
+    const markerWidth = marker ? place : 0;
+    previousMonth = date.getMonth();
+    const width = place + markerWidth;
 
     items.push({
       key: railKeyFor(unit, date, weekStartsOn),
       date,
+      caption,
       primary,
       marker,
       markerWidth,
       isToday,
-      width: widths.pill + widths.gap + markerWidth,
+      width,
       offset,
     });
-    offset += widths.pill + widths.gap + markerWidth;
+    offset += width;
   }
 
   return items;
 }
 
-/**
- * The label pinned beside the rail, naming what the pills cannot: the month
- * for day and week pills, the year for month pills. A year outside the current
- * one is spelled out, since the pills give no other clue.
- */
-export function railPinnedLabel(unit: RailUnit, date: Date, todayYear: number): string {
-  if (unit === "month") return String(date.getFullYear());
-  const month = MONTH_SHORT[date.getMonth()];
-  return date.getFullYear() === todayYear ? month : `${month} ${date.getFullYear()}`;
+/** Title of the calendar: the month in view. */
+export function monthTitle(date: Date): string {
+  return `${MONTH_LONG[date.getMonth()]} ${date.getFullYear()}`;
 }
 
 /** The full period name a screen reader announces for a pill. */
@@ -258,11 +236,7 @@ export function railAccessibilityLabel(unit: RailUnit, item: RailItem): string {
   if (unit === "week") {
     return `Week of ${date.getDate()} ${MONTH_LONG[date.getMonth()]} ${date.getFullYear()}`;
   }
-  return `${MONTH_LONG[date.getMonth()]} ${date.getFullYear()}`;
-}
-
-function daysInMonth(year: number, month: number): number {
-  return new Date(year, month + 1, 0).getDate();
+  return monthTitle(date);
 }
 
 /**
@@ -279,7 +253,7 @@ export function resolveRailSelection({
   weekStartsOn,
 }: {
   unit: RailUnit;
-  viewMode: "day" | "week" | "month" | "agenda";
+  viewMode: CalendarView;
   item: RailItem;
   current: Date;
   today: Date;
@@ -300,5 +274,5 @@ export function resolveRailSelection({
     const isCurrentMonth = year === today.getFullYear() && month === today.getMonth();
     return isCurrentMonth ? new Date(today) : new Date(year, month, 1);
   }
-  return new Date(year, month, Math.min(current.getDate(), daysInMonth(year, month)));
+  return new Date(year, month, Math.min(current.getDate(), daysInMonth(new Date(year, month, 1))));
 }

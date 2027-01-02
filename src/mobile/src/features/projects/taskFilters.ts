@@ -17,11 +17,17 @@ export function isTaskOverdue(dueDate: string | null, completedAt?: string): boo
   return dueDate < todayIso();
 }
 
+/** Finds a task by "26", "#26" or its whole key, and by the start of each. */
+export function hasNumber(task: Pick<SerializedTask, "number">, needle: string): boolean {
+  const digits = /^(?:#|[\p{L}\d]+-)?(\d+)$/u.exec(needle)?.[1];
+  return !!digits && String(task.number).startsWith(digits);
+}
+
 function matchesQuery(task: SerializedTask, needle: string): boolean {
   return (
     task.title.toLowerCase().includes(needle) ||
     task.description.toLowerCase().includes(needle) ||
-    `#${task.number}`.includes(needle)
+    hasNumber(task, needle)
   );
 }
 

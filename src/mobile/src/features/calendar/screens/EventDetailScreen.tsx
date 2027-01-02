@@ -1,53 +1,41 @@
-import React, { useCallback, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-  ActivityIndicator,
-  Linking,
-  Alert,
-  useWindowDimensions,
-} from "react-native";
-import * as Clipboard from "expo-clipboard";
+import React, { useState } from "react";
+import { Alert, Linking, StyleSheet, View } from "react-native";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import {
   ArrowsClockwise,
   Bell,
-  CaretDown,
-  CaretRight,
   Clock,
   Door,
-  DotsThree,
   MapPin,
   PencilSimpleSlash,
-  Users,
-  Video,
+  VideoCamera,
 } from "phosphor-react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DomainHeader, domainHeaderHeight } from "@shared/components/DomainHeader";
-import { MarkdownRenderer } from "@shared/components/MarkdownRenderer";
-import { CommentButton } from "@shared/comments/CommentsSheet";
-import { ShareButton } from "@shared/permissions/ShareSheet";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import type { AttendeeStatus, RecurrenceEditScope } from "@uniffy/proto/cal/v1/calendar_pb";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
-import { ActionSheet } from "@shared/components/ActionSheet";
-import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { SubjectPickerSheet } from "@shared/directory/SubjectPickerSheet";
-import { AttendeeStatus, RecurrenceEditScope } from "@uniffy/proto/cal/v1/calendar_pb";
-import { RecurrenceScopeSheet } from "@features/calendar/components/RecurrenceScopeSheet";
-import { providerEditNote } from "@features/calendar/calendarList";
 import { useAuth } from "@core/providers/AuthContext";
-import { roleCanDelete, roleCanEdit } from "@shared/permissions/contentRoles";
-import { userFacingError } from "@shared/lib/userFacingError";
-import { useCalendars, useEvent, useCategories } from "@features/calendar/useCalendar";
-import { formatCalendarDate, OCCURRENCE_SEPARATOR } from "@features/calendar/calendarSerializer";
-import { zonedDayKey } from "@shared/lib/zonedTime";
-import { RSVP_COLORS, RSVP_OPTIONS } from "@features/calendar/rsvp";
-import { eventDisplayState, recurrenceLabel } from "@features/calendar/eventDisplay";
+import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookmarks";
+import { providerEditNote } from "@features/calendar/calendarList";
+import { formatCalendarDate } from "@features/calendar/calendarSerializer";
+import type { SerializedAttendee } from "@features/calendar/calendarSerializer";
+import { EventActivityList } from "@features/calendar/components/EventActivityList";
+import { RecurrenceScopeSheet } from "@features/calendar/components/RecurrenceScopeSheet";
+import { ReminderChips, reminderLabel } from "@features/calendar/components/ReminderChips";
+import { RsvpControl } from "@features/calendar/components/RsvpControl";
+import {
+  eventDisplayState,
+  eventTimeLabel,
+  recurrenceLabel,
+} from "@features/calendar/eventDisplay";
+import {
+  eventDays,
+  eventZone,
+  firstOccurrenceDate,
+  occurrenceSpan,
+} from "@features/calendar/eventTimes";
+import { eventRow } from "@features/calendar/eventRow";
+import { RSVP_STATE } from "@features/calendar/rsvp";
+import { useCalendars, useCategories, useEvent } from "@features/calendar/useCalendar";
 import {
   useAddAttendees,
   useCreateEventTemplate,
@@ -56,30 +44,73 @@ import {
   useUpdateAttendeeStatus,
   useUpdateEvent,
 } from "@features/calendar/useCalendarMutations";
-import { BottomSheet } from "@shared/components/BottomSheet";
-import { SheetHeader } from "@shared/components/SheetHeader";
-import { ReminderChips, reminderLabel } from "@features/calendar/components/ReminderChips";
-import { EventActivityList } from "@features/calendar/components/EventActivityList";
-import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookmarks";
 import { useCall } from "@features/calls/CallContext";
 import { useActiveCall } from "@features/calls/useCallsState";
+import { useCommentsAction } from "@shared/comments/useCommentsAction";
+import { amenityLine, repeatsRoom, seatsLabel } from "@shared/lib/roomFacts";
+import { AccessLost } from "@shared/components/AccessLost";
+import { AppText } from "@shared/components/AppText";
+import { Avatar } from "@shared/components/Avatar";
+import { BottomSheet } from "@shared/components/BottomSheet";
+import { Button } from "@shared/components/Button";
+import { NotOpened } from "@shared/components/ErrorState";
+import { HEADER_ICONS } from "@shared/components/headerIcons";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { bookmarkItem, referenceLinkItem } from "@shared/components/menuItems";
+import { PageTitle } from "@shared/components/PageTitle";
+import { Rows } from "@shared/components/Rows";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import type { HeaderMenuItem } from "@shared/components/screenHeaderTypes";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
+import { SectionHeader } from "@shared/components/SectionHeader";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { StatusPill } from "@shared/components/StatusPill";
+import type { PillTone } from "@shared/components/StatusPill";
+import { SubjectPickerSheet } from "@shared/directory/SubjectPickerSheet";
+import { useDirectory } from "@shared/directory/useDirectory";
+import { DescriptionSection } from "@shared/editor/DescriptionSection";
+import { useLostAccess } from "@shared/hooks/useLostAccess";
+import { useScreenFocused } from "@shared/hooks/useScreenFocused";
+import { useTheme } from "@shared/hooks/useTheme";
+import { alertFailure } from "@shared/lib/alertFailure";
+import { CONTENT_ICONS } from "@shared/lib/contentIcons";
+import { confirmDestructive } from "@shared/lib/confirmDestructive";
+import { readState } from "@shared/lib/failedRead";
+import { sanitizeMentionLabel } from "@shared/mentions/mentionLabel";
+import { openRoute } from "@shared/navigation/openRoute";
+import { roleCanDelete, roleCanEdit } from "@shared/permissions/contentRoles";
+import { useShareAction } from "@shared/permissions/useShareAction";
+import { useLiveReading } from "@shared/realtime/useLiveReading";
+import { GUTTER, SPACE } from "@theme/tokens";
+
+const SHORTEST_TEMPLATE_MIN = 5;
+// A long guest list folds, so what follows it stays within reach.
+const ATTENDEES_SHOWN = 8;
+
+const LINKED: Record<string, { icon: PhosphorIcon; label: string; path: string }> = {
+  note: { icon: CONTENT_ICONS.NOTE, label: "Note", path: "/notes" },
+  file: { icon: CONTENT_ICONS.FILE, label: "File", path: "/files" },
+  chat: { icon: CONTENT_ICONS.CHAT, label: "Chat", path: "/chat" },
+};
 
 export function EventDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
   const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
-  const headerHeight = domainHeaderHeight(insets.top, fontScale);
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const navigation = useNavigation();
+
   const [invitePickerOpen, setInvitePickerOpen] = useState(false);
   const [scopeAction, setScopeAction] = useState<"edit" | "delete" | null>(null);
-  const [reminderSheetOpen, setReminderSheetOpen] = useState(false);
-  const [draftReminders, setDraftReminders] = useState<number[]>([]);
+  const [draftReminders, setDraftReminders] = useState<number[] | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
-  const { user } = useAuth();
+
+  const { user, organizationId } = useAuth();
   const eventQuery = useEvent(id);
+  const event = eventQuery.data;
+  const { rowId, isSeries, occurrenceDate, hasLiveDescription } = eventRow(id, event);
+  const eventUrn = `urn:uniffy:content:CALENDAR_EVENT:${rowId}`;
+
   const categoriesQuery = useCategories();
   const calendarsQuery = useCalendars();
   const deleteEvent = useDeleteEvent();
@@ -88,654 +119,437 @@ export function EventDetailScreen() {
   const updateAttendeeStatus = useUpdateAttendeeStatus();
   const updateEvent = useUpdateEvent();
   const createTemplate = useCreateEventTemplate();
-  const activeMeetingCall = useActiveCall(eventQuery.data?.channelId ?? undefined);
+  const liveCall = useActiveCall(event?.channelId);
   const { openPrejoin } = useCall();
-  const openMeetingPrejoin = () => {
-    const meeting = eventQuery.data;
-    if (!meeting?.channelId) return;
-    openPrejoin({
-      channelId: meeting.channelId,
-      calendarEventId: id ?? meeting.id,
-      channelName: meeting.title,
-      callId: activeMeetingCall?.id,
-    });
-  };
-
-  // The route param is the only place the occurrence survives: GetEvent parses
-  // the suffix off and answers with the series row, so nothing in the response
-  // knows which day was tapped.
-  const [masterId, occurrenceDate] = (id ?? "").split(OCCURRENCE_SEPARATOR);
-  const eventUrn = `urn:uniffy:content:CALENDAR_EVENT:${masterId}`;
   const bookmarked = useIsBookmarked(eventUrn).data ?? false;
   const toggleBookmark = useToggleBookmark();
 
-  const copyReferenceLink = useCallback(async () => {
-    await Clipboard.setStringAsync(eventUrn);
-    Alert.alert("Copied", "Reference link copied to clipboard.");
-  }, [eventUrn]);
-
-  const organizerId = eventQuery.data?.organizerId;
-  const eventId = eventQuery.data?.id;
-  const toggleAttendee = useCallback(
-    (userId: string, isAttendee: boolean) => {
-      if (!eventId) return;
-      // The organizer is an attendee row like any other, so the picker offers
-      // it as deselectable. Removing it would leave the event without the
-      // person who owns it.
-      if (userId === organizerId) {
-        Alert.alert("Organizer", "The organizer cannot be removed from the event.");
-        return;
-      }
-      const args = { eventId, userIds: [userId] };
-      const callbacks = {
-        onError: (error: unknown) =>
-          Alert.alert(
-            "Could not update attendees",
-            userFacingError(error, "The change was not saved."),
-          ),
-      };
-      if (isAttendee) removeAttendees.mutate(args, callbacks);
-      else addAttendees.mutate(args, callbacks);
-    },
-    [eventId, organizerId, addAttendees, removeAttendees],
+  // Attendees can open an event on a calendar they cannot see, so the calendar may be missing.
+  const calendar = calendarsQuery.data?.find((candidate) => candidate.id === event?.calendarId);
+  const category = categoriesQuery.data?.find((candidate) => candidate.id === event?.categoryId);
+  const comments = useCommentsAction(ContentType.CALENDAR_EVENT, event && rowId);
+  const share = useShareAction(
+    ContentType.CALENDAR_EVENT,
+    event && { id: rowId, userRole: event.userRole },
+    { calendarLabel: calendar?.label },
   );
 
-  if (eventQuery.isLoading) {
+  // The editor lies over this page and attaches the same document, which has one holder at a time.
+  const isFocused = useScreenFocused();
+  const reading = useLiveReading({
+    contentType: "CALENDAR_EVENT",
+    contentId: hasLiveDescription ? rowId : undefined,
+    organizationId,
+    answer: event?.description ?? "",
+    readAt: eventQuery.dataUpdatedAt,
+    enabled: isFocused && hasLiveDescription,
+    canEdit: roleCanEdit(event?.userRole),
+  });
+
+  const isLost = useLostAccess(reading.status, [eventQuery], deleteEvent);
+  if (isLost) return <AccessLost page="Event" />;
+
+  if (!event) {
     return (
-      <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-        <DomainHeader title="Calendar" color={T.accent} icon="calendar" />
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={T.accent} />
-        </View>
-      </View>
+      <Screen header={<ScreenHeader title="Event" />}>
+        <ScreenScroll
+          state={readState(eventQuery)}
+          error={
+            <NotOpened
+              what="event"
+              error={eventQuery.error}
+              retrying={eventQuery.isFetching}
+              onRetry={() => void eventQuery.refetch()}
+            />
+          }
+        />
+      </Screen>
     );
   }
 
-  const event = eventQuery.data;
-  if (!event) return null;
-
-  const category = categoriesQuery.data?.find((c) => c.id === event.categoryId);
-  // Attendees can open an event on a calendar they cannot see, so the calendar may be missing.
-  const calendar = calendarsQuery.data?.find((c) => c.id === event.calendarId);
-  const eventColor = calendar?.color || category?.color || T.accent;
-
-  // Attendee ids ARE user ids (proto `Attendee.id`), so they feed the picker's
-  // selection and the add/remove calls without a lookup.
-  const attendeeIds = event.attendees.map((a) => a.id);
-
-  // Advisory affordance gating from the server-resolved role; the backend
-  // stays the gate either way. Without it a viewer taps Edit, the save is
-  // refused, and the app looks like it lied.
+  const display = eventDisplayState(event);
+  // The server decides. This only hides what it would refuse.
   const canEdit = roleCanEdit(event.userRole);
   const canDelete = roleCanDelete(event.userRole);
-  const ownAttendee = event.attendees.find((a) => a.id === user?.id);
-
-  const display = eventDisplayState(event);
+  const ownAnswer = event.attendees.find((attendee) => attendee.id === user?.id)?.status;
+  const attendeeIds = event.attendees.map((attendee) => attendee.id);
   const editNote = providerEditNote(event, calendar);
-  const hasMeetingUrl = !!event.meetingUrl;
-  const hasChannel = !!event.channelId;
-  const isRecurring = !!event.recurrence;
-  const recurrenceText = recurrenceLabel(event.recurrence);
 
-  const stateBadges: { label: string; color: string }[] = [
-    ...(display.cancelled ? [{ label: "Cancelled", color: T.red }] : []),
-    ...(display.tentative ? [{ label: "Tentative", color: T.yellow }] : []),
-    ...(event.visibility === "private" ? [{ label: "Private", color: T.textDim }] : []),
-    ...(display.free ? [{ label: "Free", color: T.textDim }] : []),
-    ...(display.outOfOffice ? [{ label: "Out of office", color: T.accent }] : []),
-  ];
-
-  // The series' own first date arrives under the plain master id, so the
-  // occurrence suffix alone cannot decide: every recurring event asks for a
-  // scope, and without a suffix "this event" means the first occurrence.
-  const needsScope = isRecurring;
-  const scopeDate = occurrenceDate ?? zonedDayKey(event.startTime);
-
-  // The series row carries the date the recurrence STARTED, so an occurrence
-  // opened from any later day would otherwise be labelled with the first one -
-  // and "This event" in the scope sheet would name a day that is not on screen.
-  const dateLabel = occurrenceDate ? formatCalendarDate(occurrenceDate) : event.dateFormatted;
-
-  // An all-day event has no clock face: its hours are midnight-to-midnight
-  // bookkeeping, so the span reads as dates and the hour count is dropped.
-  const endDayKey = event.endTime ? zonedDayKey(event.endTime) : undefined;
-  const allDayLabel =
-    endDayKey && endDayKey !== zonedDayKey(event.startTime)
-      ? `${dateLabel} – ${formatCalendarDate(endDayKey)}`
-      : dateLabel;
+  // The first date of a series has the plain id of the series, so a series always asks how far a
+  // change reaches, and without a date in the route "this event" is that first one.
+  const scopeDate = occurrenceDate ?? firstOccurrenceDate(event);
+  const { start, end } = occurrenceSpan(event, occurrenceDate);
+  const days = eventDays({ ...event, startTime: start.toISOString(), endTime: end.toISOString() });
+  const dateLabel = formatCalendarDate(days.startKey);
+  const when =
+    days.endKey === days.startKey
+      ? dateLabel
+      : `${dateLabel} to ${formatCalendarDate(days.endKey)}`;
 
   const editEvent = (scope?: RecurrenceEditScope) =>
     router.push({
       pathname: "/calendar/create",
       params: {
-        eventId: id,
+        eventId: rowId,
         ...(scope !== undefined
           ? { recurrenceEditScope: String(scope), occurrenceDate: scopeDate }
           : {}),
       },
     });
 
-  const removeEvent = (scope?: RecurrenceEditScope) => {
+  const removeEvent = (scope?: RecurrenceEditScope) =>
     deleteEvent.mutate(
       {
-        eventId: id,
+        eventId: rowId,
         recurrenceEditScope: scope,
         occurrenceDate: scope === undefined ? undefined : scopeDate,
       },
       {
-        onSuccess: () => router.back(),
-        onError: (error) =>
-          Alert.alert("Could not delete", userFacingError(error, "The event was not deleted.")),
+        onSuccess: () => navigation.goBack(),
+        onError: alertFailure("Could not delete", "The event was not deleted."),
       },
     );
-  };
 
-  const respond = (status: AttendeeStatus) => {
+  const respond = (status: AttendeeStatus) =>
     updateAttendeeStatus.mutate(
-      { eventId: event.id, status },
+      { eventId: rowId, status },
+      { onError: alertFailure("Could not respond", "Your answer was not saved.") },
+    );
+
+  const toggleAttendee = (userId: string) => {
+    if (userId === event.organizerId) {
+      Alert.alert("Organizer", "The organizer cannot be removed from the event.");
+      return;
+    }
+    const { mutate } = attendeeIds.includes(userId) ? removeAttendees : addAttendees;
+    mutate(
+      { eventId: rowId, userIds: [userId] },
+      { onError: alertFailure("Could not update attendees", "The change was not saved.") },
+    );
+  };
+
+  const saveReminders = () =>
+    updateEvent.mutate(
+      { eventId: rowId, reminders: draftReminders ?? [] },
       {
-        onError: (error) =>
-          Alert.alert("Could not respond", userFacingError(error, "Your response was not saved.")),
+        onSuccess: () => setDraftReminders(null),
+        onError: alertFailure("Could not save", "The reminders were not saved."),
+      },
+    );
+
+  const saveTemplate = () => {
+    const length = new Date(event.endTime).getTime() - new Date(event.startTime).getTime();
+    createTemplate.mutate(
+      {
+        title: event.title,
+        description: reading.content || undefined,
+        durationMinutes: Math.max(SHORTEST_TEMPLATE_MIN, Math.round(length / 60_000)),
+        location: event.location || undefined,
+        meetingUrl: event.meetingUrl || undefined,
+        categoryId: event.categoryId || undefined,
+      },
+      {
+        onSuccess: () => Alert.alert("Template saved", "New events can now start from it."),
+        onError: alertFailure("Could not save template", "The template was not saved."),
       },
     );
   };
 
-  const saveReminders = () => {
-    updateEvent.mutate(
-      { eventId: event.id, reminders: draftReminders },
-      {
-        onSuccess: () => setReminderSheetOpen(false),
-        onError: (error) =>
-          Alert.alert("Could not save", userFacingError(error, "The reminders were not saved.")),
-      },
-    );
+  const confirmDelete = () =>
+    confirmDestructive({
+      title: "Delete event",
+      message: `"${event.title}" will be deleted for everyone.`,
+      onConfirm: () => removeEvent(),
+    });
+
+  const joinCall = () => {
+    if (!event.channelId) return;
+    openPrejoin({
+      channelId: event.channelId,
+      calendarEventId: id ?? event.id,
+      channelName: event.title,
+      callId: liveCall?.id,
+    });
   };
+
+  const moreItems: HeaderMenuItem[] = [
+    bookmarkItem(bookmarked, () => toggleBookmark.mutate(eventUrn)),
+    share.menuItem,
+    referenceLinkItem(eventUrn),
+    {
+      key: "notes",
+      label: "New meeting notes",
+      icon: HEADER_ICONS.compose,
+      onPress: () =>
+        router.push({
+          pathname: "/notes/edit",
+          params: {
+            initialTitle: `${event.title} - meeting notes`,
+            // A mention, so the note stays linked to the event.
+            initialContent: `[[[${sanitizeMentionLabel(event.title)}|${eventUrn}]]]\n${dateLabel} \u00b7 ${event.startTimeFormatted}\n\n`,
+          },
+        }),
+    },
+  ];
+  const editItems: HeaderMenuItem[] = canEdit
+    ? [
+        {
+          key: "invite",
+          label: "Invite people",
+          icon: HEADER_ICONS.person,
+          onPress: () => setInvitePickerOpen(true),
+        },
+        {
+          key: "template",
+          label: "Save as template",
+          icon: HEADER_ICONS.copy,
+          onPress: saveTemplate,
+        },
+      ]
+    : [];
+  const deleteItems: HeaderMenuItem[] = canDelete
+    ? [
+        {
+          key: "delete",
+          label: "Delete",
+          icon: HEADER_ICONS.trash,
+          destructive: true,
+          onPress: () => (isSeries ? setScopeAction("delete") : confirmDelete()),
+        },
+      ]
+    : [];
+
+  const states: { label: string; tone: PillTone }[] = [];
+  if (display.cancelled) states.push({ label: "Cancelled", tone: "danger" });
+  if (display.tentative) states.push({ label: "Tentative", tone: "warning" });
+  if (event.visibility === "private") states.push({ label: "Private", tone: "neutral" });
+  if (display.free) states.push({ label: "Free", tone: "neutral" });
+  if (display.outOfOffice) states.push({ label: "Out of office", tone: "neutral" });
+
+  const place = repeatsRoom(event.location, {
+    name: event.roomName,
+    location: event.roomLocation,
+  })
+    ? undefined
+    : event.location;
+  const { meetingUrl } = event;
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      {/* The header floats over the page so the event scrolls under its glass;
-          the content starts beneath it by the header's computed height. */}
-      <View style={styles.headerOverlay}>
-        <DomainHeader
-          title="Calendar"
-          color={T.accent}
-          icon="calendar"
-          translucent
-          rightActions={
-            <>
-              <CommentButton
-                contentType={ContentType.CALENDAR_EVENT}
-                contentId={event.id}
-                color={T.accent}
-              />
-              <ShareButton
-                calendarLabel={calendar?.label}
-                contentType={ContentType.CALENDAR_EVENT}
-                contentId={event.id}
-                color={T.accent}
-              />
-              <TouchableOpacity
-                onPress={() => setSheetOpen(true)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <DotsThree size={22} color={T.text} weight="bold" />
-              </TouchableOpacity>
-            </>
-          }
+    <Screen
+      header={
+        <ScreenHeader
+          title={display.title}
+          titleOnScroll
+          actions={[
+            comments.action,
+            ...(canEdit
+              ? [
+                  {
+                    key: "edit",
+                    label: "Edit",
+                    icon: HEADER_ICONS.edit,
+                    onPress: () => (isSeries ? setScopeAction("edit") : editEvent()),
+                  },
+                ]
+              : []),
+          ]}
+          menu={[{ items: moreItems }, { items: editItems }, { items: deleteItems }]}
         />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: headerHeight + 20, paddingBottom: bottomPad },
-        ]}
-        showsVerticalScrollIndicator={false}
+      }
+    >
+      <ScreenScroll
+        gap={0}
+        // What another person writes above the reader does not move the page.
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
       >
-        <View style={styles.titleSection}>
-          <View style={[styles.colorBar, { backgroundColor: eventColor }]} />
-          <View style={{ flex: 1 }}>
-            <Text
-              style={[
-                styles.title,
-                { color: T.textBright },
-                display.cancelled && styles.struckTitle,
-              ]}
-            >
-              {display.title}
-            </Text>
-            {isRecurring && (
-              <View
-                style={[
-                  styles.recurringBadge,
-                  { backgroundColor: T.surface, borderColor: T.border },
-                ]}
-              >
-                <ArrowsClockwise size={10} color={T.textDim} weight="duotone" />
-                <Text style={[styles.recurringText, { color: T.textDim }]}>{recurrenceText}</Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        {(calendar || category) && (
-          <View style={styles.badgeRow}>
-            {[
-              calendar && { id: calendar.id, name: calendar.label, color: calendar.color },
-              category,
-            ].map((badge) =>
-              badge ? (
-                <View
-                  key={badge.id}
-                  style={[
-                    styles.categoryBadge,
-                    { backgroundColor: badge.color + "14", borderColor: badge.color + "30" },
-                  ]}
-                >
-                  <View style={[styles.categoryBadgeDot, { backgroundColor: badge.color }]} />
-                  <Text
-                    style={[styles.categoryBadgeText, { color: badge.color }]}
-                    numberOfLines={1}
-                  >
-                    {badge.name}
-                  </Text>
-                </View>
-              ) : null,
-            )}
-          </View>
-        )}
-
-        {stateBadges.length > 0 && (
-          <View style={styles.stateBadgeRow}>
-            {stateBadges.map((badge) => (
-              <View
-                key={badge.label}
-                style={[styles.stateBadge, { backgroundColor: badge.color + "1E" }]}
-              >
-                <Text style={[styles.stateBadgeText, { color: badge.color }]}>{badge.label}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {editNote ? (
-          <View style={styles.editNote}>
-            <PencilSimpleSlash size={14} color={T.textDim} weight="duotone" />
-            <Text style={[styles.editNoteText, { color: T.textDim }]}>{editNote}</Text>
-          </View>
-        ) : null}
-
-        <View style={[styles.infoCard, { backgroundColor: T.surface, borderColor: T.border }]}>
-          <View style={styles.infoRow}>
-            <View style={[styles.infoIcon, { backgroundColor: eventColor + "20" }]}>
-              <Clock size={14} color={eventColor} weight="duotone" />
-            </View>
-            <View>
-              <Text style={[styles.infoMain, { color: T.textBright }]}>
-                {event.isAllDay
-                  ? "All day"
-                  : `${event.startTimeFormatted} – ${event.endTimeFormatted}`}
-              </Text>
-              <Text style={[styles.infoSub, { color: T.textDim }]}>
-                {event.isAllDay ? allDayLabel : `${dateLabel} · ${event.duration}`}
-              </Text>
-            </View>
-          </View>
-          {event.location ? (
-            <>
-              <View style={[styles.infoDivider, { backgroundColor: T.border }]} />
-              <View style={styles.infoRow}>
-                <View style={[styles.infoIcon, { backgroundColor: T.accent + "20" }]}>
-                  <MapPin size={14} color={T.accent} weight="duotone" />
-                </View>
-                <Text style={[styles.infoMain, { color: T.textBright }]}>{event.location}</Text>
-              </View>
-            </>
-          ) : null}
-          {hasMeetingUrl && (
-            <>
-              <View style={[styles.infoDivider, { backgroundColor: T.border }]} />
-              <View style={styles.infoRow}>
-                <View style={[styles.infoIcon, { backgroundColor: "#40C05720" }]}>
-                  <Video size={14} color="#40C057" weight="duotone" />
-                </View>
-                <TouchableOpacity onPress={() => Linking.openURL(event.meetingUrl!)}>
-                  <Text style={[styles.infoMain, { color: T.accent }]}>Join Meeting</Text>
-                </TouchableOpacity>
-              </View>
-            </>
-          )}
-          {hasChannel && (
-            <>
-              <View style={[styles.infoDivider, { backgroundColor: T.border }]} />
-              <View style={styles.infoRow}>
-                <View style={[styles.infoIcon, { backgroundColor: "#40C05720" }]}>
-                  <Video size={14} color="#40C057" weight="duotone" />
-                </View>
-                <TouchableOpacity onPress={openMeetingPrejoin}>
-                  <Text
-                    style={[styles.infoMain, { color: activeMeetingCall ? "#F43F5E" : T.accent }]}
-                  >
-                    {activeMeetingCall ? "Join live meeting" : "Join meeting"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </>
-          )}
-          {event.reminders.length > 0 || canEdit ? (
-            <>
-              <View style={[styles.infoDivider, { backgroundColor: T.border }]} />
-              <TouchableOpacity
-                style={styles.infoRow}
-                disabled={!canEdit}
-                onPress={() => {
-                  setDraftReminders([...event.reminders]);
-                  setReminderSheetOpen(true);
-                }}
-                activeOpacity={0.7}
-                accessibilityRole={canEdit ? "button" : undefined}
-                accessibilityLabel="Reminders"
-              >
-                <View style={[styles.infoIcon, { backgroundColor: T.accent + "20" }]}>
-                  <Bell size={14} color={T.accent} weight="duotone" />
-                </View>
-                <Text style={[styles.infoMain, { color: T.textBright, flex: 1 }]}>
-                  {event.reminders.length > 0
-                    ? event.reminders.map(reminderLabel).join(", ")
-                    : "No reminders"}
-                </Text>
-                {canEdit ? <CaretDown size={14} color={T.textDim} weight="bold" /> : null}
-              </TouchableOpacity>
-            </>
-          ) : null}
-        </View>
-
-        {event.roomName ? (
-          <View style={[styles.roomCard, { backgroundColor: T.surface, borderColor: T.border }]}>
-            <View style={styles.roomHeader}>
-              <Door size={16} color={T.accent} weight="duotone" />
-              <Text style={[styles.roomName, { color: T.textBright }]}>{event.roomName}</Text>
-            </View>
-            <View style={styles.roomMetaRow}>
-              {event.roomLocation ? (
-                <View style={styles.roomMeta}>
-                  <MapPin size={12} color={T.textDim} />
-                  <Text style={[styles.roomMetaText, { color: T.textDim }]}>
-                    {event.roomLocation}
-                  </Text>
-                </View>
-              ) : null}
-              {event.roomCapacity && event.roomCapacity > 0 ? (
-                <View style={styles.roomMeta}>
-                  <Users size={12} color={T.textDim} />
-                  <Text style={[styles.roomMetaText, { color: T.textDim }]}>
-                    {event.roomCapacity} {event.roomCapacity === 1 ? "person" : "people"}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-            {event.roomAmenities.length > 0 ? (
-              <View style={styles.roomAmenities}>
-                {event.roomAmenities.map((amenity) => (
-                  <View
-                    key={amenity}
-                    style={[styles.amenityChip, { backgroundColor: T.accentSoft }]}
-                  >
-                    <Text style={[styles.amenityText, { color: T.textDim }]}>{amenity}</Text>
-                  </View>
+        <View style={styles.sections}>
+          <View style={styles.heading}>
+            <PageTitle>{display.title}</PageTitle>
+            {calendar || category || states.length > 0 ? (
+              <View style={styles.pills}>
+                {states.map((state) => (
+                  <StatusPill key={state.label} {...state} />
                 ))}
+                {calendar ? <StatusPill label={calendar.label} color={calendar.color} /> : null}
+                {category ? <StatusPill label={category.name} color={category.color} /> : null}
+              </View>
+            ) : null}
+            {editNote ? (
+              <View style={styles.note}>
+                <PencilSimpleSlash size={20} color={T.textDim} />
+                <AppText variant="callout" tone="secondary" style={styles.noteText}>
+                  {editNote}
+                </AppText>
               </View>
             ) : null}
           </View>
-        ) : null}
 
-        {/* The server refuses responses on cancelled events, so no bar to tap. */}
-        {ownAttendee && !display.cancelled && (
-          <View style={{ gap: 10 }}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>YOUR RESPONSE</Text>
-            <View style={styles.rsvpRow}>
-              {RSVP_OPTIONS.map((option) => {
-                const active = ownAttendee.status === option.status;
-                const color = RSVP_COLORS[option.status];
-                return (
-                  <TouchableOpacity
-                    key={option.status}
-                    style={[
-                      styles.rsvpOption,
-                      {
-                        borderColor: active ? color : T.border,
-                        backgroundColor: active ? color + "18" : T.surface,
-                      },
-                    ]}
-                    onPress={() => respond(option.proto)}
-                    disabled={updateAttendeeStatus.isPending}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.rsvpOptionText, { color: active ? color : T.textBright }]}>
-                      {option.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+          {event.channelId || meetingUrl ? (
+            <View style={styles.buttons}>
+              {event.channelId ? (
+                <Button
+                  full
+                  icon={VideoCamera}
+                  label={liveCall ? "Join live call" : "Join call"}
+                  onPress={joinCall}
+                />
+              ) : null}
+              {meetingUrl ? (
+                <Button
+                  full
+                  kind={event.channelId ? "secondary" : "primary"}
+                  icon={VideoCamera}
+                  label="Open meeting link"
+                  onPress={() => void Linking.openURL(meetingUrl)}
+                />
+              ) : null}
             </View>
-          </View>
-        )}
+          ) : null}
 
-        {event.attendees.length > 0 && (
-          <View style={{ gap: 10 }}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>
-              ATTENDEES · {event.attendees.length}
-            </Text>
-            {event.attendees.map((att) => {
-              const statusColor = RSVP_COLORS[att.status] ?? RSVP_COLORS.pending;
-              return (
-                <View key={att.id} style={[styles.attendeeRow, { borderBottomColor: T.border }]}>
-                  <View style={[styles.attendeeAvatar, { backgroundColor: T.accent + "22" }]}>
-                    <Text style={[styles.attendeeInitial, { color: T.accent }]}>
-                      {att.initials}
-                    </Text>
-                  </View>
-                  <Text style={[styles.attendeeName, { color: T.textBright }]}>{att.name}</Text>
-                  <View style={[styles.rsvpBadge, { backgroundColor: statusColor + "20" }]}>
-                    <Text style={[styles.rsvpText, { color: statusColor }]}>{att.status}</Text>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
+          <ListGroup>
+            <ListRow
+              icon={Clock}
+              title={when}
+              titleLines={2}
+              subtitle={
+                event.isAllDay ? "All day" : `${eventTimeLabel(event)} \u00b7 ${event.duration}`
+              }
+            />
+            {isSeries ? (
+              <ListRow
+                icon={ArrowsClockwise}
+                title={recurrenceLabel(event.recurrence, eventZone(event))}
+                titleLines={3}
+              />
+            ) : null}
+          </ListGroup>
 
-        {event.description ? (
-          <View style={{ gap: 8 }}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>DESCRIPTION</Text>
-            <MarkdownRenderer content={event.description} />
-          </View>
-        ) : null}
-
-        {event.linkedResources.length > 0 && (
-          <View style={{ gap: 8 }}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>
-              LINKED RESOURCES · {event.linkedResources.length}
-            </Text>
-            {event.linkedResources.map((res) => (
-              <TouchableOpacity
-                key={res.id}
-                style={[styles.linkedRow, { backgroundColor: T.surface, borderColor: T.border }]}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.linkedName, { color: T.textBright }]}>{res.name}</Text>
-                <Text style={[styles.linkedType, { color: T.textDim }]}>{res.type}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {event.tags.length > 0 && (
-          <View style={styles.tagsSection}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>TAGS</Text>
-            <View style={styles.tagsRow}>
-              {event.tags.map((tag) => (
-                <View key={tag.id} style={[styles.tag, { backgroundColor: tag.color + "22" }]}>
-                  <Text style={[styles.tagText, { color: tag.color }]}>{tag.name}</Text>
-                </View>
-              ))}
+          {/* A cancelled event takes no answers. */}
+          {ownAnswer && !display.cancelled ? (
+            <View>
+              <SectionHeader title={ownAnswer === "pending" ? "Are you going?" : "Your answer"} />
+              <View style={styles.side}>
+                <RsvpControl
+                  status={ownAnswer}
+                  disabled={updateAttendeeStatus.isPending}
+                  onRespond={respond}
+                />
+              </View>
             </View>
-          </View>
-        )}
+          ) : null}
 
-        <View style={{ gap: 8 }}>
-          <TouchableOpacity
-            style={styles.activityToggle}
-            onPress={() => setActivityOpen((v) => !v)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={activityOpen ? "Hide activity" : "Show activity"}
-          >
-            {activityOpen ? (
-              <CaretDown size={12} color={T.textDim} weight="bold" />
-            ) : (
-              <CaretRight size={12} color={T.textDim} weight="bold" />
-            )}
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>ACTIVITY</Text>
-          </TouchableOpacity>
-          <EventActivityList eventId={masterId} enabled={activityOpen} />
+          {event.roomName || place || event.reminders.length > 0 || canEdit ? (
+            <ListGroup>
+              {event.roomName ? (
+                <ListRow
+                  icon={Door}
+                  title={event.roomName}
+                  meta={event.roomCapacity ? seatsLabel(event.roomCapacity) : undefined}
+                  subtitle={event.roomLocation}
+                  subtitleLines={2}
+                  leadingAlign={event.roomAmenities.length > 0 ? "top" : "center"}
+                >
+                  {event.roomAmenities.length > 0 ? (
+                    <AppText variant="subhead" tone="secondary" numberOfLines={3}>
+                      {amenityLine(event.roomAmenities)}
+                    </AppText>
+                  ) : null}
+                </ListRow>
+              ) : null}
+              {place ? <ListRow icon={MapPin} title={place} titleLines={3} /> : null}
+              {event.reminders.length > 0 || canEdit ? (
+                <ListRow
+                  icon={Bell}
+                  title={
+                    event.reminders.length > 0
+                      ? event.reminders.map(reminderLabel).join(", ")
+                      : "No reminders"
+                  }
+                  titleLines={3}
+                  muted={event.reminders.length === 0}
+                  chevron={canEdit}
+                  accessibilityHint="Changes the reminders"
+                  onPress={canEdit ? () => setDraftReminders([...event.reminders]) : undefined}
+                />
+              ) : null}
+            </ListGroup>
+          ) : null}
         </View>
-      </ScrollView>
 
-      <ActionSheet
-        visible={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title={event.title}
-        subtitle={event.isAllDay ? allDayLabel : `${event.startTimeFormatted} · ${event.duration}`}
-        icon="calendar"
-        iconColor={eventColor}
-        actions={[
-          ...(canEdit
-            ? [
-                {
-                  icon: "edit-2" as const,
-                  label: "Edit event",
-                  onPress: () => (needsScope ? setScopeAction("edit") : editEvent()),
-                },
-              ]
-            : []),
-          {
-            icon: "at-sign",
-            label: "Copy reference link",
-            onPress: () => void copyReferenceLink(),
-          },
-          ...(canEdit
-            ? [
-                {
-                  icon: "user-plus" as const,
-                  label: "Invite more people",
-                  onPress: () => setInvitePickerOpen(true),
-                },
-              ]
-            : []),
-          ...(hasMeetingUrl
-            ? [
-                {
-                  icon: "video" as const,
-                  label: "Join video call",
-                  color: "#40C057",
-                  onPress: () => Linking.openURL(event.meetingUrl!),
-                },
-              ]
-            : []),
-          ...(hasChannel
-            ? [
-                {
-                  icon: "video" as const,
-                  label: activeMeetingCall ? "Join live meeting" : "Join meeting",
-                  color: "#40C057",
-                  onPress: () => {
-                    setSheetOpen(false);
-                    openMeetingPrejoin();
-                  },
-                },
-              ]
-            : []),
-          {
-            icon: "edit-3",
-            label: "Create meeting notes",
-            color: T.accent,
-            onPress: () =>
-              router.push({
-                pathname: "/notes/edit",
-                params: {
-                  initialTitle: `${event.title} - meeting notes`,
-                  // Canonical mention form, which the editor parses back into a
-                  // chip: the note stays linked to the event rather than merely
-                  // repeating its name.
-                  initialContent: `[[[${event.title}|${eventUrn}]]]\n${dateLabel} · ${event.startTimeFormatted}\n\n`,
-                },
-              }),
-          },
-          {
-            icon: "star",
-            label: bookmarked ? "Remove from favorites" : "Add to favorites",
-            color: bookmarked ? T.accent : undefined,
-            onPress: () => toggleBookmark.mutate(eventUrn),
-          },
-          ...(canEdit
-            ? [
-                {
-                  icon: "copy" as const,
-                  label: "Save as template",
-                  onPress: () =>
-                    createTemplate.mutate(
-                      {
-                        title: event.title,
-                        description: event.description || undefined,
-                        durationMinutes: Math.max(
-                          5,
-                          Math.round(
-                            (new Date(event.endTime).getTime() -
-                              new Date(event.startTime).getTime()) /
-                              60000,
-                          ),
-                        ),
-                        location: event.location || undefined,
-                        meetingUrl: event.meetingUrl || undefined,
-                        categoryId: event.categoryId || undefined,
-                      },
-                      {
-                        onSuccess: () =>
-                          Alert.alert("Template saved", "New events can now start from it."),
-                        onError: (error) =>
-                          Alert.alert(
-                            "Could not save template",
-                            userFacingError(error, "The template was not saved."),
-                          ),
-                      },
-                    ),
-                },
-              ]
-            : []),
-          ...(canDelete
-            ? [
-                {
-                  icon: "trash-2" as const,
-                  label: "Delete event",
-                  isDanger: true,
-                  onPress: () => (needsScope ? setScopeAction("delete") : removeEvent()),
-                },
-              ]
-            : []),
-        ]}
-      />
+        <DescriptionSection
+          reading={reading}
+          place="calendar"
+          onEdit={
+            canEdit && !event.detailsHidden
+              ? () =>
+                  router.push({
+                    pathname: "/calendar/description",
+                    params: { eventId: id },
+                  })
+              : undefined
+          }
+        />
+
+        <View style={[styles.sections, styles.tail]}>
+          <Attendees
+            attendees={event.attendees}
+            organizerId={event.organizerId}
+            onInvite={canEdit ? () => setInvitePickerOpen(true) : undefined}
+          />
+
+          {event.linkedResources.length > 0 ? (
+            <View>
+              <SectionHeader title="Linked" count={event.linkedResources.length} />
+              <Rows>
+                {event.linkedResources.map((resource) => {
+                  const { icon, label, path } = LINKED[resource.type] ?? LINKED.note;
+                  return (
+                    <ListRow
+                      key={resource.id}
+                      icon={icon}
+                      title={resource.name}
+                      subtitle={label}
+                      onPress={() => openRoute(`${path}/${resource.id}`)}
+                    />
+                  );
+                })}
+              </Rows>
+            </View>
+          ) : null}
+
+          {event.tags.length > 0 ? (
+            <View>
+              <SectionHeader title="Tags" />
+              <View style={[styles.side, styles.wrap]}>
+                {event.tags.map((tag) => (
+                  <StatusPill key={tag.id} label={tag.name} color={tag.color} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <View>
+            <SectionHeader
+              title="Activity"
+              collapsed={!activityOpen}
+              onToggle={() => setActivityOpen((open) => !open)}
+            />
+            <EventActivityList eventId={rowId} enabled={activityOpen} />
+          </View>
+        </View>
+      </ScreenScroll>
+
+      {comments.sheet}
+      {share.sheet}
 
       <RecurrenceScopeSheet
         visible={scopeAction !== null}
         action={scopeAction ?? "edit"}
-        accentColor={eventColor}
         busy={deleteEvent.isPending}
         onClose={() => setScopeAction(null)}
         onSelect={(scope) => {
-          const pending = scopeAction;
           setScopeAction(null);
-          if (pending === "delete") removeEvent(scope);
+          if (scopeAction === "delete") removeEvent(scope);
           else editEvent(scope);
         }}
       />
@@ -744,134 +558,86 @@ export function EventDetailScreen() {
         visible={invitePickerOpen}
         onClose={() => setInvitePickerOpen(false)}
         title="Invite people"
-        accentColor={eventColor}
         selectedIds={attendeeIds}
         busy={addAttendees.isPending || removeAttendees.isPending}
-        onToggle={(userId) => toggleAttendee(userId, attendeeIds.includes(userId))}
+        onToggle={toggleAttendee}
       />
 
-      <BottomSheet visible={reminderSheetOpen} onClose={() => setReminderSheetOpen(false)}>
+      <BottomSheet visible={draftReminders !== null} onClose={() => setDraftReminders(null)}>
         <SheetHeader
           title="Reminders"
-          accentColor={eventColor}
           busy={updateEvent.isPending}
           actions={[{ label: "Save", onPress: saveReminders, disabled: updateEvent.isPending }]}
         />
-        <View style={styles.reminderSheetBody}>
-          <ReminderChips value={draftReminders} onChange={setDraftReminders} />
+        <View style={styles.reminders}>
+          <ReminderChips value={draftReminders ?? []} onChange={setDraftReminders} />
         </View>
       </BottomSheet>
+    </Screen>
+  );
+}
+
+function Attendees({
+  attendees,
+  organizerId,
+  onInvite,
+}: {
+  attendees: SerializedAttendee[];
+  organizerId: string;
+  onInvite?: () => void;
+}) {
+  const [allShown, setAllShown] = useState(false);
+  const { byId } = useDirectory(attendees.map((attendee) => attendee.id));
+  if (attendees.length === 0 && !onInvite) return null;
+  // One row more would take the place of the button that shows it.
+  const folded = !allShown && attendees.length > ATTENDEES_SHOWN + 1;
+  const shown = folded ? attendees.slice(0, ATTENDEES_SHOWN) : attendees;
+  return (
+    <View>
+      <SectionHeader
+        title="Attendees"
+        count={attendees.length}
+        action={onInvite ? { label: "Invite", onPress: onInvite } : undefined}
+      />
+      <Rows>
+        {shown.map((attendee) => {
+          const state = RSVP_STATE[attendee.status] ?? RSVP_STATE.pending;
+          return (
+            <ListRow
+              key={attendee.id}
+              leading={
+                <Avatar
+                  name={attendee.name}
+                  avatarUrl={byId.get(attendee.id)?.avatarUrl}
+                  size={40}
+                />
+              }
+              title={attendee.name}
+              titleAccessory={
+                attendee.id === organizerId ? <StatusPill label="Organizer" /> : undefined
+              }
+              meta={state.label}
+              metaTone={state.tone}
+            />
+          );
+        })}
+        {folded ? (
+          <ListRow title={`Show all ${attendees.length}`} muted onPress={() => setAllShown(true)} />
+        ) : null}
+      </Rows>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  headerOverlay: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
-  scrollContent: { padding: 20, gap: 20 },
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60 },
-  titleSection: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
-  colorBar: { width: 4, borderRadius: 2, minHeight: 40, marginTop: 4 },
-  title: { fontSize: 22, fontFamily: FONT.bold, lineHeight: 30, flex: 1 },
-  recurringBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignSelf: "flex-start",
-    marginTop: 6,
-  },
-  recurringText: { fontSize: 11, fontFamily: FONT.regular },
-  editNote: { flexDirection: "row", alignItems: "center", gap: 8 },
-  editNoteText: { flex: 1, fontSize: 13, fontFamily: FONT.regular },
-  infoCard: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  infoRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
-  infoIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  infoMain: { fontSize: 14, fontFamily: FONT.semibold },
-  infoSub: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-  infoDivider: { height: StyleSheet.hairlineWidth, marginLeft: 60 },
-  sectionLabel: { fontSize: 11, fontFamily: FONT.semibold, letterSpacing: 0.8 },
-  attendeeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  attendeeAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  attendeeInitial: { fontSize: 12, fontFamily: FONT.semibold },
-  attendeeName: { fontSize: 14, fontFamily: FONT.medium, flex: 1 },
-  rsvpBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  rsvpText: { fontSize: 11, fontFamily: FONT.medium },
-  rsvpRow: { flexDirection: "row", gap: 8 },
-  rsvpOption: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  rsvpOptionText: { fontSize: 13, fontFamily: FONT.semibold },
-  linkedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  linkedName: { fontSize: 13, fontFamily: FONT.semibold, flex: 1 },
-  linkedType: { fontSize: 11, fontFamily: FONT.regular, textTransform: "uppercase" },
-  tagsSection: { gap: 10 },
-  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tag: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-  tagText: { fontSize: 12, fontFamily: FONT.medium },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  categoryBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  categoryBadgeDot: { width: 8, height: 8, borderRadius: 4 },
-  categoryBadgeText: { fontSize: 13, fontFamily: FONT.semibold },
-  struckTitle: { textDecorationLine: "line-through", opacity: 0.7 },
-  stateBadgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  stateBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  stateBadgeText: { fontSize: 12, fontFamily: FONT.medium },
-  roomCard: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    gap: 8,
-  },
-  roomHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  roomName: { fontSize: 14, fontFamily: FONT.semibold },
-  roomMetaRow: { flexDirection: "row", flexWrap: "wrap", gap: 14, paddingLeft: 24 },
-  roomMeta: { flexDirection: "row", alignItems: "center", gap: 4 },
-  roomMetaText: { fontSize: 12, fontFamily: FONT.regular },
-  roomAmenities: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingLeft: 24 },
-  amenityChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  amenityText: { fontSize: 11, fontFamily: FONT.medium },
-  activityToggle: { flexDirection: "row", alignItems: "center", gap: 6 },
-  reminderSheetBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
+  sections: { gap: SPACE.xxl },
+  tail: { marginTop: SPACE.xxl },
+  heading: { gap: SPACE.md },
+  pills: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm, paddingHorizontal: GUTTER },
+  note: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, paddingHorizontal: GUTTER },
+  noteText: { flex: 1 },
+  buttons: { gap: SPACE.sm, paddingHorizontal: GUTTER },
+  side: { paddingHorizontal: GUTTER },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
+  reminders: { paddingHorizontal: GUTTER, paddingBottom: SPACE.lg },
 });

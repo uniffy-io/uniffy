@@ -1,6 +1,6 @@
 import { aesEncryptAsync, digestStringAsync, CryptoDigestAlgorithm, randomUUID } from "expo-crypto";
 import { openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
-import { fromBase64 } from "lib0/buffer";
+import { fromBase64 } from "@core/base64";
 import { encodeUtf8, decodeUtf8 } from "lib0/string";
 import {
   discardStorageKey,
@@ -11,6 +11,7 @@ import {
   storageSeed,
 } from "@core/auth/storageKey";
 import { getServerUrl } from "@core/config/serverUrl";
+import { draftKey } from "@features/chat/chatSerializer";
 
 export interface SendRequest {
   channelId: string;
@@ -38,6 +39,13 @@ const held = new Map<string, { record: PendingSend; stored: boolean }>();
 const settled = new Set<string>();
 export function isSendSettled(clientMessageId: string): boolean {
   return settled.has(clientMessageId);
+}
+/** Whether a message of this phone is on its way to the room or thread with that draft key. */
+export function isSendWaiting(organizationId: string, key: string): boolean {
+  return [...held.values()].some(
+    ({ record: { organizationId: own, request } }) =>
+      own === organizationId && draftKey(request.channelId, request.rootId) === key,
+  );
 }
 const signedOut = new Set<string>();
 const MAX_PENDING_SENDS = 200;
@@ -234,13 +242,14 @@ export function preparePendingSend(
 function limitReached(): Error {
   return new Error("Pending message limit reached. Retry or discard pending sends first.");
 }
-export async function pendingSends(userId: string, organizationId: string): Promise<PendingSend[]> {
-  const server = getServerUrl();
-  // Waited for outside the turn, so a message sent meanwhile does not wait for the server too. The
-  // key itself opens only in a turn, since that can wipe the rows a send is about to join.
-  await storageSeed(userId).catch(() => undefined);
-  const stored = await inTurn(async () => {
-    if (!(await openKey(userId))) return [];
+/** Null while the user's key is not open. */
+function storedSends(
+  userId: string,
+  organizationId: string,
+  server: string,
+): Promise<PendingSend[] | null> {
+  return inTurn(async () => {
+    if (!(await openKey(userId))) return null;
     const rows = await (
       await open()
     ).getAllAsync<StoredSend>(
@@ -261,13 +270,29 @@ export async function pendingSends(userId: string, organizationId: string): Prom
     for (const record of unsettled) held.set(heldKey(record), { record, stored: true });
     return unsettled;
   });
+}
+
+export async function pendingSends(userId: string, organizationId: string): Promise<PendingSend[]> {
+  const server = getServerUrl();
+  // Waited for outside the turn, so a message sent meanwhile does not wait for the server too. The
+  // key itself opens only in a turn, since that can wipe the rows a send is about to join.
+  const seedIsHere = () =>
+    storageSeed(userId).then(
+      () => true,
+      () => false,
+    );
+  const loaded = await seedIsHere();
+  let stored = await storedSends(userId, organizationId, server);
+  // Another check of the seed can hold the key for longer than a turn waits.
+  if (!stored && loaded && (await seedIsHere()))
+    stored = await storedSends(userId, organizationId, server);
   const waiting = [...held.values()]
     .filter(
       ({ record, stored: hasRow }) =>
         !hasRow && record.userId === userId && record.organizationId === organizationId,
     )
     .map(({ record }) => record);
-  return [...stored, ...waiting];
+  return [...(stored ?? []), ...waiting];
 }
 export async function forgetPendingSend(record: PendingSend): Promise<void> {
   const { userId, organizationId, request } = record;

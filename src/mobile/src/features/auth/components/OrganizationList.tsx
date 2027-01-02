@@ -1,221 +1,142 @@
 import React from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { Check } from "phosphor-react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { router, type Href } from "expo-router";
+import { Buildings, Plus } from "phosphor-react-native";
+import { useAuth } from "@core/providers/AuthContext";
+import { FormNotice } from "@shared/components/FormNotice";
+import { PendingInvitations } from "@features/auth/components/PendingInvitations";
 import {
   organizationRoleLabel,
   type OrganizationSummary,
 } from "@features/auth/organizationSerializer";
+import { useInvitationActions, useMyInvitations } from "@features/auth/useMyInvitations";
+import {
+  useCanCreateOrganization,
+  useMyOrganizations,
+  useSelectOrganization,
+} from "@features/auth/useMyOrganizations";
+import { Avatar } from "@shared/components/Avatar";
+import { EmptyState } from "@shared/components/EmptyState";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { StatusPill } from "@shared/components/StatusPill";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { GUTTER } from "@theme/tokens";
 
-function getOrgInitials(name: string): string {
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase();
-  return initials || "?";
-}
+const AVATAR_SIZE = 40;
 
-export function OrganizationAvatar({ name, tint }: { name: string; tint: string }) {
+/** The organizations of the person, open invitations above them, and the way to create one. */
+export function OrganizationList({
+  onOpenCurrent,
+}: {
+  /** The session already holds a token for the current one. Without this it is selected again. */
+  onOpenCurrent?: () => void;
+}) {
+  const { organizationId } = useAuth();
+  const organizations = useMyOrganizations().data ?? [];
+  const invitations = useMyInvitations().data ?? [];
+  const canCreate = useCanCreateOrganization();
+  const { select, selectingOrganizationId, error: selectError } = useSelectOrganization();
+  const invitationActions = useInvitationActions();
+  // Each hook clears only its own error, so both show until their next attempt.
+  const error = [selectError, invitationActions.error].filter(Boolean).join("\n");
+
+  const createRow = canCreate ? (
+    <ListRow
+      icon={Plus}
+      iconSlot={AVATAR_SIZE}
+      title="New organization"
+      chevron
+      onPress={() => router.push("/create-organization" as Href)}
+    />
+  ) : null;
+
   return (
-    <LinearGradient colors={[tint + "20", tint + "08"]} style={styles.avatar}>
-      <Text style={[styles.initials, { color: tint }]}>{getOrgInitials(name)}</Text>
-    </LinearGradient>
+    <>
+      {error ? (
+        <View style={styles.notice}>
+          <FormNotice>{error}</FormNotice>
+        </View>
+      ) : null}
+      <PendingInvitations
+        invitations={invitations}
+        pending={invitationActions.pending}
+        onAccept={(invitation) => void invitationActions.accept(invitation)}
+        onDecline={(invitation) => void invitationActions.decline(invitation)}
+      />
+      {organizations.length > 0 ? (
+        <ListGroup title="Your organizations">
+          {organizations.map((organization) => (
+            <OrganizationRow
+              key={organization.id}
+              organization={organization}
+              current={organization.id === organizationId}
+              selecting={organization.id === selectingOrganizationId}
+              busy={selectingOrganizationId !== null}
+              onPress={() =>
+                onOpenCurrent && organization.id === organizationId
+                  ? onOpenCurrent()
+                  : void select(organization)
+              }
+            />
+          ))}
+          {createRow}
+        </ListGroup>
+      ) : (
+        <>
+          <EmptyState
+            icon={Buildings}
+            title="No organization yet"
+            text={
+              canCreate
+                ? "Create one, or ask an admin to invite you."
+                : invitations.length > 0
+                  ? "Accept an invitation to get started."
+                  : "Ask an admin to invite you."
+            }
+          />
+          {createRow ? <ListGroup>{createRow}</ListGroup> : null}
+        </>
+      )}
+    </>
   );
 }
 
-type OrganizationListProps = {
-  organizations: OrganizationSummary[];
-  currentOrganizationId: string | null;
-  selectingOrganizationId: string | null;
-  onSelect: (organization: OrganizationSummary) => void;
-  contentContainerStyle?: StyleProp<ViewStyle>;
-  header?: React.ReactElement | null;
-  footer?: React.ReactElement | null;
-  /** Shown in place of the rows; `flex: 1` on it fills the space between header and footer. */
-  empty?: React.ReactElement | null;
-};
-
-export function OrganizationList({
-  organizations,
-  currentOrganizationId,
-  selectingOrganizationId,
-  onSelect,
-  contentContainerStyle,
-  header,
-  footer,
-  empty,
-}: OrganizationListProps) {
-  const isBusy = selectingOrganizationId !== null;
-
+function OrganizationRow({
+  organization,
+  current,
+  selecting,
+  busy,
+  onPress,
+}: {
+  organization: OrganizationSummary;
+  current: boolean;
+  selecting: boolean;
+  busy: boolean;
+  onPress: () => void;
+}) {
+  const T = useTheme();
+  const { name, role, suspended } = organization;
   return (
-    <FlatList
-      data={organizations}
-      keyExtractor={(item) => item.id}
-      contentContainerStyle={[
-        styles.list,
-        organizations.length === 0 && styles.listEmpty,
-        contentContainerStyle,
-      ]}
-      ListHeaderComponent={header}
-      ListFooterComponent={footer}
-      ListEmptyComponent={empty}
-      renderItem={({ item }) => (
-        <OrganizationRow
-          organization={item}
-          isCurrent={item.id === currentOrganizationId}
-          isSelecting={item.id === selectingOrganizationId}
-          isBusy={isBusy}
-          onSelect={onSelect}
-        />
-      )}
+    <ListRow
+      leading={<Avatar name={name} size={AVATAR_SIZE} shape="org" />}
+      title={name}
+      subtitle={organizationRoleLabel(role)}
+      selected={current && !selecting}
+      disabled={suspended || (busy && !selecting)}
+      accessibilityLabel={suspended ? `${name}, suspended` : undefined}
+      trailing={
+        selecting ? (
+          <ActivityIndicator size="small" color={T.accentText} />
+        ) : suspended ? (
+          <StatusPill label="Suspended" />
+        ) : undefined
+      }
+      onPress={selecting ? undefined : onPress}
     />
   );
 }
 
-type OrganizationRowProps = {
-  organization: OrganizationSummary;
-  isCurrent: boolean;
-  isSelecting: boolean;
-  isBusy: boolean;
-  onSelect: (organization: OrganizationSummary) => void;
-};
-
-function OrganizationRow({
-  organization,
-  isCurrent,
-  isSelecting,
-  isBusy,
-  onSelect,
-}: OrganizationRowProps) {
-  const T = useTheme();
-  const { suspended } = organization;
-  const tint = suspended ? T.textDim : T.accent;
-
-  return (
-    <TouchableOpacity
-      style={[
-        styles.row,
-        { backgroundColor: T.surface, borderColor: T.border },
-        isBusy && !isSelecting && styles.idle,
-      ]}
-      onPress={suspended ? undefined : () => onSelect(organization)}
-      disabled={suspended || isBusy}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-      accessibilityState={{
-        selected: isCurrent,
-        disabled: suspended || isBusy,
-        busy: isSelecting,
-      }}
-    >
-      <OrganizationAvatar name={organization.name} tint={tint} />
-
-      <View style={styles.info}>
-        <Text
-          style={[styles.name, { color: suspended ? T.textDim : T.textBright }]}
-          numberOfLines={1}
-        >
-          {organization.name}
-        </Text>
-        <View style={styles.meta}>
-          <View
-            style={[styles.badge, { backgroundColor: suspended ? T.surfaceHover : T.accentSoft }]}
-          >
-            <Text style={[styles.badgeText, { color: tint }]}>
-              {organizationRoleLabel(organization.role)}
-            </Text>
-          </View>
-          {suspended && (
-            <View style={[styles.badge, styles.suspendedBadge, { borderColor: T.border }]}>
-              <Text style={[styles.badgeText, { color: T.textDim }]}>Suspended</Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.trailing}>
-        {isSelecting ? (
-          <ActivityIndicator color={T.accent} size="small" />
-        ) : isCurrent ? (
-          <Check size={18} color={T.accent} weight="bold" />
-        ) : null}
-      </View>
-    </TouchableOpacity>
-  );
-}
-
 const styles = StyleSheet.create({
-  list: {
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  listEmpty: {
-    flexGrow: 1,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 14,
-  },
-  idle: {
-    opacity: 0.6,
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  initials: {
-    fontSize: 16,
-    fontFamily: FONT.bold,
-  },
-  info: {
-    flex: 1,
-    gap: 4,
-  },
-  name: {
-    fontSize: 16,
-    fontFamily: FONT.semibold,
-  },
-  meta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  suspendedBadge: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontFamily: FONT.semibold,
-  },
-  trailing: {
-    width: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  notice: { marginHorizontal: GUTTER },
 });

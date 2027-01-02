@@ -5,7 +5,7 @@ import { useTheme } from "@shared/hooks/useTheme";
 import { isBroadcastUrn } from "@shared/mentions/broadcastMentions";
 import { FONT } from "@theme/typography";
 
-export const PEOPLE_TOKEN_URN_TYPES: ReadonlySet<string> = new Set(["USER", "AGENT", "TEAM"]);
+const PEOPLE_TOKEN_URN_TYPES: ReadonlySet<string> = new Set(["USER", "AGENT", "TEAM"]);
 
 export function isPeopleTokenUrnType(urnType: string | null): boolean {
   return urnType !== null && PEOPLE_TOKEN_URN_TYPES.has(urnType);
@@ -13,37 +13,37 @@ export function isPeopleTokenUrnType(urnType: string | null): boolean {
 
 type MentionTokenProps = {
   urn: string;
-  label: string;
-  textStyle?: any;
+  name: string;
+  /** For somebody the reader cannot look up now. */
+  quiet?: boolean;
   onPress?: () => void;
+  onLongPress?: () => void;
 };
 
-/** Slack-style `@Name` text token for USER, AGENT, and TEAM mentions with one
- *  accent for every subject kind, mirroring the web `peopleTokenClasses`
- *  contract: no box, no avatar, no presence. Rendered as nested Text so tokens
- *  wrap and baseline-align with the surrounding line. Thin spaces stand in for
- *  horizontal padding, which nested Text does not support on Android. */
-export function MentionToken({ urn, label, textStyle, onPress }: MentionTokenProps) {
+/**
+ * `@Name` of a person, agent or team inside a sentence, as nested text. Only a mention of the
+ * reader has a fill, so it stands out while scrolling. Thin spaces stand in for its padding, which
+ * nested text does not have on Android.
+ */
+export function MentionToken({ urn, name, quiet, onPress, onLongPress }: MentionTokenProps) {
   const T = useTheme();
   const { user } = useAuth();
-  // A broadcast pings the viewer, so every reader gets the self-mention wash.
+  // A broadcast pings the viewer, so every reader gets the self-mention fill.
   const broadcast = isBroadcastUrn(urn);
-  const selfMention = broadcast || (!!user && urn === `urn:uniffy:content:USER:${user.id}`);
-  const display = broadcast ? label.replace(/^@+/, "") : label;
+  const forReader = broadcast || (!!user && urn === `urn:uniffy:content:USER:${user.id}`);
+  const token = `@${name.replace(/^@+/, "")}`;
   return (
     <Text
       style={[
-        textStyle,
-        {
-          color: T.accent,
-          fontFamily: FONT.medium,
-          backgroundColor: T.accent + (selfMention ? "40" : "1A"),
-        },
+        { color: quiet ? T.textDim : T.accentText, fontWeight: FONT.medium },
+        forReader && { backgroundColor: T.accentSoft },
       ]}
-      onPress={broadcast ? undefined : onPress}
+      onPress={onPress}
+      onLongPress={onLongPress}
       suppressHighlighting
+      accessibilityRole={onPress ? "link" : undefined}
     >
-      {"\u2009@" + display + "\u2009"}
+      {forReader ? `\u2009${token}\u2009` : token}
     </Text>
   );
 }

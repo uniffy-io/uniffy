@@ -1069,6 +1069,67 @@ it("moves an idle socket to the organization of the next attached document", asy
   second.destroy();
 });
 
+it("opens another socket for a document that this one was refused", async () => {
+  const { realtimeMultiplexer } = await loadTransport();
+  const lost = attachDoc(realtimeMultiplexer, "note", "org-a");
+  const first = Socket.instances[0];
+  first.open();
+  first.receive(lost.sub.docName, 2, "access revoked", 1);
+  lost.destroy();
+  const other = attachDoc(realtimeMultiplexer, "other", "org-a");
+  expect(Socket.instances).toHaveLength(1);
+
+  const again = attachDoc(realtimeMultiplexer, "note", "org-a");
+  expect(first.readyState).toBe(3);
+  const second = Socket.instances[1];
+  second.open();
+  expect(second.docNames()).toEqual(["NOTE:other", "NOTE:note"]);
+  again.destroy();
+  const calm = attachDoc(realtimeMultiplexer, "note", "org-a");
+  expect(Socket.instances).toHaveLength(2);
+  calm.destroy();
+  other.destroy();
+});
+
+it("waits with the question who else is there when the next page opens the same document", async () => {
+  const { realtimeMultiplexer } = await loadTransport();
+  const questions = (socket: Socket) =>
+    socket.sent.filter((frame) => frame[peekVarString(frame).payloadOffset] === 3).length;
+  const reading = attachDoc(realtimeMultiplexer, "note", "org-a");
+  const socket = Socket.instances[0];
+  socket.open();
+  expect(questions(socket)).toBe(1);
+  vi.advanceTimersByTime(2_000);
+  reading.destroy();
+
+  const writing = attachDoc(realtimeMultiplexer, "note", "org-a");
+  expect(questions(socket)).toBe(1);
+  vi.advanceTimersByTime(3_500);
+  expect(questions(socket)).toBe(2);
+  writing.destroy();
+
+  attachDoc(realtimeMultiplexer, "note", "org-a").destroy();
+  vi.advanceTimersByTime(6_000);
+  expect(questions(socket)).toBe(2);
+});
+
+it("keeps telling who is there after the app was away without an open document", async () => {
+  const { realtimeMultiplexer } = await loadTransport();
+  attachDoc(realtimeMultiplexer, "first", "org-a").destroy();
+  const socket = Socket.instances[0];
+  socket.open();
+  lifecycle.onChange!("background");
+  lifecycle.onChange!("active");
+  await vi.advanceTimersByTimeAsync(8_000);
+  const next = attachDoc(realtimeMultiplexer, "next", "org-a");
+  const sent = () =>
+    socket.sent.filter((frame) => frame[peekVarString(frame).payloadOffset] === 1).length;
+  const before = sent();
+  await vi.advanceTimersByTimeAsync(7_000);
+  expect(sent()).toBe(before + 1);
+  next.destroy();
+});
+
 it("keeps a document of the previous organization silent on the next organization's socket", async () => {
   const { realtimeMultiplexer } = await loadTransport();
   const stale = attachDoc(realtimeMultiplexer, "in-a", "org-a");

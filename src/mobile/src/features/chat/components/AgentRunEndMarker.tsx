@@ -1,39 +1,33 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
-import { Stop, WarningCircle } from "phosphor-react-native";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { StyleSheet, View } from "react-native";
+import { StopCircle, WarningCircle } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { useTheme } from "@shared/hooks/useTheme";
+import { SPACE } from "@theme/tokens";
 import { agentRunEnd } from "@features/chat/agentRunEnd";
 import type { SerializedMessage } from "@features/chat/chatSerializer";
 
 const MARKERS = {
-  stopped: { icon: Stop, label: "Response stopped" },
+  stopped: { icon: StopCircle, label: "Response stopped" },
   interrupted: { icon: WarningCircle, label: "Response interrupted" },
 } as const;
 
 /** Under the question of an agent run that ended early; nothing under any other message. */
-export function AgentRunEndMarker({ message, T }: { message: SerializedMessage; T: ThemeColors }) {
+export function AgentRunEndMarker({ message }: { message: SerializedMessage }) {
+  const T = useTheme();
   const end = agentRunEnd(message);
   if (!end) return null;
   const { icon: Icon, label } = MARKERS[end];
   return (
-    <View style={[styles.marker, { backgroundColor: T.surfaceHover }]}>
-      <Icon size={10} color={T.textDim} weight="fill" />
-      <Text style={[styles.label, { color: T.textDim }]}>{label}</Text>
+    <View style={styles.marker}>
+      <Icon size={16} color={T.textDim} />
+      <AppText variant="footnote" tone="secondary">
+        {label}
+      </AppText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  marker: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: 4,
-    marginTop: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  label: { fontSize: 11, fontFamily: FONT.medium },
+  marker: { flexDirection: "row", alignItems: "center", gap: SPACE.xs, marginTop: SPACE.xs },
 });

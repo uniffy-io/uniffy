@@ -18,8 +18,8 @@ paths:
   - "src/ui/src/features/auth/hooks/useSignOut.ts"
   - "src/mobile/src/shared/realtime/**/*.ts"
   - "src/mobile/src/shared/realtime/**/*.tsx"
-  - "src/mobile/src/features/notes/realtime/**/*.ts"
-  - "src/mobile/src/features/notes/realtime/**/*.tsx"
+  - "src/mobile/src/shared/editor/**/*.ts"
+  - "src/mobile/src/shared/editor/**/*.tsx"
   - "src/mobile/src/features/auth/useSignOut.ts"
 ---
 
@@ -660,7 +660,7 @@ Web batches retain whether any transaction had a persisted origin. Authored batc
 hydration, reconciliation and standalone mirror batches use type 14. Pending rows preserve that
 classification through reconnect and replay; rows without evidence replay as derived. Hydration
 restores original pending ids before flushing derived snapshot state, so replay preserves authorship.
-Mobile task descriptions use ordinary RPC and have no rich repair batches.
+Mobile edits `Y.Text` only and sends no rich repair batches.
 Snapshot writes coalesce while storage is busy and replace earlier rows of the same epoch only.
 While edits continue, a full snapshot goes at most every two seconds (`SNAPSHOT_INTERVAL_MS`); a
 flush, pagehide, a hidden tab, close and compaction write one at once. Between snapshots each
@@ -908,10 +908,22 @@ checkpoint and replacement paths as markdown notes; no text RPC merge applies.
 
 ## Mobile
 
-Generic transport and lifecycle live in `src/mobile/src/shared/realtime/`; note bindings live in
-`features/notes/realtime/`. Mobile has no web UndoManager or caret broadcasting. `lib0/webcrypto`
-uses its Metro shim. Keep wire behavior, generation checks, coverage handling and document denial
-aligned with web.
+Transport, lifecycle and text bindings live in `src/mobile/src/shared/realtime/`, the editor in
+`shared/editor/`. Both serve NOTE, TASK and CALENDAR_EVENT. Mobile has no web UndoManager. Its editor shows the
+awareness `cursor` of others and sends its own, with a second place `textCursor` in `Y.Text("markdown")` for
+other phones (see `mobile.md`). It never sets `markdownEditor`. `lib0/webcrypto` uses its Metro shim. Keep wire
+behavior, generation checks, coverage handling and document denial aligned with web.
+
+A page attaches while it is in front: the reading page of a note, a task or an event, and the editor above it.
+The editor takes the document over, since one socket attaches a document once. Once an item has a live
+document, the phone sends no whole text for it. Its edit form leaves the description out, and a description is
+sent by RPC only with the create request and for a series. Recurring masters and their days keep the scoped
+ordinary update: the editor says "Saves on Done" and Done asks for the scope. A day that was edited is a row of
+its own and live. The text of a series waits for Done on the device under `SERIES.<id>`, as a new note does
+under `NOTE.new` (`keptTexts.ts`), and neither is a document. The page prefers the last live text over an
+answer that is older than a checkpoint (`liveTexts.ts`), as the web preview slices do. When the editor closes,
+the page takes its newest text as the base of its next document, also when that text did not change
+(`useLiveReading`). With an older base the first sync would send again what others wrote.
 
 The app socket serves the organization it was opened for. An attach for another organization, or
 an auth boundary (`emitAuthBoundary` on sign-in, switch, lost grant and sign-out), closes it, idle
@@ -924,14 +936,19 @@ transport reconnects once the access token differs from the refused one. Screens
 organization change, and a session never reopens content under an organization other than the one
 it was loaded in.
 
+A socket that was refused the view of a document stays silent about it, also after access came back.
+So on a phone an attach of that document opens another socket. A change of access reads an open note, task
+or event again (`applyAccessChange`), and a session that was refused opens again after that read
+(`allowedAt`). A task asks for the change of its project, an event also for the one of its calendar.
+
 Coverage is known once this socket's type 13 arrived for the current generation; socket cleanup
-clears it, and the chip shows Connecting until then. `PersistenceChip` runs on the note screen.
+clears it, and the chip shows Connecting until then. `PersistenceChip` runs in the editor, and on a reading
+page while an edit is at risk.
 `persistenceState` takes the first match: Access lost, Session ended, Update to keep saving,
 View-only for lost edit access, Edit not synced, Not saved on device (a device write failed before
 first sync or while an edit is checkpoint pending), Offline, View-only for read-only, Saving
 unavailable, Saving delayed (once coverage is known), Syncing (held one second), Connecting, Synced,
-Saved. Mobile task and event descriptions save through ordinary RPC with an explicit Save button and
-keep that indicator.
+Saved. The editor of a series shows no chip.
 
 Draft payloads use AES-256-GCM ciphertext in per-user Expo SQLite databases. SecureStore holds their
 key wrapped by the server's seed (`core/auth/storageKey.ts`, see `mobile.md`). AAD binds
@@ -984,8 +1001,9 @@ and offers a switch to one of them or "Discard and sign out", which calls
 `logout({ discardUnsynced: true })`. Sign-out stops drains and deletes the user's key, then the drafts
 and their SQLite database. A session that ends by itself settles queued writes, forgets the key in
 memory and keeps the ciphertext, so the same user's next sign-in drains it.
+Kept texts save nowhere by themselves, so `listKeptTexts` reports them apart and the prompt names them.
 
-`useNoteCoEditing` is a thin wrapper over `createTextBinding` (`textBinding.ts`). The binding
+`useCoEditing` is a thin wrapper over `createTextBinding` (`textBinding.ts`). The binding
 keeps the text the native input grew from together with the remote delta that text has not seen;
 applying the pending delta to the base always yields the doc. Local input is diffed against that
 base and rebased through the pending delta; the pending delta is rebased through the local change
@@ -996,9 +1014,10 @@ prefix/suffix diff. A local insert and the caret stay before a peer insert at th
 input reaches the Y.Doc after a 120 ms debounce, flushed at once when the app goes to the
 background or inactive.
 
-A rebuild keeps the pre-rebuild base until the next native text reveals its lineage: each native
-text is diffed against the base that explains it with the strictly smaller change, and a text equal
-to the pre-rebuild base is a delete of the peer insert, not a late event. Rebuilds wait for typing
+A rebuild keeps the bases from before the last three rebuilds until the next native text reveals its lineage. The
+field tells which text a key changed (`origin`), since it knows the selection. Without that, the base that explains
+the native text with the strictly smaller change wins, and a text equal to a pre-rebuild base is a delete of the
+peer insert, not a late event. Rebuilds wait for typing
 silence and for IME composition to end; composition is inferred from the last text change and the
 caret (`composition.ts`) and capped by a hold. Blur and teardown force a rebuild. Flush local input
 before applying a peer rebuild. The screen restores the caret in the same commit as the rebuilt

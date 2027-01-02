@@ -1,6 +1,11 @@
 import { defineConfig } from 'oxlint';
 import native from 'oxlint-config-universe/native';
 
+const nodeBase64 = {
+  name: 'lib0/buffer',
+  message: 'It needs Buffer, which a phone does not have. Use core/base64.',
+};
+
 export default defineConfig({
   extends: [native],
   ignorePatterns: ['dist'],
@@ -8,11 +13,19 @@ export default defineConfig({
   jsPlugins: [{ name: 'uniffy', specifier: '../../lint/uniffy-oxlint-plugin.mjs' }],
   rules: {
     curly: 'off',
+    'no-restricted-imports': ['error', { paths: [nodeBase64] }],
     'no-void': 'off',
     'react/jsx-curly-brace-presence': 'off',
     'react/rules-of-hooks': 'error',
     'react/exhaustive-deps': 'warn',
     'react/react-compiler': 'warn',
+    'no-restricted-properties': [
+      'error',
+      {
+        property: 'throwIfAborted',
+        message: 'React Native has no such method. Use throwIfAborted from core/api.',
+      },
+    ],
     'uniffy/no-cdn-urls': 'error',
     'uniffy/no-expo-public-env': 'error',
     'uniffy/no-raw-error-display': 'error',
@@ -44,6 +57,7 @@ export default defineConfig({
         'no-restricted-imports': [
           'error',
           {
+            paths: [nodeBase64],
             patterns: [
               {
                 group: ['@features/**', '@/features/**', '@app/**', '@/app/**'],
@@ -61,6 +75,7 @@ export default defineConfig({
         'no-restricted-imports': [
           'error',
           {
+            paths: [nodeBase64],
             patterns: [
               {
                 group: [
@@ -112,19 +127,16 @@ export default defineConfig({
       // These files are gesture and animation surfaces where per-line disables
       // would outnumber the code they annotate.
       files: [
-        'src/features/calendar/screens/CalendarScreen.tsx',
         'src/features/calls/components/DraggablePip.tsx',
         'src/features/calls/components/ZoomableStage.tsx',
         'src/features/chat/components/SwipeToReply.tsx',
         'src/features/files/components/FullscreenViewer.tsx',
-        'src/features/library/components/LibraryCard.tsx',
-        'src/features/library/components/RibbonRail.tsx',
         'src/features/notes/components/NoteDrag.tsx',
         'src/features/notes/screens/NotesGraphScreen.tsx',
         'src/features/projects/components/ProjectGraphView.tsx',
         'src/features/projects/components/ProjectRoadmapView.tsx',
-        'src/shared/components/BottomNav.tsx',
         'src/shared/components/BottomSheet.tsx',
+        'src/shared/navigation/useHub.ts',
       ],
       rules: {
         'react/react-compiler': 'off',

@@ -1,193 +1,148 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
-  Platform,
-  ActivityIndicator,
-} from "react-native";
+import React, { useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import type { TextInput } from "react-native";
 import { Hash, Lock } from "phosphor-react-native";
-import { router } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DomainHeader } from "@shared/components/DomainHeader";
-import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { useCreateChannel } from "@features/chat/useChatMutations";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { ChoiceSheet } from "@shared/components/ChoiceSheet";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { PartRow } from "@shared/components/PartState";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
+import { TextField } from "@shared/components/TextField";
+import { alertFailure } from "@shared/lib/alertFailure";
+import { openRoute } from "@shared/navigation/openRoute";
+import { GUTTER, SPACE } from "@theme/tokens";
 import type { ChannelType } from "@features/chat/chatSerializer";
+import { useCategories } from "@features/chat/useChat";
+import { useCreateChannel } from "@features/chat/useChatMutations";
 
-const TYPES: { key: ChannelType; label: string; hint: string; Icon: typeof Hash }[] = [
-  { key: "PUBLIC", label: "Public", hint: "Anyone in the org can find and join", Icon: Hash },
-  { key: "PRIVATE", label: "Private", hint: "Only invited members can access", Icon: Lock },
+const TYPES: { key: ChannelType; label: string; hint: string; icon: PhosphorIcon }[] = [
+  { key: "PUBLIC", label: "Public", hint: "Anyone here can find and join it", icon: Hash },
+  { key: "PRIVATE", label: "Private", hint: "Only people you invite can see it", icon: Lock },
 ];
 
 export function CreateChannelScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
+  const params = useLocalSearchParams<{ categoryId?: string }>();
   const createChannel = useCreateChannel();
-
+  const categoriesQuery = useCategories();
+  const categories = categoriesQuery.data ?? [];
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<ChannelType>("PUBLIC");
+  const [categoryId, setCategoryId] = useState(params.categoryId ?? "");
+  const [choosingCategory, setChoosingCategory] = useState(false);
+  const descriptionRef = useRef<TextInput>(null);
+  // Someone may have deleted the category in the meantime, and the server would refuse it.
+  const category = categories.find((candidate) => candidate.id === categoryId);
 
   const canSave = name.trim().length > 0 && !createChannel.isPending;
 
   const handleCreate = () => {
     if (!canSave) return;
     createChannel.mutate(
-      { name: name.trim(), channelType: type, description: description.trim() || undefined },
+      {
+        name: name.trim(),
+        channelType: type,
+        description: description.trim() || undefined,
+        categoryId: category?.id,
+      },
       {
         onSuccess: (res) => {
           const channelId = res.channel?.id;
-          if (channelId) {
-            router.replace(`/chat/${channelId}` as any);
-          } else {
-            router.back();
-          }
+          if (channelId) openRoute(`/chat/${channelId}`);
+          else router.back();
         },
+        onError: alertFailure("Could not create the channel", "The channel was not created."),
       },
     );
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title="New channel"
-        color={T.accent}
-        icon="chat"
-        rightActions={
-          <TouchableOpacity
-            style={[styles.saveBtn, { backgroundColor: canSave ? T.accent : T.surfaceHover }]}
-            onPress={handleCreate}
-            disabled={!canSave}
-            activeOpacity={0.8}
-          >
-            {createChannel.isPending ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={[styles.saveBtnText, { color: canSave ? "#fff" : T.textDim }]}>
-                Create
-              </Text>
-            )}
-          </TouchableOpacity>
-        }
-      />
-
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={[styles.label, { color: T.textDim }]}>NAME</Text>
-        <View style={[styles.nameRow, { backgroundColor: T.surface, borderColor: T.border }]}>
-          <Hash size={18} color={T.textDim} weight="bold" />
-          <TextInput
+    <Screen
+      background="grouped"
+      header={
+        <ScreenHeader
+          title="New channel"
+          primary={{
+            label: "Create",
+            onPress: handleCreate,
+            disabled: !canSave,
+            busy: createChannel.isPending,
+          }}
+        />
+      }
+    >
+      <ScreenScroll keyboard contentContainerStyle={styles.content}>
+        <View style={styles.fields}>
+          <TextField
+            label="Name"
             value={name}
             onChangeText={setName}
-            placeholder="e.g. design-team"
-            placeholderTextColor={T.textDim}
-            style={[styles.nameInput, { color: T.textBright }]}
+            placeholder="design-team"
+            leading={type === "PRIVATE" ? Lock : Hash}
             autoFocus
             autoCapitalize="none"
             returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => descriptionRef.current?.focus()}
+          />
+          <TextField
+            ref={descriptionRef}
+            label="Description"
+            value={description}
+            onChangeText={setDescription}
+            placeholder="What is this channel about? Optional."
+            multiline
           />
         </View>
-
-        <Text style={[styles.label, { color: T.textDim, marginTop: 22 }]}>TYPE</Text>
-        <View style={styles.typeGroup}>
-          {TYPES.map((t) => {
-            const active = type === t.key;
-            return (
-              <TouchableOpacity
-                key={t.key}
-                style={[
-                  styles.typeCard,
-                  {
-                    backgroundColor: active ? T.accentSoft : T.surface,
-                    borderColor: active ? T.accent : T.border,
-                  },
-                ]}
-                onPress={() => setType(t.key)}
-                activeOpacity={0.7}
-              >
-                <t.Icon
-                  key={active ? "fill" : "bold"}
-                  size={20}
-                  color={active ? T.accent : T.textDim}
-                  weight={active ? "fill" : "bold"}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.typeLabel, { color: active ? T.accent : T.textBright }]}>
-                    {t.label}
-                  </Text>
-                  <Text style={[styles.typeHint, { color: T.textDim }]}>{t.hint}</Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <Text style={[styles.label, { color: T.textDim, marginTop: 22 }]}>DESCRIPTION</Text>
-        <TextInput
-          value={description}
-          onChangeText={setDescription}
-          placeholder="What's this channel about? (optional)"
-          placeholderTextColor={T.textDim}
-          style={[
-            styles.descInput,
-            { color: T.textBright, backgroundColor: T.surface, borderColor: T.border },
-          ]}
-          multiline
-        />
-      </ScrollView>
-    </View>
+        <ListGroup title="Who can see it">
+          {TYPES.map(({ key, label, hint, icon }) => (
+            <ListRow
+              key={key}
+              icon={icon}
+              title={label}
+              subtitle={hint}
+              selected={type === key}
+              accessibilityRole="radio"
+              checked={type === key}
+              onPress={() => setType(key)}
+            />
+          ))}
+        </ListGroup>
+        {categories.length > 0 ? (
+          <ListGroup>
+            <ListRow
+              title="Category"
+              value={category?.name ?? "None"}
+              chevron
+              onPress={() => setChoosingCategory(true)}
+            />
+          </ListGroup>
+        ) : categoriesQuery.data ? null : (
+          <ListGroup>
+            <PartRow title="Category" query={categoriesQuery} />
+          </ListGroup>
+        )}
+      </ScreenScroll>
+      <ChoiceSheet
+        visible={choosingCategory}
+        onClose={() => setChoosingCategory(false)}
+        title="Category"
+        choices={[
+          { value: "", label: "None", muted: true },
+          ...categories.map(({ id, name: label }) => ({ value: id, label })),
+        ]}
+        value={category?.id ?? ""}
+        onSelect={setCategoryId}
+      />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { padding: 20 },
-  label: { fontSize: 11, fontFamily: FONT.semibold, letterSpacing: 0.8, marginBottom: 8 },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 48,
-  },
-  nameInput: { flex: 1, fontSize: 15, fontFamily: FONT.medium },
-  typeGroup: { gap: 10 },
-  typeCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  typeLabel: { fontSize: 15, fontFamily: FONT.semibold },
-  typeHint: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-  descInput: {
-    minHeight: 90,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    fontSize: 15,
-    fontFamily: FONT.regular,
-    textAlignVertical: "top",
-  },
-  saveBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 8,
-    minWidth: 64,
-    alignItems: "center",
-  },
-  saveBtnText: { fontSize: 14, fontFamily: FONT.semibold },
+  content: { paddingTop: SPACE.sm },
+  fields: { paddingHorizontal: GUTTER, gap: SPACE.lg },
 });

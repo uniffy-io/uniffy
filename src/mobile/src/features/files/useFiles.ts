@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
-import { filesApi } from "@features/files/filesApi";
-import { fileToPlain, treeToFolders, formatSize } from "@features/files/fileSerializer";
-import type { SerializedFile, FolderNode } from "@features/files/fileSerializer";
+import { filesApi } from "@shared/files/filesApi";
+import { treeToFolders } from "@features/files/fileSerializer";
+import type { FolderNode } from "@features/files/fileSerializer";
 import {
   firstPageOnly,
   folderFilesOptions,
@@ -12,25 +12,7 @@ import {
 } from "@features/files/folderFiles";
 import { fileSearchOptions } from "@features/files/fileSearch";
 import { trashItemsOptions } from "@features/files/trashItems";
-
-export type FileListItem = SerializedFile;
-
-export function useFile(fileId: string | undefined) {
-  const { organizationId } = useAuth();
-
-  return useQuery({
-    queryKey: ["file", organizationId, fileId],
-    queryFn: async () => {
-      const response = await filesApi.getFile({
-        fileId: fileId!,
-        organizationId: organizationId!,
-      });
-      if (!response.file) throw new Error("File not found");
-      return fileToPlain(response.file);
-    },
-    enabled: !!organizationId && !!fileId,
-  });
-}
+import { formatSize } from "@shared/media/serializedFile";
 
 export function useFolderTree(personalOnly = false) {
   const { organizationId } = useAuth();

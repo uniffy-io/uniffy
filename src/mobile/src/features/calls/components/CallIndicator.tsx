@@ -1,19 +1,34 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
-import { Phone, CaretUp } from "phosphor-react-native";
-import { GlassSurface } from "@shared/components/GlassSurface";
-import { useCall } from "@features/calls/CallContext";
-import { CallControls } from "@features/calls/components/CallControls";
-import { useChannels } from "@features/chat/useChat";
-import { formatCallDuration } from "@features/calls/callsSerializer";
+import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Phone, PhoneDisconnect } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { floatingGap } from "@shared/navigation/barInsets";
+import { inkOn } from "@theme/contrast";
+import { SPACE } from "@theme/tokens";
+import { CHROME_MAX_FONT_SCALE } from "@theme/typography";
+import { useCall } from "@features/calls/CallContext";
+import { formatCallDuration } from "@features/calls/callsSerializer";
+import { MediaButtons } from "@features/calls/components/CallControls";
+import { ControlButton } from "@features/calls/components/ControlButton";
+import { useChannels } from "@features/chat/useChat";
 
-// Flow banner above the bottom bar while a call runs minimized; tapping it
-// expands the call screen.
+const HEIGHT = 52;
+
+export function callStripHeight(bottomInset: number): number {
+  return HEIGHT + floatingGap(bottomInset);
+}
+
+/**
+ * Strip below every screen while a call runs minimized, so nothing covers it. A tap opens the call
+ * screen again.
+ */
 export function CallIndicator() {
   const T = useTheme();
-  const { session, minimized, setMinimized } = useCall();
+  const { bottom } = useSafeAreaInsets();
+  const { session, minimized, setMinimized, leaveCall } = useCall();
   const { channels } = useChannels();
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -38,63 +53,83 @@ export function CallIndicator() {
 
   const status =
     session.status === "connecting"
-      ? "Connecting..."
+      ? "Connecting"
       : session.status === "reconnecting"
-        ? "Reconnecting..."
+        ? "Reconnecting"
         : formatCallDuration(nowMs - session.connectedAtMs);
 
   return (
-    // Pressable, not TouchableOpacity: the touchable's animated opacity is an
-    // animated ancestor of the GlassSurface and silently degrades it to its
-    // solid fill (expo/expo#41024). Press feedback comes from the border.
-    <Pressable
-      style={({ pressed }) => [styles.row, { borderColor: pressed ? T.textDim : T.green }]}
-      onPress={() => setMinimized(false)}
-      accessibilityRole="button"
-      accessibilityLabel="Return to call"
-    >
-      <GlassSurface
-        style={StyleSheet.absoluteFill}
-        tintColor={T.isDark ? "rgba(20,22,34,0.22)" : "rgba(255,255,255,0.35)"}
-        isDark={T.isDark}
-        blurIntensity={48}
-        solidColor={T.surface}
-      />
-      <View style={[styles.liveDot, { backgroundColor: T.green }]}>
-        <Phone size={12} color="#ffffff" weight="fill" />
+    <View style={[styles.wrap, { height: callStripHeight(bottom) }]}>
+      <View style={[styles.strip, { backgroundColor: T.surfaceHover }]}>
+        <Touch
+          style={styles.open}
+          onPress={() => setMinimized(false)}
+          accessibilityRole="button"
+          accessibilityLabel={`Return to call in ${title}, ${status}`}
+        >
+          <View style={[styles.mark, { backgroundColor: T.success }]}>
+            <Phone size={18} color={inkOn(T.success)} weight="fill" />
+          </View>
+          <View style={styles.text}>
+            <AppText
+              variant="subhead"
+              weight="semibold"
+              numberOfLines={1}
+              maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
+            >
+              {title}
+            </AppText>
+            <AppText
+              variant="caption"
+              tone="success"
+              numberOfLines={1}
+              maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
+              style={styles.time}
+            >
+              {status}
+            </AppText>
+          </View>
+        </Touch>
+        {/* Mute, camera and hang up without expanding - the moment you most want a
+            mute button is the moment the call is out of the way. */}
+        <MediaButtons bare />
+        <ControlButton
+          icon={PhoneDisconnect}
+          tone="danger"
+          size={36}
+          label="Leave call"
+          onPress={() => void leaveCall()}
+        />
       </View>
-      <Text style={[styles.title, { color: T.textBright }]} numberOfLines={1}>
-        {title}
-      </Text>
-      <Text style={[styles.status, { color: T.green }]}>{status}</Text>
-      {/* Mute, camera and hang up without expanding - the moment you most want a
-          mute button is the moment the call is out of the way. */}
-      <CallControls T={T} canModerate={false} compact />
-      <CaretUp size={14} color={T.textDim} weight="bold" />
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  wrap: { paddingHorizontal: SPACE.md },
+  strip: {
+    height: HEIGHT,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginHorizontal: 14,
-    marginBottom: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
-    borderWidth: 1,
-    overflow: "hidden",
+    paddingRight: SPACE.sm,
+    borderRadius: HEIGHT / 2,
+    borderCurve: "continuous",
   },
-  liveDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+  open: {
+    flex: 1,
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.md,
+    paddingLeft: SPACE.sm,
+  },
+  mark: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { flex: 1, minWidth: 0, fontSize: 13, fontFamily: FONT.semibold },
-  status: { fontSize: 12, fontFamily: FONT.medium, fontVariant: ["tabular-nums"] },
+  text: { flex: 1, minWidth: 0 },
+  time: { fontVariant: ["tabular-nums"] },
 });

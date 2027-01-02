@@ -1,5 +1,6 @@
 import { AppState } from "react-native";
 import { focusManager, onlineManager } from "@tanstack/react-query";
+import { watchOffline } from "@core/api/offline";
 
 type NetInfoState = { isConnected: boolean | null };
 type NetInfoModule = { addEventListener: (cb: (state: NetInfoState) => void) => () => void };
@@ -30,6 +31,7 @@ export function addOnlineListener(callback: (online: boolean) => void): () => vo
  * Called once at app start.
  */
 export function installConnectivityHooks(): void {
+  watchOffline();
   focusManager.setEventListener((handleFocus) => {
     const subscription = AppState.addEventListener("change", (state) => {
       handleFocus(state === "active");

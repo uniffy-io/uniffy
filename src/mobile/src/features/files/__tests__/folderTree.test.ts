@@ -1,11 +1,11 @@
 import { create } from "@bufbuild/protobuf";
 import { GetFilesTreeResponseSchema } from "@uniffy/proto/files/v1/files_pb";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filesApi } from "@features/files/filesApi";
+import { filesApi } from "@shared/files/filesApi";
 import type { FolderNode } from "@features/files/fileSerializer";
 import { useFolderTree } from "@features/files/useFiles";
 
-vi.mock("@features/files/filesApi", () => ({
+vi.mock("@shared/files/filesApi", () => ({
   filesApi: { getFilesTree: vi.fn() },
 }));
 vi.mock("@features/search/searchApi", () => ({ searchApi: {} }));

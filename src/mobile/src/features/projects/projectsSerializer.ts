@@ -16,7 +16,6 @@ import {
 } from "@uniffy/proto/projects/v1/projects_pb";
 import { create } from "@bufbuild/protobuf";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
-import type { ThemeColors } from "@theme/theme";
 
 /** The stage a status stands for; the server decides completion from it, never from the id. */
 export type TaskStatusSemantic = "todo" | "in_progress" | "review" | "completed";
@@ -387,12 +386,28 @@ export function projectStats(project: SerializedProject): ProjectStats {
   return statsFrom(project.taskCount, project.completedTaskCount);
 }
 
+/** "1 of 13 done". Subtasks count with their parent, so the number is the one of the list. */
+export function tasksDoneLabel({ done, total }: Pick<ProjectStats, "done" | "total">): string {
+  return total === 0 ? "No tasks yet" : `${done} of ${total} done`;
+}
+
+/** "3 tasks, 77 subtasks", where both are listed side by side. */
+export function taskCountLabel(tasks: readonly Pick<SerializedTask, "parentId">[]): string {
+  const subtasks = tasks.filter((task) => !!task.parentId).length;
+  const own = tasks.length - subtasks;
+  const parts = [
+    own > 0 || subtasks === 0 ? `${own} task${own === 1 ? "" : "s"}` : null,
+    subtasks > 0 ? `${subtasks} subtask${subtasks === 1 ? "" : "s"}` : null,
+  ];
+  return parts.filter(Boolean).join(", ");
+}
+
 export type ProjectHealth = "not_started" | "on_track" | "at_risk" | "behind";
 
 export const PROJECT_HEALTH_LABELS: Record<ProjectHealth, string> = {
-  not_started: "Not Started",
-  on_track: "On Track",
-  at_risk: "At Risk",
+  not_started: "Not started",
+  on_track: "On track",
+  at_risk: "At risk",
   behind: "Behind",
 };
 
@@ -453,10 +468,3 @@ export const SPRINT_STATUS_LABEL: Record<SerializedSprint["status"], string> = {
   active: "Active",
   closed: "Closed",
 };
-
-/** Active reads as go, closed as spent, planned as upcoming. */
-export function sprintStatusTint(T: ThemeColors, status: SerializedSprint["status"]): string {
-  if (status === "active") return T.green;
-  if (status === "closed") return T.textDim;
-  return T.blue;
-}

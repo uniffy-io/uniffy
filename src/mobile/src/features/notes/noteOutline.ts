@@ -1,50 +1,27 @@
-export interface Heading {
-  level: number;
-  text: string;
-}
+import { headingsOf, mentionsOf } from "@shared/markdown/markdownTree";
+import type { Heading } from "@shared/markdown/markdownTree";
+import { parseMarkdown } from "@shared/markdown/parseMarkdown";
 
 export interface OutgoingMention {
   label: string;
   urn: string;
 }
 
-// Must stay in lockstep with MarkdownRenderer's heading detection: the outline
-// scrolls by ordinal, so a heading counted here but skipped there (or the other
-// way round) sends every later jump to the wrong place. Both skip fenced code.
+/** In the order in which `MarkdownRenderer` reports their places. */
 export function parseHeadings(content: string): Heading[] {
-  const headings: Heading[] = [];
-  let inFence = false;
-
-  for (const line of content.split("\n")) {
-    if (line.trimStart().startsWith("```")) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    const match = line.match(/^(#{1,6})\s+(\S.*)$/);
-    if (match) headings.push({ level: match[1].length, text: match[2].trim() });
-  }
-
-  return headings;
+  return headingsOf(parseMarkdown(content, "space"));
 }
 
-// [[[label|urn]]] is the mention format shared with the backend and the web app
-// (see .agents/rules/architecture.md). Deduplicated by URN, first label wins.
+/**
+ * The body without a first heading that only repeats the title, which the page already shows
+ * above it.
+ */
+export function bodyBelowTitle(content: string, title: string): string {
+  const heading = content.match(/^\s*#{1,6}[ \t]+(\S.*?)[ \t]*(?:\r?\n|$)/);
+  if (!heading || heading[1].trim().toLowerCase() !== title.trim().toLowerCase()) return content;
+  return content.slice(heading[0].length).replace(/^(?:[ \t]*\r?\n)+/, "");
+}
+
 export function parseOutgoingMentions(content: string): OutgoingMention[] {
-  const mentionRegex = /\[\[\[([^[\]|]+)\|([^\]]+)\]\]\]/g;
-  const mentions: OutgoingMention[] = [];
-  const seen = new Set<string>();
-  let match;
-  while ((match = mentionRegex.exec(content)) !== null) {
-    const [, label, urn] = match;
-    if (seen.has(urn)) continue;
-    seen.add(urn);
-    mentions.push({ label, urn });
-  }
-  return mentions;
-}
-
-export function countWords(content: string): number {
-  const trimmed = content.trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
+  return mentionsOf(parseMarkdown(content, "space"));
 }
