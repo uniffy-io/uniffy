@@ -1,4 +1,13 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ActivityIndicator, StyleSheet } from "react-native";
 import type { ViewStyle } from "react-native";
 import { FootnoteScope } from "@shared/markdown/FootnoteJumps";
 import { MarkdownBlocks } from "@shared/markdown/MarkdownBlocks";
@@ -6,11 +15,13 @@ import type { DrawnBox } from "@shared/markdown/boxes";
 import { MarkdownLookContext, OutlineContext, TickContext } from "@shared/markdown/markdownLook";
 import type { Density } from "@shared/markdown/markdownLook";
 import { headingOf } from "@shared/markdown/markdownTree";
-import { parseMarkdown } from "@shared/markdown/parseMarkdown";
+import { useDrawnPart } from "@shared/markdown/useDrawnPart";
 import { useKept } from "@shared/markdown/useKept";
 import { markBlocks, type WordMark } from "@shared/markdown/wordMarks";
 import { WordToolsScope, type WordTools } from "@shared/markdown/wordTools";
+import { useTheme } from "@shared/hooks/useTheme";
 import type { MentionPlace } from "@shared/mentions/mentionLooks";
+import { SPACE } from "@theme/tokens";
 
 // Fast enough to read along, slow enough to leave the phone time between two steps.
 const BEAT_MS = 120;
@@ -37,7 +48,13 @@ function useSteadyText(text: string): string {
 
 const NO_MARKS: readonly WordMark[] = [];
 
+export type DrawnMarkdown = {
+  /** Draws what is still missing of a long text, so the places of all headings get reported. */
+  drawAll: () => void;
+};
+
 type MarkdownRendererProps = {
+  ref?: React.Ref<DrawnMarkdown>;
   content: string;
   density?: Density;
   /** Lets a mention that stands alone be a card, as the reader chose for this kind of text. */
@@ -59,10 +76,16 @@ type MarkdownRendererProps = {
    * other text stays silent and takes the width it is offered.
    */
   onMeasureWidth?: (maxLineWidth: number) => void;
+  /**
+   * Called when the text is drawn to its end. With it a long text comes in steps, so what stands
+   * below has to wait for this.
+   */
+  onWhole?: () => void;
 };
 
 /** A Markdown text as blocks, straight into the parent. */
 export const MarkdownRenderer = React.memo(function MarkdownRenderer({
+  ref,
   content,
   density = "page",
   place,
@@ -73,12 +96,16 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({
   tools,
   onPressHeading,
   onMeasureWidth,
+  onWhole,
 }: MarkdownRendererProps) {
+  const T = useTheme();
   const text = useSteadyText(content);
-  const blocks = useMemo(
-    () => parseMarkdown(text, density === "message" ? "line" : "space"),
-    [text, density],
+  const { blocks, limit, isWhole, drawAll } = useDrawnPart(
+    text,
+    density === "message" ? "line" : "space",
+    onWhole,
   );
+  useImperativeHandle(ref, () => ({ drawAll: () => drawAll() }), [drawAll]);
   const marked = useMemo(() => markBlocks(blocks, marks), [blocks, marks]);
   const kept = useKept(marked);
   const look = useMemo(() => ({ density, quoted: false, place }), [density, place]);
@@ -124,17 +151,29 @@ export const MarkdownRenderer = React.memo(function MarkdownRenderer({
       <OutlineContext.Provider value={outline}>
         <TickContext.Provider value={tick}>
           <WordToolsScope tools={tools}>
-            <FootnoteScope>
+            <FootnoteScope drawAll={drawAll}>
               <MarkdownBlocks
                 blocks={kept}
+                limit={limit}
                 style={blockStyle}
                 onHeadingLayout={onHeadingLayout ? placeHeading : undefined}
                 onWidth={alone ? onMeasureWidth : undefined}
               />
             </FootnoteScope>
+            {isWhole ? null : (
+              <ActivityIndicator
+                color={T.textDim}
+                accessibilityLabel="Loading the rest"
+                style={styles.rest}
+              />
+            )}
           </WordToolsScope>
         </TickContext.Provider>
       </OutlineContext.Provider>
     </MarkdownLookContext.Provider>
   );
+});
+
+const styles = StyleSheet.create({
+  rest: { marginVertical: SPACE.xl },
 });

@@ -5,6 +5,7 @@ import { SheetHeader } from "@shared/components/SheetHeader";
 import { SheetScroll } from "@shared/components/SheetScroll";
 import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
+import { columnWidth } from "@shared/lib/columnWidth";
 import { perPlatform } from "@theme/platform";
 import { GUTTER, SPACE, TOUCH } from "@theme/tokens";
 
@@ -144,7 +145,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: GUTTER - SPACE.xs,
     paddingBottom: SPACE.sm,
   },
-  slot: { width: `${100 / COLUMNS}%`, alignItems: "center" },
+  slot: { width: columnWidth(COLUMNS), alignItems: "center" },
   cell: {
     width: CELL,
     height: CELL,

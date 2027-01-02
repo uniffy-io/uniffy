@@ -4,6 +4,7 @@ import type { HeaderAction, HeaderMenuItem } from "@shared/components/screenHead
 import { CommentsSheet } from "@shared/comments/CommentsSheet";
 import type { CommentsPage, CommentsTarget } from "@shared/comments/CommentsSheet";
 import { useComments } from "@shared/comments/useComments";
+import { useReadOnReturn } from "@shared/hooks/useReadOnReturn";
 import type { ContentType } from "@uniffy/proto/common/v1/common_pb";
 
 type CommentsAction = {
@@ -29,7 +30,9 @@ export function useCommentsAction(
     setTarget(next);
     setOpen(true);
   }, []);
-  const count = useComments(contentType, contentId).data?.openCount ?? 0;
+  const thread = useComments(contentType, contentId);
+  useReadOnReturn(thread);
+  const count = thread.data?.openCount ?? 0;
   const shared = {
     key: "comments",
     icon: HEADER_ICONS.comments,

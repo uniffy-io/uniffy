@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useRef } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { VideoCamera } from "phosphor-react-native";
@@ -7,11 +7,11 @@ import { isGone } from "@shared/lib/failedRead";
 import { MediaNotice } from "@shared/media/MediaNotice";
 import type { MediaSource } from "@shared/media/mediaSource";
 import { useNearScreen } from "@shared/media/pageScroll";
-import { seenSizes } from "@shared/media/seenSizes";
-import { VIDEO_RATIO, ratioOf, widthForHeight } from "@shared/media/shapes";
+import { widthForHeight } from "@shared/media/shapes";
 import { Thumbnail } from "@shared/media/Thumbnail";
 import { fileOptions } from "@shared/media/useFile";
 import { usePlayback } from "@shared/media/usePlayback";
+import { useVideoRatio } from "@shared/media/useVideoRatio";
 import { VideoStage } from "@shared/media/VideoStage";
 import { openRoute } from "@shared/navigation/openRoute";
 import { RADIUS, SPACE } from "@theme/tokens";
@@ -36,10 +36,7 @@ export function VideoBlock({
   const file = "file" in source ? source.file : null;
   const { data: facts, error } = useQuery(fileOptions(file?.organizationId, file?.fileId));
   const playing = usePlayback("video", source, { near, version: facts?.version });
-  // The server does not know the shape of a video, but its first picture has it.
-  const sizeKey = file ? `video:${file.fileId}` : "";
-  const [size, setSize] = useState(() => seenSizes.get(sizeKey));
-  const ratio = ratioOf(facts?.metadata?.width ? facts.metadata : size, VIDEO_RATIO);
+  const { ratio, onSize } = useVideoRatio(file?.fileId, facts?.metadata);
   const phase = playing.state?.phase;
 
   return (
@@ -79,15 +76,7 @@ export function VideoBlock({
                 duration={facts?.metadata?.durationSeconds}
                 poster={
                   file && facts && near ? (
-                    <Thumbnail
-                      {...file}
-                      version={facts.version}
-                      fallback={null}
-                      onSize={(seen) => {
-                        seenSizes.add(sizeKey, seen);
-                        setSize(seen);
-                      }}
-                    />
+                    <Thumbnail {...file} version={facts.version} fallback={null} onSize={onSize} />
                   ) : null
                 }
               />

@@ -12,6 +12,7 @@ import { Touch } from "@shared/components/Touch";
 import { EditorField, EditorFieldTools } from "@shared/editor/EditorField";
 import { useEditorField } from "@shared/editor/useEditorField";
 import { useTheme } from "@shared/hooks/useTheme";
+import { columnWidth } from "@shared/lib/columnWidth";
 import { useAuth } from "@core/providers/AuthContext";
 import { SPACE } from "@theme/tokens";
 import { FormTitleInput } from "@shared/components/FormTitleInput";
@@ -185,7 +186,7 @@ export function CreateProjectScreen() {
 
 const styles = StyleSheet.create({
   icons: { flexDirection: "row", flexWrap: "wrap", padding: SPACE.sm, rowGap: SPACE.xs },
-  iconSlot: { width: "20%", alignItems: "center" },
+  iconSlot: { width: columnWidth(5), alignItems: "center" },
   icon: {
     width: ICON_CELL,
     height: ICON_CELL,

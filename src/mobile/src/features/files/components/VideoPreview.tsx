@@ -1,9 +1,9 @@
 import React, { useMemo } from "react";
 import { View } from "react-native";
-import { ratioOf, VIDEO_RATIO } from "@shared/media/shapes";
 import { Thumbnail } from "@shared/media/Thumbnail";
 import { useFile } from "@shared/media/useFile";
 import { usePlayback } from "@shared/media/usePlayback";
+import { useVideoRatio } from "@shared/media/useVideoRatio";
 import { VideoStage } from "@shared/media/VideoStage";
 import { PreviewNotice } from "@features/files/components/PreviewNotice";
 import { usePreviewHeight } from "@features/files/usePreviewHeight";
@@ -18,7 +18,8 @@ export function VideoPreview({
   const { data: file } = useFile(fileId);
   const source = useMemo(() => ({ file: { organizationId, fileId } }), [organizationId, fileId]);
   const playing = usePlayback("video", source, { version: file?.version });
-  const height = usePreviewHeight(ratioOf(file?.metadata, VIDEO_RATIO));
+  const { ratio, onSize } = useVideoRatio(fileId, file?.metadata);
+  const height = usePreviewHeight(ratio);
   const phase = playing.state?.phase;
   const ext = file?.ext ?? "";
 
@@ -48,7 +49,11 @@ export function VideoPreview({
         playing={playing}
         name={file?.filename ?? "video"}
         duration={file?.metadata?.durationSeconds}
-        poster={file ? <Thumbnail {...source.file} version={file.version} fallback={null} /> : null}
+        poster={
+          file ? (
+            <Thumbnail {...source.file} version={file.version} fallback={null} onSize={onSize} />
+          ) : null
+        }
       />
     </View>
   );

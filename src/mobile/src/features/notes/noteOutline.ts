@@ -1,15 +1,9 @@
-import { headingsOf, mentionsOf } from "@shared/markdown/markdownTree";
-import type { Heading } from "@shared/markdown/markdownTree";
+import { mentionsOf } from "@shared/markdown/markdownTree";
 import { parseMarkdown } from "@shared/markdown/parseMarkdown";
 
 export interface OutgoingMention {
   label: string;
   urn: string;
-}
-
-/** In the order in which `MarkdownRenderer` reports their places. */
-export function parseHeadings(content: string): Heading[] {
-  return headingsOf(parseMarkdown(content, "space"));
 }
 
 /**

@@ -24,6 +24,8 @@ export function useComments(contentType: ContentType, contentId: string | undefi
   return useQuery({
     queryKey: key(organizationId, contentType, contentId ?? ""),
     enabled: !!organizationId && !!contentId && isAuthenticated,
+    // The server tells of a new comment only those who take part in the thread.
+    refetchOnMount: "always",
     queryFn: async (): Promise<CommentThread> => {
       const res = await commentsApi.listComments({
         organizationId: organizationId!,

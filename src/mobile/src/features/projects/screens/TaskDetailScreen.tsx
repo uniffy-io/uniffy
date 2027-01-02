@@ -391,138 +391,139 @@ export function TaskDetailScreen() {
                   })
               : undefined
           }
-        />
-
-        <View style={[styles.sections, styles.tail]}>
-          <ListGroup title="Details">
-            <ListRow
-              chevron
-              title="Assignees"
-              value={
-                task.assigneeIds.length === 0
-                  ? "Add"
-                  : task.assigneeIds.length === 1
-                    ? people.get(task.assigneeIds[0])?.name
-                    : undefined
-              }
-              trailing={<SubjectAvatarStack subjectIds={task.assigneeIds} size={24} />}
-              onPress={() => setSheet("assignees")}
-            />
-            <ListRow
-              chevron
-              title="Type"
-              value={typeConfig.label}
-              onPress={() => setSheet("type")}
-            />
-            {shownFields.map((field) =>
-              field.unread ? (
-                <PartRow key={field.sheet} title={field.title} query={field.unread} quiet />
-              ) : (
-                <ListRow
-                  chevron
-                  key={field.sheet}
-                  title={field.title}
-                  value={field.value ?? field.none}
-                  onPress={() => setSheet(field.sheet)}
-                />
-              ),
-            )}
-            {showAll ? (
-              <ListRow title="Created" value={formatRelativeTime(task.createdAt)} />
-            ) : null}
-            {hasHidden || !showAll ? (
-              <MoreFieldsRow open={showAll} onToggle={() => setShowAll((prev) => !prev)} />
-            ) : null}
-          </ListGroup>
-
-          {hierarchyWarning ? (
-            <View style={styles.warning}>
-              <Warning size={18} color={T.orange} />
-              <AppText variant="footnote" style={[styles.warningText, { color: T.orange }]}>
-                {hierarchyWarning}
-              </AppText>
-            </View>
-          ) : null}
-
-          <ListGroup title="Dates">
-            <DateRow
-              title="Start date"
-              value={task.startDate}
-              onChange={(startDate) => patch({ startDate })}
-            />
-            <DateRow
-              title="Due date"
-              value={task.dueDate}
-              onChange={(dueDate) => patch({ dueDate })}
-            />
-          </ListGroup>
-
-          {task.tags.length > 0 ? (
-            <View>
-              <SectionHeader
-                title="Tags"
-                action={{ label: "Edit", onPress: () => setSheet("tags") }}
+        >
+          <View style={[styles.sections, styles.tail]}>
+            <ListGroup title="Details">
+              <ListRow
+                chevron
+                title="Assignees"
+                value={
+                  task.assigneeIds.length === 0
+                    ? "Add"
+                    : task.assigneeIds.length === 1
+                      ? people.get(task.assigneeIds[0])?.name
+                      : undefined
+                }
+                trailing={<SubjectAvatarStack subjectIds={task.assigneeIds} size={24} />}
+                onPress={() => setSheet("assignees")}
               />
-              <View style={styles.tags}>
-                {task.tags.map((tag) => (
-                  <StatusPill key={tag.id} label={tag.name} color={tag.color} />
-                ))}
+              <ListRow
+                chevron
+                title="Type"
+                value={typeConfig.label}
+                onPress={() => setSheet("type")}
+              />
+              {shownFields.map((field) =>
+                field.unread ? (
+                  <PartRow key={field.sheet} title={field.title} query={field.unread} quiet />
+                ) : (
+                  <ListRow
+                    chevron
+                    key={field.sheet}
+                    title={field.title}
+                    value={field.value ?? field.none}
+                    onPress={() => setSheet(field.sheet)}
+                  />
+                ),
+              )}
+              {showAll ? (
+                <ListRow title="Created" value={formatRelativeTime(task.createdAt)} />
+              ) : null}
+              {hasHidden || !showAll ? (
+                <MoreFieldsRow open={showAll} onToggle={() => setShowAll((prev) => !prev)} />
+              ) : null}
+            </ListGroup>
+
+            {hierarchyWarning ? (
+              <View style={styles.warning}>
+                <Warning size={18} color={T.orange} />
+                <AppText variant="footnote" style={[styles.warningText, { color: T.orange }]}>
+                  {hierarchyWarning}
+                </AppText>
               </View>
-            </View>
-          ) : null}
+            ) : null}
 
-          {subtasks.length > 0 ? (
-            <LinkedTasks
-              title={`Subtasks, ${subtasksDone} of ${subtasks.length} done`}
-              tasks={subtasks}
-              statusOptions={statusOptions}
-              projectSlug={project.slug}
-              onToggle={toggleSubtask}
+            <ListGroup title="Dates">
+              <DateRow
+                title="Start date"
+                value={task.startDate}
+                onChange={(startDate) => patch({ startDate })}
+              />
+              <DateRow
+                title="Due date"
+                value={task.dueDate}
+                onChange={(dueDate) => patch({ dueDate })}
+              />
+            </ListGroup>
+
+            {task.tags.length > 0 ? (
+              <View>
+                <SectionHeader
+                  title="Tags"
+                  action={{ label: "Edit", onPress: () => setSheet("tags") }}
+                />
+                <View style={styles.tags}>
+                  {task.tags.map((tag) => (
+                    <StatusPill key={tag.id} label={tag.name} color={tag.color} />
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {subtasks.length > 0 ? (
+              <LinkedTasks
+                title={`Subtasks, ${subtasksDone} of ${subtasks.length} done`}
+                tasks={subtasks}
+                statusOptions={statusOptions}
+                projectSlug={project.slug}
+                onToggle={toggleSubtask}
+              />
+            ) : null}
+
+            {blockers.length > 0 ? (
+              <LinkedTasks
+                title="Blocked by"
+                count={blockers.length}
+                tasks={blockers}
+                statusOptions={statusOptions}
+                projectSlug={project.slug}
+                onEdit={() => setSheet("blockers")}
+              />
+            ) : null}
+
+            <TaskWorklogSection
+              taskId={task.id}
+              taskTitle={task.title}
+              spentMinutes={task.timeSpentMinutes}
+              estimatedMinutes={task.estimatedMinutes}
             />
-          ) : null}
 
-          {blockers.length > 0 ? (
-            <LinkedTasks
-              title="Blocked by"
-              count={blockers.length}
-              tasks={blockers}
-              statusOptions={statusOptions}
-              projectSlug={project.slug}
-              onEdit={() => setSheet("blockers")}
+            <TaskActivity
+              taskId={task.id}
+              // Activity rows store raw ids - option ids for status/priority changes, user
+              // ids for assignment changes. Show whichever label we can resolve.
+              lookups={{
+                optionLabel: (fieldId, optionId) =>
+                  project.fieldDefinitions
+                    .find((f) => f.id === fieldId)
+                    ?.options.find((o) => o.id === optionId)?.label,
+                fieldName: (fieldId) =>
+                  project.fieldDefinitions.find((f) => f.id === fieldId)?.name,
+                isMultiSelect: (fieldId) =>
+                  project.fieldDefinitions.find((f) => f.id === fieldId)?.type ===
+                  FieldType.MULTI_SELECT,
+                taskLabel: (linkedId) => {
+                  const linked = tasksById.get(linkedId);
+                  return linked && `${project.slug}-${linked.number} ${linked.title}`;
+                },
+                sprintName: (sprintId) => sprints.find((s) => s.id === sprintId)?.name,
+                typeLabel: (taskType) => getTaskTypeConfig(taskType).label,
+                date: formatTaskDate,
+                minutes: formatMinutes,
+              }}
             />
-          ) : null}
-
-          <TaskWorklogSection
-            taskId={task.id}
-            taskTitle={task.title}
-            spentMinutes={task.timeSpentMinutes}
-            estimatedMinutes={task.estimatedMinutes}
-          />
-
-          <TaskActivity
-            taskId={task.id}
-            // Activity rows store raw ids - option ids for status/priority changes, user
-            // ids for assignment changes. Show whichever label we can resolve.
-            lookups={{
-              optionLabel: (fieldId, optionId) =>
-                project.fieldDefinitions
-                  .find((f) => f.id === fieldId)
-                  ?.options.find((o) => o.id === optionId)?.label,
-              fieldName: (fieldId) => project.fieldDefinitions.find((f) => f.id === fieldId)?.name,
-              isMultiSelect: (fieldId) =>
-                project.fieldDefinitions.find((f) => f.id === fieldId)?.type ===
-                FieldType.MULTI_SELECT,
-              taskLabel: (linkedId) => {
-                const linked = tasksById.get(linkedId);
-                return linked && `${project.slug}-${linked.number} ${linked.title}`;
-              },
-              sprintName: (sprintId) => sprints.find((s) => s.id === sprintId)?.name,
-              typeLabel: (taskType) => getTaskTypeConfig(taskType).label,
-              date: formatTaskDate,
-              minutes: formatMinutes,
-            }}
-          />
-        </View>
+          </View>
+        </DescriptionSection>
       </ScreenScroll>
 
       <OptionPickerSheet

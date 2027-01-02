@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { StyleSheet, View } from "react-native";
 import type { ScrollView } from "react-native";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
-import { HeaderHeightContext, StackActions } from "expo-router/react-navigation";
+import { StackActions } from "expo-router/react-navigation";
 import { SelectionAll } from "phosphor-react-native";
 import { AccessLost } from "@shared/components/AccessLost";
 import { AppText } from "@shared/components/AppText";
@@ -13,6 +13,7 @@ import { ListGroup } from "@shared/components/ListGroup";
 import { ListRow } from "@shared/components/ListRow";
 import { LoadingState } from "@shared/components/LoadingState";
 import { MarkdownRenderer } from "@shared/components/MarkdownRenderer";
+import type { DrawnMarkdown } from "@shared/components/MarkdownRenderer";
 import { PageTitle } from "@shared/components/PageTitle";
 import { Screen } from "@shared/components/Screen";
 import { ScreenHeader } from "@shared/components/ScreenHeader";
@@ -46,13 +47,14 @@ import { NoteBreadcrumb } from "@features/notes/components/NoteBreadcrumb";
 import { NoteGlyph } from "@features/notes/components/NoteGlyph";
 import { NoteIconSheet } from "@features/notes/components/NoteIconSheet";
 import { NoteOutline } from "@features/notes/components/NoteOutline";
-import { bodyBelowTitle, parseHeadings, parseOutgoingMentions } from "@features/notes/noteOutline";
-import type { OutgoingMention } from "@features/notes/noteOutline";
+import { bodyBelowTitle, parseOutgoingMentions } from "@features/notes/noteOutline";
 import { placementOf } from "@features/notes/noteTree";
 import { useEditedAt, useLiveEdits } from "@features/notes/liveEdits";
+import { readHeadings } from "@shared/markdown/parseMarkdown";
 import { RealtimePresence } from "@shared/realtime/RealtimePresence";
 import { useLiveReading } from "@shared/realtime/useLiveReading";
 import { useDeleteNote, useUpdateNote } from "@features/notes/useNoteMutations";
+import { useHeadingJump } from "@features/notes/useHeadingJump";
 import { useNoteBreadcrumb } from "@features/notes/useNotesTree";
 import { useNote, useNoteBacklinks } from "@features/notes/useNotes";
 import { useSheetTarget } from "@shared/hooks/useSheetTarget";
@@ -60,11 +62,8 @@ import { TagPickerSheet } from "@features/tags/components/TagPickerSheet";
 import { TagRow } from "@features/tags/components/TagRow";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { NodeType } from "@uniffy/proto/notes/v1/notes_pb";
-import { isIOS } from "@theme/platform";
 import { GUTTER, RADIUS, SPACE } from "@theme/tokens";
 
-// Leaves the jumped-to heading just below the top edge rather than flush on it.
-const HEADING_JUMP_MARGIN = 12;
 // More references than this fold behind "Show all".
 const REFERENCES_SHOWN = 5;
 
@@ -73,7 +72,6 @@ export function NoteDetailScreen() {
   const navigation = useNavigation();
   const T = useTheme();
   const auth = useAuth();
-  const headerHeight = React.useContext(HeaderHeightContext) ?? 0;
   const noteQuery = useNote(id);
   const backlinksQuery = useNoteBacklinks(id);
   const backlinks = backlinksQuery.data ?? [];
@@ -88,7 +86,9 @@ export function NoteDetailScreen() {
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [tagSheetOpen, setTagSheetOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
-  const headingOffsetsRef = useRef(new Map<number, number>());
+  const textRef = useRef<DrawnMarkdown>(null);
+  const [isWhole, setIsWhole] = useState(false);
+  const onWhole = useCallback(() => setIsWhole(true), []);
 
   // Folders have their own browser; landing here means a deep link resolved to
   // one, so hand it over rather than rendering a note with no body.
@@ -132,37 +132,18 @@ export function NoteDetailScreen() {
   // Live peer typing re-renders this screen at the read debounce; the full
   // document parses must not re-run on unrelated renders too.
   const body = useMemo(() => bodyBelowTitle(content, title), [content, title]);
+  const isDrawn = isWhole || !body.trim();
   const comments = useTextComments({
     contentType: ContentType.NOTE,
     contentId: note?.id,
     source: content,
     page: body,
     canComment: roleCanComment(note?.userRole),
+    isDrawn,
   });
   const named = useLiveText(content);
-  const headings = useMemo(() => parseHeadings(bodyBelowTitle(named, title)), [named, title]);
-  const outgoing = useMemo(() => parseOutgoingMentions(named), [named]);
-  const length = useMemo(() => {
-    const words = countWords(content);
-    return `${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}, ${content.length.toLocaleString("en-US")} characters`;
-  }, [content]);
-  const onHeadingLayout = useCallback((index: number, y: number) => {
-    headingOffsetsRef.current.set(index, y);
-  }, []);
-
-  const jumpToHeading = useCallback(
-    (headingIndex: number) => {
-      const top = headingOffsetsRef.current.get(headingIndex);
-      if (top === undefined) return;
-      // The transparent header of iOS covers the first part of the page.
-      const covered = isIOS ? headerHeight : 0;
-      scrollRef.current?.scrollTo({
-        y: Math.max(-covered, top - covered - HEADING_JUMP_MARGIN),
-        animated: true,
-      });
-    },
-    [headerHeight],
-  );
+  const headings = useMemo(() => readHeadings(bodyBelowTitle(named, title)), [named, title]);
+  const { jump: jumpToHeading, onHeadingLayout } = useHeadingJump(scrollRef, textRef);
 
   const selectedTagIds = note?.tags.map((tag) => tag.id) ?? [];
   const toggleTag = (tagId: string) => {
@@ -335,12 +316,14 @@ export function NoteDetailScreen() {
               </View>
             ) : body.trim() ? (
               <MarkdownRenderer
+                ref={textRef}
                 content={body}
                 place="notes"
                 blockStyle={styles.block}
                 onHeadingLayout={onHeadingLayout}
                 onTick={reading.tick}
                 onPressHeading={jumpToHeading}
+                onWhole={onWhole}
                 {...comments.text}
               />
             ) : (
@@ -348,43 +331,44 @@ export function NoteDetailScreen() {
                 This note is empty.
               </AppText>
             )}
+            {isDrawn ? (
+              <View style={styles.tail}>
+                <References text={named} />
 
-            <View style={styles.tail}>
-              <References mentions={outgoing} />
-
-              {backlinksQuery.isLoadingError ? (
-                <RetryLine
-                  text="Notes that link here could not be loaded"
-                  onRetry={() => void backlinksQuery.refetch()}
-                />
-              ) : null}
-              {backlinks.length > 0 ? (
-                <View style={styles.section}>
-                  <SectionHeader title="Linked from" count={backlinks.length} />
-                  <Rows>
-                    {backlinks.map((link) => (
-                      <ListRow
-                        key={link.id}
-                        icon={CONTENT_ICONS.NOTE}
-                        title={link.title || "Untitled"}
-                        chevron
-                        onPress={() => router.push(`/notes/${link.id}` as any)}
-                        accessibilityRole="link"
-                      />
-                    ))}
-                  </Rows>
-                </View>
-              ) : null}
-
-              <ListGroup title="Details" style={styles.section}>
-                <ListRow title="Owner" value={authorName} />
-                {note.createdAt ? (
-                  <ListRow title="Created" value={dayOf(note.createdAt.seconds)} />
+                {backlinksQuery.isLoadingError ? (
+                  <RetryLine
+                    text="Notes that link here could not be loaded"
+                    onRetry={() => void backlinksQuery.refetch()}
+                  />
                 ) : null}
-                {editedAt ? <ListRow title="Last edited" value={dayAndTimeOf(editedAt)} /> : null}
-                {isCanvas ? null : <ListRow title="Length" value={length} />}
-              </ListGroup>
-            </View>
+                {backlinks.length > 0 ? (
+                  <View style={styles.section}>
+                    <SectionHeader title="Linked from" count={backlinks.length} />
+                    <Rows>
+                      {backlinks.map((link) => (
+                        <ListRow
+                          key={link.id}
+                          icon={CONTENT_ICONS.NOTE}
+                          title={link.title || "Untitled"}
+                          chevron
+                          onPress={() => router.push(`/notes/${link.id}` as any)}
+                          accessibilityRole="link"
+                        />
+                      ))}
+                    </Rows>
+                  </View>
+                ) : null}
+
+                <ListGroup title="Details" style={styles.section}>
+                  <ListRow title="Owner" value={authorName} />
+                  {note.createdAt ? (
+                    <ListRow title="Created" value={dayOf(note.createdAt.seconds)} />
+                  ) : null}
+                  {editedAt ? <ListRow title="Last edited" value={dayAndTimeOf(editedAt)} /> : null}
+                  {isCanvas ? null : <LengthRow text={content} />}
+                </ListGroup>
+              </View>
+            ) : null}
           </>
         ) : null}
       </ScreenScroll>
@@ -426,8 +410,17 @@ function dayAndTimeOf(seconds: number): string {
   return `${dayOf(seconds)}, ${time}`;
 }
 
+function LengthRow({ text }: { text: string }) {
+  const length = useMemo(() => {
+    const words = countWords(text);
+    return `${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}, ${text.length.toLocaleString("en-US")} characters`;
+  }, [text]);
+  return <ListRow title="Length" value={length} />;
+}
+
 /** What the note mentions, people included. */
-function References({ mentions }: { mentions: OutgoingMention[] }) {
+function References({ text }: { text: string }) {
+  const mentions = useMemo(() => parseOutgoingMentions(text), [text]);
   const [all, setAll] = useState(false);
   if (mentions.length === 0) return null;
   const shown = all ? mentions : mentions.slice(0, REFERENCES_SHOWN);

@@ -278,10 +278,9 @@ export function insertMention(
   const pipe = inTableRow(shown.text, start) ? "\\|" : "|";
   const mention = showSource(`[[[${sanitizeMentionLabel(label)}${pipe}${urn}]]]`);
   const spaced = splice(mention, 0, 0, before && !/\s$/.test(before) ? " " : "");
-  const followed = /^\s/.test(shown.text.slice(end));
+  const followed = /^[^\S\r\n]/.test(shown.text.slice(end));
   const added = followed ? spaced : splice(spaced, spaced.text.length, spaced.text.length, " ");
-  const stepsOver = /^[^\S\r\n]/.test(shown.text.slice(end));
-  const caret = start + added.text.length + (stepsOver ? 1 : 0);
+  const caret = start + added.text.length + (followed ? 1 : 0);
   return { shown: splice(shown, start, end, added), selection: { start: caret, end: caret } };
 }
 

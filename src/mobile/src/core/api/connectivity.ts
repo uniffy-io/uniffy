@@ -1,6 +1,8 @@
 import { AppState } from "react-native";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { watchOffline } from "@core/api/offline";
+import { queryClient } from "@core/api/queryClient";
+import { onServerReturn } from "@core/api/serverReturn";
 
 type NetInfoState = { isConnected: boolean | null };
 type NetInfoModule = { addEventListener: (cb: (state: NetInfoState) => void) => () => void };
@@ -19,7 +21,7 @@ function loadNetInfo(): NetInfoModule | null {
 
 const onlineListeners = new Set<(online: boolean) => void>();
 
-/** Runs the callback when connectivity returns. No-op without NetInfo. */
+/** Runs the callback when the network or a silent server is back, and when the network goes. */
 export function addOnlineListener(callback: (online: boolean) => void): () => void {
   onlineListeners.add(callback);
   return () => onlineListeners.delete(callback);
@@ -32,6 +34,13 @@ export function addOnlineListener(callback: (online: boolean) => void): () => vo
  */
 export function installConnectivityHooks(): void {
   watchOffline();
+  onServerReturn(() => {
+    void queryClient.refetchQueries({
+      type: "active",
+      predicate: ({ state }) => state.status === "error",
+    });
+    for (const listener of onlineListeners) listener(true);
+  });
   focusManager.setEventListener((handleFocus) => {
     const subscription = AppState.addEventListener("change", (state) => {
       handleFocus(state === "active");

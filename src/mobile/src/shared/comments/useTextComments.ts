@@ -30,6 +30,7 @@ export function useTextComments({
   source,
   page,
   canComment,
+  isDrawn,
 }: {
   contentType: ContentType;
   contentId: string | undefined;
@@ -37,6 +38,8 @@ export function useTextComments({
   /** The part of the source that the page shows, which is its end or all of it. */
   page: string;
   canComment: boolean;
+  /** Marks need the whole text, so they wait until the page has drawn it. */
+  isDrawn: boolean;
 }) {
   const thread = useComments(contentType, contentId).data;
   const commented = useMemo(() => {
@@ -49,11 +52,11 @@ export function useTextComments({
   const [lettersOf] = useState(createLetterReader);
   const [findMarks] = useState(createMarkFinder);
   const { marks, placed } = useMemo(() => {
-    if (commented.length === 0) return { marks: NO_MARKS, placed: new Set<string>() };
+    if (!isDrawn || commented.length === 0) return { marks: NO_MARKS, placed: new Set<string>() };
     const blocks = parseMarkdown(page, "space");
     const found = findMarks(lettersOf(source), lettersOfBlocks(blocks), commented);
     return { marks: found, placed: shownMarks(markBlocks(blocks, found)) };
-  }, [lettersOf, findMarks, source, page, commented]);
+  }, [lettersOf, findMarks, source, page, commented, isDrawn]);
 
   const [shown] = useState(createShownWords);
   const { action, sheet, openAt } = useCommentsAction(contentType, contentId, {

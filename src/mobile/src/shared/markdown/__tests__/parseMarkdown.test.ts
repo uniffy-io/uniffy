@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { emitAuthBoundary } from "@core/auth/sessionEvents";
 import { headingsOf, mentionsOf, plainText } from "@shared/markdown/markdownTree";
 import type { Block, Inline } from "@shared/markdown/markdownTree";
-import { parseMarkdown } from "@shared/markdown/parseMarkdown";
+import { createMarkdownReader, parseMarkdown, readHeadings } from "@shared/markdown/parseMarkdown";
 import { splitMarkdown } from "@shared/markdown/splitMarkdown";
 
 const BOB = "[[[Bob Smith|urn:uniffy:content:USER:1]]]";
@@ -10,6 +11,12 @@ const text = (value: string): Inline => ({ type: "text", text: value });
 
 const document = (source: string) => parseMarkdown(source, "space");
 const message = (source: string) => parseMarkdown(source, "line");
+
+/** Without the parts that are remembered from before. */
+function afresh<T>(read: () => T): T {
+  emitAuthBoundary(null);
+  return read();
+}
 
 /** The words of a text that is one paragraph. */
 function words(source: string, read = document): Inline[] {
@@ -344,56 +351,56 @@ describe("outline and references", () => {
   });
 });
 
+const LINES = [
+  "",
+  "",
+  "",
+  "word",
+  "- item",
+  "* other",
+  "  indented",
+  "    far in",
+  "\ttab",
+  "1. one",
+  "  - under",
+  "> quote",
+  ">",
+  "> - a",
+  "```",
+  "~~~",
+  "```js",
+  "  ```",
+  "- ```",
+  "    ```",
+  "$$",
+  "  $$",
+  "- $$",
+  "> $$",
+  "---",
+  "===",
+  "# title",
+  "| a | b |",
+  "| - | - |",
+  "<br />",
+  "<div>",
+  "<!-- note -->",
+  "<!--",
+  "-->",
+  "[a]: /b",
+  "[a]",
+  BOB,
+];
+
+// A fixed row of numbers, so a failure can be repeated.
+function random(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state / 2147483648;
+  };
+}
+
 describe("parts of a text", () => {
-  const LINES = [
-    "",
-    "",
-    "",
-    "word",
-    "- item",
-    "* other",
-    "  indented",
-    "    far in",
-    "\ttab",
-    "1. one",
-    "  - under",
-    "> quote",
-    ">",
-    "> - a",
-    "```",
-    "~~~",
-    "```js",
-    "  ```",
-    "- ```",
-    "    ```",
-    "$$",
-    "  $$",
-    "- $$",
-    "> $$",
-    "---",
-    "===",
-    "# title",
-    "| a | b |",
-    "| - | - |",
-    "<br />",
-    "<div>",
-    "<!-- note -->",
-    "<!--",
-    "-->",
-    "[a]: /b",
-    "[a]",
-    BOB,
-  ];
-
-  // A fixed row of numbers, so a failure can be repeated.
-  function random(seed: number) {
-    let state = seed;
-    return () => {
-      state = (state * 1103515245 + 12345) % 2147483648;
-      return state / 2147483648;
-    };
-  }
-
   it("mean the same alone as together", () => {
     const next = random(7);
     for (let round = 0; round < 1500; round++) {
@@ -401,9 +408,49 @@ describe("parts of a text", () => {
         { length: 2 + Math.floor(next() * 12) },
         () => LINES[Math.floor(next() * LINES.length)],
       ).join("\n");
-      // An address at the start keeps the text in one part and shows nothing itself.
-      const whole = document(`[zzz]: /never\n\n${source}`);
+      // Such a start keeps the text in one part.
+      const whole = document(`<?x ?>\n\n${source}`).slice(1);
       if (splitMarkdown(source).length > 1) expect(document(source), source).toEqual(whole);
+    }
+  });
+
+  it("find what is explained in another part", () => {
+    const LINKED = [
+      ...LINES,
+      "",
+      "",
+      "",
+      "[a]: /b",
+      "see [a]",
+      "so[^1]",
+      "[^1]: note",
+      "[^b]: - [ ] c",
+    ].concat(["> [^b]", "> [b]: /quoted", "[b] and [^b]", "- [a]: /item", "Plain words."]);
+    const next = random(17);
+    for (let round = 0; round < 800; round++) {
+      const source = Array.from(
+        { length: 2 + Math.floor(next() * 14) },
+        () => LINKED[Math.floor(next() * LINKED.length)],
+      )
+        .join("\n")
+        .trimEnd();
+      expect(message(source), source).toEqual(message(`<?x ?>\n\n${source}`).slice(1));
+    }
+  });
+
+  it("mean the same when they are plain sentences", () => {
+    const WORDS = ["Word", "two", "3", "1.", "2)", "-", "+", "=", "==", "--", "a.b", "a@b.de"]
+      .concat(["www.a.de", "http://a.de", "mailto:a", "x*y", "*b*", "it's", "(c)", "Ivan,"])
+      .concat(["Иван", "“so”", "5%", "a  b", "c ", "!", "&amp;", "a_b_", "~x~", "q:", "end."]);
+    const next = random(5);
+    for (let round = 0; round < 500; round++) {
+      const source = Array.from(
+        { length: 1 + Math.floor(next() * 7) },
+        () => WORDS[Math.floor(next() * WORDS.length)] + (next() > 0.8 ? "\n" : " "),
+      ).join("");
+      for (const read of [document, message]) {
+        expect(read(source), source).toEqual(read(`<?x ?>\n\n${source}`).slice(1));
+      }
     }
   });
 
@@ -411,5 +458,65 @@ describe("parts of a text", () => {
     const before = document("# One\n\nTwo\n\n- a\n- b\n\nThree");
     const after = document("# One\n\nTwo changed\n\n- a\n- b\n\nThree");
     expect(after.map((block, i) => block === before[i])).toEqual([true, false, true, true]);
+  });
+
+  it("mean the same when the parser reads them one by one", () => {
+    const next = random(11);
+    for (let round = 0; round < 500; round++) {
+      const source = Array.from(
+        { length: 2 + Math.floor(next() * 12) },
+        () => LINES[Math.floor(next() * LINES.length)],
+      ).join("\n");
+      const together = afresh(() => message(source));
+      const alone = afresh(() => splitMarkdown(source).flatMap((part) => message(part)));
+      expect(together, source).toEqual(alone);
+    }
+  });
+});
+
+describe("reading a long text from its start", () => {
+  const SOURCE = Array.from({ length: 60 }, (_, i) => (i % 9 === 0 ? `## H${i}` : `Text ${i}`))
+    .concat("- a\n- b\n- c")
+    .join("\n\n");
+
+  it("gives the same blocks as all at once, and stops when there is enough", () => {
+    const read = createMarkdownReader(SOURCE, "space");
+    const start = read(10);
+    expect(start.blocks).toHaveLength(10);
+    expect(start.isWhole).toBe(false);
+    expect(read(10).blocks).toBe(start.blocks);
+    const more = read(25);
+    expect(more.blocks.slice(0, 10).every((block, i) => block === start.blocks[i])).toBe(true);
+    const all = read(Infinity);
+    expect(all.isWhole).toBe(true);
+    expect(all.blocks).toEqual(document(SOURCE));
+  });
+
+  it("finds its end, also in an empty text and in one of one part", () => {
+    expect(createMarkdownReader("", "space")(5)).toEqual({ blocks: [], isWhole: true });
+    const read = createMarkdownReader(`a[^1]\n\n${SOURCE}\n\n[^1]: note`, "space");
+    expect(read(1).isWhole).toBe(true);
+    expect(read(1).blocks.length).toBeGreaterThan(60);
+  });
+
+  it("gives a text of more parts than are remembered the same objects again", () => {
+    const long = Array.from({ length: 2000 }, (_, i) => `Line ${i}`).join("\n\n");
+    const before = document(long);
+    expect(document(long).every((block, i) => block === before[i])).toBe(true);
+  });
+});
+
+describe("readHeadings", () => {
+  it("finds what the whole text has", () => {
+    const next = random(3);
+    for (let round = 0; round < 500; round++) {
+      const source = Array.from(
+        { length: 2 + Math.floor(next() * 14) },
+        () => LINES[Math.floor(next() * LINES.length)],
+      ).join("\n");
+      const headings = afresh(() => readHeadings(source));
+      expect(headings, source).toEqual(afresh(() => headingsOf(document(source))));
+    }
+    expect(readHeadings("---\n# a\n---\n\n# b").map(({ text }) => text)).toEqual(["b"]);
   });
 });

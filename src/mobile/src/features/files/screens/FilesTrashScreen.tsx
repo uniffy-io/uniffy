@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { FolderSimple } from "phosphor-react-native";
 import { HEADER_ICONS } from "@shared/components/headerIcons";
 import { IconTile } from "@shared/components/IconTile";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
 import { FileThumb } from "@features/files/components/FileThumb";
 import { TrashScreen } from "@shared/components/TrashScreen";
@@ -90,6 +91,8 @@ export function FilesTrashScreen() {
     };
   };
 
+  const refresh = usePullRefresh(refreshFromTop);
+
   return (
     <TrashScreen
       entries={rows.map(toEntry)}
@@ -107,8 +110,7 @@ export function FilesTrashScreen() {
       // A failed later page needs its own retry: the list end already fired.
       loadMoreFailed={trash.isFetchNextPageError}
       onRetryMore={() => void trash.fetchNextPage()}
-      refreshing={trash.isRefetching && !trash.isFetchingNextPage}
-      onRefresh={() => void refreshFromTop()}
+      {...refresh}
     />
   );
 }

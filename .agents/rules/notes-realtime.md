@@ -193,7 +193,8 @@ seconds. The reconnect delay grows from 500 ms by 1.5 up to 15 s. An inbound fra
 does a forced reconnect (online, foreground or visibility, Retry, auth refresh), but opening never
 does: a refused upgrade opens and closes before any frame. Web listens for online/offline,
 visibility, pagehide and auth refresh/revoke events. Mobile uses AppState and connectivity
-listeners. Disconnect removes remote awareness so offline mirror ownership can settle locally.
+listeners, and it gives up a handshake after ten seconds, since Android would wait for ever.
+Disconnect removes remote awareness so offline mirror ownership can settle locally.
 Detach sends awareness removal where possible. Headless sessions such as drains carry no local
 awareness and send no awareness or awareness query frames.
 
@@ -937,9 +938,10 @@ organization change, and a session never reopens content under an organization o
 it was loaded in.
 
 A socket that was refused the view of a document stays silent about it, also after access came back.
-So on a phone an attach of that document opens another socket. A change of access reads an open note, task
-or event again (`applyAccessChange`), and a session that was refused opens again after that read
-(`allowedAt`). A task asks for the change of its project, an event also for the one of its calendar.
+So on a phone an attach of that document opens another socket, which a server that reads the access again on the
+same one serves as well. A change of access reads an open note, task or event again (`applyAccessChange`),
+and a session that was refused opens again after that read (`allowedAt`). A task asks for the change of its
+project, an event also for the one of its calendar.
 
 Coverage is known once this socket's type 13 arrived for the current generation; socket cleanup
 clears it, and the chip shows Connecting until then. `PersistenceChip` runs in the editor, and on a reading

@@ -113,16 +113,13 @@ export function useMergedSectionRoots(shown: ContentBucket[], order: TreeOrder) 
     /** Nothing to show, and at least one section did not answer. */
     isError: queries.some((q) => q.isLoadingError) && merged.items.length === 0,
     isFetchingMore: queries.some((q) => q.isFetchingNextPage),
-    isRefreshing: queries.some((q) => q.isFetching && !q.isPending && !q.isFetchingNextPage),
     loadMore: () => {
       for (const index of merged.limiting) {
         const query = queries[index];
         if (query?.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
       }
     },
-    refresh: () => {
-      for (const query of queries) void query.refetch();
-    },
+    refresh: () => Promise.all(queries.map((query) => query.refetch())),
   };
 }
 

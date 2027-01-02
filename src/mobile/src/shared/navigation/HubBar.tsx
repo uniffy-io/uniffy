@@ -260,8 +260,8 @@ function HubCell({
       <View
         accessible
         accessibilityRole="button"
-        accessibilityLabel="Switch domain"
-        accessibilityValue={current ? { text: current } : undefined}
+        // Android drops the whole label when an `accessibilityValue` goes away.
+        accessibilityLabel={current ? `Switch domain, ${current}` : "Switch domain"}
         accessibilityState={{ expanded: hub.phase === "open" }}
         accessibilityActions={[
           { name: "activate", label: "Open the domain wheel" },
@@ -278,6 +278,7 @@ function HubCell({
         <Animated.View style={logo}>
           <Image
             source={require("../../../assets/images/uniffy-logo.png")}
+            fadeDuration={0}
             style={styles.logo}
             resizeMode="contain"
           />

@@ -3,10 +3,11 @@ import { Alert, FlatList, StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Archive, Phone } from "phosphor-react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { ErrorState } from "@shared/components/ErrorState";
+import { ErrorState, NotOpened } from "@shared/components/ErrorState";
 import { LoadingState } from "@shared/components/LoadingState";
 import { Screen } from "@shared/components/Screen";
 import { alertFailure, sendOrRetry, tellIfOffline } from "@shared/lib/alertFailure";
+import { isGone } from "@shared/lib/failedRead";
 import { createValueStore } from "@shared/lib/valueStore";
 import { useScreenFocusRef } from "@shared/hooks/useScreenFocusRef";
 import { useSheetTarget } from "@shared/hooks/useSheetTarget";
@@ -354,11 +355,11 @@ export function ChatConversationScreen() {
 
   const promptFailedSend = useCallback(
     (message: SerializedMessage) => {
-      Alert.alert("Message not sent", undefined, [
+      Alert.alert("Message not sent", "It stays on this phone until you send or discard it.", [
         { text: "Cancel", style: "cancel" },
         { text: "Discard", style: "destructive", onPress: () => discardFailed(message.id) },
         {
-          text: "Retry",
+          text: "Try again",
           onPress: () => {
             sendMessage.mutate({
               clientMessageId: message.clientMessageId,
@@ -553,6 +554,11 @@ export function ChatConversationScreen() {
     filled &&
     !attachments.uploading &&
     (!!draft.trim() || (!editing && attachments.readyFileIds.length > 0));
+  const reload = () =>
+    Promise.all([
+      channelMissing ? channelQuery.refetch() : null,
+      messagesQuery.windowed ? messagesQuery.retry() : messagesQuery.refetch(),
+    ]);
   const loadFailed =
     !!messagesQuery.error || (messagesQuery.isError && messages.length === 0) || channelMissing;
 
@@ -575,16 +581,15 @@ export function ChatConversationScreen() {
     >
       <Stack.Screen options={CONVERSATION_SCREEN_OPTIONS} />
 
-      {loadFailed && (rows.length === 0 || channelMissing) ? (
+      {channelMissing && isGone(channelQuery.error) ? (
+        <ConversationState space={space}>
+          <NotOpened what="conversation" error={channelQuery.error} onRetry={reload} />
+        </ConversationState>
+      ) : loadFailed && (rows.length === 0 || channelMissing) ? (
         <ConversationState space={space}>
           <ErrorState
             title="Messages could not be loaded"
-            onRetry={() =>
-              Promise.all([
-                channelMissing ? channelQuery.refetch() : null,
-                messagesQuery.windowed ? messagesQuery.retry() : messagesQuery.refetch(),
-              ])
-            }
+            onRetry={reload}
             secondaryAction={
               messagesQuery.windowed
                 ? { label: "Jump to latest", onPress: messagesQuery.jumpToLatest }
@@ -737,7 +742,7 @@ export function ChatConversationScreen() {
             tools={{
               onEmoji: () => setEmojiTarget("compose"),
               onMention: compose.openReferencePicker,
-              onAttach: attachments.handleAttach,
+              onAttach: attachments.add,
               onWrap: compose.wrapSelection,
             }}
             model={

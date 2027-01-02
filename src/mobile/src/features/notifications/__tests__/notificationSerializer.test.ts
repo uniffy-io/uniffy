@@ -59,6 +59,16 @@ describe("calendar sync notifications", () => {
   });
 });
 
+it("shows a comment as a sentence of its own", () => {
+  const plain = notificationToPlain(
+    create(NotificationSchema, {
+      notificationType: NotificationType.COMMENT_REPLY,
+      title: "replied to your comment",
+    }),
+  );
+  expect(plain).toMatchObject({ iconKind: "comment", title: "Replied to your comment" });
+});
+
 describe("liveNotification", () => {
   const NOTE = "urn:uniffy:content:NOTE:n1";
   const same = (text: string) => text;

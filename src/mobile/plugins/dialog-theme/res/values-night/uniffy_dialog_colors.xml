@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="uniffy_dialog_surface">#292a31</color>
+  <color name="uniffy_dialog_title">#f4f4f7</color>
+  <color name="uniffy_dialog_text">#b9bbc6</color>
+  <color name="uniffy_dialog_button">#b1a1ff</color>
+</resources>

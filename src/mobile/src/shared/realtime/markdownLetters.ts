@@ -1,4 +1,5 @@
 import { INLINE_MATH } from "@shared/markdown/parseMarkdown";
+import { isPlain } from "@shared/markdown/isPlain";
 import { readBlocks, rangeOf, type Node, type Nodes } from "@shared/markdown/sourceBlocks";
 import { splitMarkdown } from "@shared/markdown/splitMarkdown";
 import { lineStartOf } from "@shared/lib/lineStart";
@@ -255,6 +256,10 @@ function emptyBlocks(source: string, from: number, to: number, isFirst: boolean)
 }
 
 function readPart(part: string): WordBlock[] {
+  if (isPlain(part)) {
+    const ends = Array.from({ length: part.length + 1 }, (_, i) => i);
+    return [{ letters: part, start: 0, ends, drawn: [], ...IN_ONE }];
+  }
   let last = 0;
   return readBlocks(part).flatMap((node, i) => {
     const { start, end } = rangeOf(node);

@@ -36,7 +36,7 @@ export const EMPTY_TASK_SET: TaskSet = {
   answered: NOTHING_ANSWERED,
 };
 
-function isNewer(a: SerializedTask, b: SerializedTask): boolean {
+export function isNewer(a: SerializedTask, b: SerializedTask): boolean {
   return (a.updatedAt ?? "") > (b.updatedAt ?? "");
 }
 

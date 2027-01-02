@@ -6,6 +6,7 @@ import { EmptyState } from "@shared/components/EmptyState";
 import { HEADER_ICONS } from "@shared/components/headerIcons";
 import { Screen } from "@shared/components/Screen";
 import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import { CONTENT_ICONS } from "@shared/lib/contentIcons";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { CreateNoteSheet } from "@features/notes/components/CreateNoteSheet";
@@ -46,6 +47,8 @@ export function NotesListScreen() {
     filter === "organization" ? AccessMode.OPEN_TO_ORG : AccessMode.OWNER_ONLY;
 
   const roots = useMergedSectionRoots(filter === "all" ? SECTIONS : [filter], order);
+
+  const refresh = usePullRefresh(roots.refresh);
 
   return (
     <Screen
@@ -107,8 +110,7 @@ export function NotesListScreen() {
             }
           />
         }
-        refreshing={roots.isRefreshing}
-        onRefresh={roots.refresh}
+        {...refresh}
         onLoadMore={roots.loadMore}
         loadingMore={roots.isFetchingMore}
       />

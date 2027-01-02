@@ -1,9 +1,7 @@
 import React from "react";
-import { Platform, Switch } from "react-native";
 import type { Icon as PhosphorIcon } from "phosphor-react-native";
 import { ListRow } from "@shared/components/ListRow";
-import { useTheme } from "@shared/hooks/useTheme";
-import { isIOS } from "@theme/platform";
+import { Toggle } from "@shared/components/Toggle";
 
 /** One switch line of a `ListGroup`: a label over a short explanation. */
 export function ToggleRow({
@@ -21,7 +19,6 @@ export function ToggleRow({
   icon?: PhosphorIcon;
   disabled?: boolean;
 }) {
-  const T = useTheme();
   return (
     <ListRow
       title={label}
@@ -34,20 +31,13 @@ export function ToggleRow({
       accessibilityRole="switch"
       checked={value}
       trailing={
-        <Switch
+        <Toggle
           value={value}
           onValueChange={onValueChange}
           disabled={disabled}
-          trackColor={{ true: T.accent, false: T.surfaceHigh }}
-          thumbColor={isIOS ? undefined : value ? T.onAccent : T.outline}
-          ios_backgroundColor={T.surfaceHigh}
           // The row is the switch for a screen reader.
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          // The web would toggle twice, once for the switch and once for the row around it.
-          {...(Platform.OS === "web"
-            ? { activeThumbColor: T.onAccent, pointerEvents: "none" as const }
-            : null)}
         />
       }
     />

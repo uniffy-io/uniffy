@@ -13,6 +13,7 @@ import { ScreenHeader } from "@shared/components/ScreenHeader";
 import type { HeaderAction, HeaderMenuSection } from "@shared/components/screenHeaderTypes";
 import { ScreenList } from "@shared/components/ScreenList";
 import { useDebouncedValue } from "@shared/hooks/useDebouncedValue";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
 import { openRoute } from "@shared/navigation/openRoute";
 import { useAuth } from "@core/providers/AuthContext";
@@ -27,7 +28,7 @@ import { FILE_SEARCH_DEBOUNCE_MS } from "@features/files/fileSearch";
 import { itemCount } from "@features/files/fileSerializer";
 import type { FileRow as FileItem } from "@features/files/fileSerializer";
 import { useFilesView } from "@features/files/filesView";
-import { folderFileRows } from "@features/files/folderFiles";
+import { FOCUS_REFETCH_MAX_PAGES, folderFileRows } from "@features/files/folderFiles";
 import type { FilesScope, FilesSortKey, SortDir } from "@features/files/folderFiles";
 import { findFolder, sortFolders } from "@features/files/folderTree";
 import { useAddFiles } from "@features/files/useAddFiles";
@@ -40,8 +41,10 @@ import {
   useStorageUsage,
 } from "@features/files/useFiles";
 import { useFileSelection } from "@features/files/useFileSelection";
+import { useUploads } from "@features/files/uploads";
 import { NextPage } from "@shared/components/NextPage";
 import { NoMatches } from "@shared/components/NoMatches";
+import { useReadOnReturn } from "@shared/hooks/useReadOnReturn";
 import { useSheetTarget } from "@shared/hooks/useSheetTarget";
 import { GUTTER, SPACE } from "@theme/tokens";
 
@@ -66,6 +69,7 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
   const [outsideScope, setOutsideScope] = useState(false);
   const scope = outsideScope ? "all" : chosenScope;
   const folderTree = useFolderTree(scope === "personal");
+  useReadOnReturn(folderTree, "stale");
   const place = folderId && folderTree.data ? findFolder(folderTree.data, folderId) : null;
   if (folderId && scope === "personal" && folderTree.data && !place) setOutsideScope(true);
 
@@ -92,6 +96,11 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
     scope,
     sortKey,
     sortDir,
+  );
+  const isDeep = (folderFiles.data?.pages.length ?? 0) > FOCUS_REFETCH_MAX_PAGES;
+  useReadOnReturn(
+    { isStale: folderFiles.isStale && !isDeep, refetch: folderFiles.refetch },
+    "stale",
   );
 
   // Subfolders narrow locally. Files match on the server once typing pauses, so a file on a
@@ -120,9 +129,9 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
     if (listQuery.isFetchNextPageError) void fetchNextPage();
     else if (filesFailed) void listQuery.refetch();
   };
-  const listRefreshing = searching
-    ? fileSearch.isRefetching && !fileSearch.isPlaceholderData
-    : folderFiles.isRefetching;
+  const refresh = usePullRefresh(() =>
+    Promise.all([folderTree.refetch(), searching ? fileSearch.refetch() : refreshFilesFromTop()]),
+  );
 
   const folders = useMemo(
     () =>
@@ -362,14 +371,7 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
               />
             ) : undefined
           }
-          refresh={{
-            refreshing: folderTree.isRefetching || listRefreshing,
-            onRefresh: () => {
-              void folderTree.refetch();
-              if (searching) void fileSearch.refetch();
-              else void refreshFilesFromTop();
-            },
-          }}
+          refresh={refresh}
           ListHeaderComponent={
             <>
               <UploadLine />
@@ -382,11 +384,9 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
             folders.length > 0 ? undefined : query ? (
               <NoMatches query={typed} />
             ) : (
-              <EmptyState
-                icon={FolderSimple}
+              <EmptyFolder
                 title={folderId ? "This folder is empty" : "No files yet"}
-                text="Upload files or make a folder."
-                action={{ label: "Upload files", onPress: () => void add.pickFiles() }}
+                onUpload={() => void add.pickFiles()}
               />
             )
           }
@@ -398,7 +398,7 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
                   failed={treeFailed || filesFailed}
                   onRetry={retryLoad}
                 />
-                {!selecting && !folderId && storage.data ? (
+                {!selecting && !searching && !folderId && storage.data ? (
                   <StorageLine usage={storage.data} />
                 ) : null}
               </>
@@ -484,6 +484,20 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
         }
       />
     </Screen>
+  );
+}
+
+/** Says nothing while files are on their way, the line above already does. */
+function EmptyFolder({ title, onUpload }: { title: string; onUpload: () => void }) {
+  const { count } = useUploads();
+  if (count > 0) return null;
+  return (
+    <EmptyState
+      icon={FolderSimple}
+      title={title}
+      text="Upload files or make a folder."
+      action={{ label: "Upload files", onPress: onUpload }}
+    />
   );
 }
 

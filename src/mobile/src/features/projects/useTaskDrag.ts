@@ -203,7 +203,9 @@ export function useTaskDrag(params: {
       if (!columnKey) return null;
 
       const taskIds = columns.find((c) => c.columnKey === columnKey)?.taskIds ?? [];
-      let index = taskIds.length;
+      // Cards that are not drawn yet come after the ones that are.
+      const isDrawn = (id: string) => itemRects.current.has(id);
+      let index = taskIds.findLastIndex(isDrawn) + 1 || taskIds.length;
       for (let i = 0; i < taskIds.length; i += 1) {
         const rect = contentRectFor(taskIds[i]);
         if (!rect) continue;

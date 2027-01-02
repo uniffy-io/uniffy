@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert } from "react-native";
 import { useAuth } from "@core/providers/AuthContext";
-import { alertFailure } from "@shared/lib/alertFailure";
 import { deletePickedFile } from "@core/storage/temporaryFiles";
 import { uploadAsset } from "@shared/files/uploadAsset";
 import { filesApi } from "@shared/files/filesApi";
-import { pickDocuments, pickPhotos, type PickedFile } from "@shared/files/pickFiles";
+import type { PickedFile } from "@shared/files/pickFiles";
 
 export type PendingAttachment = {
   localId: string;
@@ -16,8 +14,6 @@ export type PendingAttachment = {
   progress: number;
   error: boolean;
 };
-
-const tellNotOpened = alertFailure("Could not attach", "The files could not be opened.");
 
 // Composer attachment pipeline: pick, upload into the shared attachments
 // folder, track per-item progress. The ready file ids ride on SendMessage.
@@ -43,7 +39,7 @@ export function useComposerAttachments() {
     };
   }, [discard]);
 
-  const uploadPicked = useCallback(
+  const add = useCallback(
     (assets: readonly PickedFile[]) => {
       if (!organizationId) return;
       for (const asset of assets) {
@@ -101,20 +97,6 @@ export function useComposerAttachments() {
     [organizationId],
   );
 
-  const handleAttach = useCallback(() => {
-    Alert.alert("Add attachment", undefined, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Photo or video",
-        onPress: () => void pickPhotos().then(uploadPicked).catch(tellNotOpened),
-      },
-      {
-        text: "Document",
-        onPress: () => void pickDocuments().then(uploadPicked).catch(tellNotOpened),
-      },
-    ]);
-  }, [uploadPicked]);
-
   const remove = useCallback(
     (localId: string) => {
       discard(localId);
@@ -135,5 +117,5 @@ export function useComposerAttachments() {
   const uploading = pending.some((p) => !p.fileId && !p.error);
   const readyFileIds = pending.filter((p) => p.fileId).map((p) => p.fileId as string);
 
-  return { pending, handleAttach, remove, take, uploading, readyFileIds };
+  return { pending, add, remove, take, uploading, readyFileIds };
 }

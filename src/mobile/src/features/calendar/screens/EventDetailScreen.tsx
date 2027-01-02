@@ -488,55 +488,55 @@ export function EventDetailScreen() {
                   })
               : undefined
           }
-        />
-
-        <View style={[styles.sections, styles.tail]}>
-          <Attendees
-            attendees={event.attendees}
-            organizerId={event.organizerId}
-            onInvite={canEdit ? () => setInvitePickerOpen(true) : undefined}
-          />
-
-          {event.linkedResources.length > 0 ? (
-            <View>
-              <SectionHeader title="Linked" count={event.linkedResources.length} />
-              <Rows>
-                {event.linkedResources.map((resource) => {
-                  const { icon, label, path } = LINKED[resource.type] ?? LINKED.note;
-                  return (
-                    <ListRow
-                      key={resource.id}
-                      icon={icon}
-                      title={resource.name}
-                      subtitle={label}
-                      onPress={() => openRoute(`${path}/${resource.id}`)}
-                    />
-                  );
-                })}
-              </Rows>
-            </View>
-          ) : null}
-
-          {event.tags.length > 0 ? (
-            <View>
-              <SectionHeader title="Tags" />
-              <View style={[styles.side, styles.wrap]}>
-                {event.tags.map((tag) => (
-                  <StatusPill key={tag.id} label={tag.name} color={tag.color} />
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          <View>
-            <SectionHeader
-              title="Activity"
-              collapsed={!activityOpen}
-              onToggle={() => setActivityOpen((open) => !open)}
+        >
+          <View style={[styles.sections, styles.tail]}>
+            <Attendees
+              attendees={event.attendees}
+              organizerId={event.organizerId}
+              onInvite={canEdit ? () => setInvitePickerOpen(true) : undefined}
             />
-            <EventActivityList eventId={rowId} enabled={activityOpen} />
+
+            {event.linkedResources.length > 0 ? (
+              <View>
+                <SectionHeader title="Linked" count={event.linkedResources.length} />
+                <Rows>
+                  {event.linkedResources.map((resource) => {
+                    const { icon, label, path } = LINKED[resource.type] ?? LINKED.note;
+                    return (
+                      <ListRow
+                        key={resource.id}
+                        icon={icon}
+                        title={resource.name}
+                        subtitle={label}
+                        onPress={() => openRoute(`${path}/${resource.id}`)}
+                      />
+                    );
+                  })}
+                </Rows>
+              </View>
+            ) : null}
+
+            {event.tags.length > 0 ? (
+              <View>
+                <SectionHeader title="Tags" />
+                <View style={[styles.side, styles.wrap]}>
+                  {event.tags.map((tag) => (
+                    <StatusPill key={tag.id} label={tag.name} color={tag.color} />
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            <View>
+              <SectionHeader
+                title="Activity"
+                collapsed={!activityOpen}
+                onToggle={() => setActivityOpen((open) => !open)}
+              />
+              <EventActivityList eventId={rowId} enabled={activityOpen} />
+            </View>
           </View>
-        </View>
+        </DescriptionSection>
       </ScreenScroll>
 
       {comments.sheet}

@@ -23,5 +23,9 @@ export function RowsEnd() {
 const styles = StyleSheet.create({
   box: { overflow: "hidden" },
   rows: { marginBottom: -StyleSheet.hairlineWidth },
-  end: { height: StyleSheet.hairlineWidth, marginTop: -StyleSheet.hairlineWidth },
+  // A row can end between two pixels, and its line then reaches one further.
+  end: {
+    height: 2 * StyleSheet.hairlineWidth,
+    marginVertical: -StyleSheet.hairlineWidth,
+  },
 });

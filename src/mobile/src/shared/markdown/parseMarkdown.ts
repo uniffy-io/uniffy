@@ -2,7 +2,10 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { onAuthBoundary } from "@core/auth/sessionEvents";
-import { splitMarkdown } from "@shared/markdown/splitMarkdown";
+import { isPlain } from "@shared/markdown/isPlain";
+import { headingsOf } from "@shared/markdown/markdownTree";
+import { cutMarkdown, hasDefinitions, splitMarkdown } from "@shared/markdown/splitMarkdown";
+import { textsInAll } from "@shared/markdown/textsIn";
 import { highlightColor } from "@shared/mentions/highlight";
 import {
   CONTENTS_SOURCE,
@@ -16,6 +19,7 @@ import type {
   Alignment,
   Block,
   Contents,
+  Heading,
   Inline,
   ListItem,
   Media,
@@ -343,6 +347,11 @@ function paragraphBlocks(pieces: readonly Piece[]): Block[] {
   return blocks;
 }
 
+const brokenLines = (lines: readonly string[]): Inline[] =>
+  lines.flatMap((text, i): Inline[] =>
+    i > 0 ? [{ type: "break" }, { type: "text", text }] : [{ type: "text", text }],
+  );
+
 function htmlBlocks(html: string): Block[] {
   const lines = withoutComments(html)
     .split("\n")
@@ -350,10 +359,7 @@ function htmlBlocks(html: string): Block[] {
     .filter(Boolean);
   if (lines.length === 0) return [];
   if (lines.every((line) => LINE_TAG.test(line))) return [{ type: "space" }];
-  const children = lines.flatMap((text, i): Inline[] =>
-    i > 0 ? [{ type: "break" }, { type: "text", text }] : [{ type: "text", text }],
-  );
-  return [{ type: "paragraph", children }];
+  return [{ type: "paragraph", children: brokenLines(lines) }];
 }
 
 function blocksOf(nodes: readonly Node[], context: Context): Block[] {
@@ -418,55 +424,156 @@ function descendants(nodes: readonly Node[]): Node[] {
   );
 }
 
-function parsePart(source: string, lineBreaks: LineBreaks): Block[] {
-  const { text, held } = hold(source);
-  const { children } = fromMarkdown(text, PARSER);
-  const context: Context = { held, lineBreaks, addresses: new Map() };
-  const notes: Extract<Block, { type: "footnotes" }>["notes"] = [];
-  const all = source.includes("]:") ? descendants(children) : [];
-  for (const node of all) {
-    if (node.type === "definition" && !context.addresses.has(node.identifier)) {
-      context.addresses.set(node.identifier, rawText(node.url, context));
+// Shows nothing and ends every list, so parts that did not follow each other stay apart.
+const BETWEEN_PARTS = "\n\n<!-- -->\n\n";
+
+/** One run of the parser reads many parts, since its start alone costs more than a short part. */
+function parseParts(sources: readonly string[], lineBreaks: LineBreaks): Block[][] {
+  const parts = sources.map(hold);
+  const { children } = fromMarkdown(parts.map(({ text }) => text).join(BETWEEN_PARTS), PARSER);
+  const addresses: Context["addresses"] = new Map();
+  let next = 0;
+  let end = 0;
+  const read = parts.map(({ text, held }, i) => {
+    end += text.length;
+    const first = next;
+    while (next < children.length && (children[next].position?.start.offset ?? 0) < end) next++;
+    const nodes = children.slice(first, next);
+    // The line between two parts.
+    if (i < parts.length - 1) next++;
+    end += BETWEEN_PARTS.length;
+    const all = sources[i].includes("]:") ? descendants(nodes) : [];
+    return { nodes, all, context: { held, lineBreaks, addresses } };
+  });
+  for (const { all, context } of read) {
+    for (const node of all) {
+      if (node.type === "definition" && !addresses.has(node.identifier)) {
+        addresses.set(node.identifier, rawText(node.url, context));
+      }
     }
   }
-  const blocks = blocksOf(children, context);
-  for (const node of all) {
-    if (node.type !== "footnoteDefinition") continue;
-    notes.push({
-      label: node.label ?? node.identifier,
-      children: blocksOf(node.children, context),
-    });
-  }
-  return notes.length > 0 ? [...blocks, { type: "footnotes", notes }] : blocks;
+  return read.map(({ nodes, all, context }) => {
+    const blocks = blocksOf(nodes, context);
+    const notes = all.flatMap((node) =>
+      node.type === "footnoteDefinition"
+        ? [{ label: node.label ?? node.identifier, children: blocksOf(node.children, context) }]
+        : [],
+    );
+    return notes.length > 0 ? [...blocks, { type: "footnotes", notes }] : blocks;
+  });
+}
+
+function plainParagraph(source: string, lineBreaks: LineBreaks): Block[] {
+  const lines = source.split("\n");
+  const children: Inline[] =
+    lineBreaks === "line" ? brokenLines(lines) : [{ type: "text", text: lines.join(" ") }];
+  return [{ type: "paragraph", children }];
+}
+
+/** A text whose links and footnotes are explained somewhere else in it, so it is read as a whole. */
+function parseLinked(source: string, lineBreaks: LineBreaks): Block[] {
+  const parts = cutMarkdown(source);
+  const read = parseParts(
+    parts.filter((part) => !isPlain(part)),
+    lineBreaks,
+  );
+  let next = 0;
+  const blocks = parts.flatMap((part) =>
+    isPlain(part) ? plainParagraph(part, lineBreaks) : read[next++],
+  );
+  const notes = blocks.flatMap((block) => (block.type === "footnotes" ? block.notes : []));
+  if (notes.length === 0) return blocks;
+  return [...blocks.filter(({ type }) => type !== "footnotes"), { type: "footnotes", notes }];
 }
 
 const REMEMBERED_PARTS = 800;
+const READ_TOGETHER = 24;
 const remembered = new Map<string, Block[]>();
-onAuthBoundary(() => remembered.clear());
+let room = REMEMBERED_PARTS;
+onAuthBoundary(() => {
+  remembered.clear();
+  room = REMEMBERED_PARTS;
+});
 
-function rememberedPart(source: string, lineBreaks: LineBreaks): Block[] {
-  const key = `${lineBreaks}:${source}`;
-  const blocks = remembered.get(key) ?? parsePart(source, lineBreaks);
-  // Set again, so the oldest entry is the one nobody asked for lately.
-  remembered.delete(key);
-  remembered.set(key, blocks);
-  if (remembered.size > REMEMBERED_PARTS) {
-    remembered.delete(remembered.keys().next().value as string);
+/** The blocks of parts of one text, in their order in it. */
+function readParts(parts: readonly string[], lineBreaks: LineBreaks): Block[] {
+  const keyOf = (part: string) => `${lineBreaks}:${part}`;
+  const read = new Map<string, Block[]>();
+  const missing: string[] = [];
+  for (const part of new Set(parts)) {
+    if (remembered.has(keyOf(part))) continue;
+    if (isPlain(part)) read.set(part, plainParagraph(part, lineBreaks));
+    else if (hasDefinitions(part)) read.set(part, parseLinked(part, lineBreaks));
+    else missing.push(part);
+  }
+  for (let i = 0; i < missing.length; i += READ_TOGETHER) {
+    const together = missing.slice(i, i + READ_TOGETHER);
+    parseParts(together, lineBreaks).forEach((blocks, at) => read.set(together[at], blocks));
+  }
+  const blocks = parts.flatMap((part) => {
+    const key = keyOf(part);
+    const own = remembered.get(key) ?? read.get(part) ?? [];
+    // Set again, so the oldest entry is the one nobody asked for lately.
+    remembered.delete(key);
+    remembered.set(key, own);
+    return own;
+  });
+  for (const key of remembered.keys()) {
+    if (remembered.size <= room) break;
+    remembered.delete(key);
   }
   return blocks;
+}
+
+function cutText(source: string, lineBreaks: LineBreaks): { front: Block[]; parts: string[] } {
+  const text = source.replace(/\r\n?/g, "\n");
+  const front = lineBreaks === "space" ? FRONT_MATTER.exec(text) : null;
+  const parts = splitMarkdown(front ? text.slice(front[0].length) : text);
+  // A text with more parts than are remembered would be parsed again at each look.
+  room = Math.max(room, parts.length + REMEMBERED_PARTS);
+  return { front: front ? [{ type: "code", language: "", text: front[2] }] : [], parts };
+}
+
+/**
+ * Reads a long text from its start and no further than it is asked to. The answer has the blocks
+ * with at least `texts` texts, see `textsIn`, and tells whether that is the whole text.
+ */
+export function createMarkdownReader(
+  source: string,
+  lineBreaks: LineBreaks,
+): (texts: number) => { blocks: Block[]; isWhole: boolean } {
+  const { front, parts } = cutText(source, lineBreaks);
+  let blocks = front;
+  let count = textsInAll(front);
+  let next = 0;
+  return (texts) => {
+    while (next < parts.length && count < texts) {
+      const end = Math.min(parts.length, next + texts - count);
+      const more = readParts(parts.slice(next, end), lineBreaks);
+      blocks = [...blocks, ...more];
+      count += textsInAll(more);
+      next = end;
+    }
+    return { blocks, isWhole: next === parts.length };
+  };
 }
 
 /** The blocks of a text. An unchanged part gives the same objects as the last time. */
 export function parseMarkdown(source: string, lineBreaks: LineBreaks): Block[] {
-  let text = source.replace(/\r\n?/g, "\n");
-  const blocks: Block[] = [];
-  const front = lineBreaks === "space" ? FRONT_MATTER.exec(text) : null;
-  if (front) {
-    blocks.push({ type: "code", language: "", text: front[2] });
-    text = text.slice(front[0].length);
-  }
-  for (const part of splitMarkdown(text)) blocks.push(...rememberedPart(part, lineBreaks));
-  return blocks;
+  return createMarkdownReader(source, lineBreaks)(Infinity).blocks;
+}
+
+const MAY_HOLD_HEADING = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:=+|-+)[ \t]*$)/m;
+
+/** The outline of a document, without a look at the parts that hold no heading. */
+export function readHeadings(source: string): Heading[] {
+  const { parts } = cutText(source, "space");
+  return headingsOf(
+    readParts(
+      parts.filter((part) => MAY_HOLD_HEADING.test(part)),
+      "space",
+    ),
+  );
 }
 
 /** The boxes of a list item and of all that stands in it, each at the letter between its brackets. */

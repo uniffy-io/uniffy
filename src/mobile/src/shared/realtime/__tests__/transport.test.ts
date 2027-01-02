@@ -1091,6 +1091,111 @@ it("opens another socket for a document that this one was refused", async () => 
   other.destroy();
 });
 
+// One server stays silent about a document it refused once on a connection. The other one reads the
+// access again and answers on the same connection.
+it.each([false, true])(
+  "syncs a document once its access came back, when the server answers again=%s",
+  async (answersAgain) => {
+    const { realtimeMultiplexer } = await loadTransport();
+    const NOTE = "NOTE:note";
+    const serverDoc = new Y.Doc();
+    serverDoc.getText("markdown").insert(0, "Hello");
+    let mayView = true;
+    const refused = new Map<Socket, boolean>();
+    const read = new Map<Socket, number>();
+    const serve = (socket: Socket) => {
+      for (const frame of socket.sent.slice(read.get(socket) ?? 0)) {
+        const { docName, payloadOffset } = peekVarString(frame);
+        const isStep1 = frame[payloadOffset] === 0 && frame[payloadOffset + 1] === 0;
+        if (docName !== NOTE || !isStep1) continue;
+        if (refused.get(socket) && !answersAgain) continue;
+        if (!mayView) {
+          refused.set(socket, true);
+          socket.receive(NOTE, 2, "no view access", 1);
+          continue;
+        }
+        refused.set(socket, false);
+        socket.receive(NOTE, 5, "g");
+        socket.deliver(NOTE, session("e1"));
+        const enc = encoding.createEncoder();
+        encoding.writeVarUint(enc, 0);
+        syncProtocol.writeSyncStep2(enc, serverDoc);
+        socket.deliver(NOTE, encoding.toUint8Array(enc));
+      }
+      read.set(socket, socket.sent.length);
+    };
+    const now = () => Socket.instances.at(-1)!;
+
+    const other = attachDoc(realtimeMultiplexer, "other", "org-a");
+    const lost = attachDoc(realtimeMultiplexer, "note", "org-a");
+    now().open();
+    now().receive("NOTE:other", 5, "g");
+    serve(now());
+    expect(lost.doc.getText("markdown").toString()).toBe("Hello");
+
+    mayView = false;
+    const first = now();
+    refused.set(first, true);
+    first.receive(NOTE, 2, "access revoked", 1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    serve(first);
+    expect(now()).toBe(first);
+    lost.destroy();
+
+    // Still without access, as when the page reads again too early.
+    const early = attachDoc(realtimeMultiplexer, "note", "org-a");
+    now().open();
+    now().receive("NOTE:other", 5, "g");
+    serve(now());
+    expect(early.doc.getText("markdown").toString()).toBe("");
+    early.destroy();
+
+    mayView = true;
+    const back = attachDoc(realtimeMultiplexer, "note", "org-a");
+    now().open();
+    now().receive("NOTE:other", 5, "g");
+    serve(now());
+    expect(back.doc.getText("markdown").toString()).toBe("Hello");
+    expect(back.statuses.at(-1)).toBe("connected");
+    // What the closed connection still says changes nothing.
+    first.receive(NOTE, 2, "access revoked", 1);
+    first.receive(NOTE, 5, "other");
+
+    back.doc.getText("markdown").insert(5, " again");
+    other.doc.getText("markdown").insert(0, "Mine");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(writes(now()).map((frame) => readWrite(frame).docName)).toEqual([NOTE, "NOTE:other"]);
+    const sockets = Socket.instances.length;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(Socket.instances).toHaveLength(sockets);
+    back.destroy();
+    other.destroy();
+    serverDoc.destroy();
+  },
+);
+
+it("gives up a handshake nobody answers and tries again", async () => {
+  const { realtimeMultiplexer } = await loadTransport();
+  const note = attachDoc(realtimeMultiplexer, "note", "org-a");
+  const first = Socket.instances[0];
+  await vi.advanceTimersByTimeAsync(9_900);
+  expect(Socket.instances).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(note.statuses.slice(-3)).toEqual(["connecting", "disconnected", "connecting"]);
+  const second = Socket.instances[1];
+  second.open();
+  expect(second.docNames()).toEqual(["NOTE:note"]);
+
+  // The phone cannot end a handshake, so the first connection can still open.
+  first.open();
+  expect(first.readyState).toBe(3);
+  expect(first.sent).toEqual([]);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(Socket.instances).toHaveLength(2);
+  expect(note.statuses.at(-1)).toBe("connected");
+  note.destroy();
+});
+
 it("waits with the question who else is there when the next page opens the same document", async () => {
   const { realtimeMultiplexer } = await loadTransport();
   const questions = (socket: Socket) =>

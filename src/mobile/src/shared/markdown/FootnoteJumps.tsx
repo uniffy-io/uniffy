@@ -17,13 +17,16 @@ const BACK_SLOP = (perPlatform(TOUCH) - BACK) / 2;
 /** A footnote, or the words its mark stands in. */
 type Place = `mark ${string}` | `note ${string}`;
 
-function createJumps() {
+type DrawAll = (then: () => void) => void;
+
+function createJumps(drawAll: DrawAll) {
   const views = new Map<Place, View>();
   const lit = createValueStore<Place | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
     views,
     lit,
+    drawAll,
     light: (place: Place) => {
       clearTimeout(timer);
       lit.set(place);
@@ -32,27 +35,38 @@ function createJumps() {
   };
 }
 
-const JumpsContext = createContext(createJumps());
+const JumpsContext = createContext(createJumps(() => {}));
 const WordsContext = createContext<React.RefObject<View | null>>({ current: null });
 
 /** One per text, since each one counts its footnotes from the start. */
-export function FootnoteScope({ children }: { children: React.ReactNode }) {
-  const [jumps] = useState(createJumps);
+export function FootnoteScope({
+  drawAll,
+  children,
+}: {
+  /** Draws the rest of a long text and then goes on. Nothing happens when it is all there. */
+  drawAll: DrawAll;
+  children: React.ReactNode;
+}) {
+  const [jumps] = useState(() => createJumps(drawAll));
   return <JumpsContext.Provider value={jumps}>{children}</JumpsContext.Provider>;
 }
 
 function useJump(): (to: Place) => void {
-  const { views, light } = useContext(JumpsContext);
+  const { views, light, drawAll } = useContext(JumpsContext);
   const scrollIntoView = useContext(ScrollIntoViewContext);
   return useCallback(
     (to) => {
-      const view = views.get(to);
-      if (!view) return;
-      scrollIntoView(view);
-      light(to);
-      AccessibilityInfo.sendAccessibilityEvent(view, "focus");
+      const go = () => {
+        const view = views.get(to);
+        if (!view) return;
+        scrollIntoView(view);
+        light(to);
+        AccessibilityInfo.sendAccessibilityEvent(view, "focus");
+      };
+      if (views.has(to)) go();
+      else drawAll(go);
     },
-    [views, light, scrollIntoView],
+    [views, light, drawAll, scrollIntoView],
   );
 }
 

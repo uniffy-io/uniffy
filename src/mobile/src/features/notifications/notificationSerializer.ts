@@ -14,6 +14,7 @@ export type NotificationIconKind =
   | "calendar"
   | "task"
   | "chat"
+  | "comment"
   | "permission"
   | "system";
 
@@ -64,6 +65,12 @@ const TYPE_META: Record<number, TypeMeta> = {
   [NotificationType.CHAT_CHANNEL_INVITE]: { kind: "chat" },
   [NotificationType.CHAT_CHANNEL_REMOVED]: { kind: "chat", tone: "danger" },
   [NotificationType.CHAT_THREAD_REPLY]: { kind: "chat" },
+  [NotificationType.COMMENT_ADDED]: { kind: "comment" },
+  [NotificationType.COMMENT_REPLY]: { kind: "comment" },
+  [NotificationType.COMMENT_MENTIONED]: { kind: "comment" },
+  [NotificationType.COMMENT_RESOLVED]: { kind: "comment" },
+  [NotificationType.ACCESS_REQUESTED]: { kind: "permission" },
+  [NotificationType.ACCESS_REQUEST_DENIED]: { kind: "permission", tone: "danger" },
 };
 
 const CONTENT_TYPE_ROUTE: Record<string, (id: string) => string> = {
@@ -128,7 +135,11 @@ export function notificationToPlain(proto: ProtoNotification): SerializedNotific
   const createdAtSeconds = timestampSeconds(proto.createdAt);
   return {
     id: proto.id,
-    title: proto.title,
+    // The server writes it as the end of a sentence that begins with the person.
+    title:
+      meta.kind === "comment"
+        ? proto.title.charAt(0).toUpperCase() + proto.title.slice(1)
+        : proto.title,
     body: proto.body,
     actorName: proto.actorName || "",
     actorAvatarUrl: proto.actorAvatarUrl || null,

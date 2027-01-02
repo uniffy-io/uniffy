@@ -223,6 +223,27 @@ describe("changes from elsewhere", () => {
     expect(reads).toHaveLength(2);
   });
 
+  it("shows a change of an open task on its page, and asks for one that is gone", async () => {
+    const changed = ["task", ORG, "t0"];
+    const newer = ["task", ORG, "t1"];
+    const removed = ["task", ORG, "t2"];
+    await openComplete(...tasks(3));
+    client.setQueryData(changed, task("t0", { updatedAt: "2026-01-01" }));
+    client.setQueryData(newer, task("t1", { updatedAt: "2026-01-03" }));
+    client.setQueryData(removed, task("t2"));
+
+    taskSetChanged(client, ORG, PROJECT);
+    await vi.advanceTimersByTimeAsync(300);
+    const brought = (id: string) => task(id, { status: "done", updatedAt: "2026-01-02" });
+    await reads[0].answer(
+      page({ tasks: [brought("t0"), brought("t1"), brought("t9")], removedTaskIds: ["t2"] }),
+    );
+    expect(client.getQueryData(changed)).toMatchObject({ status: "done" });
+    expect(client.getQueryData(newer)).toMatchObject({ status: "todo" });
+    expect(client.getQueryState(removed)?.isInvalidated).toBe(true);
+    expect(client.getQueryData(["task", ORG, "t9"])).toBeUndefined();
+  });
+
   it("forgets a project as soon as access is revoked", async () => {
     await openComplete(...tasks(3));
     dropTaskSet(client, ORG, PROJECT);

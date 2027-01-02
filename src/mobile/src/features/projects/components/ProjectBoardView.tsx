@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -11,9 +11,11 @@ import { SurfaceLevelContext } from "@shared/components/surfaceLevel";
 import { Touch } from "@shared/components/Touch";
 import { SubjectAvatarStack } from "@shared/directory/SubjectAvatarStack";
 import { useBottomInset } from "@shared/navigation/barInsets";
+import { useIdleGrowth } from "@shared/hooks/useIdleGrowth";
 import { useTheme } from "@shared/hooks/useTheme";
 import { perPlatform } from "@theme/platform";
 import { GUTTER, SPACE, TOUCH } from "@theme/tokens";
+import { cardsPerColumn, reachOf, widerReach } from "@features/projects/boardPart";
 import { DraggableTask } from "@features/projects/components/DraggableTask";
 import { DragShift } from "@features/projects/components/DragShift";
 import { StatusGlyph } from "@features/projects/components/StatusGlyph";
@@ -32,6 +34,10 @@ const MAX_COLUMN = 300;
 /** What stays in sight of the next column. */
 const PEEK = 72;
 const HEADER_HEIGHT = 44;
+// With the gap after it.
+const LEAST_CARD_HEIGHT = 76;
+// Few enough that the board scrolls on while they are drawn.
+const CARDS_PER_STEP = 16;
 
 type TaskCardProps = {
   task: SerializedTask;
@@ -126,18 +132,41 @@ export function ProjectBoardView({
   onToggleGroup,
   onAddTask,
 }: ProjectBoardViewProps) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const bottomPad = useBottomInset();
   const columnWidth = Math.min(MAX_COLUMN, width - PEEK);
   const dragging = drag.draggingId !== null;
+  // A card costs time and memory, so a board of hundreds draws those around the screen.
+  const reachAt = (x: number, y: number) =>
+    reachOf(
+      { x: x + 2 * width, y: y + 2 * height },
+      { width: columnWidth + COLUMN_GAP, leastHeight: LEAST_CARD_HEIGHT },
+    );
+  const [reach, setReach] = useState(() => reachAt(0, 0));
+  const lengths = columns.map((status, column) =>
+    column < reach.columns ? Math.min(reach.rows, tasksFor(status.id).length) : 0,
+  );
+  const budget = useIdleGrowth(
+    lengths.reduce((sum, length) => sum + length, 0),
+    2 * Math.ceil(height / LEAST_CARD_HEIGHT),
+    CARDS_PER_STEP,
+  );
+  const drawn = cardsPerColumn(lengths, budget);
 
   // The names of the columns stay in sight while the cards scroll below them, so they are a strip
   // of their own that follows the board sideways.
   const boardX = useSharedValue(0);
   const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -boardX.get() }] }));
   const onHorizontalScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    boardX.set(event.nativeEvent.contentOffset.x);
+    const { x } = event.nativeEvent.contentOffset;
+    boardX.set(x);
+    setReach((was) => widerReach(was, reachAt(x, 0)));
     drag.horizontalScrollProps.onScroll(event);
+  };
+  const onVerticalScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { y } = event.nativeEvent.contentOffset;
+    setReach((was) => widerReach(was, reachAt(0, y)));
+    drag.verticalScrollProps.onScroll(event);
   };
 
   return (
@@ -181,6 +210,7 @@ export function ProjectBoardView({
       <View style={styles.fill} {...drag.containerProps}>
         <ScrollView
           {...drag.verticalScrollProps}
+          onScroll={onVerticalScroll}
           contentInsetAdjustmentBehavior="never"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.board}
@@ -200,7 +230,7 @@ export function ProjectBoardView({
             contentContainerStyle={[styles.columns, { paddingBottom: bottomPad }]}
             keyboardShouldPersistTaps="handled"
           >
-            {columns.map((status) => {
+            {columns.map((status, column) => {
               const tasks = tasksFor(status.id);
               return (
                 <View
@@ -216,7 +246,7 @@ export function ProjectBoardView({
                       drag.registerList(status.id, { ...event.nativeEvent.layout })
                     }
                   >
-                    {tasks.map((task, index) => {
+                    {tasks.slice(0, drawn[column]).map((task, index) => {
                       const counts = relations.subtaskCounts.get(task.id);
                       return (
                         <DraggableTask
@@ -245,9 +275,11 @@ export function ProjectBoardView({
                     })}
                   </View>
 
-                  <DragShift offset={drag.tailOffsetFor(status.id)} animate={dragging}>
-                    <AddTask status={status.label} onPress={() => onAddTask(status.id)} />
-                  </DragShift>
+                  {drawn[column] < tasks.length ? null : (
+                    <DragShift offset={drag.tailOffsetFor(status.id)} animate={dragging}>
+                      <AddTask status={status.label} onPress={() => onAddTask(status.id)} />
+                    </DragShift>
+                  )}
                 </View>
               );
             })}

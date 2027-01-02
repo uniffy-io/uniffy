@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { StyleSheet, Switch, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { Minus, Plus } from "phosphor-react-native";
 import { AppText } from "@shared/components/AppText";
 import { Chip } from "@shared/components/Chip";
 import { IconButton } from "@shared/components/IconButton";
 import { SectionHeader } from "@shared/components/SectionHeader";
 import { useFills } from "@shared/components/surfaceLevel";
+import { Toggle } from "@shared/components/Toggle";
 import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
-import { isIOS } from "@theme/platform";
 import { GUTTER, SPACE } from "@theme/tokens";
 import { FONT, TYPE } from "@theme/typography";
 import {
@@ -283,7 +283,6 @@ function BooleanParamControl({
   onCommit: (value: boolean) => void;
   onReset: () => void;
 }) {
-  const T = useTheme();
   const on = value ?? spec.default ?? false;
   return (
     <ParamRow
@@ -293,14 +292,11 @@ function BooleanParamControl({
       disabled={disabled}
       onReset={onReset}
       inline={
-        <Switch
+        <Toggle
           value={on}
           onValueChange={onCommit}
           disabled={disabled}
           accessibilityLabel={paramLabel(paramKey)}
-          trackColor={{ true: T.accent, false: T.surfaceHigh }}
-          thumbColor={isIOS ? undefined : on ? T.onAccent : T.outline}
-          ios_backgroundColor={T.surfaceHigh}
         />
       }
     />

@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import type { StyleProp, TextStyle } from "react-native";
+import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 import { AppText } from "@shared/components/AppText";
 import { Chip } from "@shared/components/Chip";
 import { GUTTER, SPACE } from "@theme/tokens";
@@ -43,6 +43,7 @@ export function SheetChip({
   selected,
   onPress,
   children,
+  style,
 }: {
   label: string;
   /** The colour the chip takes when selected; defaults to the theme accent. */
@@ -51,9 +52,17 @@ export function SheetChip({
   onPress: () => void;
   /** Leading slot - an avatar, a status icon. */
   children?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Chip label={label} color={tint} selected={selected} onPress={onPress} leading={children} />
+    <Chip
+      label={label}
+      color={tint}
+      selected={selected}
+      onPress={onPress}
+      leading={children}
+      style={style}
+    />
   );
 }
 

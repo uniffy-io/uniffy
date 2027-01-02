@@ -11,6 +11,7 @@ import type { SerializedTask } from "@features/projects/projectsSerializer";
 import {
   EMPTY_TASK_SET,
   feedRequested,
+  isNewer,
   mergePages,
   restartFeed,
   settleEdit,
@@ -66,6 +67,21 @@ export function dropTaskSet(client: QueryClient, organizationId: string, project
   void client.invalidateQueries({ queryKey: ["projects", organizationId] });
 }
 
+/** The page of a task has read it on its own. What the feed brings is as good as another answer. */
+function showOnTaskPages(
+  client: QueryClient,
+  organizationId: string,
+  changes: ReadonlyMap<string, SerializedTask | null>,
+): void {
+  const pages = client.getQueriesData<SerializedTask>({ queryKey: ["task", organizationId] });
+  for (const [queryKey, held] of pages) {
+    const task = held && changes.get(held.id);
+    if (task === undefined) continue;
+    if (!task) void client.invalidateQueries({ queryKey });
+    else if (!isNewer(held, task)) client.setQueryData(queryKey, task);
+  }
+}
+
 /** Reads the feed to its end. A read that is called off goes on later from the last page it kept. */
 async function syncTaskSet(
   client: QueryClient,
@@ -92,6 +108,7 @@ async function syncTaskSet(
     updateTaskSet(client, organizationId, projectId, (set) =>
       mergePages(set, { tasks, removedTaskIds, cursor, complete }),
     );
+    showOnTaskPages(client, organizationId, changes);
     merged += tasks.length;
     changes = new Map();
     updateTaskSet(client, organizationId, projectId, feedRequested);

@@ -4,6 +4,7 @@ import type { Icon as PhosphorIcon } from "phosphor-react-native";
 import { HEADER_ICONS } from "@shared/components/headerIcons";
 import { IconTile } from "@shared/components/IconTile";
 import { TrashScreen } from "@shared/components/TrashScreen";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import { readState } from "@shared/lib/failedRead";
 import type { SerializedNote } from "@features/notes/noteSerializer";
 import { formatNoteCount } from "@features/notes/noteTree";
@@ -37,6 +38,8 @@ export function NotesTrashScreen() {
     ? `${formatNoteCount(counts.total, counts.capped)} ${counts.total === 1 && !counts.capped ? "item" : "items"}`
     : undefined;
 
+  const refresh = usePullRefresh(trash.refetch);
+
   return (
     <TrashScreen
       entries={notes.map((note) => ({
@@ -66,8 +69,7 @@ export function NotesTrashScreen() {
       loadingMore={trash.isFetchingNextPage}
       loadMoreFailed={trash.isFetchNextPageError}
       onRetryMore={() => void trash.fetchNextPage()}
-      refreshing={trash.isFetching && !trash.isPending && !trash.isFetchingNextPage}
-      onRefresh={() => void trash.refetch()}
+      {...refresh}
     />
   );
 }

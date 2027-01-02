@@ -60,7 +60,7 @@ export function CallControls({ canModerate }: { canModerate: boolean }) {
       void leaveCall();
       return;
     }
-    Alert.alert("End call", undefined, [
+    Alert.alert("End call", "When you leave, the others can go on.", [
       { text: "Leave call", onPress: () => void leaveCall() },
       {
         text: "End call for everyone",

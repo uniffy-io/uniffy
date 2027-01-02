@@ -22,6 +22,8 @@ import { Chip } from "@shared/components/Chip";
 import { GlassSurface } from "@shared/components/GlassSurface";
 import { IconButton } from "@shared/components/IconButton";
 import { SurfaceLevelContext } from "@shared/components/surfaceLevel";
+import { InsertSheet } from "@shared/editor/InsertSheet";
+import type { PickedFile } from "@shared/files/pickFiles";
 import { useTheme } from "@shared/hooks/useTheme";
 import { focusField } from "@shared/lib/focusField";
 import { DURATION, SPACE } from "@theme/tokens";
@@ -34,7 +36,7 @@ import type { PendingAttachment } from "@features/chat/useComposerAttachments";
 export type ComposerTools = {
   onEmoji: () => void;
   onMention: () => void;
-  onAttach: () => void;
+  onAttach: (files: readonly PickedFile[]) => void;
   onWrap: (marker: string) => void;
 };
 
@@ -99,6 +101,7 @@ export function ChatComposer({
   const { fontScale } = useWindowDimensions();
   const [toolsOpen, setToolsOpen] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [attaching, setAttaching] = useState(false);
 
   // Tapping the message list or the Android back key hides the keyboard without
   // always blurring the input, which would leave the composer open with a live
@@ -126,78 +129,86 @@ export function ChatComposer({
     focused || toolsOpen || filled || editing || !!model?.pickerOpen || !!sendOption?.checked;
 
   return (
-    <GlassSurface radius={RADIUS} interactive style={styles.card}>
-      <SurfaceLevelContext.Provider value="raised">
-        {attachments.length > 0 ? (
-          <View style={styles.attachments}>
-            <ComposerAttachments attachments={attachments} onRemove={onRemoveAttachment} />
-          </View>
-        ) : null}
+    <>
+      <GlassSurface radius={RADIUS} interactive style={styles.card}>
+        <SurfaceLevelContext.Provider value="raised">
+          {attachments.length > 0 ? (
+            <View style={styles.attachments}>
+              <ComposerAttachments attachments={attachments} onRemove={onRemoveAttachment} />
+            </View>
+          ) : null}
 
-        {composing && (model || sendOption) ? (
-          <View style={styles.choices}>
-            {sendOption ? (
-              <Chip
-                label={sendOption.label}
-                icon={sendOption.checked ? Check : undefined}
-                selected={sendOption.checked}
-                onPress={() => sendOption.onChange(!sendOption.checked)}
+          {composing && (model || sendOption) ? (
+            <View style={styles.choices}>
+              {sendOption ? (
+                <Chip
+                  label={sendOption.label}
+                  icon={sendOption.checked ? Check : undefined}
+                  selected={sendOption.checked}
+                  onPress={() => sendOption.onChange(!sendOption.checked)}
+                />
+              ) : null}
+              {model ? <Chip label={model.label} caret onPress={model.onPress} /> : null}
+            </View>
+          ) : null}
+
+          <View style={styles.row}>
+            <ToolsToggle open={toolsOpen} onPress={() => setToolsOpen((open) => !open)} />
+            <TextInput
+              ref={inputRef}
+              nativeID={COMPOSER_INPUT_ID}
+              value={draft}
+              onChangeText={onChangeDraft}
+              onSelectionChange={onSelectionChange}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={placeholder}
+              placeholderTextColor={T.textFaint}
+              selectionColor={T.accentText}
+              style={[
+                styles.field,
+                {
+                  color: T.text,
+                  maxHeight: MAX_LINES * TYPE.body.lineHeight * fontScale + FIELD_PAD_Y * 2,
+                },
+              ]}
+              multiline
+              // A browser gives a text area two rows.
+              {...(Platform.OS === "web" ? { rows: 1 } : null)}
+            />
+            {filled || editing ? (
+              <IconButton
+                icon={editing ? Check : PaperPlaneRight}
+                label={editing ? "Save" : "Send"}
+                kind="accent"
+                size={BUTTON}
+                iconSize={20}
+                disabled={!canSend}
+                onPress={onSend}
+                style={styles.button}
+                testID="composer-send"
               />
             ) : null}
-            {model ? <Chip label={model.label} caret onPress={model.onPress} /> : null}
           </View>
-        ) : null}
 
-        <View style={styles.row}>
-          <ToolsToggle open={toolsOpen} onPress={() => setToolsOpen((open) => !open)} />
-          <TextInput
-            ref={inputRef}
-            nativeID={COMPOSER_INPUT_ID}
-            value={draft}
-            onChangeText={onChangeDraft}
-            onSelectionChange={onSelectionChange}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            placeholder={placeholder}
-            placeholderTextColor={T.textFaint}
-            selectionColor={T.accentText}
-            style={[
-              styles.field,
-              {
-                color: T.text,
-                maxHeight: MAX_LINES * TYPE.body.lineHeight * fontScale + FIELD_PAD_Y * 2,
-              },
-            ]}
-            multiline
-            // A browser gives a text area two rows.
-            {...(Platform.OS === "web" ? { rows: 1 } : null)}
-          />
-          {filled || editing ? (
-            <IconButton
-              icon={editing ? Check : PaperPlaneRight}
-              label={editing ? "Save" : "Send"}
-              kind="accent"
-              size={BUTTON}
-              iconSize={20}
-              disabled={!canSend}
-              onPress={onSend}
-              style={styles.button}
-              testID="composer-send"
-            />
+          {toolsOpen ? (
+            <View style={styles.tools}>
+              <Tool icon={Smiley} label="Emoji" onPress={tools.onEmoji} />
+              <Tool icon={At} label="Add a reference" onPress={tools.onMention} />
+              <Tool icon={Paperclip} label="Attach a file" onPress={() => setAttaching(true)} />
+              <Tool icon={TextB} label="Bold" onPress={() => tools.onWrap("**")} />
+              <Tool icon={Code} label="Code" onPress={() => tools.onWrap("`")} />
+            </View>
           ) : null}
-        </View>
-
-        {toolsOpen ? (
-          <View style={styles.tools}>
-            <Tool icon={Smiley} label="Emoji" onPress={tools.onEmoji} />
-            <Tool icon={At} label="Add a reference" onPress={tools.onMention} />
-            <Tool icon={Paperclip} label="Attach a file" onPress={tools.onAttach} />
-            <Tool icon={TextB} label="Bold" onPress={() => tools.onWrap("**")} />
-            <Tool icon={Code} label="Code" onPress={() => tools.onWrap("`")} />
-          </View>
-        ) : null}
-      </SurfaceLevelContext.Provider>
-    </GlassSurface>
+        </SurfaceLevelContext.Provider>
+      </GlassSurface>
+      <InsertSheet
+        title="Attach"
+        visible={attaching}
+        onClose={() => setAttaching(false)}
+        onPicked={tools.onAttach}
+      />
+    </>
   );
 }
 

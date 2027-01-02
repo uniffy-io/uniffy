@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@core/auth/authApi";
 import { useAuth } from "@core/providers/AuthContext";
 import { userFacingError } from "@shared/lib/userFacingError";
@@ -30,6 +30,8 @@ export function useMyOrganizations() {
     queryKey: MY_ORGANIZATIONS_QUERY_KEY,
     queryFn: authApi.listMyOrganizations,
     select: toOrganizationSummaries,
+    // Opening an organization clears the cache while the list is still on screen.
+    placeholderData: keepPreviousData,
     enabled: isAuthenticated,
   });
 }
@@ -41,6 +43,7 @@ export function useCanCreateOrganization(): boolean {
     queryKey: MY_ORGANIZATIONS_QUERY_KEY,
     queryFn: authApi.listMyOrganizations,
     select: canCreateOrganization,
+    placeholderData: keepPreviousData,
     enabled: isAuthenticated,
   });
   return data ?? false;

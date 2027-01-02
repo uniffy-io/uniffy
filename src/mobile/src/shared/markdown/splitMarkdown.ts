@@ -19,12 +19,19 @@ function endOfFence(lines: readonly string[], start: number, mark: string): numb
   return lines.length;
 }
 
+export const hasDefinitions = (text: string): boolean => DEFINITION.test(text);
+
 /**
  * Cuts a text into parts that mean the same alone as together, so an edit costs the parse of one
  * part. Where that is not certain, the rest of the text stays one part.
  */
 export function splitMarkdown(text: string): string[] {
-  if (DEFINITION.test(text) || OPEN_HTML.test(text) || HTML_BLOCK.test(text)) return [text];
+  return hasDefinitions(text) ? [text] : cutMarkdown(text);
+}
+
+/** The same for a text with definitions. Its parts only mean the same in one run of the parser. */
+export function cutMarkdown(text: string): string[] {
+  if (OPEN_HTML.test(text) || HTML_BLOCK.test(text)) return [text];
   const lines = text.split("\n");
   const parts: string[] = [];
   let start = 0;

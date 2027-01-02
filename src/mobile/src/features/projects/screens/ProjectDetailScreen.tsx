@@ -16,6 +16,7 @@ import { selectAllAction } from "@shared/components/menuItems";
 import { NoMatches } from "@shared/components/NoMatches";
 import { useLostAccess } from "@shared/hooks/useLostAccess";
 import { useOffline } from "@shared/hooks/useOffline";
+import { useReadOnReturn } from "@shared/hooks/useReadOnReturn";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
 import { readState } from "@shared/lib/failedRead";
 import { useShareAction } from "@shared/permissions/useShareAction";
@@ -61,6 +62,7 @@ export function ProjectBoardScreen() {
   const share = useShareAction(ContentType.PROJECT, state.project);
   const deleteProject = useDeleteProject();
   const { project, projectQuery, layout, selecting, clearSelection } = state;
+  useReadOnReturn(projectQuery, "stale");
 
   useFocusEffect(
     useCallback(() => {

@@ -19,6 +19,7 @@ import {
   useNoteFolderChildren,
 } from "@features/notes/useNotesTree";
 import { useNote } from "@features/notes/useNotes";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import { GUTTER, SPACE } from "@theme/tokens";
 
 export function NotesFolderScreen() {
@@ -46,10 +47,8 @@ export function NotesFolderScreen() {
   const counts = childPages?.pages[0]?.counts;
   const summary = counts ? folderSummary(counts.total, counts.folders, counts.capped) : null;
 
-  const refresh = () => {
-    void childrenQuery.refetch();
-    void folderQuery.refetch();
-  };
+  const reload = () => Promise.all([childrenQuery.refetch(), folderQuery.refetch()]);
+  const refresh = usePullRefresh(reload);
 
   return (
     <Screen
@@ -101,13 +100,13 @@ export function NotesFolderScreen() {
               ? "error"
               : "ready"
         }
-        onRetry={refresh}
+        onRetry={reload}
         error={
           <NotOpened
             what="folder"
             error={folderQuery.error ?? childrenQuery.error}
             retrying={childrenQuery.isFetching || folderQuery.isFetching}
-            onRetry={refresh}
+            onRetry={reload}
           />
         }
         empty={
@@ -118,10 +117,7 @@ export function NotesFolderScreen() {
             action={{ label: "New note or folder", onPress: () => setCreateOpen(true) }}
           />
         }
-        refreshing={
-          childrenQuery.isFetching && !childrenQuery.isPending && !childrenQuery.isFetchingNextPage
-        }
-        onRefresh={refresh}
+        {...refresh}
         onLoadMore={() => {
           if (hasNextPage && !childrenQuery.isFetchingNextPage) void childrenQuery.fetchNextPage();
         }}

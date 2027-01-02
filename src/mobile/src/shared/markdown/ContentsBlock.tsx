@@ -4,9 +4,8 @@ import { AppText } from "@shared/components/AppText";
 import { useFills } from "@shared/components/surfaceLevel";
 import { Touch } from "@shared/components/Touch";
 import { OutlineContext } from "@shared/markdown/markdownLook";
-import { headingsOf } from "@shared/markdown/markdownTree";
 import type { Contents } from "@shared/markdown/markdownTree";
-import { parseMarkdown } from "@shared/markdown/parseMarkdown";
+import { readHeadings } from "@shared/markdown/parseMarkdown";
 import { useLiveText } from "@shared/mentions/mentionStore";
 import { perPlatform } from "@theme/platform";
 import { RADIUS, SPACE, TOUCH } from "@theme/tokens";
@@ -19,7 +18,7 @@ export function ContentsBlock({ contents }: { contents: Contents }) {
   const fills = useFills();
   const { source, onPressHeading } = useContext(OutlineContext);
   const named = useLiveText(source);
-  const headings = useMemo(() => headingsOf(parseMarkdown(named, "space")), [named]);
+  const headings = useMemo(() => readHeadings(named), [named]);
   const entries = headings
     .map((heading, index) => ({ ...heading, index }))
     .filter(({ level }) => level >= contents.min && level <= contents.max);

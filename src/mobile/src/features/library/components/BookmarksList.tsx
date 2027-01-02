@@ -4,6 +4,7 @@ import { EmptyState } from "@shared/components/EmptyState";
 import { NextPage } from "@shared/components/NextPage";
 import { ScreenList } from "@shared/components/ScreenList";
 import { SectionHeader } from "@shared/components/SectionHeader";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import type { UrnType } from "@shared/lib/contentTypes";
 import { compactAgeOf } from "@shared/lib/dateFormatting";
 import { previewText } from "@shared/lib/previewText";
@@ -46,6 +47,8 @@ export function BookmarksList({ types, onClear }: { types: UrnType[]; onClear: (
           ? "loading"
           : "ready";
 
+  const refresh = usePullRefresh(bookmarks.refetch);
+
   return (
     <ScreenList
       data={rows}
@@ -71,10 +74,7 @@ export function BookmarksList({ types, onClear }: { types: UrnType[]; onClear: (
           />
         )
       }
-      refresh={{
-        refreshing: bookmarks.isRefetching && !isFetchingNextPage && !bookmarks.isPlaceholderData,
-        onRefresh: () => void bookmarks.refetch(),
-      }}
+      refresh={refresh}
       onEndReached={loadMore}
       onEndReachedThreshold={0.4}
       ListFooterComponent={

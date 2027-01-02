@@ -10,6 +10,7 @@ import { Screen } from "@shared/components/Screen";
 import { ScreenHeader } from "@shared/components/ScreenHeader";
 import { ScreenList } from "@shared/components/ScreenList";
 import { SectionHeader } from "@shared/components/SectionHeader";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import type { UrnType } from "@shared/lib/contentTypes";
 import { compactAgeOf } from "@shared/lib/dateFormatting";
 import { LibraryRow } from "@features/library/components/LibraryRow";
@@ -56,6 +57,8 @@ export function TagContentScreen() {
   const subtitle = Number.isInteger(knownCount)
     ? `${knownCount.toLocaleString("en-US")} ${knownCount === 1 ? "item" : "items"}`
     : undefined;
+
+  const refresh = usePullRefresh(content.refetch);
 
   return (
     <Screen
@@ -112,10 +115,7 @@ export function TagContentScreen() {
             />
           )
         }
-        refresh={{
-          refreshing: content.isRefetching && !isFetchingNextPage && !content.isPlaceholderData,
-          onRefresh: () => void content.refetch(),
-        }}
+        refresh={refresh}
         onEndReached={loadMore}
         onEndReachedThreshold={0.4}
         ListFooterComponent={

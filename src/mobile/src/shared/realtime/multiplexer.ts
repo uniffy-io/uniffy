@@ -60,6 +60,8 @@ const RECONNECT_INITIAL_MS = 500;
 const AUTH_RETRY_LIMIT = 5;
 const RECONNECT_MAX_MS = 15_000;
 const RECONNECT_MULTIPLIER = 1.5;
+// Android waits without end for the answer to a handshake.
+const HANDSHAKE_LIMIT_MS = 10_000;
 // First resend after the server refuses a write it may take later; later ones back off.
 const UNAVAILABLE_RETRY_MS = 5_000;
 const RESYNC_INTERVAL_MS = 30_000;
@@ -234,6 +236,7 @@ class RealtimeMultiplexer {
   private reconnectDelayMs = RECONNECT_INITIAL_MS;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private resyncTimer: ReturnType<typeof setInterval> | null = null;
+  private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private awarenessKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private stateListeners = new Map<string, Set<(state: RealtimeDocState) => void>>();
@@ -473,9 +476,19 @@ class RealtimeMultiplexer {
     this.socketOrgId = orgId;
     this.emitStatusAll("connecting");
     for (const entry of this.docs.values()) if (!this.servesDoc(entry)) this.reportMismatch(entry);
+    this.handshakeTimer = setTimeout(() => {
+      this.dropSocket();
+      this.emitStatusAll("disconnected");
+      this.scheduleReconnect();
+    }, HANDSHAKE_LIMIT_MS);
 
     ws.onopen = () => {
-      if (this.ws !== ws) return;
+      if (this.ws !== ws) {
+        // Closing it earlier does not end a handshake that is still under way.
+        ws.close();
+        return;
+      }
+      this.endHandshake();
       this.wsConnecting = false;
       this.wsConnected = true;
       for (const entry of this.docs.values()) {
@@ -544,7 +557,13 @@ class RealtimeMultiplexer {
     };
   }
 
+  private endHandshake(): void {
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
+    this.handshakeTimer = null;
+  }
+
   private cleanupSocket(): void {
+    this.endHandshake();
     for (const entry of this.docs.values()) {
       if (entry.syncDeadline) clearTimeout(entry.syncDeadline);
       entry.syncDeadline = null;

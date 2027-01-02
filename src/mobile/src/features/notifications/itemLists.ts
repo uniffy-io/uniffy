@@ -3,12 +3,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { readNoteListsAgain } from "@features/notes/noteListSync";
+import { readSoon } from "@features/notifications/readSoon";
 import { taskSetChanged } from "@features/projects/taskSetSync";
 import { isGone } from "@shared/lib/failedRead";
-
-// An import tells of many items at once. The spread keeps many phones from asking together.
-const DELAY_MS = 300;
-const SPREAD_MS = 300;
 
 /** The first part of each query that lists items of a kind. Notes have `noteListSync`. */
 const LISTS: Partial<Record<ContentType, readonly string[]>> = {
@@ -17,6 +14,8 @@ const LISTS: Partial<Record<ContentType, readonly string[]>> = {
   [ContentType.CALENDAR_EVENT]: ["events-range"],
   [ContentType.FILE]: ["files", "files-tree"],
   [ContentType.FOLDER]: ["files", "files-tree"],
+  [ContentType.AGENT]: ["agents"],
+  [ContentType.ROOM]: ["rooms", "rooms-available"],
 };
 const EVERY_KIND = ["recent-items", "bookmark-items"];
 export const ITEM_LISTS = [...new Set([...Object.values(LISTS).flat(), ...EVERY_KIND])];
@@ -29,26 +28,27 @@ const KIND_OF_PAGE: Record<string, ContentType> = {
   file: ContentType.FILE,
 };
 
-const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+/** Reads the lists of a kind again. Only the ones on screen read now. */
+export function readItemLists(
+  client: QueryClient,
+  organizationId: string,
+  contentType: ContentType,
+): Promise<unknown> {
+  return Promise.all(
+    [...(LISTS[contentType] ?? []), ...EVERY_KIND].map((list) =>
+      client.invalidateQueries({ queryKey: [list, organizationId] }),
+    ),
+  );
+}
 
-/** Reads the lists again a moment later, once for many items. Only the ones on screen read now. */
+/** Reads the lists again a moment later, once for many items. */
 export function itemListsChanged(
   client: QueryClient,
   organizationId: string,
   contentType: ContentType,
 ): void {
-  const key = `${organizationId}:${contentType}`;
-  if (waiting.has(key)) return;
-  waiting.set(
-    key,
-    setTimeout(
-      () => {
-        waiting.delete(key);
-        for (const list of [...(LISTS[contentType] ?? []), ...EVERY_KIND])
-          void client.invalidateQueries({ queryKey: [list, organizationId] });
-      },
-      DELAY_MS + Math.random() * SPREAD_MS,
-    ),
+  readSoon(`lists:${organizationId}:${contentType}`, () =>
+    readItemLists(client, organizationId, contentType),
   );
 }
 

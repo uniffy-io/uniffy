@@ -23,6 +23,7 @@ import { MediaBlock } from "@shared/markdown/MediaBlock";
 import { Paragraph } from "@shared/markdown/Paragraph";
 import { RichText } from "@shared/markdown/RichText";
 import { TableBlock } from "@shared/markdown/TableBlock";
+import { shareLimit, textsIn, textsInHolder } from "@shared/markdown/textsIn";
 import { useKept } from "@shared/markdown/useKept";
 import type { Kept } from "@shared/markdown/useKept";
 import { SPACE } from "@theme/tokens";
@@ -77,6 +78,8 @@ function firstBoxes(counts: readonly number[], from: number): number[] {
 
 type MarkdownBlocksProps = {
   blocks: readonly Kept<Block>[];
+  /** How many texts to draw from the start, see `textsIn`. */
+  limit?: number;
   /** The number of the first box in these blocks among all boxes of the text. */
   firstBox?: number;
   /** Parts of a list item without an empty line between them. */
@@ -92,6 +95,7 @@ type MarkdownBlocksProps = {
 
 export function MarkdownBlocks({
   blocks,
+  limit = Infinity,
   firstBox = 0,
   tight = false,
   level = 0,
@@ -101,6 +105,10 @@ export function MarkdownBlocks({
 }: MarkdownBlocksProps) {
   const { density } = useMarkdownLook();
   const canTick = useContext(TickContext) !== null;
+  const limits = shareLimit(
+    blocks.map(({ value }) => textsIn(value)),
+    limit,
+  );
   const boxes = firstBoxes(
     blocks.map(({ value }) => boxesIn(value)),
     firstBox,
@@ -112,32 +120,60 @@ export function MarkdownBlocks({
       ? Math.max(space, BETWEEN_BOXES)
       : space;
   };
-  return blocks.map(({ key, value }, i) => (
-    <View
-      key={key}
-      style={[{ marginTop: spaceAt(i) }, style]}
-      onLayout={
-        onHeadingLayout && value.type === "heading"
-          ? (event) => onHeadingLayout(key, event.nativeEvent.layout.y)
-          : undefined
-      }
-    >
-      <MarkdownBlock block={value} level={level} firstBox={boxes[i]} onWidth={onWidth} />
-    </View>
-  ));
+  return limits.map((own, i) => {
+    const { key, value } = blocks[i];
+    return (
+      <MarkdownBlock
+        key={key}
+        id={key}
+        block={value}
+        limit={own}
+        level={level}
+        firstBox={boxes[i]}
+        space={spaceAt(i)}
+        style={style}
+        onHeadingLayout={value.type === "heading" ? onHeadingLayout : undefined}
+        onWidth={onWidth}
+      />
+    );
+  });
 }
 
-const MarkdownBlock = React.memo(function MarkdownBlock({
-  block,
-  level,
-  firstBox,
-  onWidth,
-}: {
+type BlockContentProps = {
   block: Block;
+  limit: number;
   level: number;
   firstBox: number;
   onWidth?: (widestLine: number) => void;
-}) {
+};
+
+type MarkdownBlockProps = BlockContentProps & {
+  id: number;
+  space: number;
+  style?: ViewStyle;
+  onHeadingLayout?: (key: number, y: number) => void;
+};
+
+const MarkdownBlock = React.memo(function MarkdownBlock({
+  id,
+  space,
+  style,
+  onHeadingLayout,
+  ...content
+}: MarkdownBlockProps) {
+  return (
+    <View
+      style={[{ marginTop: space }, style]}
+      onLayout={
+        onHeadingLayout ? (event) => onHeadingLayout(id, event.nativeEvent.layout.y) : undefined
+      }
+    >
+      <BlockContent {...content} />
+    </View>
+  );
+});
+
+function BlockContent({ block, limit, level, firstBox, onWidth }: BlockContentProps) {
   const T = useTheme();
   switch (block.type) {
     case "paragraph":
@@ -152,34 +188,36 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
         />
       );
     case "list":
-      return <ListBlock list={block} level={level} firstBox={firstBox} />;
+      return <ListBlock list={block} limit={limit} level={level} firstBox={firstBox} />;
     case "quote":
-      return <QuoteBlock blocks={block.children} level={level} firstBox={firstBox} />;
+      return <QuoteBlock blocks={block.children} limit={limit} level={level} firstBox={firstBox} />;
     case "code":
       return <CodeBlock text={block.text} language={block.language} />;
     case "math":
       return <FormulaBlock text={block.text} />;
     case "table":
-      return <TableBlock rows={block.rows} alignments={block.alignments} />;
+      return <TableBlock rows={block.rows} alignments={block.alignments} limit={limit} />;
     case "media":
       return <MediaBlock media={block.media} />;
     case "contents":
       return <ContentsBlock contents={block.contents} />;
     case "footnotes":
-      return <Footnotes notes={block.notes} firstBox={firstBox} />;
+      return <Footnotes notes={block.notes} limit={limit} firstBox={firstBox} />;
     case "rule":
       return <View style={[styles.rule, { backgroundColor: T.border }]} />;
     case "space":
       return <View style={styles.space} />;
   }
-});
+}
 
 function QuoteBlock({
   blocks,
+  limit,
   level,
   firstBox,
 }: {
   blocks: readonly Block[];
+  limit: number;
   level: number;
   firstBox: number;
 }) {
@@ -190,7 +228,7 @@ function QuoteBlock({
   return (
     <View style={[styles.quote, { borderLeftColor: T.outline }]}>
       <MarkdownLookContext.Provider value={look}>
-        <MarkdownBlocks blocks={kept} level={level} firstBox={firstBox} />
+        <MarkdownBlocks blocks={kept} limit={limit} level={level} firstBox={firstBox} />
       </MarkdownLookContext.Provider>
     </View>
   );
@@ -201,16 +239,22 @@ const boxesOfItem = ({ checked, children }: ListItem) =>
 
 function ListBlock({
   list,
+  limit,
   level,
   firstBox,
 }: {
   list: Extract<Block, { type: "list" }>;
+  limit: number;
   level: number;
   firstBox: number;
 }) {
   const { fontScale } = useWindowDimensions();
   const canTick = useContext(TickContext) !== null;
   const kept = useKept(list.items);
+  const limits = shareLimit(
+    kept.map(({ value }) => textsInHolder(value)),
+    limit,
+  );
   const boxes = firstBoxes(
     kept.map(({ value }) => boxesOfItem(value)),
     firstBox,
@@ -228,12 +272,13 @@ function ListBlock({
         gap: isTicked ? BETWEEN_BOXES : list.loose ? SPACE.sm : SPACE.xs,
       }}
     >
-      {kept.map(({ key, value }, i) => (
+      {limits.map((own, i) => (
         <Item
-          key={key}
-          item={value}
+          key={kept[i].key}
+          item={kept[i].value}
           number={start === null ? null : start + i}
           marker={marker}
+          limit={own}
           level={level}
           firstBox={boxes[i]}
         />
@@ -246,12 +291,14 @@ const Item = React.memo(function Item({
   item,
   number,
   marker,
+  limit,
   level,
   firstBox,
 }: {
   item: ListItem;
   number: number | null;
   marker: number;
+  limit: number;
   level: number;
   firstBox: number;
 }) {
@@ -268,14 +315,20 @@ const Item = React.memo(function Item({
         {done ? (
           <>
             <DoneText block={first} />
-            {rest.length > 0 ? (
+            {rest.length > 0 && limit > 1 ? (
               <View style={{ marginTop: below }}>
-                <ItemBlocks item={item} level={level} from={1} firstBox={firstBox} />
+                <ItemBlocks
+                  item={item}
+                  limit={limit - 1}
+                  level={level}
+                  from={1}
+                  firstBox={firstBox}
+                />
               </View>
             ) : null}
           </>
         ) : (
-          <ItemBlocks item={item} level={level} from={0} firstBox={firstBox} />
+          <ItemBlocks item={item} limit={limit} level={level} from={0} firstBox={firstBox} />
         )}
       </View>
     </View>
@@ -284,11 +337,13 @@ const Item = React.memo(function Item({
 
 function ItemBlocks({
   item,
+  limit,
   level,
   from,
   firstBox,
 }: {
   item: ListItem;
+  limit: number;
   level: number;
   from: number;
   firstBox: number;
@@ -297,7 +352,15 @@ function ItemBlocks({
   const kept = useKept(blocks);
   // The box of the item itself comes first.
   const next = item.checked === null ? firstBox : firstBox + 1;
-  return <MarkdownBlocks blocks={kept} tight={!item.loose} level={level + 1} firstBox={next} />;
+  return (
+    <MarkdownBlocks
+      blocks={kept}
+      limit={limit}
+      tight={!item.loose}
+      level={level + 1}
+      firstBox={next}
+    />
+  );
 }
 
 function DoneText({ block }: { block: Extract<Block, { type: "paragraph" }> }) {
@@ -392,14 +455,17 @@ function Box({ item, checked, index }: { item: ListItem; checked: boolean; index
 
 function Footnotes({
   notes,
+  limit,
   firstBox,
 }: {
   notes: Extract<Block, { type: "footnotes" }>["notes"];
+  limit: number;
   firstBox: number;
 }) {
   const T = useTheme();
   const { density } = useMarkdownLook();
   const look = useMemo(() => ({ density, quoted: true }), [density]);
+  const limits = shareLimit(notes.map(textsInHolder), limit);
   const boxes = firstBoxes(
     notes.map(({ children }) => children.reduce((sum, block) => sum + boxesIn(block), 0)),
     firstBox,
@@ -407,8 +473,14 @@ function Footnotes({
   return (
     <View style={[styles.notes, { borderTopColor: T.border }]}>
       <MarkdownLookContext.Provider value={look}>
-        {notes.map(({ label, children }, i) => (
-          <Footnote key={label} label={label} blocks={children} firstBox={boxes[i]} />
+        {limits.map((own, i) => (
+          <Footnote
+            key={notes[i].label}
+            label={notes[i].label}
+            blocks={notes[i].children}
+            limit={own}
+            firstBox={boxes[i]}
+          />
         ))}
       </MarkdownLookContext.Provider>
     </View>
@@ -418,10 +490,12 @@ function Footnotes({
 function Footnote({
   label,
   blocks,
+  limit,
   firstBox,
 }: {
   label: string;
   blocks: readonly Block[];
+  limit: number;
   firstBox: number;
 }) {
   const { density } = useMarkdownLook();
@@ -432,7 +506,7 @@ function Footnote({
         [{label}]
       </AppText>
       <View style={styles.itemText}>
-        <MarkdownBlocks blocks={kept} firstBox={firstBox} />
+        <MarkdownBlocks blocks={kept} limit={limit} firstBox={firstBox} />
       </View>
     </FootnoteRow>
   );

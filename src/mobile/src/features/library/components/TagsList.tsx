@@ -10,6 +10,7 @@ import { LoadingState } from "@shared/components/LoadingState";
 import { NoMatches } from "@shared/components/NoMatches";
 import { ScreenList } from "@shared/components/ScreenList";
 import { useDebouncedValue } from "@shared/hooks/useDebouncedValue";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
 import { useSheetTarget } from "@shared/hooks/useSheetTarget";
 import { alertFailure } from "@shared/lib/alertFailure";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
@@ -62,6 +63,8 @@ export function TagsList({ types, onClear, search, onNew, onEdit }: TagsListProp
         }),
     });
 
+  const refresh = usePullRefresh(tags.refetch);
+
   return (
     <>
       <ScreenList
@@ -99,10 +102,7 @@ export function TagsList({ types, onClear, search, onNew, onEdit }: TagsListProp
             />
           )
         }
-        refresh={{
-          refreshing: tags.isRefetching && !tags.isPlaceholderData,
-          onRefresh: () => void tags.refetch(),
-        }}
+        refresh={refresh}
       />
 
       <ActionSheet

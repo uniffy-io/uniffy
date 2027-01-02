@@ -4,6 +4,7 @@ import { Check } from "phosphor-react-native";
 import { AppText } from "@shared/components/AppText";
 import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
+import { columnWidth } from "@shared/lib/columnWidth";
 import { inkOn } from "@theme/contrast";
 import { SPACE } from "@theme/tokens";
 
@@ -63,7 +64,7 @@ const styles = StyleSheet.create({
   // Lines up with the label of a `TextField` above it.
   label: { marginLeft: SPACE.lg, marginBottom: SPACE.xxs },
   colors: { flexDirection: "row", flexWrap: "wrap" },
-  cell: { width: "20%", height: CELL, alignItems: "center", justifyContent: "center" },
+  cell: { width: columnWidth(5), height: CELL, alignItems: "center", justifyContent: "center" },
   ring: { padding: RING, borderWidth: RING, borderRadius: SWATCH },
   swatch: {
     width: SWATCH,

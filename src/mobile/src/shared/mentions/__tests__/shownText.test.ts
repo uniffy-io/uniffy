@@ -225,8 +225,9 @@ describe("tools", () => {
     expect(selection).toEqual(caret(11));
   });
 
-  it("leaves the cursor on the line of the mention", () => {
+  it("spaces a mention at the end of a line, and stays on that line", () => {
     const { shown, selection } = insertMention(showSource("see\n\nit"), caret(3), notes);
+    expect(sourceOf(shown)).toBe(`see ${NOTE_2} \n\nit`);
     expect(selection).toEqual(caret(shown.text.indexOf("\n")));
   });
 

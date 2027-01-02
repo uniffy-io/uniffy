@@ -6,21 +6,29 @@ import type { Alignment, Block, Inline } from "@shared/markdown/markdownTree";
 import { RichText } from "@shared/markdown/RichText";
 import { SidewaysScroll } from "@shared/markdown/SidewaysScroll";
 import { columnNeeds, columnWidths } from "@shared/markdown/tableLayout";
+import { shareLimit } from "@shared/markdown/textsIn";
 import { useKept } from "@shared/markdown/useKept";
 import { GUTTER, RADIUS, SPACE } from "@theme/tokens";
 import { FONT, TYPE } from "@theme/typography";
 
 const CELL_PADDING = 10;
 
-type TableBlockProps = Omit<Extract<Block, { type: "table" }>, "type">;
+type TableBlockProps = Omit<Extract<Block, { type: "table" }>, "type"> & {
+  /** How many cells to draw from the start. */
+  limit?: number;
+};
 
-export function TableBlock({ rows, alignments }: TableBlockProps) {
+export function TableBlock({ rows, alignments, limit = Infinity }: TableBlockProps) {
   const T = useTheme();
   const fills = useFills();
   const window = useWindowDimensions();
   const frame = useRef<View>(null);
   const [room, setRoom] = useState(window.width - 2 * GUTTER);
   const kept = useKept(rows);
+  const limits = shareLimit(
+    rows.map((row) => row.length),
+    limit,
+  );
 
   // Read before the first paint, or the columns would move once.
   useLayoutEffect(() => {
@@ -47,7 +55,7 @@ export function TableBlock({ rows, alignments }: TableBlockProps) {
     >
       <SidewaysScroll behind={fills.background}>
         <View style={[styles.table, edge]}>
-          {kept.map(({ key, value }, i) => (
+          {kept.slice(0, limits.length).map(({ key, value }, i) => (
             <TableRow
               key={key}
               cells={value}

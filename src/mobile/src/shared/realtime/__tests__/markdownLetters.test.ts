@@ -105,6 +105,13 @@ describe("letters of a note", () => {
     expect(toSourcePlace(lettersOf(""), 0)).toBeNull();
     expect(toLetterPlace(lettersOf(""), "", 0)).toBeNull();
   });
+
+  it("reads plain sentences as the parser does", () => {
+    for (const source of ["One line.", "One line\nand another, with (words)."]) {
+      // An address shows nothing and sends the whole text through the parser.
+      expect(lettersOf(source)).toEqual(lettersOf(`${source}\n\n[a]: /b`));
+    }
+  });
 });
 
 describe("carryIndex", () => {

@@ -28,6 +28,7 @@ import {
 import { authApi } from "@core/auth/authApi";
 import { getTokenUserId, isTokenExpiring } from "@core/auth/jwt";
 import { toLoginOutcome, type LoginOutcome } from "@core/auth/loginOutcome";
+import { onlyOrganization } from "@core/auth/onlyOrganization";
 import { isAuthRejection, refreshSession, withRefreshLock } from "@core/auth/refresh";
 import {
   onSessionExpired,
@@ -213,11 +214,24 @@ function clearSessionCaches(): void {
   deleteTemporaryFiles();
 }
 
+/** A person with one organization goes straight into it. */
+async function inOnlyOrganization(tokens: AuthTokens): Promise<AuthTokens> {
+  if (tokens.organizationId) return tokens;
+  const only = await authApi.listMyOrganizations().then(onlyOrganization, () => null);
+  if (!only) return tokens;
+  return authApi.refreshToken(tokens.refreshToken, {
+    organizationId: only.id,
+    organizationSlug: only.slug,
+  });
+}
+
 async function handleAuthResponse(
-  response: AuthTokens,
+  answer: AuthTokens,
   dispatch: React.Dispatch<AuthAction>,
 ): Promise<void> {
   clearSessionCaches();
+  setAccessToken(answer.accessToken);
+  const response = await inOnlyOrganization(answer);
   setAccessToken(response.accessToken);
   setAssetCookie(response.assetCookie ?? null);
   // The token belongs to this server, so the address is stored with it.

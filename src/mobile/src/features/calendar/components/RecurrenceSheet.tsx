@@ -33,20 +33,22 @@ const DAYS = [
 ];
 
 const UNIT: Record<string, string> = {
-  DAILY: "days",
-  WEEKLY: "weeks",
-  MONTHLY: "months",
-  YEARLY: "years",
+  DAILY: "day",
+  WEEKLY: "week",
+  MONTHLY: "month",
+  YEARLY: "year",
 };
 
 const ENDS = [
   { value: "never", label: "Never" },
-  { value: "after", label: "After some times" },
+  { value: "after", label: "After a number of times" },
   { value: "on_date", label: "On a date" },
 ] as const;
 type EndCondition = (typeof ENDS)[number]["value"];
 
 const DEFAULT_TIMES = 10;
+
+const counted = (unit: string, count: number) => (count === 1 ? unit : `${unit}s`);
 
 function endConditionOf(rule: SerializedRecurrence | undefined): EndCondition {
   if (rule?.maxOccurrences) return "after";
@@ -137,6 +139,7 @@ export function RecurrenceSheet({
                 label={day.label}
                 selected={value.daysOfWeek.includes(day.value)}
                 onPress={() => toggleDay(day.value)}
+                style={styles.day}
               />
             ))}
           </SheetSection>
@@ -147,7 +150,7 @@ export function RecurrenceSheet({
             <NumberField
               style={styles.number}
               label="Every"
-              unit={UNIT[pattern]}
+              unit={counted(UNIT[pattern], value.interval)}
               value={value.interval}
               max={99}
               onChange={(interval) => patch({ interval })}
@@ -182,7 +185,7 @@ export function RecurrenceSheet({
             <NumberField
               style={styles.number}
               label="Ends after"
-              unit="times"
+              unit={counted("time", value.maxOccurrences ?? DEFAULT_TIMES)}
               value={value.maxOccurrences ?? DEFAULT_TIMES}
               max={999}
               onChange={(maxOccurrences) => patch({ maxOccurrences })}
@@ -208,6 +211,8 @@ export function RecurrenceSheet({
 
 const styles = StyleSheet.create({
   content: { paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
+  // A week stays on one line.
+  day: { flex: 1, paddingHorizontal: 0 },
   numbers: {
     flexDirection: "row",
     gap: SPACE.md,

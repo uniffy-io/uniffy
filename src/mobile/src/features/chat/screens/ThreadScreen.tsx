@@ -232,10 +232,10 @@ export function ChatThreadScreen() {
   const { mutate: retryFailed } = useRetryFailedMessage();
   const promptFailedSend = useCallback(
     (message: SerializedMessage) =>
-      Alert.alert("Message not sent", undefined, [
+      Alert.alert("Message not sent", "It stays on this phone until you send or discard it.", [
         { text: "Cancel", style: "cancel" },
         { text: "Discard", style: "destructive", onPress: () => discardFailed(message.id) },
-        { text: "Retry", onPress: () => retryFailed(message.id) },
+        { text: "Try again", onPress: () => retryFailed(message.id) },
       ]),
     [discardFailed, retryFailed],
   );
@@ -435,7 +435,7 @@ export function ChatThreadScreen() {
             tools={{
               onEmoji: () => setEmojiTarget("compose"),
               onMention: compose.openReferencePicker,
-              onAttach: attachments.handleAttach,
+              onAttach: attachments.add,
               onWrap: compose.wrapSelection,
             }}
             sendOption={{

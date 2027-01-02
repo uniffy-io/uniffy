@@ -74,6 +74,7 @@
         }
       ],
       "expo-asset",
+      "./plugins/dialog-theme",
       ["expo-build-properties", { "ios": { "enableSceneSupport": true } }]
     ],
     "experiments": {

@@ -4,6 +4,7 @@ import { BottomSheet } from "@shared/components/BottomSheet";
 import { SheetHeader } from "@shared/components/SheetHeader";
 import { SheetScroll } from "@shared/components/SheetScroll";
 import { Touch } from "@shared/components/Touch";
+import { columnWidth } from "@shared/lib/columnWidth";
 import { perPlatform } from "@theme/platform";
 import { SPACE, TOUCH } from "@theme/tokens";
 
@@ -85,7 +86,7 @@ export function EmojiPickerSheet({
 const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SPACE.sm },
   cell: {
-    width: `${100 / COLUMNS}%`,
+    width: columnWidth(COLUMNS),
     height: perPlatform(TOUCH) + SPACE.xs,
     borderRadius: 12,
     alignItems: "center",

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { DownloadSimple, PencilSimple } from "phosphor-react-native";
+import { AccessLost } from "@shared/components/AccessLost";
 import { AppText } from "@shared/components/AppText";
 import { Button } from "@shared/components/Button";
 import { NotOpened } from "@shared/components/ErrorState";
@@ -20,6 +21,8 @@ import { bookmarkItem, referenceLinkItem } from "@shared/components/menuItems";
 import { readState } from "@shared/lib/failedRead";
 import { useShareAction } from "@shared/permissions/useShareAction";
 import { useDirectory } from "@shared/directory/useDirectory";
+import { useLostAccess } from "@shared/hooks/useLostAccess";
+import { useReadOnReturn } from "@shared/hooks/useReadOnReturn";
 import { useTheme } from "@shared/hooks/useTheme";
 import { alertFailure, sendOrRetry, tellIfOffline } from "@shared/lib/alertFailure";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
@@ -55,6 +58,7 @@ export function FileDetailScreen() {
   const [tagsOpen, setTagsOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const fileQuery = useFile(id);
+  useReadOnReturn(fileQuery, "stale");
   const file = fileQuery.data;
   const ownerIds = useMemo(() => (file ? [file.ownerId] : []), [file]);
   const directory = useDirectory(ownerIds);
@@ -114,6 +118,9 @@ export function FileDetailScreen() {
       },
     });
   };
+
+  const isLost = useLostAccess("idle", [fileQuery], deleteFile);
+  if (isLost) return <AccessLost page="File" />;
 
   const saving = !!file && download.isBusy(file.id);
   const menu: HeaderMenuSection[] = file

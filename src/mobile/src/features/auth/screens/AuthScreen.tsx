@@ -1,5 +1,6 @@
-import React from "react";
-import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
+import React, { useCallback } from "react";
+import { BackHandler, Image, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useFocusEffect, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@core/providers/AuthContext";
@@ -27,10 +28,12 @@ export function AuthScreen() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const headerHeight = Math.max(height * HEADER_SHARE - insets.top, HEADER_HEIGHT);
+  // It stays mounted below the page of an invitation, which has dark text at the clock.
+  const focused = useIsFocused();
 
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      {focused ? <StatusBar style="light" /> : null}
       <BrandBackdrop />
       {/* Outside of the scroll view, so nothing scrolls behind the clock. */}
       <View style={[styles.fill, { paddingTop: insets.top }]}>
@@ -70,7 +73,20 @@ export function AuthScreen() {
 function CurrentStep() {
   const { signInNotice } = useAuth();
   const flow = useSignIn();
-  const { step, fields, error, busy } = flow;
+  const { step, fields, error, busy, goTo } = flow;
+  const inForm = step.kind === "form";
+
+  // The steps are one route, so back would leave the app.
+  useFocusEffect(
+    useCallback(() => {
+      if (inForm) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (!busy) goTo("form");
+        return true;
+      });
+      return () => subscription.remove();
+    }, [inForm, busy, goTo]),
+  );
 
   switch (step.kind) {
     case "restore":
@@ -81,7 +97,7 @@ function CurrentStep() {
           busy={busy}
           onRestore={(secondFactor) => void flow.restore(secondFactor)}
           onEdit={flow.clearError}
-          onKeep={() => flow.goTo("form")}
+          onKeep={() => goTo("form")}
         />
       );
     case "mfa":
@@ -93,7 +109,7 @@ function CurrentStep() {
           busy={busy}
           onVerify={(secondFactor) => void flow.verify(secondFactor)}
           onEdit={flow.clearError}
-          onBack={() => flow.goTo("form")}
+          onBack={() => goTo("form")}
         />
       );
     case "reset":
@@ -104,7 +120,7 @@ function CurrentStep() {
           error={error}
           busy={busy}
           onSend={flow.sendReset}
-          onBack={() => flow.goTo("form")}
+          onBack={() => goTo("form")}
         />
       );
     case "form":
@@ -117,7 +133,7 @@ function CurrentStep() {
           busy={busy}
           onSubmit={(mode) => void flow.submit(mode)}
           onChangeMode={flow.clearError}
-          onForgot={() => flow.goTo("reset")}
+          onForgot={() => goTo("reset")}
         />
       );
   }

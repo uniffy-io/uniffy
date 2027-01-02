@@ -1,6 +1,14 @@
 import React, { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
-import { At, BellSimple, Key, Megaphone, PencilSimple, ShareNetwork } from "phosphor-react-native";
+import {
+  At,
+  BellSimple,
+  ChatText,
+  Key,
+  Megaphone,
+  PencilSimple,
+  ShareNetwork,
+} from "phosphor-react-native";
 import type { Icon as PhosphorIcon } from "phosphor-react-native";
 import type { AttendeeStatus } from "@uniffy/proto/cal/v1/calendar_pb";
 import { RSVP_OPTIONS } from "@features/calendar/rsvp";
@@ -46,6 +54,7 @@ const ICONS: Record<NotificationIconKind, PhosphorIcon> = {
   calendar: CONTENT_ICONS.CALENDAR_EVENT,
   task: CONTENT_ICONS.TASK,
   chat: CONTENT_ICONS.CHAT,
+  comment: ChatText,
   permission: Key,
   system: Megaphone,
 };

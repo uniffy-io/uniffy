@@ -26,6 +26,11 @@ export function noteAccessChanged(
 ): void {
   // An open note offers what the person may do with it now.
   void client.invalidateQueries({ queryKey: ["note", organizationId, noteId] });
+  noteListsChanged(client, organizationId);
+}
+
+/** Reads the lists of notes again a moment later, once for many events. */
+export function noteListsChanged(client: QueryClient, organizationId: string): void {
   if (waiting.has(organizationId)) return;
   waiting.set(
     organizationId,

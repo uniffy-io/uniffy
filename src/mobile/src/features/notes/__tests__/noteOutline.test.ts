@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bodyBelowTitle, parseHeadings } from "@features/notes/noteOutline";
+import { bodyBelowTitle } from "@features/notes/noteOutline";
+import { readHeadings } from "@shared/markdown/parseMarkdown";
 
 describe("bodyBelowTitle", () => {
   it("drops a first heading that repeats the title", () => {
@@ -20,6 +21,6 @@ describe("bodyBelowTitle", () => {
 
   it("leaves the outline in step with the body", () => {
     const body = bodyBelowTitle("# Runbook\n\n## One\n\n## Two", "Runbook");
-    expect(parseHeadings(body).map((heading) => heading.text)).toEqual(["One", "Two"]);
+    expect(readHeadings(body).map((heading) => heading.text)).toEqual(["One", "Two"]);
   });
 });
