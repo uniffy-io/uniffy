@@ -33,6 +33,7 @@ import { recordRecentItem } from "@/features/search/utils/recentItems";
 import { SearchResultType } from "@uniffy/proto/search/v1/search_pb";
 import { WrongOrganizationNotice } from "@/features/auth/components/WrongOrganizationNotice";
 import { useContentOrganizationResolver } from "@/features/auth/hooks/useContentOrganizationResolver";
+import { useReturningNote } from "@/features/notes/hooks/useReturningNote";
 import { buildUrn, UrnType } from "@/shared/utils/urn";
 
 /** Marks a route the landing chose from storage rather than one the user opened. */
@@ -219,6 +220,8 @@ export function NotesPage() {
     }
     if (!lostNote) navigate("/notes", { replace: true });
   }, [noteId, routeLost, lostNote, organizationId, userId, navigate]);
+
+  useReturningNote(routeLost ? noteId : undefined);
 
   // Losing the note cleared the store's selection; a note that comes back takes it again.
   useEffect(() => {

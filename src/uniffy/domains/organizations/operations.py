@@ -16,7 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uniffy.core.audit import write_audit_event
 from uniffy.core.audit.actions import Action
 from uniffy.core.auth.membership import get_active_membership
-from uniffy.core.auth.permissions.defaults import ORG_PERMISSION_DEFAULTS
+from uniffy.core.auth.permissions.defaults import (
+    ORG_PERMISSION_DEFAULTS,
+    inherited_baselines,
+    resolve_content_defaults,
+)
+from uniffy.core.converters.common_proto import content_type_to_proto
 from uniffy.core.crypto import OrgCipher
 from uniffy.core.errors import (
     MemberLimitReachedError,
@@ -25,6 +30,7 @@ from uniffy.core.errors import (
     PermissionDeniedError,
     ValidationError,
 )
+from uniffy.core.events.realtime import ContentAccessAction, publish_content_access_changed
 from uniffy.core.jobs import enqueue_job
 from uniffy.core.models import Group, Organization, OrganizationPermissionDefaults, User
 from uniffy.core.models.audit.event import AuditResourceType
@@ -884,6 +890,7 @@ class OrganizationOperations:
         )
         defaults = result.scalar_one_or_none()
 
+        previous_policy = await resolve_content_defaults(self._session, org_id, content_type)
         previous_access_mode = defaults.default_access_mode if defaults else None
         previous_baseline_role = defaults.default_baseline_role if defaults else None
 
@@ -968,8 +975,18 @@ class OrganizationOperations:
             from uniffy.core.realtime.publisher import publish_defaults_changed
 
             await publish_defaults_changed(org_id, content_type)
+            # One event for the type: an event per inheriting item would flood every open stream.
+            if inherited_baselines(*previous_policy) != inherited_baselines(
+                defaults.default_access_mode, defaults.default_baseline_role
+            ):
+                await publish_content_access_changed(
+                    content_type=content_type_to_proto(content_type),
+                    content_id=None,
+                    action=ContentAccessAction.ACCESS_MODE_CHANGED,
+                    organization_id=org_id,
+                )
         except Exception:
-            logger.opt(exception=True).warning("Failed to publish realtime defaults_changed event")
+            logger.opt(exception=True).warning("Failed to publish a permission defaults change")
 
         return defaults
 

@@ -31,6 +31,8 @@ import {
   statusFromCloseCode,
   type RealtimeStatus,
 } from "@/features/realtime/protocol";
+import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { emitContentAccessChanged } from "@/features/notifications/contentAccessEmitter";
 import { hasUnsyncedEdits } from "@/features/realtime/unsyncedEdits";
 import {
   HYDRATION_ORIGIN,
@@ -171,6 +173,13 @@ function sentSyncSubtypes(ws: FakeWebSocket, docName: string): number[] {
   return subtypes;
 }
 
+function sentFrameTypes(ws: FakeWebSocket, docName: string): number[] {
+  return ws.sent.flatMap((bytes) => {
+    const { docName: name, payloadOffset } = peekVarString(bytes);
+    return name === docName ? [bytes[payloadOffset]] : [];
+  });
+}
+
 function isTransportPending(doc: { docName: string }): boolean {
   return realtimeMultiplexer.getDocState(doc.docName).transportPending;
 }
@@ -257,6 +266,7 @@ function attachDoc(
       | "onGenerationMismatch"
       | "onCloseCode"
       | "onOrganizationMismatch"
+      | "onAccessReturned"
     >
   > = {},
 ): AttachedDoc {
@@ -411,10 +421,42 @@ describe("auth frames", () => {
     window.dispatchEvent(new Event("online"));
     const replacement = currentWs();
     replacement.open();
-    expect(replacement.sent.every((bytes) => peekVarString(bytes).docName !== denied.docName)).toBe(
-      true,
-    );
+    expect(sentFrameTypes(replacement, denied.docName)).toEqual([MESSAGE_SYNC]);
+    expect(sentSyncSubtypes(replacement, denied.docName)).toEqual([SYNC_STEP1]);
     server.destroy();
+  });
+
+  it("asks for a doc without view access again and hands it back once the server serves it", () => {
+    vi.useFakeTimers();
+    const onAccessReturned = vi.fn();
+    const onWriteDenied = vi.fn();
+    const lost = attachDoc("returning", { onAccessReturned, onWriteDenied });
+    const ws = currentWs();
+    ws.open();
+    ws.receive(serverAuthDeniedFrame(lost.docName, "access revoked", 1));
+    lost.ydoc.getText("markdown").insert(0, "typed after the loss");
+    ws.sent.length = 0;
+    const change = { contentType: ContentType.PROJECT, contentId: "p", action: "granted" } as const;
+
+    emitContentAccessChanged({ ...change, action: "revoked" });
+    emitContentAccessChanged({ ...change, action: "tasks_changed" });
+    vi.advanceTimersByTime(1000);
+    expect(ws.sent).toEqual([]);
+
+    for (let item = 0; item < 50; item++) emitContentAccessChanged(change);
+    vi.advanceTimersByTime(1000);
+    expect(sentFrameTypes(ws, lost.docName)).toEqual([MESSAGE_SYNC]);
+    ws.receive(serverAuthDeniedFrame(lost.docName, "no view access", 1));
+    expect(onAccessReturned).not.toHaveBeenCalled();
+    expect(onWriteDenied).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(30_000);
+    expect(currentWs()).toBe(ws);
+    expect(sentFrameTypes(ws, lost.docName)).toEqual([MESSAGE_SYNC, MESSAGE_SYNC]);
+    ws.receive(serverGenerationFrame(lost.docName, "generation"));
+    ws.receive(serverGenerationFrame(lost.docName, "generation"));
+    expect(onAccessReturned).toHaveBeenCalledOnce();
+    expect(sentFrameTypes(ws, lost.docName)).toEqual([MESSAGE_SYNC, MESSAGE_SYNC]);
   });
 
   it("marks a stale editable doc read-only and reports the denial once", () => {

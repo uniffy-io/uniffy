@@ -37,6 +37,7 @@ export function useMarkdownDocSession({
     contentType,
     contentId,
     enabled: enabled && Boolean(contentId),
+    canEdit,
     discardLocalOnCleanClose,
     onGenerationReset,
   });

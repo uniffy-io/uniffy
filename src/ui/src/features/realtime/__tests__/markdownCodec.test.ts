@@ -1,6 +1,7 @@
 import { toBase64 } from "lib0/buffer";
 import type { EditorView } from "@milkdown/prose/view";
 import { EditorState, TextSelection } from "@milkdown/prose/state";
+import { Transform } from "@milkdown/prose/transform";
 import { recoveredMarkdown, applyRecoveredMarkdown } from "@/features/realtime/recoveredMarkdown";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Clock, Container, Ctx } from "@milkdown/ctx";
@@ -53,6 +54,7 @@ import {
   getProsemirrorFragment,
   replaceMarkdownYText,
   replaceProsemirrorFragment,
+  throughFragment,
 } from "@/features/realtime/markdown";
 
 vi.mock("@/components/editor/plugins/tag/TagChip", () => ({ TagChip: () => null }));
@@ -245,24 +247,86 @@ describe("editor Markdown fidelity", () => {
     expect(serialize(withPlaceholder)).toBe("body<br />");
   });
 
-  it("does not rewrite source formatting on an idle flush", () => {
+  function openEditor(source: string) {
     const doc = new Y.Doc();
-    const source = "* one\n* two\n\n5) five\n6) six\n";
-    const node = parse(source);
     replaceMarkdownYText(doc, source, "seed");
-    replaceProsemirrorFragment(doc, node, "seed");
-    const reconciler = new MarkdownReconciler(
-      doc,
-      {
-        parse,
-        serialize,
-        read: () => fragmentToProsemirrorNode(getProsemirrorFragment(doc), node.type.schema),
-      },
-      () => true,
-    );
+    replaceProsemirrorFragment(doc, parse(source), "seed");
+    const read = () => fragmentToProsemirrorNode(getProsemirrorFragment(doc), ctx.get(schemaCtx));
+    const reconciler = new MarkdownReconciler(doc, { parse, serialize, read }, () => true);
+    const text = doc.getText("markdown");
+    text.observe(({ transaction }) => reconciler.observe(transaction, false, true));
+    return { doc, read, reconciler, text };
+  }
+
+  it.each([
+    "* one\n* two\n\n5) five\n6) six\n\nend\n",
+    "| Name | State |\n|---|---|\n| one | open |\n\nend",
+    "| a | b |\n|:-:|---|\n| 1 |\n| 1 | 2 | 3 |\n\nend",
+    "| Who |\n|---|\n| **see [[[Plan|urn:uniffy:content:NOTE:n1]]]** |\n\nend",
+    "**see [[[Plan|urn:uniffy:content:NOTE:n1]]]** and __this__\n\nend",
+  ])("keeps the source formatting while the editor opens it and people type: %j", (source) => {
+    const { doc, read, reconciler, text } = openEditor(source);
     reconciler.flush();
-    expect(doc.getText("markdown").toString()).toBe(source);
+    expect(text.toString()).toBe(source);
+
+    doc.transact(() => text.insert(source.indexOf("end") + 3, " of a text client"), "phone");
+    reconciler.flush();
+    expect(text.toString()).toBe(source.replace("end", "end of a text client"));
+
+    const before = read();
+    const paragraph = before.type.schema.nodes.paragraph;
+    const added = paragraph.create(null, before.type.schema.text("typed here"));
+    replaceProsemirrorFragment(doc, before.copy(before.content.addToEnd(added)), "user");
+    reconciler.flush();
+    expect(text.toString()).toBe(source.replace("end", "end of a text client\n\ntyped here"));
     doc.destroy();
+  });
+
+  it("keeps the space after a mention while a text client writes beside it", () => {
+    const mention = "[[[Plan|urn:uniffy:content:NOTE:n1]]]";
+    const { doc, read, reconciler, text } = openEditor(`- ask ${mention}\n- phone`);
+    const before = read();
+    const ask = before.firstChild!.firstChild!.firstChild!;
+    const typed = new Transform(before).insert(
+      3 + ask.content.size,
+      before.type.schema.text(" "),
+    ).doc;
+    replaceProsemirrorFragment(doc, typed, "user");
+    reconciler.flush();
+
+    doc.transact(() => text.insert(text.length, " writes"), "phone");
+    reconciler.reconcile();
+    expect(read().firstChild!.firstChild!.firstChild!.lastChild!.text).toBe(" ");
+    expect(read().firstChild!.lastChild!.textContent).toBe("phone writes");
+    doc.destroy();
+  });
+
+  it.each([
+    ["a changed cell", (markdown: string) => markdown.replace("| one ", "| one and more ")],
+    ["a removed row", (markdown: string) => markdown.replace(/\| two .*\n/, "")],
+    ["a removed list", (markdown: string) => markdown.replace(/- a\n- b\n\n/, "")],
+    ["an emptied document", () => ""],
+  ])("reads as the editor after %s in source of another form", (_, change) => {
+    const source = "* a\n* b\n\n|n|s|\n|---|---|\n|one|open|\n|two|done|\n\nend";
+    const { doc, read, reconciler, text } = openEditor(source);
+    const edited = serialize(throughFragment(parse(change(serialize(read())))));
+    expect(edited).not.toBe(serialize(read()));
+    replaceProsemirrorFragment(doc, parse(edited), "user");
+    reconciler.flush();
+    expect(serialize(read())).toBe(edited);
+    expect(serialize(throughFragment(parse(text.toString())))).toBe(edited);
+    doc.destroy();
+  });
+
+  it.each([
+    "| a            | b |\n| ------------ | - |\n| one<br />two | x |",
+    "## one<br />two",
+    "**one<br />two**",
+  ])("keeps the text around an HTML break of %j in the shared document", (source) => {
+    const node = parse(source);
+    expect(() => node.check()).not.toThrow();
+    expect(throughFragment(node).textContent).toBe(node.textContent);
+    expect(serialize(node)).toBe(source);
   });
 });
 
@@ -363,6 +427,19 @@ describe("mentions and tags in tables", () => {
     ]);
   });
 
+  it("completes a table without a body and short rows at their end", () => {
+    expect(cellsOf(table(["a", "b"], ["---", "---"]))).toEqual([
+      ["a", "b"],
+      ["", ""],
+    ]);
+    const markdown = table(["a", "b"], ["---", "---"], ["1"], ["1", "2", "3"]);
+    expect(cellsOf(markdown)).toEqual([
+      ["a", "b", ""],
+      ["1", "", ""],
+      ["1", "2", "3"],
+    ]);
+  });
+
   it("keeps the spacing between blocks and leading spaces around a mention", () => {
     const markdown = `A [[[Anna|${anna}]]]\n\n\n\nB\n\n  [[[Plan|${plan}]]] C`;
     const doc = parse(markdown);
@@ -380,7 +457,7 @@ describe("mentions and tags in tables", () => {
       ctx.set("wholeMentions", false);
       const doc = parse(markdown);
       ctx.set("wholeMentions", true);
-      return doc;
+      return throughFragment(doc);
     };
     const inRow = table(["Who", "What"], ["---", "---"], [`[[[Anna|${anna}]]]`, "Done"]);
     const inHeader = table([`[[[Anna|${anna}]]]`, "What"], ["---", "---"], ["a", "b"]);

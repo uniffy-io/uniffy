@@ -174,6 +174,20 @@ def resolve_effective_policy(
     return raw_access_mode, raw_baseline_role
 
 
+def inherited_baselines(
+    org_default_access_mode: AccessMode, org_default_baseline_role: ContentRole | None
+) -> tuple[ContentRole | None, ContentRole | None]:
+    """The organization's role on rows that inherit the whole policy, and on open rows that
+    inherit only the baseline."""
+    _, whole = resolve_effective_policy(
+        None, None, org_default_access_mode, org_default_baseline_role
+    )
+    _, baseline = resolve_effective_policy(
+        AccessMode.OPEN_TO_ORG, None, org_default_access_mode, org_default_baseline_role
+    )
+    return whole, baseline
+
+
 def resolve_effective_content_role(
     *,
     user_id: UUID,

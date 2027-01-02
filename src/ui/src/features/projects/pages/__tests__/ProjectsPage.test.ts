@@ -101,9 +101,14 @@ describe("project and task routes", () => {
     expect(closed.props.children.props.taskRoute).toBeUndefined();
   });
 
-  it.each(["revoked", "granted", "access_mode_changed"] as const)(
-    "revalidates a full-page task when parent access is %s",
-    (action) => {
+  it.each([
+    ["revoked", "project"],
+    ["granted", "project"],
+    ["access_mode_changed", "project"],
+    ["access_mode_changed", ""],
+  ] as const)(
+    "revalidates a full-page task when parent access is %s, project %j",
+    (action, contentId) => {
       fixture.params = { taskId: "task" };
       fixture.location = { pathname: "/projects/task/task", search: "?view=page", state: null };
       const page = ProjectsPage({});
@@ -112,7 +117,7 @@ describe("project and task routes", () => {
         const cleanup = effect();
         return cleanup ? [cleanup] : [];
       });
-      emitContentAccessChanged({ contentType: ContentType.PROJECT, contentId: "project", action });
+      emitContentAccessChanged({ contentType: ContentType.PROJECT, contentId, action });
       vi.advanceTimersByTime(500);
       expect(fixture.detail.retry).toHaveBeenCalledOnce();
     },

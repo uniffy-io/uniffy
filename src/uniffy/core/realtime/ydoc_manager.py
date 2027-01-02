@@ -153,6 +153,7 @@ class YDocManager:
         )
         session.clients[ws_session.conn_id] = handle
         ws_session.doc_handles[session.key] = handle
+        ws_session.denied_docs.discard(session.key)
         self._router.attach_handle(session.key, handle)
         REALTIME_ACTIVE_CLIENTS.labels(content_type=session.key[0].value).inc()
         return handle

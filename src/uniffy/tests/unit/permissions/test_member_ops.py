@@ -14,10 +14,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from uniffy.core.converters.common_proto import content_type_to_proto
 from uniffy.core.errors import ValidationError
+from uniffy.core.events import realtime as realtime_events
 from uniffy.core.models.login.organization_member import OrganizationRole
+from uniffy.core.realtime import publisher as realtime_publisher
 from uniffy.core.types import AccessMode, ContentRole, ContentType, SubjectType, generate_id
 from uniffy.domains.agents.registration import register_agent_content
+from uniffy.domains.permissions import members as members_module
 from uniffy.domains.permissions.members import ContentMembersOperations
 from uniffy.domains.scheduling.calendar.calendars.guards import guard_event_access_mode
 
@@ -243,8 +247,6 @@ class TestSetAccessModeRejections:
             )
 
     async def test_a_registered_guard_refuses_before_any_write(self) -> None:
-        from uniffy.domains.permissions import members as members_module
-
         ops = _make_ops()
         content = _fake_content()
         guard = AsyncMock(side_effect=ValidationError("access_mode", "refused by policy"))
@@ -268,8 +270,6 @@ class TestSetAccessModeRejections:
 
     async def test_rejects_open_to_org_for_calendar_event(self) -> None:
         """Events are invite-only: OPEN_TO_ORG would leak an event to the whole org."""
-        from uniffy.domains.permissions import members as members_module
-
         ops = _make_ops()
         content = _fake_content()
         p1, p2 = self._patch_prereqs(ops, content)
@@ -298,7 +298,9 @@ class TestSetAccessModeRejections:
         with (
             p1,
             p2,
-            patch.object(ops, "_resolve_effective_mode", AsyncMock(side_effect=_Reached())),
+            patch.object(
+                members_module, "resolve_content_defaults", AsyncMock(side_effect=_Reached())
+            ),
             pytest.raises(_Reached),
         ):
             await ops.set_access_mode(
@@ -321,7 +323,9 @@ class TestSetAccessModeRejections:
         with (
             p1,
             p2,
-            patch.object(ops, "_resolve_effective_mode", AsyncMock(side_effect=_Reached())),
+            patch.object(
+                members_module, "resolve_content_defaults", AsyncMock(side_effect=_Reached())
+            ),
             pytest.raises(_Reached),
         ):
             await ops.set_access_mode(
@@ -389,6 +393,95 @@ class TestSetAccessModeRejections:
         )
 
 
+OPEN = AccessMode.OPEN_TO_ORG
+MEMBERS = AccessMode.EXPLICIT_MEMBERS
+PRIVATE = AccessMode.OWNER_ONLY
+VIEWER = ContentRole.VIEWER
+EDITOR = ContentRole.EDITOR
+
+
+class TestOrganizationHearsOfItsRole:
+    """Pages without a live session, the lists and the phone follow this one event."""
+
+    async def _events_of(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        before: tuple[AccessMode | None, ContentRole | None],
+        after: tuple[AccessMode | None, ContentRole | None],
+        defaults: tuple[AccessMode, ContentRole | None] = (OPEN, EDITOR),
+    ) -> tuple[list[dict], dict]:
+        ops = _make_ops()
+        no_members = MagicMock()
+        no_members.scalars.return_value.all.return_value = []
+        ops.session.execute = AsyncMock(return_value=no_members)
+        ops.search_indexer = AsyncMock()
+        content = _fake_content(access_mode=before[0], baseline_role=before[1])
+        organization_id = generate_id()
+        sent: list[dict] = []
+
+        async def publish(channel: str, payload: dict) -> None:
+            if channel == f"content:{organization_id}":
+                sent.append(payload)
+
+        monkeypatch.setattr(realtime_events, "publish_to_channel", publish)
+        monkeypatch.setattr(realtime_publisher, "publish_to_channel", publish)
+        monkeypatch.setattr(
+            members_module, "resolve_content_defaults", AsyncMock(return_value=defaults)
+        )
+        monkeypatch.setattr(members_module, "migrate_attachment_policy", AsyncMock())
+        monkeypatch.setattr(ops, "_load_content", AsyncMock(return_value=content))
+        monkeypatch.setattr(ops, "_require_manage", AsyncMock(return_value=ContentRole.ADMIN))
+        monkeypatch.setattr(ops, "_sync_search_sharing", AsyncMock())
+        await ops.set_access_mode(
+            actor_user_id=generate_id(),
+            organization_id=organization_id,
+            content_type=ContentType.NOTE,
+            content_id=content.id,
+            new_access_mode=after[0],
+            new_baseline_role=after[1],
+        )
+        expected = {
+            "_type": "content_access_changed",
+            "content_type": content_type_to_proto(ContentType.NOTE),
+            "content_id": str(content.id),
+            "action": "access_mode_changed",
+            "organization_id": str(organization_id),
+        }
+        return sent, expected
+
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            pytest.param((OPEN, VIEWER), (OPEN, EDITOR), id="raised"),
+            pytest.param((OPEN, EDITOR), (OPEN, VIEWER), id="lowered"),
+            pytest.param((OPEN, VIEWER), (OPEN, None), id="to-the-default-role"),
+            pytest.param((OPEN, None), (OPEN, VIEWER), id="from-the-default-role"),
+            pytest.param((None, None), (OPEN, VIEWER), id="from-the-default-policy"),
+            pytest.param((PRIVATE, None), (OPEN, VIEWER), id="opened"),
+            pytest.param((None, None), (MEMBERS, None), id="closed"),
+        ],
+    )
+    async def test_a_changed_role_is_told_once(self, monkeypatch, before, after) -> None:
+        sent, expected = await self._events_of(monkeypatch, before=before, after=after)
+        assert sent == [expected]
+
+    @pytest.mark.parametrize(
+        ("before", "after", "defaults"),
+        [
+            pytest.param((OPEN, EDITOR), (OPEN, EDITOR), (OPEN, EDITOR), id="same-policy"),
+            pytest.param((OPEN, None), (OPEN, EDITOR), (OPEN, EDITOR), id="default-role-named"),
+            pytest.param((None, None), (OPEN, EDITOR), (OPEN, EDITOR), id="default-policy-named"),
+            pytest.param((OPEN, None), (OPEN, VIEWER), (PRIVATE, None), id="viewer-floor-named"),
+            pytest.param((PRIVATE, None), (MEMBERS, None), (OPEN, EDITOR), id="never-open"),
+            pytest.param((None, None), (PRIVATE, None), (MEMBERS, None), id="default-never-open"),
+        ],
+    )
+    async def test_an_unchanged_role_is_not_told(self, monkeypatch, before, after, defaults) -> None:
+        sent, _ = await self._events_of(monkeypatch, before=before, after=after, defaults=defaults)
+        assert sent == []
+
+
 class TestTransferOwnershipRejections:
     def _patch_prereqs(self, ops, content):
         return (
@@ -434,8 +527,6 @@ class TestTransferOwnershipRejections:
             )
 
     async def test_a_registered_transfer_guard_refuses_before_any_write(self) -> None:
-        from uniffy.domains.permissions import members as members_module
-
         ops = _make_ops()
         owner_id = generate_id()
         content = _fake_content(owner_id=owner_id)
@@ -460,8 +551,6 @@ class TestTransferOwnershipRejections:
 
     async def test_registered_hook_runs_before_the_transfer_commit(self) -> None:
         """Domain state tied to the owner must move in the same transaction."""
-        from uniffy.domains.permissions import members as members_module
-
         ops = _make_ops()
         content = _fake_content()
         new_owner = generate_id()
@@ -499,8 +588,6 @@ class TestTransferOwnershipRejections:
         assert order[:2] == ["hook", "commit"]
 
     async def test_child_acl_refresh_is_recorded_before_commit_and_enqueued_after(self) -> None:
-        from uniffy.domains.permissions import members as members_module
-
         ops = _make_ops()
         content = _fake_content()
         new_owner = generate_id()
@@ -679,7 +766,9 @@ class TestManageOverrides:
         content = self._agent_content()
         with (
             patch.object(ops, "_load_content", AsyncMock(return_value=content)),
-            patch.object(ops, "_resolve_effective_mode", AsyncMock(side_effect=_Reached())),
+            patch.object(
+                members_module, "resolve_content_defaults", AsyncMock(side_effect=_Reached())
+            ),
             _authorization_context(),
             pytest.raises(_Reached),
         ):

@@ -14,6 +14,7 @@ import {
   serializerCtx,
 } from "@milkdown/core";
 import {
+  blockquoteSchema,
   bulletListSchema,
   codeBlockSchema,
   docSchema,
@@ -27,7 +28,16 @@ import {
   strongSchema,
   textSchema,
 } from "@milkdown/kit/preset/commonmark";
+import {
+  remarkGFMPlugin,
+  tableCellSchema,
+  tableHeaderRowSchema,
+  tableHeaderSchema,
+  tableRowSchema,
+  tableSchema,
+} from "@milkdown/kit/preset/gfm";
 import type { Node } from "@milkdown/prose/model";
+import { Transform } from "@milkdown/prose/transform";
 import { configureMarkdown, markdownPlugins } from "@/components/editor/plugins/markdown";
 import {
   fragmentToProsemirrorNode,
@@ -37,6 +47,7 @@ import {
   normalizeSerializedMarkdown,
   replaceMarkdownYText,
   replaceProsemirrorFragment,
+  throughFragment,
 } from "@/features/realtime/markdown";
 import { MarkdownReconciler } from "@/features/realtime/markdownReconciliation";
 import {
@@ -78,7 +89,14 @@ beforeAll(async () => {
       headingSchema,
       codeBlockSchema,
       hrSchema,
+      blockquoteSchema,
+      tableSchema,
+      tableHeaderRowSchema,
+      tableRowSchema,
+      tableHeaderSchema,
+      tableCellSchema,
     ].flat(),
+    ...remarkGFMPlugin,
     ...markdownPlugins,
   ];
   const handlers = plugins.map((plugin) => plugin(ctx));
@@ -192,6 +210,18 @@ function typeRich(doc: Y.Doc, paragraph: number, character: string): void {
     );
   });
   replaceProsemirrorFragment(doc, current.type.create(null, blocks), ySyncPluginKey);
+}
+
+/** One keystroke after what the writer has written so far, in whatever block that is. */
+function typeAfter(doc: Y.Doc, written: string, character: string): void {
+  const current = read(doc);
+  let end = -1;
+  current.descendants((block, pos) => {
+    const at = block.isTextblock ? block.textContent.indexOf(written) : -1;
+    if (at >= 0) end = pos + 1 + at + written.length;
+  });
+  const typed = new Transform(current).insert(end, current.type.schema.text(character)).doc;
+  replaceProsemirrorFragment(doc, typed, ySyncPluginKey);
 }
 
 /** Enter at the end of the document: an empty paragraph, which Markdown does not hold yet. */
@@ -377,6 +407,147 @@ describe("markdown mirror convergence across batched peers", () => {
       expect(text(doc)).toBe(expected);
       expect(rich(doc)).toBe(expected);
     }
+  });
+
+  it.each([
+    ["the leader", true],
+    ["a non-leader", false],
+  ])(
+    "keeps a text client's letters in place while %s types below source in another form",
+    async (_, webLeads) => {
+      vi.useFakeTimers();
+      const initial = "* one\n* two\n\nMiddle \u{1F600} line.\n\nLast line.";
+      const web = createDoc(webLeads ? 1 : 2, undefined, initial);
+      const phone = createDoc(3, web);
+      const peers = [web, phone];
+      if (!webLeads) {
+        const idle = createDoc(1, web);
+        attachRichEditor(idle, true);
+        peers.push(idle);
+      }
+      attachRichEditor(web, webLeads);
+      connect(peers);
+      const middle = initial.indexOf(" line.");
+      const caret = Y.createRelativePositionFromTypeIndex(getMarkdownYText(phone), middle);
+
+      typeRich(web, 2, "!");
+      getMarkdownYText(phone).insert(middle, " phone", undefined);
+      await vi.advanceTimersByTimeAsync(3000);
+
+      const expected = "* one\n* two\n\nMiddle \u{1F600} phone line.\n\nLast line.!";
+      for (const doc of peers) {
+        expect(text(doc)).toBe(expected);
+        expect(rich(doc)).toBe(serialize(parse(expected)!));
+        const place = Y.createAbsolutePositionFromRelativePosition(caret, doc);
+        expect(text(doc).slice(place?.index)).toBe(" line.\n\nLast line.!");
+      }
+    },
+  );
+
+  it.each([
+    ["words", "Middle line.", " typed by the phone"],
+    ["words in another form", "* one\n* two", " typed by the phone"],
+    ["a list item", "- one\n- two", "\n- new item"],
+    ["a paragraph", "Middle line.", "\n\nNew words"],
+  ])("keeps every space and new line of %s typed beside the web", async (_, middle, typed) => {
+    vi.useFakeTimers();
+    const web = createDoc(1, undefined, `First line.\n\n${middle}\n\nLast line.`);
+    const phone = createDoc(2, web);
+    attachRichEditor(web, true);
+    connect([web, phone]);
+    const phoneText = getMarkdownYText(phone);
+    let caret = Y.createRelativePositionFromTypeIndex(
+      phoneText,
+      text(phone).indexOf("\n\nLast"),
+      -1,
+    );
+
+    const own = "s a b c d e f g h i j".slice(0, typed.length - 1).trimEnd();
+
+    for (const [index, character] of [...typed].entries()) {
+      if (index < own.length) typeRich(web, 0, own[index]);
+      const place = Y.createAbsolutePositionFromRelativePosition(caret, phone)!.index;
+      phoneText.insert(place, character);
+      caret = Y.createRelativePositionFromTypeIndex(phoneText, place + 1, -1);
+      // Slower than a batch, so each character is on its way alone.
+      await vi.advanceTimersByTimeAsync(BATCH_MS + RELAY_MS + KEY_MS);
+    }
+    await vi.advanceTimersByTimeAsync(3000);
+
+    const expected = `First line.${own}\n\n${middle}${typed}\n\nLast line.`;
+    for (const doc of [web, phone]) {
+      expect(text(doc)).toBe(expected);
+      expect(rich(doc)).toBe(serialize(parse(expected)!));
+    }
+  });
+
+  it.each(
+    [
+      ["the same paragraph", "Phone Web"],
+      ["another list item", "* Web\n* Phone"],
+      ["a nested list item", "- top\n  - Web\n  - Phone"],
+      ["another quoted paragraph", "> Web\n>\n> Phone"],
+      ["another table cell", "| Web | Phone |\n|---|---|\n| c | d |"],
+    ].flatMap(([place, source]) => [
+      { place, source, webLeads: true },
+      { place, source, webLeads: false },
+    ]),
+  )(
+    "keeps every space at the end of a block while the phone writes in $place, web leads: $webLeads",
+    async ({ source, webLeads }) => {
+      vi.useFakeTimers();
+      const web = createDoc(webLeads ? 1 : 2, undefined, source);
+      const phone = createDoc(3, web);
+      const peers = [web, phone];
+      if (!webLeads) {
+        const idle = createDoc(1, web);
+        attachRichEditor(idle, true);
+        peers.push(idle);
+      }
+      attachRichEditor(web, webLeads);
+      connect(peers);
+      const phoneText = getMarkdownYText(phone);
+      const start = text(phone).indexOf("Phone") + "Phone".length;
+      let caret = Y.createRelativePositionFromTypeIndex(phoneText, start, -1);
+
+      const typed = " a few words, one by one, with no end";
+      for (let index = 0; index < typed.length; index++) {
+        typeAfter(web, `Web${typed.slice(0, index)}`, typed[index]);
+        await vi.advanceTimersByTimeAsync(KEY_MS);
+        const place = Y.createAbsolutePositionFromRelativePosition(caret, phone)!.index;
+        phoneText.insert(place, typed[index]);
+        caret = Y.createRelativePositionFromTypeIndex(phoneText, place + 1, -1);
+        // Frames of the phone arrive while a space is the last thing the web has typed.
+        await vi.advanceTimersByTimeAsync(KEY_MS);
+      }
+      await vi.advanceTimersByTimeAsync(3000);
+
+      const expected = source.replace("Web", `Web${typed}`).replace("Phone", `Phone${typed}`);
+      for (const doc of peers) {
+        expect(text(doc)).toContain(`Web${typed}`);
+        expect(text(doc)).toContain(`Phone${typed}`);
+        expect(rich(doc)).toBe(serialize(throughFragment(parse(expected)!)));
+        // The line below a table head grows with the letters of its column, not with every frame.
+        const [head, rule] = text(doc)
+          .split("\n")
+          .map((line) => line.split("|")[1]?.length);
+        if (source.startsWith("|")) expect(rule).toBeLessThanOrEqual(head);
+      }
+    },
+  );
+
+  it("lets a text client take a space away from the end of a code block", async () => {
+    vi.useFakeTimers();
+    const web = createDoc(1, undefined, "```\nlet a = 1; \n```");
+    const phone = createDoc(2, web);
+    attachRichEditor(web, true);
+    connect([web, phone]);
+
+    getMarkdownYText(phone).delete(text(phone).indexOf(" \n"), 1);
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(rich(web)).toBe("```\nlet a = 1;\n```");
+    expect(text(phone)).toBe("```\nlet a = 1;\n```");
   });
 
   it.each([

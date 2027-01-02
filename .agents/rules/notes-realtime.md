@@ -107,7 +107,8 @@ ids, generations, epochs and seed tokens hold at most 128 UTF-8 bytes and intege
 | 13 | server | Generation, epoch, head sequence, checkpoint sequence, checkpoint revision. The checkpoint sequence never exceeds the head. Sent after 5 on attach and resync, and on every epoch reset. |
 | 14 | client | Generation, update id, update bytes. Derived repair or synchronization state, with the same authorization and coverage contract as type 6. |
 
-Type 2 reasons are exact strings. `read only` goes to a viewer on attach, ahead of any sync frame.
+Type 2 reasons are exact strings. `read only` goes to a viewer on attach and resync, ahead of any
+sync frame.
 `edit access removed` is a live downgrade. `no view access` and `access revoked` use scope 1. Write
 refusals are `edit denied`, `update too large`, `invalid update`, `seed_conflict` and
 `client update required` (untagged SyncStep2 or SyncUpdate). `too many open documents` refuses an
@@ -230,11 +231,11 @@ authorization. Acquire hydrates the resident document from checkpoint plus verif
 (`hydration.py`). When the buffer cannot be read it starts from the checkpoint alone, without an
 epoch, and sends no type 13 until a later refresh succeeds. Attach then realigns, sends 5 and 13,
 and sends `read only` to a viewer before any sync frame. A later SyncStep1 is a resync: the server
-realigns from checkpoint plus tail and resends 5 and 13 before answering, so missed hints and
-progress frames repair there. Each answer encodes a whole document, so resyncs draw on a socket
-budget of twice `UNIFFY_REALTIME_MAX_DOCS_PER_SOCKET` that refills by that limit every 30 seconds; an
-empty budget delays the socket's next frame instead of dropping it. The attaching SyncStep1 is
-free.
+realigns from checkpoint plus tail and resends 5, 13 and `read only` before answering, so missed
+hints and progress frames repair there. Each answer encodes a whole document, so resyncs draw on a
+socket budget of twice `UNIFFY_REALTIME_MAX_DOCS_PER_SOCKET` that refills by that limit every 30
+seconds; an empty budget delays the socket's next frame instead of dropping it. The attaching
+SyncStep1 is free, and a refused attach draws on the same budget.
 
 Types 6 and 14 run `admission.admit_update` under the resident session lock and a PostgreSQL document lock:
 
@@ -621,9 +622,10 @@ leave cached `can_edit` as authority. Close database contexts before seed-electi
 another one, to avoid connection-pool starvation. Permission revoked after acceptance stops further
 writes and disclosure; edits already accepted still checkpoint.
 
-Document denial detaches only that handle and tombstones its subscription. Other documents on the
-socket continue. Read-only downgrade suppresses writes and updates editor affordances on web and
-mobile. Connection-wide failures still close the socket.
+Document denial detaches only that handle and tombstones its subscription. Of the document's later
+frames only a SyncStep1 counts: it asks PostgreSQL again and attaches, or answers `no view access`.
+Other documents on the socket continue. Read-only downgrade suppresses writes and updates editor
+affordances on web and mobile. Connection-wide failures still close the socket.
 
 Transient authorization failures stop disclosure and close the connection for retry. Never turn
 an infrastructure exception into a permanent document denial or continue using a cached allow.
@@ -708,8 +710,10 @@ session and in a drain alike. With an edit the server never accepted, or one the
 holds, the whole document first moves to a `recovery:` draft; otherwise this session's accepted
 pending rows and the snapshots it wrote or hydrated of the live lineage are deleted, because the
 server keeps what it accepted. After it nothing more is written for the document and nothing is
-handed to the drain. Failed encrypted storage keeps a user-scoped in-memory copy for the current
-tab. Restore keeps the source until explicit Discard.
+handed to the drain. The web asks for the document again with a SyncStep1 after an access change, on
+reconnect and with every resync. Once the server serves it, a fresh session replaces the denied one.
+Failed encrypted storage keeps a user-scoped in-memory copy for the current tab. Restore keeps the
+source until explicit Discard.
 
 Unload rule: each persistence session registers one `beforeunload` handler. It flushes and warns
 only while some own edit is neither stored on this device nor covered by a checkpoint. Accepted
@@ -828,11 +832,13 @@ out the Y.Text insertions of every client whose same transaction also changed th
 writers appending at the end of the document anchor to the same character of Y.Text, which then
 orders their keystrokes by client instead of by paragraph, while the fragment keeps each paragraph
 its own type; their edits therefore come from the fragment alone. The leader keeps fragment blocks
-that read the same after a Markdown round trip, leaves a fragment that already reads as the merge
-untouched, and writes fragment and mirror in one `HYDRATION_ORIGIN` transaction. The mirror repair
-goes in separate small edits, so a concurrent writer's anchors survive. While external text awaits projection, a non-leader mirrors only its own keystroke
-onto that text and never projects; its leave flush writes nothing. A peer projection that makes the
-fragment match clears the pending base. Reconciliation runs in a microtask after external text.
+that read the same after a Markdown round trip and the spaces at the end of every other text block,
+leaves a fragment that already reads as the merge untouched, and writes fragment and mirror in one
+`HYDRATION_ORIGIN` transaction. Every mirror write goes in separate small edits (`diffEdits`), so a
+concurrent writer's anchors survive. While external text awaits projection, a non-leader mirrors
+only its own keystroke onto that text and never projects; its leave flush writes nothing. A peer
+projection that makes the fragment match clears the pending base. Reconciliation runs in a microtask
+after external text.
 Idle mirror flushes run 250 ms after the last change with a two-second maximum. Leave flush on
 pagehide and dispose is synchronous. Projection uses y-prosemirror's incremental update without
 deleting the fragment first, preserving unchanged nodes and relative cursor positions. Bounded diff
@@ -849,7 +855,10 @@ Only preview rendering is debounced. Never compare a stale full editor string wi
 merged Y.Text and treat peer inserts as local deletions.
 
 An idle mirror flush compares parsed/serialized content and leaves equivalent Markdown source
-untouched. Rich edits can normalize Markdown syntax. Editor schemas preserve list start numbers,
+untouched. It compares in the form the fragment can hold (`throughFragment`), which drops null
+attributes and marks on atoms. A rich edit changes only its own place and keeps the source around
+it, including a space or new line that somebody else types right now. Rich edits normalize Markdown
+syntax only where the source cannot take them that way. Editor schemas preserve list start numbers,
 literal HTML breaks, leading paragraph spaces, YAML/TOML front matter, image alt and caption.
 Image size uses `<!--uniffy:image-ratio=...-->`; numeric alt from existing documents still supplies
 size without deleting alt text. Front matter is captured before image transforms discard positions.

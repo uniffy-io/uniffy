@@ -56,6 +56,8 @@ import { applyAccessRequestState, clearContentMembers } from "@/features/permiss
 
 const MAX_BACKOFF_MS = 30000;
 const INITIAL_BACKOFF_MS = 1000;
+// Every open tab of the organization hears a changed access default at the same moment.
+const ACCESS_DEFAULT_SPREAD_MS = 5000;
 const ACCESS_REFRESH_DELAYS_MS = [0, 400, 1200, 3000, 7000] as const;
 
 let _activeController: AbortController | null = null;
@@ -84,6 +86,8 @@ export function useNotificationStream() {
     const pendingFileUpdates = new Map<string, ReturnType<typeof setTimeout>>();
     const pendingAccessRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
     let pendingTreeRefresh: ReturnType<typeof setTimeout> | null = null;
+    const changedDefaults = new Set<ContentType>();
+    let pendingDefaultsRefresh: ReturnType<typeof setTimeout> | null = null;
     const notesToSync = new Set<string>();
     let pendingFilesRefresh: ReturnType<typeof setTimeout> | null = null;
     let pendingAgentsRefresh: ReturnType<typeof setTimeout> | null = null;
@@ -117,6 +121,10 @@ export function useNotificationStream() {
       if (userId) void syncStorageEncryption(userId);
       if (!mayHaveMissedEvents) return;
       dispatch(recoverNotifications());
+      recoverContent();
+    }
+
+    function recoverContent(): void {
       // A tab nobody looks at loads its content when they come back to it.
       contentToRecover = !isDocumentVisible();
       if (!contentToRecover) dispatch(recoverStreamedContent());
@@ -382,6 +390,30 @@ export function useNotificationStream() {
               emitContentAccessChanged({ contentType, contentId, action: accessAction });
             }
 
+            // The organization changed the default access of a type, so any of its items may
+            // have come or gone.
+            if (
+              event.eventType === StreamNotificationsResponse_EventType.CONTENT_ACCESS_CHANGED &&
+              event.contentAccessChanged &&
+              !event.contentAccessChanged.contentId &&
+              accessAction &&
+              movesAccess(accessAction)
+            ) {
+              changedDefaults.add(event.contentAccessChanged.contentType);
+              pendingDefaultsRefresh ??= setTimeout(() => {
+                pendingDefaultsRefresh = null;
+                for (const contentType of changedDefaults) {
+                  emitContentAccessChanged({
+                    contentType,
+                    contentId: "",
+                    action: "access_mode_changed",
+                  });
+                }
+                changedDefaults.clear();
+                recoverContent();
+              }, Math.random() * ACCESS_DEFAULT_SPREAD_MS);
+            }
+
             // CONTENT_ACCESS_CHANGED: the user's accessible-content set
             // shifted (shared with them, or content became/ceased
             // OPEN_TO_ORG). Notes keeps a global store, so refresh it
@@ -390,7 +422,7 @@ export function useNotificationStream() {
             // useContentAccessRefetch - relay through the emitter.
             if (
               event.eventType === StreamNotificationsResponse_EventType.CONTENT_ACCESS_CHANGED &&
-              event.contentAccessChanged &&
+              event.contentAccessChanged?.contentId &&
               accessAction &&
               movesAccess(accessAction)
             ) {
@@ -496,6 +528,7 @@ export function useNotificationStream() {
         clearTimeout(timer);
       }
       pendingAccessRefreshes.clear();
+      if (pendingDefaultsRefresh) clearTimeout(pendingDefaultsRefresh);
       if (pendingTreeRefresh) clearTimeout(pendingTreeRefresh);
       if (pendingFilesRefresh) clearTimeout(pendingFilesRefresh);
       if (pendingAgentsRefresh) clearTimeout(pendingAgentsRefresh);

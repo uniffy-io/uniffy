@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import { prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from "y-prosemirror";
-import { diffStrings } from "@/features/realtime/textDiff";
+import { diffEdits } from "@/features/realtime/textDiff";
 import { editorViewCtx, serializerCtx } from "@milkdown/core";
 import type { Ctx } from "@milkdown/ctx";
 import type { Node } from "@milkdown/prose/model";
@@ -59,14 +59,19 @@ export function waitForFragmentContent(
   });
 }
 
-/** Minimal-delta write keeps the Yjs update proportional to the edit, not the doc. */
-export function replaceMarkdownYText(ydoc: Y.Doc, next: string, origin: unknown): void {
+/** Separate small edits keep the characters that concurrent writers and cursors anchor to. */
+export function writeMarkdownText(ydoc: Y.Doc, next: string): void {
   const ytext = getMarkdownYText(ydoc);
-  const delta = diffStrings(ytext.toString(), next);
-  if (!delta) return;
+  for (const { index, deleteCount, insert } of diffEdits(ytext.toString(), next).reverse()) {
+    if (deleteCount > 0) ytext.delete(index, deleteCount);
+    if (insert) ytext.insert(index, insert);
+  }
+}
+
+export function replaceMarkdownYText(ydoc: Y.Doc, next: string, origin: unknown): void {
+  if (getMarkdownYText(ydoc).toString() === next) return;
   ydoc.transact(() => {
-    if (delta.deleteCount > 0) ytext.delete(delta.index, delta.deleteCount);
-    if (delta.insert.length > 0) ytext.insert(delta.index, delta.insert);
+    writeMarkdownText(ydoc, next);
     ydoc.getMap(MARKDOWN_MIRROR_FIELD).set(MIRROR_ACTIVE_KEY, origin === MARKDOWN_MIRROR_ORIGIN);
   }, origin);
 }
@@ -112,4 +117,14 @@ export function fragmentToProsemirrorNode(
 ): Node {
   const node = yXmlFragmentToProseMirrorRootNode(fragment, schema) as Node;
   return node.childCount === 0 ? (node.type.createAndFill() ?? node) : node;
+}
+
+/** The node as the shared fragment gives it back. The fragment holds no empty attribute and no mark
+ * on an image or a mention, so only this form of a parsed text compares with the fragment. */
+export function throughFragment(node: Node): Node {
+  const doc = new Y.Doc();
+  replaceProsemirrorFragment(doc, node, null);
+  const held = fragmentToProsemirrorNode(getProsemirrorFragment(doc), node.type.schema);
+  doc.destroy();
+  return held;
 }

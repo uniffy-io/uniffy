@@ -11,6 +11,7 @@ export type ContentAccessAction =
 
 export interface ContentAccessChange {
   contentType: ContentType;
+  /** Empty when access may have moved for any item of the type. */
   contentId: string;
   action: ContentAccessAction;
 }
@@ -42,11 +43,11 @@ export function emitContentAccessChanged(change: ContentAccessChange): void {
 }
 
 /**
- * Access may have moved for any file, folder or project, so the change names none. Calendars
- * reload on the empty hint of `emitContentChanged`, notes and agents in their stores.
+ * Access may have moved for any note, file, folder or project, so the change names none. Calendars
+ * reload on the empty hint of `emitContentChanged`, agents in their store.
  */
 export function emitContentAccessUnknown(): void {
-  for (const contentType of [ContentType.FILE, ContentType.PROJECT]) {
+  for (const contentType of [ContentType.NOTE, ContentType.FILE, ContentType.PROJECT]) {
     emitContentAccessChanged({ contentType, contentId: "", action: "access_mode_changed" });
   }
 }

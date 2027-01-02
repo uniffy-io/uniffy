@@ -55,15 +55,16 @@ async def publish_storage_key_changed(user_id: UUID) -> None:
 async def publish_content_access_changed(
     *,
     content_type: int,
-    content_id: UUID,
+    content_id: UUID | None,
     action: ContentAccessAction,
     organization_id: UUID,
     target_user_ids: list[UUID] | None = None,
 ) -> None:
+    """Without a ``content_id`` access may have changed on any item of the type."""
     payload = {
         "_type": NotificationPayloadType.CONTENT_ACCESS_CHANGED,
         "content_type": content_type,
-        "content_id": str(content_id),
+        "content_id": str(content_id) if content_id is not None else "",
         "action": action,
         "organization_id": str(organization_id),
     }

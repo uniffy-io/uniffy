@@ -152,6 +152,7 @@ it("reads everything again that access changes and mention patches keep current"
     { type: "domains", domains: ["notes"] },
   ]);
   expect(changes).toEqual([
+    { contentType: ContentType.NOTE, contentId: "", action: "access_mode_changed" },
     { contentType: ContentType.FILE, contentId: "", action: "access_mode_changed" },
     { contentType: ContentType.PROJECT, contentId: "", action: "access_mode_changed" },
     { contentType: ContentType.PROJECT, contentId: "p1", action: "views_changed" },

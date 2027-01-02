@@ -8,21 +8,22 @@ import { upload, uploadConfig, type Uploader } from "@milkdown/kit/plugin/upload
 import { $prose } from "@milkdown/kit/utils";
 import { remarkPreserveEmptyLinePlugin } from "@milkdown/kit/preset/commonmark";
 import { remarkImageBlockPlugin } from "@milkdown/kit/component/image-block";
-import { ySyncPlugin, ySyncPluginKey, yCursorPlugin, yUndoPlugin } from "y-prosemirror";
+import { ySyncPlugin, ySyncPluginKey, yUndoPlugin } from "y-prosemirror";
 import * as Y from "yjs";
 import type { Awareness } from "y-protocols/awareness";
 import {
   MARKDOWN_MIRROR_ORIGIN,
   MARKDOWN_TEXT_FIELD,
   PROSEMIRROR_FRAGMENT_FIELD,
-  replaceMarkdownYText,
   replaceProsemirrorFragment,
   isMarkdownMirrorLeader,
   normalizeSerializedMarkdown,
   fragmentToProsemirrorNode,
+  throughFragment,
 } from "@/features/realtime/markdown";
 import { MarkdownReconciler } from "@/features/realtime/markdownReconciliation";
 import { configureMarkdown, markdownPlugins } from "@/components/editor/plugins/markdown";
+import { createPeerCursors } from "@/components/editor/plugins/peerCursors";
 import { splitsMentions } from "@/components/editor/plugins/tableMentions";
 import {
   observeFragmentSeedDuplicates,
@@ -31,8 +32,8 @@ import {
 import { resolveColdStartFragment } from "@/features/realtime/coldStartFragment";
 import type { FragmentSeeder } from "@/features/realtime/multiplexer";
 import { HYDRATION_ORIGIN } from "@/features/realtime";
-import { identityPaint } from "@/config/theme/brandGradients";
 import { randomUUID } from "@/shared/utils/uuid";
+import type { Extension } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { languages } from "@codemirror/language-data";
 import { basicSetup } from "codemirror";
@@ -204,36 +205,6 @@ function destroyCrepeAfterPendingViews(crepe: Crepe, view?: EditorView | null) {
   });
 }
 
-// Peer paint is derived from the display name, the same way avatars are, so a
-// caret and its owner's avatar always carry one identity.
-function buildRealtimeCursor(user: { name?: string } | null): HTMLElement {
-  const name = user?.name ?? "Anonymous";
-  const paint = identityPaint(name);
-
-  const caret = document.createElement("span");
-  caret.classList.add("uniffy-yjs-cursor");
-  caret.setAttribute("style", `background-color: ${paint.solid}`);
-
-  const flag = document.createElement("div");
-  flag.classList.add("uniffy-yjs-cursor__flag");
-  flag.setAttribute("style", `background-image: ${paint.gradient}`);
-  flag.textContent = name;
-
-  caret.appendChild(flag);
-  return caret;
-}
-
-function buildRealtimeSelection(user: { name?: string } | null): {
-  class?: string;
-  style?: string;
-} {
-  const paint = identityPaint(user?.name ?? "Anonymous");
-  return {
-    class: "uniffy-yjs-selection",
-    style: `background-color: ${paint.translucent}`,
-  };
-}
-
 function createCrepeConfig(
   root: HTMLElement,
   content: string,
@@ -246,6 +217,7 @@ function createCrepeConfig(
   floatingToolbar: boolean = true,
   realtime: boolean = false,
   allowImages: boolean = true,
+  codeExtensions: Extension[] = [],
 ) {
   return {
     root,
@@ -275,7 +247,7 @@ function createCrepeConfig(
       [Crepe.Feature.CodeMirror]: {
         theme: oneDark,
         languages: languages,
-        extensions: [basicSetup],
+        extensions: [basicSetup, ...codeExtensions],
         searchPlaceholder: "Search language...",
         noResultText: "No language found",
       },
@@ -759,6 +731,8 @@ export function CrepeEditor({
 
     initializedNoteIdRef.current = contentId;
 
+    const rt = realtimeRef.current;
+    const peerCursors = rt ? createPeerCursors(rt.awareness) : null;
     const crepe = new Crepe(
       createCrepeConfig(
         container,
@@ -770,8 +744,9 @@ export function CrepeEditor({
         videoUploadHandler,
         audioUploadHandler,
         floatingToolbar,
-        Boolean(realtimeRef.current),
+        Boolean(rt),
         allowImages,
+        peerCursors ? [peerCursors.codeExtension] : [],
       ),
     );
 
@@ -816,18 +791,10 @@ export function CrepeEditor({
 
       // Wire y-prosemirror plugins under realtime: shared fragment
       // sync, peer cursors from awareness, origin-scoped undo.
-      const rt = realtimeRef.current;
-      if (rt) {
+      if (rt && peerCursors) {
         const fragment = rt.ydoc.get(PROSEMIRROR_FRAGMENT_FIELD, Y.XmlFragment);
         editor.use($prose(() => ySyncPlugin(fragment)));
-        editor.use(
-          $prose(() =>
-            yCursorPlugin(rt.awareness, {
-              cursorBuilder: buildRealtimeCursor,
-              selectionBuilder: buildRealtimeSelection,
-            }),
-          ),
-        );
+        for (const plugin of peerCursors.plugins) editor.use($prose(() => plugin));
         if (rt.undoManager) {
           editor.use($prose(() => yUndoPlugin({ undoManager: rt.undoManager! })));
         }
@@ -870,15 +837,7 @@ export function CrepeEditor({
               maxTimer = null;
               const view = activeView;
               if (!markdownMirrorReady || readonly || !view || view.isDestroyed) return;
-              const markdown = reconciler.pendingMarkdown();
-              if (markdown === null) return;
-              const ytext = rt.ydoc.getText(MARKDOWN_TEXT_FIELD);
-              const write = () => {
-                if (ytext.toString() !== markdown) {
-                  replaceMarkdownYText(rt.ydoc, markdown, MARKDOWN_MIRROR_ORIGIN);
-                }
-              };
-              write();
+              reconciler.flush();
             };
             const schedule = () => {
               if (!activeView || activeView.isDestroyed) return;
@@ -1192,7 +1151,7 @@ export function CrepeEditor({
                   // differences (bullet chars, escapes, spacing) make a raw
                   // string compare against Y.Text useless.
                   normalizeSerializedMarkdown(serializer(view.state.doc)) ===
-                  normalizeSerializedMarkdown(serializer(node)),
+                  normalizeSerializedMarkdown(serializer(throughFragment(node))),
                 () => splitsMentions(ctx, view.state.doc, md),
               );
               // Flag first: the rebuild's Y mutations commit even when a

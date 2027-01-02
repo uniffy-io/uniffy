@@ -67,3 +67,11 @@ async def test_an_event_already_addressed_to_its_audience_is_not_asked_about(gat
 
     assert event.action == "revoked"
     gate.assert_not_awaited()
+
+
+async def test_a_change_that_may_reach_any_item_of_a_type_names_none(gate) -> None:
+    payload = _payload(ContentAccessAction.ACCESS_MODE_CHANGED, ContentType.NOTE, content_id="")
+    event = await _relay(payload)
+
+    assert (event.content_id, event.action) == ("", "access_mode_changed")
+    gate.assert_not_awaited()
