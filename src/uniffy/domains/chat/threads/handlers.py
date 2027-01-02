@@ -31,6 +31,7 @@ from uniffy.domains.agents.invocation import read_response_skill_attributions
 from uniffy.domains.chat.access import ChatAccessChecker
 from uniffy.domains.chat.messages.converters import SENDER_TYPE_TO_PROTO, message_to_proto
 from uniffy.domains.chat.messages.projection import ForwardProjectionResolver
+from uniffy.domains.chat.reactions.projection import resolve_reactions
 from uniffy.domains.chat.senders import SenderResolver
 from uniffy.domains.chat.threads.operations import ChatThreadOperations, ThreadInboxRow
 from uniffy.infrastructure.database import open_session
@@ -86,9 +87,11 @@ class ThreadHandlers:
                     organization_id=org_id,
                     messages=[root_msg],
                 )
+                reactions = await resolve_reactions(session, [root_msg], user_id)
                 resp = GetThreadResponse(
                     root_message=message_to_proto(
                         root_msg,
+                        reactions=reactions.get(root_msg.id),
                         sender_name=info.display_name,
                         sender_avatar_url=info.avatar_url or None,
                         forward_context=forward_contexts.get(root_msg.id),
@@ -152,6 +155,7 @@ class ThreadHandlers:
                     organization_id=org_id,
                     messages=messages,
                 )
+                reactions = await resolve_reactions(session, messages, user_id)
 
                 proto_messages = []
                 attributions = await read_response_skill_attributions(
@@ -163,6 +167,7 @@ class ThreadHandlers:
                 for m in messages:
                     proto_msg = message_to_proto(
                         m,
+                        reactions=reactions.get(m.id),
                         sender_name=(
                             sender_map[m.sender_id].display_name
                             if m.sender_id in sender_map

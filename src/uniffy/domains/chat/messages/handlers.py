@@ -44,6 +44,7 @@ from uniffy.domains.chat.messages.converters import message_to_proto, revision_t
 from uniffy.domains.chat.messages.forwarding import ChatMessageForwardingOperations
 from uniffy.domains.chat.messages.operations import ChatMessageOperations
 from uniffy.domains.chat.messages.projection import ForwardProjectionResolver
+from uniffy.domains.chat.reactions.projection import resolve_reactions
 from uniffy.domains.chat.senders import SenderResolver
 from uniffy.infrastructure.database import open_session
 
@@ -260,7 +261,12 @@ class MessageHandlers:
                     organization_id=org_id,
                     messages=[msg],
                 )
-                proto = message_to_proto(msg, forward_context=forward_contexts.get(msg.id))
+                reactions = await resolve_reactions(session, [msg], user_id)
+                proto = message_to_proto(
+                    msg,
+                    reactions=reactions.get(msg.id),
+                    forward_context=forward_contexts.get(msg.id),
+                )
                 attributions = await read_response_skill_attributions(
                     session,
                     organization_id=org_id,
@@ -297,9 +303,11 @@ class MessageHandlers:
                     organization_id=org_id,
                     messages=[msg],
                 )
+                reactions = await resolve_reactions(session, [msg], user_id)
                 return UpdateMessageResponse(
                     message=message_to_proto(
                         msg,
+                        reactions=reactions.get(msg.id),
                         forward_context=forward_contexts.get(msg.id),
                     )
                 )
@@ -377,9 +385,11 @@ class MessageHandlers:
                     organization_id=org_id,
                     messages=[msg],
                 )
+                reactions = await resolve_reactions(session, [msg], user_id)
                 return PinMessageResponse(
                     message=message_to_proto(
                         msg,
+                        reactions=reactions.get(msg.id),
                         forward_context=forward_contexts.get(msg.id),
                     )
                 )
@@ -409,9 +419,11 @@ class MessageHandlers:
                     organization_id=org_id,
                     messages=[msg],
                 )
+                reactions = await resolve_reactions(session, [msg], user_id)
                 return UnpinMessageResponse(
                     message=message_to_proto(
                         msg,
+                        reactions=reactions.get(msg.id),
                         forward_context=forward_contexts.get(msg.id),
                     )
                 )
@@ -460,7 +472,6 @@ class MessageHandlers:
         from sqlalchemy import func, select
 
         from uniffy.core.models.chat.thread import ChatThreadParticipant, ChatThreadStats
-        from uniffy.domains.chat.reactions.operations import ChatReactionOperations
 
         if not messages:
             return []
@@ -472,7 +483,6 @@ class MessageHandlers:
         )
 
         root_ids = [m.id for m in messages if m.root_id is None]
-        message_ids = [m.id for m in messages]
 
         thread_stats_map: dict[UUID, ChatThreadStats] = {}
         thread_participants_map: dict[UUID, list[UUID]] = defaultdict(list)
@@ -542,10 +552,7 @@ class MessageHandlers:
                 s_name = rto_infos[sid].display_name if sid in rto_infos else "Unknown"
                 reply_context_map[rid] = (str(rid), s_name, content[:150])
 
-        from uniffy_proto.chat.v1.chat_pb import ReactionGroup as ProtoReactionGroup
-
-        reaction_ops = ChatReactionOperations(session)
-        reactions_map = await reaction_ops.get_reactions_for_messages(message_ids, user_id)
+        reactions = await resolve_reactions(session, messages, user_id)
 
         thread_unread_map: dict[UUID, bool] = {}
         if thread_stats_map:
@@ -578,19 +585,6 @@ class MessageHandlers:
             participants = thread_participants_map.get(msg.id)
             sender = sender_map.get(msg.sender_id, ("Unknown", None))
 
-            msg_reactions = reactions_map.get(msg.id)
-            proto_reactions = None
-            if msg_reactions:
-                proto_reactions = [
-                    ProtoReactionGroup(
-                        emoji=r["emoji"],
-                        count=r["count"],
-                        current_user_reacted=r["current_user_reacted"],
-                        user_ids=r["user_ids"],
-                    )
-                    for r in msg_reactions
-                ]
-
             rc = reply_context_map.get(msg.reply_to_id) if msg.reply_to_id else None
 
             proto_msg = message_to_proto(
@@ -600,7 +594,7 @@ class MessageHandlers:
                 thread_has_unread=thread_unread_map.get(msg.id, False),
                 sender_name=sender[0],
                 sender_avatar_url=sender[1],
-                reactions=proto_reactions,
+                reactions=reactions.get(msg.id),
                 reply_context_id=rc[0] if rc else None,
                 reply_context_sender_name=rc[1] if rc else None,
                 reply_context_content_preview=rc[2] if rc else None,

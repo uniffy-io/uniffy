@@ -1,12 +1,19 @@
-"""Thread reply bookkeeping: which rows count, and who is recorded on them."""
+"""Thread replies: which rows count, who is recorded on them, and what reading them costs."""
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
+from uuid import UUID
+
+import pytest
+from uniffy_proto.chat.v1.chat_pb import GetThreadMessagesRequest, GetThreadRequest
 
 from uniffy.core.models.chat.message import ChatMessage, SenderType
 from uniffy.core.models.chat.thread import ChatThread, ChatThreadStats
 from uniffy.core.models.chat.thread_follow import ChatThreadFollow
 from uniffy.core.types import generate_id
+from uniffy.domains.chat.threads import handlers as thread_handlers
+from uniffy.domains.chat.threads.operations import ChatThreadOperations
 from uniffy.domains.chat.threads.replies import counts_as_thread_reply, record_thread_reply
 
 CHANNEL = generate_id()
@@ -157,3 +164,89 @@ class TestRecordThreadReply:
         )
 
         assert [f.user_id for f in _added(session, ChatThreadFollow)] == [author]
+
+
+class TestReadingAThread:
+    """Reactions of everything a thread read returns come from one query."""
+
+    @staticmethod
+    def _reader(monkeypatch: pytest.MonkeyPatch, reacted: UUID, viewer: UUID) -> MagicMock:
+        session = MagicMock()
+        session.__aenter__ = AsyncMock(return_value=session)
+        session.__aexit__ = AsyncMock(return_value=False)
+        session.execute = AsyncMock(
+            return_value=MagicMock(
+                all=MagicMock(
+                    return_value=[
+                        SimpleNamespace(
+                            message_id=reacted,
+                            emoji="eyes",
+                            count=2,
+                            current_user_reacted=True,
+                            user_ids=[viewer, AUTHOR],
+                        )
+                    ]
+                )
+            )
+        )
+        sender = SimpleNamespace(display_name="Ada", avatar_url="")
+        senders = SimpleNamespace(
+            resolve_one=AsyncMock(return_value=sender), resolve_many=AsyncMock(return_value={})
+        )
+        monkeypatch.setattr(thread_handlers, "open_session", lambda: session)
+        monkeypatch.setattr(thread_handlers, "current_user_id", lambda: viewer)
+        monkeypatch.setattr(thread_handlers, "resolve_organization_id", UUID)
+        monkeypatch.setattr(thread_handlers, "SenderResolver", lambda _: senders)
+        monkeypatch.setattr(
+            thread_handlers, "read_response_skill_attributions", AsyncMock(return_value={})
+        )
+        return session
+
+    @staticmethod
+    def _assert_reacted(message, viewer: UUID) -> None:
+        [group] = message.reactions
+        assert (group.emoji, group.count, group.current_user_reacted) == ("eyes", 2, True)
+        assert list(group.user_ids) == [str(viewer), str(AUTHOR)]
+
+    async def test_a_page_of_replies_carries_reactions(self, monkeypatch) -> None:
+        viewer = generate_id()
+        replies = [_message(SenderType.USER) for _ in range(50)]
+        session = self._reader(monkeypatch, replies[7].id, viewer)
+        monkeypatch.setattr(
+            ChatThreadOperations, "get_thread_messages", AsyncMock(return_value=(replies, False))
+        )
+
+        page = await thread_handlers.ThreadHandlers().get_thread_messages(
+            GetThreadMessagesRequest(
+                organization_id=str(generate_id()),
+                channel_id=str(CHANNEL),
+                root_message_id=str(ROOT),
+            ),
+            MagicMock(),
+        )
+
+        self._assert_reacted(page.messages[7], viewer)
+        assert [message.id for message in page.messages if message.reactions] == [str(replies[7].id)]
+        assert session.execute.await_count == 1
+
+    async def test_the_root_message_carries_reactions(self, monkeypatch) -> None:
+        viewer = generate_id()
+        root = _message(SenderType.USER, root_id=None)
+        session = self._reader(monkeypatch, root.id, viewer)
+        monkeypatch.setattr(
+            ChatThreadOperations,
+            "get_thread",
+            AsyncMock(return_value=(root, None, [], 0, False)),
+        )
+
+        thread = await thread_handlers.ThreadHandlers().get_thread(
+            GetThreadRequest(
+                organization_id=str(generate_id()),
+                channel_id=str(CHANNEL),
+                root_message_id=str(root.id),
+            ),
+            MagicMock(),
+        )
+
+        self._assert_reacted(thread.root_message, viewer)
+        assert session.execute.await_count == 1
