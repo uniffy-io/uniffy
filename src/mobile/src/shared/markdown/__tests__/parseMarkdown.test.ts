@@ -306,7 +306,7 @@ describe("blocks", () => {
     const source = [
       "| a | b | c | d |",
       "| :-- | :-: | --: | --- |",
-      `| ${BOB} | ${BOB.replace("|", "\\|")} | \`x\\|y\` | 1 \\| 2 |`,
+      `| ${BOB} | ${BOB.split("|").join("\\|")} | \`x\\|y\` | 1 \\| 2 |`,
       "| short |",
     ].join("\n");
     const [table] = document(source) as Extract<Block, { type: "table" }>[];

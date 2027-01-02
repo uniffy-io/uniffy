@@ -114,7 +114,8 @@ const TYPE_OF_MIME: [RegExp, string][] = [
   [/spreadsheet|excel/, "Spreadsheet"],
   [/presentation|powerpoint/, "Slides"],
   [/wordprocessing|msword/, "Document"],
-  [/zip|compressed|tar$/, "Archive"],
+  [/zip|compressed/, "Archive"],
+  [/tar$/, "Archive"],
   [/^text\//, "Text"],
 ];
 

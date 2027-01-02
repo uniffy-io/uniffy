@@ -259,10 +259,10 @@ class Reader {
   }
 
   private name(): string {
-    const name = /^(?:[a-zA-Z]+\*?|[^a-zA-Z])/.exec(this.tex.slice(this.at))?.[0];
-    if (!name) throw new NoWords();
-    this.at += name.length;
-    return name.replace("*", "") || name;
+    const found = /^(?:([a-zA-Z]+)\*?|[^a-zA-Z])/.exec(this.tex.slice(this.at));
+    if (!found) throw new NoWords();
+    this.at += found[0].length;
+    return found[1] ?? found[0];
   }
 
   private skipSpace(): void {

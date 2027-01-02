@@ -417,7 +417,13 @@ it("keeps words whole beside a web editor that writes and drops spaces at the en
     phone.type(phone.caret, phone.caret, letter);
     phone.render();
     // What both wrote meets only after both wrote.
-    peerWrite(web, webText().replace("\n", "1\n").replace(/ +$/gm, ""), "web");
+    peerWrite(
+      web,
+      webText()
+        .replace(/^web1*/, "$&1")
+        .replace(/ +$/gm, ""),
+      "web",
+    );
     for (const update of phone.sent.splice(0)) Y.applyUpdate(web, update, "phone");
     for (const update of toPhone.splice(0)) phone.receive(update);
   }

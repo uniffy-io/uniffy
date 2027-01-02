@@ -71,7 +71,8 @@ const HELD = new RegExp(
 const PLACE = /\uE000(\d+)\uE001/g;
 
 const FRONT_MATTER = /^(---|\+\+\+)\n([\s\S]*?)\n\1(?:\n|$)/;
-const COMMENT = /<!--[\s\S]*?-->/g;
+const COMMENT = /<!--[\s\S]*?-->/;
+const withoutComments = (html: string): string => html.split(COMMENT).join("");
 const PICTURE_SCALE = /^<!--uniffy:image-ratio=(\d+(?:\.\d+)?)-->$/;
 const LINE_TAG = /^<br\s*\/?>$/i;
 const OPEN_TAG = /^<(u|mark)\b([^>]*)>$/i;
@@ -233,7 +234,7 @@ function piecesOf(nodes: readonly Node[], context: Context): Piece[] {
       siblings[siblings.length - 1] = { type: "media", media };
       continue;
     }
-    const html = rawText(node.value, context).replace(COMMENT, "");
+    const html = withoutComments(rawText(node.value, context));
     const start = OPEN_TAG.exec(html);
     const end = CLOSE_TAG.exec(html)?.[1].toLowerCase();
     if (start) {
@@ -343,8 +344,7 @@ function paragraphBlocks(pieces: readonly Piece[]): Block[] {
 }
 
 function htmlBlocks(html: string): Block[] {
-  const lines = html
-    .replace(COMMENT, "")
+  const lines = withoutComments(html)
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
