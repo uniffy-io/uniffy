@@ -44,7 +44,7 @@ describe("chat skill commands", () => {
   });
 
   it("reads a leading mention in its table form", () => {
-    const copied = mention.replace("|", "\\|");
+    const copied = `[[[Helper\\|urn:uniffy:content:AGENT:${agentId}]]]`;
     expect(matchChatSkillCommand(`${copied}  ${mention} /review it`, skills)).toEqual({
       skill: skills[0],
       rest: `${copied}  ${mention} it`,
