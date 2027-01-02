@@ -20,6 +20,7 @@ import { allTaskSetsChanged, dropTaskSet, taskSetChanged } from "@features/proje
 import { idFromUrn, urnTypeOf } from "@shared/lib/contentTypes";
 import { accessRequest } from "@shared/mentions/mentionState";
 import { mentionStates } from "@shared/mentions/mentionStore";
+import { accessMoved } from "@shared/realtime/accessChanges";
 
 /** Every open phone of the organization hears at the same moment that its defaults changed. */
 const DEFAULTS_SPREAD_MS = 5_000;
@@ -129,6 +130,8 @@ function applyNotificationEvent(
     case StreamNotificationsResponse_EventType.CONTENT_ACCESS_CHANGED: {
       const change = event.contentAccessChanged;
       if (!change) break;
+      // An open text that was lost asks the server again, whatever brought it back.
+      if (movesAccess(change.action) && change.action !== "revoked") accessMoved();
       if (!change.contentId) {
         if (movesAccess(change.action)) applyDefaultsChange(queryClient, orgId, change.contentType);
         break;

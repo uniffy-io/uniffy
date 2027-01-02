@@ -1,10 +1,11 @@
 import { nativeStorage } from "@shared/realtime/__tests__/storageHarness";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import * as syncProtocol from "y-protocols/sync";
+import { UrnAvailability } from "@uniffy/proto/search/v1/search_pb";
 import { encodeDocFrame, peekVarString } from "@shared/realtime/multiplex";
 import {
   encodeAcceptedReceipt,
@@ -28,6 +29,15 @@ vi.mock("react-native", () => ({
 vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "0" } } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
+}));
+
+/** What the server says about the item behind a copy. */
+const items = vi.hoisted(() => ({ availability: 0, asked: 0 }));
+vi.mock("@shared/mentions/mentionApi", () => ({
+  resolveUrns: async ({ urns }: { urns: string[] }) => {
+    items.asked += 1;
+    return { resolved: { [urns[0]]: { availability: items.availability } } };
+  },
 }));
 
 const NAME = "NOTE:note";
@@ -96,6 +106,7 @@ beforeEach(() => {
   });
   FakeSocket.sockets = [];
   downloads = [];
+  Object.assign(items, { availability: UrnAvailability.RESTRICTED, asked: 0 });
   vi.stubGlobal("WebSocket", FakeSocket);
   nativeStorage.secure.clear();
   for (const database of nativeStorage.databases.values()) database.close();
@@ -596,6 +607,64 @@ it("drops the device copy once the document answers no view access after this so
   socket.deliver(viewDenial());
   await vi.waitFor(async () => expect(await app.listDraftKeys("user")).toEqual([]));
   expect(await app.readStoredDrafts(KEY)).toEqual([]);
+});
+
+describe("the copy of an item nobody can open", () => {
+  /** An edit that the server may not have, found by the next start of the app after the access went. */
+  async function losesItem() {
+    const server = serverDoc("base");
+    const editor = await openEditor(server);
+    editor.send(() => editor.text.insert(4, " kept"));
+    await editor.stored();
+    kill();
+    const app = { ...(await restart()), ...(await import("@shared/realtime/keptTexts")) };
+    await app.runMobileDrain("user", "org", () => true);
+    FakeSocket.sockets.at(-1)!.open();
+    FakeSocket.sockets.at(-1)!.deliver(viewDenial());
+    await vi.waitFor(() => expect(items.asked).toBe(1));
+    return app;
+  }
+
+  it("moves to the new notes once when the item is gone", async () => {
+    items.availability = UrnAvailability.DELETED;
+    const app = await losesItem();
+    const kept = app.newNoteKey("user", "org");
+    await vi.waitFor(async () => expect(await app.listDraftKeys("user")).toEqual([kept]));
+    const found = await app.createKeptText(kept, "next").others();
+    expect(found).toMatchObject([{ title: "", content: "base kept", files: [] }]);
+    expect(await app.settleUnsyncedEdits("user")).toEqual([]);
+    expect(await app.listKeptTexts("user")).toEqual([{ organizationId: "org", kind: "note" }]);
+
+    await app.createKeptText(kept, "next").discard(found[0].id);
+    await app.runMobileDrain("user", "org", () => true);
+    expect(await app.listDraftKeys("user")).toEqual([]);
+  });
+
+  it.each([UrnAvailability.RESTRICTED, UrnAvailability.UNAVAILABLE])(
+    "stays with an item whose state is %s, and the server is asked again later",
+    async (availability) => {
+      items.availability = availability;
+      const app = await losesItem();
+      await app.runMobileDrain("user", "org", () => true);
+      expect(items.asked).toBe(1);
+      expect((await app.readStoredDrafts(KEY)).map((draft) => draft.text)).toEqual(["base kept"]);
+      expect(await app.settleUnsyncedEdits("user")).toEqual(["org"]);
+
+      items.availability = UrnAvailability.DELETED;
+      vi.advanceTimersByTime(app.DRAIN_BACKOFF_MS);
+      await app.runMobileDrain("user", "org", () => true);
+      expect(await app.listDraftKeys("user")).toEqual([app.newNoteKey("user", "org")]);
+    },
+  );
+
+  it("goes when it holds nothing of its person", async () => {
+    items.availability = UrnAvailability.DELETED;
+    const app = await restart();
+    await app.saveTextDraft(KEY, "as it was", "as it was", "a");
+    await app.saveTextDraft(KEY, " ", "as it was", "b");
+    await app.runMobileDrain("user", "org", () => true);
+    expect(await app.listDraftKeys("user")).toEqual([]);
+  });
 });
 
 it("re-attaches a stuck document only after a doubling backoff and downloads only what changed", async () => {

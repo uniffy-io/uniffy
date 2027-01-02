@@ -30,7 +30,7 @@ import type { FileRow as FileItem } from "@features/files/fileSerializer";
 import { useFilesView } from "@features/files/filesView";
 import { FOCUS_REFETCH_MAX_PAGES, folderFileRows } from "@features/files/folderFiles";
 import type { FilesScope, FilesSortKey, SortDir } from "@features/files/folderFiles";
-import { findFolder, sortFolders } from "@features/files/folderTree";
+import { allFolders, findFolder, sortFolders } from "@features/files/folderTree";
 import { useAddFiles } from "@features/files/useAddFiles";
 import { useFileDownload } from "@features/files/useFileDownload";
 import { useBulkDelete, useCreateFolder, useMoveItems } from "@features/files/useFileMutations";
@@ -84,6 +84,7 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
   const [namingFolder, setNamingFolder] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [everywhere, setEverywhere] = useState(false);
 
   const title = folderId ? (place?.folder.name ?? "Folder") : "Files";
   const subfolders = useMemo(
@@ -103,12 +104,18 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
     "stale",
   );
 
-  // Subfolders narrow locally. Files match on the server once typing pauses, so a file on a
+  // Folders narrow locally. Files match on the server once typing pauses, so a file on a
   // page not loaded yet is found too; until then the loaded pages narrow locally.
+  // The search of a folder looks at what lies directly in it, the one of the root at everything.
+  const searchedFolderId = everywhere ? null : folderId;
+  const changeSearch = (text: string) => {
+    setSearchQuery(text);
+    if (!text.trim()) setEverywhere(false);
+  };
   const typed = searchQuery.trim();
   const query = typed.toLowerCase();
   const searchTerm = useDebouncedValue(typed, FILE_SEARCH_DEBOUNCE_MS);
-  const fileSearch = useFileSearch(folderId, scope, searchTerm);
+  const fileSearch = useFileSearch(searchedFolderId, scope, searchTerm);
   const searching =
     typed.length > 0 && searchTerm.length > 0 && (!!fileSearch.data || fileSearch.isError);
   const searchPending =
@@ -133,15 +140,13 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
     Promise.all([folderTree.refetch(), searching ? fileSearch.refetch() : refreshFilesFromTop()]),
   );
 
-  const folders = useMemo(
-    () =>
-      sortFolders(
-        query ? subfolders.filter((n) => n.name.toLowerCase().includes(query)) : subfolders,
-        sortKey,
-        sortDir,
-      ),
-    [subfolders, query, sortKey, sortDir],
-  );
+  const folders = useMemo(() => {
+    const searched = searchedFolderId ? subfolders : allFolders(folderTree.data ?? []);
+    const shown = query
+      ? searched.filter((node) => node.name.toLowerCase().includes(query))
+      : subfolders;
+    return sortFolders(shown, sortKey, sortDir);
+  }, [searchedFolderId, subfolders, folderTree.data, query, sortKey, sortDir]);
   const files = useMemo(
     () =>
       searching ? folderFileRows(fileSearch.data, "") : folderFileRows(folderFiles.data, query),
@@ -340,7 +345,7 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
                   mode: "button",
                   placeholder: `Search in ${title}`,
                   value: searchQuery,
-                  onChangeText: setSearchQuery,
+                  onChangeText: changeSearch,
                 }
           }
           actions={headerActions}
@@ -381,7 +386,12 @@ export function FilesBrowser({ folderId = null }: { folderId?: string | null }) 
             </>
           }
           empty={
-            folders.length > 0 ? undefined : query ? (
+            folders.length > 0 ? undefined : searchedFolderId && query ? (
+              <NoMatches
+                text={`Nothing in this folder matches "${typed}". Folders inside it were not searched.`}
+                action={{ label: "Search everywhere", onPress: () => setEverywhere(true) }}
+              />
+            ) : query ? (
               <NoMatches query={typed} />
             ) : (
               <EmptyFolder

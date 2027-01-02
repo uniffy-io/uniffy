@@ -42,3 +42,8 @@ export function flattenFolders(
   }
   return out;
 }
+
+/** All folders at any depth, each one before those inside of it. */
+export function allFolders(nodes: FolderNode[]): FolderNode[] {
+  return nodes.flatMap((node) => [node, ...allFolders(node.children)]);
+}

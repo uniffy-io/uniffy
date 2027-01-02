@@ -1,7 +1,7 @@
 import { mentionsAsWords } from "@shared/mentions/mentionText";
+import type { NewNote } from "@shared/realtime/keptTexts";
 
-/** A note that is written and not created yet. `files` were uploaded for it. */
-export type NewNote = { title: string; content: string; files: string[] };
+export type { NewNote };
 
 /** One that this device kept. */
 export type NewNoteDraft = NewNote & { id: string };

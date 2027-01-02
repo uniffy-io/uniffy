@@ -4,6 +4,7 @@ import {
   lookedUpUrns,
   mentionsAsWords,
   mentionsIn,
+  quotedWords,
   withLiveNames,
 } from "@shared/mentions/mentionText";
 
@@ -37,4 +38,17 @@ it("keeps of a cut mention only the name of a person", () => {
   expect(mentionsAsWords("Ask [[[Bob|urn:uniffy:content:USER:u")).toBe("Ask @Bob");
   expect(mentionsAsWords("See [[[Secret pl")).toBe("See ...");
   expect(mentionsAsWords("See [[[Plan|urn:uniffy:content:NOTE:n1]]")).toBe("See ...");
+});
+
+it("names in a quote only what its reader may open", () => {
+  const text = `[[[Bob|${BOB}]]], [[[@here|${HERE}]]]:\n read [[[Secret plan|${NOTE}]]].`;
+  const withNote = (note: MentionState | undefined) =>
+    quotedWords(text, (urn) => (urn === NOTE ? note : states[urn]));
+  expect(withNote({ availability: "available", title: "Plan" })).toBe(
+    "@Bob [Smith], @here: read Plan.",
+  );
+  expect(withNote({ availability: "deleted" })).toBe("@Bob [Smith], @here: read Deleted note.");
+  expect(withNote({ availability: "restricted" })).toBe("@Bob [Smith], @here: read Private note.");
+  expect(withNote({ availability: "unavailable" })).toBe("@Bob [Smith], @here: read ....");
+  expect(withNote(undefined)).not.toContain("Secret");
 });

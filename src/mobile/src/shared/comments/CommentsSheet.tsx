@@ -19,7 +19,7 @@ import { useComments, useCommentMutations } from "@shared/comments/useComments";
 import type { CommentThread } from "@shared/comments/useComments";
 import type { SerializedComment } from "@shared/comments/commentSerializer";
 import { HEADER_ICONS } from "@shared/components/headerIcons";
-import { useLiveText } from "@shared/mentions/mentionStore";
+import { useLiveText, useQuote } from "@shared/mentions/mentionStore";
 import { mentionsAsWords } from "@shared/mentions/mentionText";
 import { useShownField } from "@shared/mentions/useShownField";
 import { sendOrRetry, tellIfOffline } from "@shared/lib/alertFailure";
@@ -30,13 +30,15 @@ import { SPACE } from "@theme/tokens";
 
 type Draft =
   | { kind: "reply" | "edit"; comment: SerializedComment }
-  | { kind: "words"; anchor: CommentAnchor };
+  | { kind: "words"; anchor: CommentAnchor; quote: string };
 
 /** What the comments were opened for: one of them, or words that get a new one. */
-export type CommentsTarget = { commentId: string } | { anchor: CommentAnchor };
+export type CommentsTarget = { commentId: string } | { anchor: CommentAnchor; quote?: string };
 
 /** A page behind the sheet that shows where its comments belong. */
 export type CommentsPage = {
+  /** The words of comments with the mentions in them, as far as they are still in the text. */
+  quotes: ReadonlyMap<string, string>;
   /** The comments whose words have a mark there. */
   placed: ReadonlySet<string>;
   onShow: (commentId: string) => void;
@@ -46,8 +48,8 @@ export type CommentsPage = {
 const ROWS_BELOW = 10;
 const MEASURE_MS = 50;
 
-function labelOf(draft: Draft): string {
-  if (draft.kind === "words") return draft.anchor.text.replace(/\s+/g, " ").trim();
+function labelOf(draft: Draft, quote: string): string {
+  if (draft.kind === "words") return quote;
   return draft.kind === "edit" ? "Editing comment" : `Reply to ${draft.comment.authorName}`;
 }
 
@@ -97,7 +99,7 @@ export function CommentsSheet({
     if (!target || !("anchor" in target)) return;
     if (isEditing.current) load("");
     // eslint-disable-next-line react/react-compiler
-    setDraft({ kind: "words", anchor: target.anchor });
+    setDraft({ kind: "words", anchor: target.anchor, quote: target.quote ?? target.anchor.text });
   }, [target, load]);
 
   const comments = thread.data?.comments;
@@ -182,6 +184,7 @@ export function CommentsSheet({
 
   const placed = page?.placed;
   const onShow = page?.onShow;
+  const quotes = page?.quotes;
   const renderItem = useCallback(
     ({ item }: { item: SerializedComment }) => (
       <CommentRow
@@ -192,14 +195,16 @@ export function CommentsSheet({
         onMore={openMenu}
         onShow={(comment) => onShow?.(comment.id)}
         isPlaced={placed?.has(item.id)}
+        quote={quotes?.get(item.id)}
         isTarget={item.id === targetId}
       />
     ),
-    [currentUserId, reply, react, openMenu, placed, onShow, targetId],
+    [currentUserId, reply, react, openMenu, placed, quotes, onShow, targetId],
   );
 
   const menuComment = menuFor?.comment;
   const menuText = useLiveText(menuComment?.body ?? "");
+  const quote = useQuote(draft?.kind === "words" ? draft.quote : "");
   const answerActions: ActionItem[] =
     menuComment && !menuFor.isReply
       ? [
@@ -228,6 +233,7 @@ export function CommentsSheet({
               confirmDestructive({
                 title: "Delete comment",
                 message: "This cannot be undone.",
+                confirmLabel: "Delete comment",
                 onConfirm: () => remove.mutate(menuComment.id),
               }),
           },
@@ -282,7 +288,7 @@ export function CommentsSheet({
           context={
             draft && {
               kind: draft.kind,
-              label: labelOf(draft),
+              label: labelOf(draft, quote),
             }
           }
           autoFocus={draft?.kind === "words"}

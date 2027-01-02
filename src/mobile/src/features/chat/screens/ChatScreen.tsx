@@ -793,7 +793,7 @@ export function ChatConversationScreen() {
                 Alert.alert("Delete message", "This cannot be undone.", [
                   { text: "Cancel", style: "cancel" },
                   {
-                    text: "Delete",
+                    text: "Delete message",
                     style: "destructive",
                     onPress: () => deleteMessage.mutate(message.id),
                   },

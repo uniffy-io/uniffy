@@ -12,6 +12,9 @@ const SAVE_DELAY_MS = 500;
 const NEW_NOTE = "NOTE.new";
 const SERIES = "SERIES";
 
+/** A note that is written and not created yet. `files` were uploaded for it. */
+export type NewNote = { title: string; content: string; files: string[] };
+
 /** Where the new notes of a person are kept. It is no document, so no note of the server shares it. */
 export const newNoteKey = (userId: string, organizationId: string): string =>
   `realtime.${userId}.${organizationId}.${NEW_NOTE}`;
@@ -42,6 +45,16 @@ export async function listKeptTexts(userId: string): Promise<KeptText[]> {
 
 // Text without a document counts as unmerged, so nothing tries to send it to an item.
 const generationOf = (id: string) => `unmerged:${id}`;
+
+/**
+ * Keeps the text of an item that is gone where its person writes the next new note. `id` names its
+ * source, so keeping it once more replaces it.
+ */
+export async function keepAsNewNote(key: string, id: string, content: string): Promise<void> {
+  const [, userId, organizationId] = key.split(".");
+  const note: NewNote = { title: "", content, files: [] };
+  await saveTextDraft(newNoteKey(userId, organizationId), JSON.stringify(note), null, id);
+}
 
 /**
  * Keeps one text on the device while it is written and nothing else has it yet, sealed like the

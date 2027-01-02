@@ -85,9 +85,9 @@ export function AgentMemoryPanel({
   }, [memoriesQuery.data, search]);
 
   const confirmDelete = (memory: SerializedMemory) => {
-    Alert.alert("Forget this?", memory.description || memory.key, [
+    Alert.alert("Forget this memory?", memory.description || memory.key, [
       { text: "Cancel", style: "cancel" },
-      { text: "Forget", style: "destructive", onPress: () => remove.mutate(memory.id) },
+      { text: "Forget memory", style: "destructive", onPress: () => remove.mutate(memory.id) },
     ]);
   };
 

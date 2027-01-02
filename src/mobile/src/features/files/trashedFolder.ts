@@ -58,10 +58,9 @@ export async function keptFilesIn(organizationId: string, folderId: string): Pro
 
 /** What deleting a trashed folder for good takes along. */
 export function deleteFolderQuestion(name: string, { count, more }: KeptFiles): string {
-  if (count === 0)
-    return `"${name}" and everything in it will be deleted forever. This cannot be undone.`;
+  if (count === 0) return `"${name}" and everything in it cannot be restored after this.`;
   if (count === 1 && !more)
-    return `"${name}" still holds 1 file that was never deleted. It will be deleted forever with the folder. Restore the folder to keep it.`;
+    return `"${name}" still holds 1 file that was never deleted. It will be deleted for good with the folder. Restore the folder to keep it.`;
   const number = `${count.toLocaleString("en-US")}${more ? " or more" : ""}`;
-  return `"${name}" still holds ${number} files that were never deleted. They will be deleted forever with the folder. Restore the folder to keep them.`;
+  return `"${name}" still holds ${number} files that were never deleted. They will be deleted for good with the folder. Restore the folder to keep them.`;
 }

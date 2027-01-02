@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 /**
  * Native confirmation for anything that destroys data. Cancel is the default
  * button so a mis-tap on the action sheet behind it cannot delete.
+ * Android shows no red button, so for what does not go to the trash the label says what is lost.
  */
 export function confirmDestructive({
   title,

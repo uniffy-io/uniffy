@@ -81,7 +81,8 @@ The folder decides. Every screen of a signed in person is a page of a tab and ha
 - Signed out, `AuthGate` opens `auth` and `accept-invite` and nothing else. On a phone the segments are empty in its first run, since the start link arrives late, so it asks the navigator then.
   A session that changes its person resets the stack as well. `accept-invite` also opens signed in: for another email it offers to sign out and comes back with the same link.
   It holds the path a signed out person asked for in memory and opens it once after sign in (`shared/navigation/wantedRoute.ts`). Never store it, a path can name content.
-- `+native-intent.tsx` and `shared/lib/appLinks.ts` decide which links from outside open a screen. A path without a rule there opens Home.
+- `+native-intent.tsx` and `shared/lib/appLinks.ts` decide which links from outside open a screen. An address without a line in `ADDRESSES` opens Home. Its test goes through all files of `src/app`, so a new route needs a line there or a reason in the test.
+  After Android ended the app in the background, a start from the icon opens the last link again. JavaScript gets the same address as for a second tap on that link, so only native code could tell them apart.
 - `PAGE_TITLES` in `shared/navigation/tabRoutes.ts` and `TASK_SCREENS` give a route its title before its page draws. A route with a fixed title gets a line there. `BARE_SCREENS` have no header.
 
 ## Screen and header
@@ -139,6 +140,7 @@ Only notes have such comments, as on the web. All other pages use `useCommentsAc
   draws no other one again. It walks the letters in the order of `parseMarkdown`. Keep both alike.
 - A mention or a link inside of a mark keeps its own tap. Of two marks on one word the shorter one opens.
 - Code has no marks, as on the web. A comment on a picture, a video or a block names its place in plain words.
+- **The stored words leave out mentions**, as on the web. While the words are found in the text, their quote shows the names, through `useQuote`: a deleted item is "Deleted note", and one without access "Private note".
 
 ### Pictures, video and sound
 
@@ -170,7 +172,7 @@ A screen builds from `shared/components` and has no own button, row, chip, field
 - **Color**: `accent` is a fill, `onAccent` goes on it, `accentText` is for text, links and icons. `green`, `red`, `orange` and the other hues are text colors, under white use `danger`, `badge` and `success`. `textFaint` is for placeholders and disabled labels. Colors from the server go through `readableTint`. `DarkThemeProvider` fixes the dark theme for a part of the tree, as on the sign-in card, and shared parts follow it. No hex literals and no `color + "22"`, use `withAlpha` or `softFill`. `theme/__tests__/contrast.test.ts` holds the ratios for both themes and all accents.
 - **Level**: `Screen`, `BottomSheet`, `ListGroup` and floating surfaces announce their background through `SurfaceLevelContext`. `useFills()` gives the fill that stays visible on it.
 - **Modals**: iOS presents one per level and drops the request for a second one without a word. `useModalTurn` orders them, so closing one sheet and opening another in one handler is fine, and no caller waits. Every React Native `Modal` goes through it. A sheet on top of a sheet is rendered inside of it. A system dialog that opens after a request awaits `modalsSettled()` first.
-- **System dialogs**: `Alert.alert` for an error or a question, always with a sentence under the title, `confirmDestructive` before something is deleted. On Android the look comes from the config plugin `plugins/dialog-theme`, so a change there needs a new native build. It repeats the colors of the theme as Android resources, and `dialogTheme.test.ts` compares the two. Android draws every button alike and ignores `style`, so the label names what is lost. Violet stays violet there, also with another accent.
+- **System dialogs**: `Alert.alert` for an error or a question, always with a sentence under the title, `confirmDestructive` before something is deleted. On Android the look comes from the config plugin `plugins/dialog-theme`, so a change there needs a new native build. It repeats the colors of the theme as Android resources, and `dialogTheme.test.ts` compares the two. Android draws every button alike and ignores `style`, so the label names what is lost: "Delete tag", "Empty trash". "Delete" alone moves to the trash, and what leaves the trash says "Delete for good". Violet stays violet there, also with another accent.
 - **Lists in sheets**: what scrolls at the end of a sheet is a `SheetScroll`, or a list with `useSheetScrollStyles`. It runs to the edge of the screen and holds the inset inside. With a button below it stays a plain scroll view.
 - **Rows**: `ListRow`, full width and without a card in lists. `ListGroup` around rows for settings, forms and facts about one item. No row knows that it is the last one. The holder hides the line after it: `ScreenList`, `ListGroup` and `SectionHeader` do, other places wrap the rows in `Rows` or end them with `RowsEnd`. A bold title in a list means unread and nothing else. VoiceOver cannot reach a button inside a pressable row, so its action also goes into `spokenActions`.
 - **Pull to refresh**: `usePullRefresh` gives a list its `refresh`. Never bind it to `isRefetching`, since events and a return to the page read again too, and the spinner would come down by itself.
@@ -183,7 +185,7 @@ A screen builds from `shared/components` and has no own button, row, chip, field
 - **Menus**: those of a header are native, actions of one row are an `ActionSheet`, a choice behind a chip is `usePopoverMenu`, one choice out of a short list is a `ChoiceSheet`. An action runs when its sheet is gone on iOS, so it may open anything. Icons come from `HEADER_ICONS`, one per action everywhere. Order: open and send, Bookmark, Share, Copy reference link, then Rename, Move to folder, Tags and the rest, then Delete alone.
 - **Words**: "New X" starts something, "Create" finishes a new thing, "Save" a change, "Done" closes what saved on its own. "Bookmark", "Share", "Move to folder", "Download", "Try again", "Show more", "Select all" and "Select none", "Unread". The menu of an item says "Edit" and "Delete", without naming the item again. A span is "Aug 3 to 12". Ages at the end of a row are short, `formatCompactAge`. A task is named by its whole key, MOB-26. Empty: "No tasks yet". Error: "Tasks could not be loaded". Alert title: "Could not rename".
 - **Grids**: cells of an equal share take `columnWidth`. Shares that make up exactly 100 % lose their last column to rounding on Android.
-- **Many parts**: a screen that holds hundreds of cards draws those in sight first and the rest with `useIdleGrowth`, as the project board does.
+- **Many cards**: a board or table of hundreds uses `useNearCards` of projects. It draws the cards around the screen, a few new ones at a time, and a far one leaves empty room of its height. A card is drawn until it was measured once, since a guessed height would move what stands below it. The card in the air always stays, or the drag would end.
 - **Drawings**: an `Svg` is painted into one bitmap of its full size, and Android ends the app on one above 100 MB. Lines on a canvas larger than the screen go through `SvgTiles` in `features/projects/components`, which draws only the tiles near the screen.
 - A view that has an opacity only at times sets `collapsable={false}`. Android leaves plain views out of its tree, and ended the app when the label of a button came and went with its spinner.
 - Platform values come from `perPlatform` and `isIOS` in `theme/platform.ts`. Web counts as Android there.
@@ -377,6 +379,7 @@ only what is its own, such as the title of a note.
   description of a series. It rests with the other drafts under a key of its own (`keptTexts.ts`) and counts as
   unmerged, so no drain sends it. The next editor for the same thing offers it as a recovered draft, and it goes
   after Done, Discard and sign-out. Sign-out says which text would be lost (`unsyncedEdits.ts`).
+  A new note also offers what this device kept of an item that is gone.
 - **A title wraps and is one line.** `TitleInput` takes line breaks out of a paste (`oneLine`). Enter goes on to
   the text when that comes next, as in a note, a new task and a new project.
 - **The field has its own undo.** The one of a keyboard keeps places from before an answer and would tear words

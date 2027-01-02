@@ -259,6 +259,7 @@ export function EventDetailScreen() {
     confirmDestructive({
       title: "Delete event",
       message: `"${event.title}" will be deleted for everyone.`,
+      confirmLabel: "Delete event",
       onConfirm: () => removeEvent(),
     });
 

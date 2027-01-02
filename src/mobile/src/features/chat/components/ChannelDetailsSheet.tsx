@@ -344,7 +344,8 @@ export function ChannelDetailsSheet({
                 onPress={() =>
                   confirmDestructive({
                     title: "Delete channel",
-                    message: "This cannot be undone.",
+                    message: `"${channel.name}" and all of its messages will be deleted for good.`,
+                    confirmLabel: "Delete channel",
                     onConfirm: onDelete,
                   })
                 }

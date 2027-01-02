@@ -1,9 +1,12 @@
 import * as Y from "yjs";
 import { Awareness } from "y-protocols/awareness";
+import { UrnAvailability } from "@uniffy/proto/search/v1/search_pb";
 import { fromBase64 } from "@core/base64";
+import { resolveUrns } from "@shared/mentions/mentionApi";
 import { realtimeMultiplexer, type UpdateCoverageEvent } from "@shared/realtime/multiplexer";
 import {
   clearUserDrafts,
+  discardDraft,
   discardGeneration,
   isDraftStorageActive,
   isDrainableGeneration,
@@ -16,8 +19,9 @@ import {
   settleLostAccess,
   storedGenerations,
   subscribeDraftSaves,
+  type MobileRecoveredDraft,
 } from "@shared/realtime/draftStorage";
-import { keptKind } from "@shared/realtime/keptTexts";
+import { keepAsNewNote, keptKind } from "@shared/realtime/keptTexts";
 
 // A drain that sees no checkpoint in this window detaches and keeps the draft for the next kick.
 export const DRAIN_TIMEOUT_MS = 60_000;
@@ -157,6 +161,36 @@ export async function signOutDrafts(userId: string): Promise<void> {
   await clearUserDrafts(userId);
 }
 
+/** A note in the trash counts as well, since the server tells no difference. */
+async function isGone(organizationId: string, urn: string): Promise<boolean> {
+  const { resolved } = await resolveUrns({ organizationId, urns: [urn] });
+  return resolved[urn]?.availability === UrnAvailability.DELETED;
+}
+
+/**
+ * Copies that no drain replays wait in the editor of their item. Once the item is gone nobody can
+ * open that, so its person finds them as a new note.
+ */
+async function keepDraftsOfGoneItem(
+  key: string,
+  name: string,
+  drafts: readonly MobileRecoveredDraft[],
+): Promise<void> {
+  const [, , organizationId, contentType, contentId] = key.split(".");
+  // Asked as seldom as a stuck document attaches.
+  delayNextAttempt(name);
+  const urn = `urn:uniffy:content:${contentType}:${contentId}`;
+  const gone = await isGone(organizationId, urn).catch(() => false);
+  if (!gone || realtimeMultiplexer.isAttached(name)) return;
+  const texts = new Set<string>();
+  for (const { id, text, base } of drafts) {
+    if (text.trim() && text !== base && !texts.has(text)) await keepAsNewNote(key, id, text);
+    texts.add(text);
+    await discardDraft(key, id);
+  }
+  forgetBackoff(name);
+}
+
 async function drainDraft(
   key: string,
   userId: string,
@@ -164,7 +198,7 @@ async function drainDraft(
   isActive: () => boolean,
 ): Promise<void> {
   const [, owner, org, contentType, contentId] = key.split(".");
-  if (owner !== userId || org !== organizationId || !contentId) return;
+  if (owner !== userId || org !== organizationId || !contentId || keptKind(key)) return;
   const name = `${contentType}:${contentId}`;
   if (active.has(name) || realtimeMultiplexer.isAttached(name) || backoff.get(name)?.waiting)
     return;
@@ -172,8 +206,11 @@ async function drainDraft(
   const lineages = [...new Set(drafts.map((draft) => draft.generation))].filter(
     isDrainableGeneration,
   );
-  if (!lineages.length || !isActive() || active.has(name) || realtimeMultiplexer.isAttached(name))
+  if (!isActive() || active.has(name) || realtimeMultiplexer.isAttached(name)) return;
+  if (!lineages.length) {
+    if (drafts.length) await keepDraftsOfGoneItem(key, name, drafts);
     return;
+  }
   const doc = new Y.Doc();
   // Hydrating first makes the attaching SyncStep1 carry what this device holds, so the server
   // answers with what changed since instead of the whole document. Drafts of more than one
@@ -208,8 +245,9 @@ async function drainDraft(
     const keepDraft = !state.coverageKnown || state.transportPending;
     const generations = state.generation ? [state.generation] : held ? [held] : lineages;
     finish("stopped");
-    for (const generation of generations)
-      void settleLostAccess(key, generation, keepDraft).catch((error) => {
+    void Promise.all(generations.map((generation) => settleLostAccess(key, generation, keepDraft)))
+      .then(() => drainDraft(key, userId, organizationId, isActive))
+      .catch((error) => {
         console.warn("[realtime] could not settle a document without access", error);
         delayNextAttempt(name);
       });

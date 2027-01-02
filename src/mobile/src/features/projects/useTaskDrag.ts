@@ -203,8 +203,9 @@ export function useTaskDrag(params: {
       if (!columnKey) return null;
 
       const taskIds = columns.find((c) => c.columnKey === columnKey)?.taskIds ?? [];
-      // Cards that are not drawn yet come after the ones that are.
-      const isDrawn = (id: string) => itemRects.current.has(id);
+      // Cards that are not drawn yet come after the ones that are. The one in the air stays drawn
+      // while its neighbours are far, so it says nothing about them.
+      const isDrawn = (id: string) => id !== draggingRef.current && itemRects.current.has(id);
       let index = taskIds.findLastIndex(isDrawn) + 1 || taskIds.length;
       for (let i = 0; i < taskIds.length; i += 1) {
         const rect = contentRectFor(taskIds[i]);

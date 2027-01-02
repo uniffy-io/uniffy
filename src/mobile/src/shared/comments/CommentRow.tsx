@@ -15,6 +15,7 @@ import type {
   SerializedReaction,
 } from "@shared/comments/commentSerializer";
 import { HEADER_ICONS } from "@shared/components/headerIcons";
+import { useQuote } from "@shared/mentions/mentionStore";
 import { QUICK_REACTIONS } from "@shared/lib/quickReactions";
 import { perPlatform } from "@theme/platform";
 import { GUTTER, SPACE, TOUCH } from "@theme/tokens";
@@ -41,6 +42,8 @@ type CommentRowProps = CommentActions & {
   comment: SerializedComment;
   currentUserId: string;
   isReply?: boolean;
+  /** Its words as they stand in the text now, mentions included. */
+  quote?: string;
   /** The words of this comment have a mark in the text. */
   isPlaced?: boolean;
   /** The reader came for this one. */
@@ -52,6 +55,7 @@ export function CommentRow({
   comment,
   currentUserId,
   isReply = false,
+  quote,
   isPlaced = false,
   isTarget = false,
   ...actions
@@ -104,6 +108,7 @@ export function CommentRow({
           {comment.place ? (
             <PlaceLine
               place={comment.place}
+              quote={quote}
               onPress={isPlaced ? () => actions.onShow(comment) : undefined}
             />
           ) : null}
@@ -157,9 +162,18 @@ export function CommentRow({
 }
 
 /** The words a comment is about, or where else it stands. */
-function PlaceLine({ place, onPress }: { place: CommentPlace; onPress?: () => void }) {
+function PlaceLine({
+  place,
+  quote,
+  onPress,
+}: {
+  place: CommentPlace;
+  quote?: string;
+  onPress?: () => void;
+}) {
   const T = useTheme();
   const leaveSheet = useLeaveSheet();
+  const words = useQuote(quote ?? (place.kind === "words" ? place.anchor.text : ""));
   if (place.kind !== "words") {
     return (
       <AppText variant="footnote" tone="secondary">
@@ -167,7 +181,6 @@ function PlaceLine({ place, onPress }: { place: CommentPlace; onPress?: () => vo
       </AppText>
     );
   }
-  const words = place.anchor.text.replace(/\s+/g, " ").trim();
   const line = (
     <AppText variant="footnote" tone="secondary" numberOfLines={2}>
       {words}

@@ -28,6 +28,11 @@ export function deletedName(urn: string): string {
   return `Deleted ${typeWord(urnTypeOf(urn)).toLowerCase()}`;
 }
 
+/** What takes the place of a name where only those with access may read it. */
+export function privateName(urn: string): string {
+  return `Private ${typeWord(urnTypeOf(urn)).toLowerCase()}`;
+}
+
 /** The name of a reference now. `label` is the one the text was stored with. */
 export function mentionName(urn: string, label: string, state: MentionState | undefined): string {
   if (state?.availability === "deleted") return deletedName(urn);

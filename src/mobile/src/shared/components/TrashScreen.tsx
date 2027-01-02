@@ -30,7 +30,7 @@ type TrashScreenProps = {
   state: "loading" | "error" | "ready";
   onRetry: () => void;
   emptyText: string;
-  /** What emptying deletes, for example "12 trashed items". */
+  /** What emptying deletes, for example "12 items in the trash". It begins a sentence. */
   everything: string;
   onEmptyTrash: () => void;
   emptying: boolean;
@@ -89,7 +89,7 @@ export function TrashScreen({
                   onPress: () =>
                     confirmDestructive({
                       title: "Empty trash",
-                      message: `Permanently delete ${everything}? This cannot be undone.`,
+                      message: `${everything} will be deleted for good. This cannot be undone.`,
                       confirmLabel: "Empty trash",
                       onConfirm: onEmptyTrash,
                     }),

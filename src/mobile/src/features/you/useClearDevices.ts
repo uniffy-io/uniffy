@@ -24,7 +24,7 @@ function confirmClear(): Promise<boolean> {
       "Data stored on your phones and browsers is deleted and loads again from the server. Edits a device has not synced yet are lost.",
       [
         { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Clear", style: "destructive", onPress: () => resolve(true) },
+        { text: "Clear devices", style: "destructive", onPress: () => resolve(true) },
       ],
       { onDismiss: () => resolve(false) },
     );

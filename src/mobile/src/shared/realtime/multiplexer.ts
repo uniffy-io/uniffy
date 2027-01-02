@@ -42,7 +42,12 @@ import {
   decodeSessionState,
   type RealtimeStatus,
 } from "@shared/realtime/protocol";
+import { onAccessMoved } from "@shared/realtime/accessChanges";
 import { UpdateCoverage, type CoverageTransition } from "@shared/realtime/updateCoverage";
+
+// The fresh document may hear the rest of an answer that a lost one asked for, so that one asks for
+// everything.
+const NOTHING_HELD = new Y.Doc();
 
 // Marks transactions applied from the wire so the update handler does not echo
 // them back to the server.
@@ -77,6 +82,8 @@ const AWARENESS_KEEPALIVE_MS = 15_000;
 // The server drops a second question about the same document for five seconds, also after a page
 // closed it and the next one opened it again.
 const AWARENESS_QUERY_GAP_MS = 5_500;
+// The server says so right after the change, while many pages read again as well.
+const ACCESS_CHANGE_DELAY_MS = 500;
 
 // iOS passes through inactive on the way to the app switcher, which can kill the app without a
 // background event, so both states flush.
@@ -162,6 +169,9 @@ export interface MultiplexerAttachOptions {
   onOrganizationMismatch?: () => void;
   onCloseCode?: (code: number) => void;
   onWriteDenied?: (reason: string, noView?: boolean) => void;
+  /** The server serves the doc again after `onWriteDenied` said there is no view access. This doc hears
+   * nothing of it, a fresh one takes its place. */
+  onAccessReturned?: () => void;
   /** Fires with every batch of coverage transitions, before the doc state changes. */
   onCoverage?: (events: readonly UpdateCoverageEvent[]) => void;
 }
@@ -191,6 +201,8 @@ interface DocEntry {
   mismatchSocket: WebSocket | null;
   requestedReadOnly: boolean;
   denied: boolean;
+  // Denied because view access went, so the server is asked again until it serves the doc.
+  accessLost: boolean;
   generation: string | null;
   // Epoch of the latest session state on this socket, null until the first.
   socketEpoch: string | null;
@@ -245,9 +257,7 @@ class RealtimeMultiplexer {
   private destroyed = false;
   // Set by close 4426 and kept until the app runs a build that speaks the server's protocol.
   private upgradeRequired = false;
-  // Documents this socket may not show. The server hears nothing about them on it any more, also
-  // after access came back.
-  private refusedDocs = new Set<string>();
+  private accessChangeTimer: ReturnType<typeof setTimeout> | null = null;
   // When this socket last asked who else has a document open.
   private awarenessQueriedAt = new Map<string, number>();
   // The access token close 4403 refused. The server refuses it the same way on every reconnect,
@@ -316,6 +326,7 @@ class RealtimeMultiplexer {
       mismatchSocket: null,
       requestedReadOnly: false,
       denied: false,
+      accessLost: false,
       generation: null,
       socketEpoch: null,
       // An empty state vector encodes as one byte.
@@ -364,9 +375,8 @@ class RealtimeMultiplexer {
     this.cancelIdleClose();
     // A socket serves the organization it was opened for, idle or live. A doc of another one
     // moves it there, and the docs left behind go quiet on the replacement.
-    const moves = this.socketOrgId !== opts.organizationId;
-    if (this.ws && (moves || this.refusedDocs.has(docName))) {
-      this.dropSocket(moves ? "organization changed" : "access changed");
+    if (this.ws && this.socketOrgId !== opts.organizationId) {
+      this.dropSocket("organization changed");
       this.reconnectDelayMs = RECONNECT_INITIAL_MS;
     }
     this.openIfNeeded();
@@ -574,7 +584,6 @@ class RealtimeMultiplexer {
     }
     this.ws = null;
     this.socketOrgId = null;
-    this.refusedDocs.clear();
     this.awarenessQueriedAt.clear();
     this.wsConnected = false;
     this.wsConnecting = false;
@@ -756,7 +765,8 @@ class RealtimeMultiplexer {
       return;
     }
     const entry = this.docs.get(docName);
-    if (!entry || entry.denied || !this.servesDoc(entry)) return;
+    if (!entry || !this.servesDoc(entry)) return;
+    if (entry.denied && !entry.accessLost) return;
     // A refused upgrade also opens, then closes before any frame; only a frame proves a session.
     this.authAttempts = 0;
     this.membershipRefreshed = false;
@@ -766,7 +776,12 @@ class RealtimeMultiplexer {
 
     const decoder = decoding.createDecoder(payload);
     const messageType = decoding.readVarUint(decoder);
-    if (messageType === MESSAGE_GENERATION) {
+    if (entry.accessLost) {
+      // Every attach starts with the generation; a refusal answers with another denial.
+      if (messageType !== MESSAGE_GENERATION) return;
+      entry.accessLost = false;
+      entry.options.onAccessReturned?.();
+    } else if (messageType === MESSAGE_GENERATION) {
       const generation = decodeGeneration(payload);
       const local = entry.ydoc.getMap("doc_meta").get("generation") ?? entry.options.heldGeneration;
       if (typeof local === "string" && local !== generation) {
@@ -852,8 +867,11 @@ class RealtimeMultiplexer {
         this.rejectConflict(entry);
         return;
       }
-      entry.denied = scope === 1;
-      if (entry.denied) this.refusedDocs.add(docName);
+      entry.denied = entry.accessLost = scope === 1;
+      if (entry.denied && entry.syncDeadline) {
+        clearTimeout(entry.syncDeadline);
+        entry.syncDeadline = null;
+      }
       entry.readOnly = true;
       if (reason.includes("too large")) {
         this.rejectOversized(entry);
@@ -1079,6 +1097,10 @@ class RealtimeMultiplexer {
   private sendForDoc(docName: string, payload: Uint8Array): boolean {
     const target = this.docs.get(docName);
     if (target?.denied || (target && !this.servesDoc(target))) return false;
+    return this.sendFrame(docName, payload);
+  }
+
+  private sendFrame(docName: string, payload: Uint8Array): boolean {
     const frame = encodeDocFrame(docName, payload);
     if (frame.length > 1024 * 1024) {
       const entry = this.docs.get(docName);
@@ -1125,16 +1147,18 @@ class RealtimeMultiplexer {
   }
 
   private sendInitialSync(entry: DocEntry): void {
-    if (entry.rejected || entry.denied || !this.servesDoc(entry)) return;
-    if (!entry.syncDeadline)
+    if (entry.rejected || !this.servesDoc(entry)) return;
+    if (entry.denied && !entry.accessLost) return;
+    // A document without access is answered with a denial, which is no reason to reconnect.
+    if (!entry.syncDeadline && !entry.accessLost)
       entry.syncDeadline = setTimeout(() => {
         entry.syncDeadline = null;
         this.forceReconnect();
       }, 10_000);
     const enc = encoding.createEncoder();
     encoding.writeVarUint(enc, MESSAGE_SYNC);
-    syncProtocol.writeSyncStep1(enc, entry.ydoc);
-    this.sendForDoc(entry.docName, encoding.toUint8Array(enc));
+    syncProtocol.writeSyncStep1(enc, entry.accessLost ? NOTHING_HELD : entry.ydoc);
+    this.sendFrame(entry.docName, encoding.toUint8Array(enc));
   }
 
   private emitStatusAll(status: RealtimeStatus): void {
@@ -1204,6 +1228,13 @@ class RealtimeMultiplexer {
         }
         this.cleanupSocket();
       }
+    });
+    // A task follows its project and an event its calendar, so any change may bring a lost doc back.
+    onAccessMoved(() => {
+      this.accessChangeTimer ??= setTimeout(() => {
+        this.accessChangeTimer = null;
+        for (const entry of this.docs.values()) if (entry.accessLost) this.sendInitialSync(entry);
+      }, ACCESS_CHANGE_DELAY_MS);
     });
     onAuthBoundary((organizationId) => {
       this.destroyed = false;

@@ -7,7 +7,7 @@ import {
   lettersOfBlocks,
   markBlocks,
   placesOfWords,
-  shownMarks,
+  quotesOfMarks,
   type WordMark,
 } from "@shared/markdown/wordMarks";
 import { createShownWords, type HeldWords, type WordTools } from "@shared/markdown/wordTools";
@@ -19,6 +19,9 @@ type Commented = { id: string; anchor: CommentAnchor };
 
 const NO_COMMENTS: readonly Commented[] = [];
 const NO_MARKS: readonly WordMark[] = [];
+const NO_IDS: ReadonlySet<string> = new Set();
+const NO_QUOTES: ReadonlyMap<string, string> = new Map();
+const HELD = "held";
 
 /**
  * Comments of a page that shows a Markdown text. Their words have a mark in it, and who may comment
@@ -42,25 +45,37 @@ export function useTextComments({
   isDrawn: boolean;
 }) {
   const thread = useComments(contentType, contentId).data;
-  const commented = useMemo(() => {
-    const open = (thread?.comments ?? []).flatMap(({ id, isResolved, place }): Commented[] =>
-      !isResolved && place?.kind === "words" ? [{ id, anchor: place.anchor }] : [],
+  const { commented, resolved } = useMemo(() => {
+    const comments = thread?.comments ?? [];
+    const onWords = comments.flatMap(({ id, place }): Commented[] =>
+      place?.kind === "words" ? [{ id, anchor: place.anchor }] : [],
     );
-    return open.length > 0 ? open : NO_COMMENTS;
+    return {
+      commented: onWords.length > 0 ? onWords : NO_COMMENTS,
+      resolved: new Set(comments.flatMap(({ id, isResolved }) => (isResolved ? [id] : []))),
+    };
   }, [thread]);
 
   const [lettersOf] = useState(createLetterReader);
   const [findMarks] = useState(createMarkFinder);
-  const { marks, placed } = useMemo(() => {
-    if (!isDrawn || commented.length === 0) return { marks: NO_MARKS, placed: new Set<string>() };
+  const { marks, placed, quotes } = useMemo(() => {
+    if (!isDrawn || commented.length === 0) {
+      return { marks: NO_MARKS, placed: NO_IDS, quotes: NO_QUOTES };
+    }
     const blocks = parseMarkdown(page, "space");
     const found = findMarks(lettersOf(source), lettersOfBlocks(blocks), commented);
-    return { marks: found, placed: shownMarks(markBlocks(blocks, found)) };
-  }, [lettersOf, findMarks, source, page, commented, isDrawn]);
+    const quoted = quotesOfMarks(markBlocks(blocks, found));
+    return {
+      marks: found.filter(({ id }) => !resolved.has(id)),
+      placed: new Set([...quoted.keys()].filter((id) => !resolved.has(id))),
+      quotes: quoted,
+    };
+  }, [lettersOf, findMarks, source, page, commented, resolved, isDrawn]);
 
   const [shown] = useState(createShownWords);
   const { action, sheet, openAt } = useCommentsAction(contentType, contentId, {
     placed,
+    quotes,
     onShow: shown.show,
   });
 
@@ -78,7 +93,8 @@ export function useTextComments({
       const anchor = anchorOnPage(lettersOf(now.source), lettersOfBlocks(blocks), range);
       if (!anchor) return;
       holdHaptic();
-      openAt({ anchor });
+      const quote = quotesOfMarks(markBlocks(blocks, [{ id: HELD, ...range }])).get(HELD);
+      openAt({ anchor, quote });
     };
     return {
       shown,

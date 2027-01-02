@@ -63,7 +63,7 @@ export function AgentContextSheet({
       "The agent forgets everything before this point. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Reset", style: "destructive", onPress: () => reset.mutate() },
+        { text: "Reset context", style: "destructive", onPress: () => reset.mutate() },
       ],
     );
   };

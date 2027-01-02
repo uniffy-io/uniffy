@@ -121,6 +121,7 @@ export function ProjectSettingsScreen() {
     confirmDestructive({
       title: "Delete status",
       message: `"${option.label}" will be removed from this project.`,
+      confirmLabel: "Delete status",
       onConfirm: () => deleteStatus.mutate({ projectId: project.id, statusId: option.id }),
     });
   };

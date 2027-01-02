@@ -59,7 +59,7 @@ export function NotesTrashScreen() {
       state={readState(trash)}
       onRetry={() => void trash.refetch()}
       emptyText="Deleted notes show up here."
-      everything={countLabel ? `${countLabel} in the trash` : "your trashed notes"}
+      everything={countLabel ? `${countLabel} in the trash` : "Everything in the trash"}
       onEmptyTrash={() => emptyTrash.mutate()}
       emptying={emptyTrash.isPending}
       hasMore={trash.hasNextPage}

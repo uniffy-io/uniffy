@@ -155,6 +155,7 @@ export function MyTimeScreen() {
     confirmDestructive({
       title: "Delete time entry",
       message: `Remove ${formatMinutes(entry.durationMinutes)} logged on ${formatDayLong(entry.workDate)}?`,
+      confirmLabel: "Delete entry",
       onConfirm: () => deleteWorklog.mutate({ worklogId: entry.id, projectId: entry.projectId }),
     });
 

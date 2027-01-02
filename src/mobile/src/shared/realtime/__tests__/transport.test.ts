@@ -1019,6 +1019,13 @@ it("backs off between refreshes the server cannot answer and stops after five", 
   h.destroy();
 });
 
+function step2(server: Y.Doc, held?: Uint8Array): Uint8Array {
+  const enc = encoding.createEncoder();
+  encoding.writeVarUint(enc, 0);
+  syncProtocol.writeSyncStep2(enc, server, held);
+  return encoding.toUint8Array(enc);
+}
+
 function attachDoc(
   realtimeMultiplexer: Awaited<ReturnType<typeof loadTransport>>["realtimeMultiplexer"],
   contentId: string,
@@ -1028,6 +1035,7 @@ function attachDoc(
   const awareness = new Awareness(doc);
   const statuses: RealtimeStatus[] = [];
   let mismatches = 0;
+  let returns = 0;
   const sub = realtimeMultiplexer.attach({
     contentType: "NOTE",
     contentId,
@@ -1036,12 +1044,14 @@ function attachDoc(
     awareness,
     onStatus: (status) => statuses.push(status),
     onOrganizationMismatch: () => (mismatches += 1),
+    onAccessReturned: () => (returns += 1),
   });
   return {
     doc,
     sub,
     statuses,
     mismatches: () => mismatches,
+    returns: () => returns,
     destroy() {
       sub.destroy();
       awareness.destroy();
@@ -1069,110 +1079,101 @@ it("moves an idle socket to the organization of the next attached document", asy
   second.destroy();
 });
 
-it("opens another socket for a document that this one was refused", async () => {
+it("asks for a lost document on the same socket until the server serves it again", async () => {
   const { realtimeMultiplexer } = await loadTransport();
-  const lost = attachDoc(realtimeMultiplexer, "note", "org-a");
-  const first = Socket.instances[0];
-  first.open();
-  first.receive(lost.sub.docName, 2, "access revoked", 1);
-  lost.destroy();
+  const { accessMoved } = await import("@shared/realtime/accessChanges");
+  const NOTE = "NOTE:note";
+  const serverDoc = new Y.Doc();
+  serverDoc.getText("markdown").insert(0, "Hello");
+  let mayView = true;
+  let asked = 0;
+  const read = new Map<Socket, number>();
+  const now = () => Socket.instances.at(-1)!;
+  /** Answers each new question about the note the way the server does. */
+  const serve = () => {
+    const socket = now();
+    for (const frame of socket.sent.slice(read.get(socket) ?? 0)) {
+      const { docName, payloadOffset } = peekVarString(frame);
+      const isStep1 = frame[payloadOffset] === 0 && frame[payloadOffset + 1] === 0;
+      if (docName === "NOTE:other" && isStep1) socket.receive(docName, 5, "g");
+      if (docName === "NOTE:other" && isStep1) socket.deliver(docName, step2(new Y.Doc()));
+      if (docName !== NOTE || !isStep1) continue;
+      asked += 1;
+      if (!mayView) {
+        socket.receive(NOTE, 2, "no view access", 1);
+        continue;
+      }
+      const decoder = decoding.createDecoder(frame.subarray(payloadOffset + 2));
+      const held = decoding.readVarUint8Array(decoder);
+      socket.receive(NOTE, 5, "g");
+      socket.deliver(NOTE, session("e1"));
+      socket.deliver(NOTE, step2(serverDoc, held));
+    }
+    read.set(socket, socket.sent.length);
+  };
+
   const other = attachDoc(realtimeMultiplexer, "other", "org-a");
+  const lost = attachDoc(realtimeMultiplexer, "note", "org-a");
+  now().open();
+  serve();
+  expect(lost.doc.getText("markdown").toString()).toBe("Hello");
+
+  mayView = false;
+  now().receive(NOTE, 2, "access revoked", 1);
+  lost.doc.getText("markdown").insert(0, "Unsent ");
+  asked = 0;
+  accessMoved();
+  accessMoved();
+  await vi.advanceTimersByTimeAsync(500);
+  serve();
+  expect(asked).toBe(1);
+  await vi.advanceTimersByTimeAsync(30_000);
+  serve();
+  expect(asked).toBe(2);
+  // A refusal is an answer, so nobody takes the connection for a dead one.
+  await vi.advanceTimersByTimeAsync(15_000);
+  serve();
   expect(Socket.instances).toHaveLength(1);
 
-  const again = attachDoc(realtimeMultiplexer, "note", "org-a");
-  expect(first.readyState).toBe(3);
-  const second = Socket.instances[1];
-  second.open();
-  expect(second.docNames()).toEqual(["NOTE:other", "NOTE:note"]);
-  again.destroy();
-  const calm = attachDoc(realtimeMultiplexer, "note", "org-a");
+  now().close(1006);
+  await vi.advanceTimersByTimeAsync(1_000);
+  now().open();
+  serve();
+  expect(asked).toBe(3);
+  expect(lost.statuses.at(-1)).toBe("access_lost");
+  expect(lost.returns()).toBe(0);
+
+  mayView = true;
+  accessMoved();
+  await vi.advanceTimersByTimeAsync(500);
+  // The fresh document comes while the answer is still on its way.
+  const late = now().sent.length;
+  now().receive(NOTE, 5, "g");
+  expect(lost.returns()).toBe(1);
+  lost.destroy();
+  const back = attachDoc(realtimeMultiplexer, "note", "org-a");
+  const probe = now()
+    .sent.slice(read.get(now())!, late)
+    .find((frame) => peekVarString(frame).docName === NOTE)!;
+  const { payloadOffset } = peekVarString(probe);
+  const held = decoding.readVarUint8Array(
+    decoding.createDecoder(probe.subarray(payloadOffset + 2)),
+  );
+  now().receive(NOTE, 5, "g");
+  now().deliver(NOTE, step2(serverDoc, held));
+  expect(back.doc.getText("markdown").toString()).toBe("Hello");
+  serve();
+  expect(back.statuses.at(-1)).toBe("connected");
+
+  back.doc.getText("markdown").insert(5, " again");
+  other.doc.getText("markdown").insert(0, "Mine");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(writes(now()).map((frame) => readWrite(frame).docName)).toEqual([NOTE, "NOTE:other"]);
   expect(Socket.instances).toHaveLength(2);
-  calm.destroy();
+  back.destroy();
   other.destroy();
+  serverDoc.destroy();
 });
-
-// One server stays silent about a document it refused once on a connection. The other one reads the
-// access again and answers on the same connection.
-it.each([false, true])(
-  "syncs a document once its access came back, when the server answers again=%s",
-  async (answersAgain) => {
-    const { realtimeMultiplexer } = await loadTransport();
-    const NOTE = "NOTE:note";
-    const serverDoc = new Y.Doc();
-    serverDoc.getText("markdown").insert(0, "Hello");
-    let mayView = true;
-    const refused = new Map<Socket, boolean>();
-    const read = new Map<Socket, number>();
-    const serve = (socket: Socket) => {
-      for (const frame of socket.sent.slice(read.get(socket) ?? 0)) {
-        const { docName, payloadOffset } = peekVarString(frame);
-        const isStep1 = frame[payloadOffset] === 0 && frame[payloadOffset + 1] === 0;
-        if (docName !== NOTE || !isStep1) continue;
-        if (refused.get(socket) && !answersAgain) continue;
-        if (!mayView) {
-          refused.set(socket, true);
-          socket.receive(NOTE, 2, "no view access", 1);
-          continue;
-        }
-        refused.set(socket, false);
-        socket.receive(NOTE, 5, "g");
-        socket.deliver(NOTE, session("e1"));
-        const enc = encoding.createEncoder();
-        encoding.writeVarUint(enc, 0);
-        syncProtocol.writeSyncStep2(enc, serverDoc);
-        socket.deliver(NOTE, encoding.toUint8Array(enc));
-      }
-      read.set(socket, socket.sent.length);
-    };
-    const now = () => Socket.instances.at(-1)!;
-
-    const other = attachDoc(realtimeMultiplexer, "other", "org-a");
-    const lost = attachDoc(realtimeMultiplexer, "note", "org-a");
-    now().open();
-    now().receive("NOTE:other", 5, "g");
-    serve(now());
-    expect(lost.doc.getText("markdown").toString()).toBe("Hello");
-
-    mayView = false;
-    const first = now();
-    refused.set(first, true);
-    first.receive(NOTE, 2, "access revoked", 1);
-    await vi.advanceTimersByTimeAsync(5_000);
-    serve(first);
-    expect(now()).toBe(first);
-    lost.destroy();
-
-    // Still without access, as when the page reads again too early.
-    const early = attachDoc(realtimeMultiplexer, "note", "org-a");
-    now().open();
-    now().receive("NOTE:other", 5, "g");
-    serve(now());
-    expect(early.doc.getText("markdown").toString()).toBe("");
-    early.destroy();
-
-    mayView = true;
-    const back = attachDoc(realtimeMultiplexer, "note", "org-a");
-    now().open();
-    now().receive("NOTE:other", 5, "g");
-    serve(now());
-    expect(back.doc.getText("markdown").toString()).toBe("Hello");
-    expect(back.statuses.at(-1)).toBe("connected");
-    // What the closed connection still says changes nothing.
-    first.receive(NOTE, 2, "access revoked", 1);
-    first.receive(NOTE, 5, "other");
-
-    back.doc.getText("markdown").insert(5, " again");
-    other.doc.getText("markdown").insert(0, "Mine");
-    await vi.advanceTimersByTimeAsync(50);
-    expect(writes(now()).map((frame) => readWrite(frame).docName)).toEqual([NOTE, "NOTE:other"]);
-    const sockets = Socket.instances.length;
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(Socket.instances).toHaveLength(sockets);
-    back.destroy();
-    other.destroy();
-    serverDoc.destroy();
-  },
-);
 
 it("gives up a handshake nobody answers and tries again", async () => {
   const { realtimeMultiplexer } = await loadTransport();

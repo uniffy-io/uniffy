@@ -31,8 +31,9 @@ export function FilesTrashScreen() {
 
   const deleteFileForGood = (id: string, name: string) =>
     confirmDestructive({
-      title: "Delete permanently",
-      message: `"${name}" will be deleted forever. This cannot be undone.`,
+      title: "Delete file for good",
+      message: `"${name}" cannot be restored after this.`,
+      confirmLabel: "Delete for good",
       onConfirm: () => bulkDelete.mutate({ fileIds: [id], folderIds: [], permanent: true }),
     });
 
@@ -40,8 +41,9 @@ export function FilesTrashScreen() {
     checkFolder.mutate(id, {
       onSuccess: (kept) =>
         confirmDestructive({
-          title: "Delete permanently",
+          title: "Delete folder for good",
           message: deleteFolderQuestion(name, kept),
+          confirmLabel: "Delete for good",
           onConfirm: () => bulkDelete.mutate({ fileIds: [], folderIds: [id], permanent: true }),
           instead:
             kept.count > 0
@@ -65,7 +67,7 @@ export function FilesTrashScreen() {
           { icon: HEADER_ICONS.restore, label: "Restore", onPress: () => restoreFolder.mutate(id) },
           {
             icon: HEADER_ICONS.trash,
-            label: "Delete permanently",
+            label: "Delete for good",
             isDanger: true,
             onPress: () => deleteFolderForGood(id, name),
           },
@@ -83,7 +85,7 @@ export function FilesTrashScreen() {
         { icon: HEADER_ICONS.restore, label: "Restore", onPress: () => restoreFile.mutate(id) },
         {
           icon: HEADER_ICONS.trash,
-          label: "Delete permanently",
+          label: "Delete for good",
           isDanger: true,
           onPress: () => deleteFileForGood(id, name),
         },
@@ -99,7 +101,7 @@ export function FilesTrashScreen() {
       state={readState(trash)}
       onRetry={() => void trash.refetch()}
       emptyText="Deleted files and folders show up here."
-      everything="everything in the trash"
+      everything="Everything in the trash"
       onEmptyTrash={() => emptyTrash.mutate()}
       emptying={emptyTrash.isPending}
       hasMore={trash.hasNextPage}

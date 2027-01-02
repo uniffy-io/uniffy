@@ -426,6 +426,50 @@ it("never shows Saving delayed after a reopen before this socket's session state
   server.destroy();
 });
 
+it("keeps no copy on the device while every edit is checkpointed", async () => {
+  const { listDraftKeys, readRetainedUpdates, settleDraftWrites } =
+    await import("@shared/realtime/draftStorage");
+  const { socket, send } = await openNote();
+  socket.deliver(receipt(send(" one"), 1));
+  await settleDraftWrites();
+  expect(await listDraftKeys("user")).toEqual([KEY]);
+
+  socket.deliver(progress(1));
+  await vi.waitFor(async () => expect(await listDraftKeys("user")).toEqual([]));
+
+  socket.deliver(receipt(send(" two"), 2));
+  socket.deliver(progress(2));
+  // Typed before the copy of the last edit is gone.
+  const third = send(" three");
+  await settleDraftWrites();
+  expect(await listDraftKeys("user")).toEqual([KEY]);
+  expect((await readRetainedUpdates(KEY, "G")).map((kept) => kept.updateId)).toEqual([third]);
+});
+
+it("starts over when the server serves a lost document again", async () => {
+  const { openDocSession } = await import("@shared/realtime/docSession");
+  (await import("@core/auth/auth")).setAccessToken("token");
+  let returned = 0;
+  const handle = openDocSession({
+    contentType: "NOTE",
+    contentId: "note",
+    organizationId: "org",
+    userId: "user",
+    onAccessReturned: () => (returned += 1),
+  })!;
+  handles.push(handle);
+  const socket = FakeSocket.sockets.at(-1)!;
+  socket.open();
+  socket.deliver(viewDenial());
+  expect(handle.getSnapshot().status).toBe("access_lost");
+  expect(returned).toBe(0);
+  socket.deliver(encodeGeneration("G"));
+  expect(returned).toBe(1);
+  // The rest of the answer belongs to the next session.
+  socket.deliver(syncStep2());
+  expect(handle.session.ydoc.getText("markdown").toString()).toBe("");
+});
+
 it("drops the device copy once the document answers no view access with every edit accepted", async () => {
   const { listDraftKeys, readStoredDrafts } = await import("@shared/realtime/draftStorage");
   const { handle, socket, send } = await openNote();

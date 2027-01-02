@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import type { LayoutChangeEvent } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Kanban, Plus } from "phosphor-react-native";
 import { EmptyState } from "@shared/components/EmptyState";
 import { ListRow } from "@shared/components/ListRow";
@@ -11,6 +11,7 @@ import { useScreenScroll } from "@shared/components/screenState";
 import { useBottomInset } from "@shared/navigation/barInsets";
 import { useTheme } from "@shared/hooks/useTheme";
 import { isIOS } from "@theme/platform";
+import { heightOfCards, rowsPerGroup } from "@features/projects/boardPart";
 import { DraggableTask } from "@features/projects/components/DraggableTask";
 import { DragShift } from "@features/projects/components/DragShift";
 import { TaskTableRow } from "@features/projects/components/TaskTableRow";
@@ -18,10 +19,15 @@ import { TaskSubtaskRows } from "@features/projects/components/TaskSubtaskRows";
 import { getOptionById } from "@features/projects/projectsSerializer";
 import { isTaskBlocked, parentKeyOf } from "@features/projects/taskRelations";
 import { useHeaderInset } from "@features/projects/useHeaderInset";
+import { useNearCards } from "@features/projects/useNearCards";
 import type { Rect, TaskDragController } from "@features/projects/useTaskDrag";
 import type { TaskGroup } from "@features/projects/taskGrouping";
 import type { TaskRelations } from "@features/projects/taskRelations";
 import type { PlainSelectOption } from "@features/projects/projectsSerializer";
+
+// Only decide how many rows are near, so they need not be exact.
+const LEAST_ROW_HEIGHT = 60;
+const HEADER_HEIGHT = 40;
 
 type ProjectTableViewProps = {
   controlRow: React.ReactElement;
@@ -86,7 +92,13 @@ export function ProjectTableView({
   const [startInset, setStartInset] = useState(insetTop);
   if (!moved && startInset !== insetTop) setStartInset(insetTop);
   const bottomPad = useBottomInset();
-  const onScroll = useScreenScroll(drag.verticalScrollProps.onScroll);
+  const { width } = useWindowDimensions();
+  const row = { columnWidth: width, gap: 0, leastHeight: LEAST_ROW_HEIGHT };
+  const near = useNearCards(row, drag.draggingId);
+  const onScroll = useScreenScroll((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    near.follow({ y: event.nativeEvent.contentOffset.y });
+    drag.verticalScrollProps.onScroll(event);
+  });
   const dragging = drag.draggingId !== null;
   // A task listed under several groups (two assignees, two tags) registers only its first row:
   // the drag layer keys rows by task id, and those groupings never drag anyway.
@@ -116,12 +128,33 @@ export function ProjectTableView({
   ];
   const stickyIndices: number[] = [];
 
-  for (const group of empty ? [] : groups) {
-    // A group that takes drops keeps its header even with nothing in it - a status you cannot drop
-    // into is a status you can never move the last task back out of. Search results are the one
-    // exception: there an empty group is just noise.
-    if (group.tasks.length === 0 && narrowed) continue;
+  // A group that takes drops keeps its header even with nothing in it - a status you cannot drop
+  // into is a status you can never move the last task back out of. Search results are the one
+  // exception: there an empty group is just noise.
+  const shownGroups = empty ? [] : groups.filter(({ tasks }) => tasks.length > 0 || !narrowed);
+  const lengths = shownGroups.map(({ key, tasks }) => (collapsed.includes(key) ? 0 : tasks.length));
+  const reach = rowsPerGroup(lengths, near.part.rows);
+  const idsIn = near.firstCards(
+    shownGroups.map(({ tasks }, i) => ({
+      ids: lengths[i] > 0 ? tasks.map(({ id }) => id) : [],
+      reach: reach[i],
+    })),
+    rowsPerGroup,
+  );
+  // What stands below rows that are not drawn yet waits for them.
+  const firstCut = idsIn.findIndex((ids, i) => ids.length < lengths[i]);
+  const isWhole = firstCut < 0;
+  const drawnGroups = shownGroups
+    .slice(0, isWhole ? undefined : firstCut + 1)
+    .map((group, i) => ({ group, ids: idsIn[i] }));
+  const heightOfGroup = (ids: string[]) => HEADER_HEIGHT + heightOfCards(ids, near.heights, row);
+  const pageHeight = drawnGroups.reduce((sum, { ids }) => sum + heightOfGroup(ids), 0);
+  let start = 0;
+
+  for (const { group, ids } of drawnGroups) {
     const isCollapsed = collapsed.includes(group.key);
+    const pieces = near.pieces(ids, { height: pageHeight, start: start + HEADER_HEIGHT });
+    start += heightOfGroup(ids);
     stickyIndices.push(blocks.length);
     blocks.push(
       <DragShift
@@ -163,64 +196,68 @@ export function ProjectTableView({
           drag.unregisterList(group.key);
         }}
       >
-        {isCollapsed
-          ? null
-          : group.tasks.map((task, index) => {
-              const counts = relations.subtaskCounts.get(task.id);
-              const canExpand = outline && !!counts;
-              const isExpanded = canExpand && expanded.includes(task.id);
-              return (
-                <DraggableTask
-                  key={task.id}
-                  gesture={drag.gestureFor(task.id)}
-                  offset={drag.offsetFor(group.key, index)}
-                  animate={dragging}
-                  lifted={drag.draggingId === task.id}
-                  onLayout={(event) => {
-                    if (firstGroupOf.get(task.id) === group.key) {
-                      drag.registerItem(group.key, task.id, event);
-                    }
-                  }}
-                  onUnmount={() => {
-                    if (firstGroupOf.get(task.id) === group.key) drag.unregisterItem(task.id);
-                  }}
-                  trailing={
-                    isExpanded ? (
-                      <TaskSubtaskRows
-                        parentId={task.id}
-                        depth={1}
-                        relations={relations}
-                        projectSlug={projectSlug}
-                        statusOptions={statusOptions}
-                        priorityOptions={priorityOptions}
-                        selecting={selecting}
-                        selectedIds={selectedIds}
-                        expanded={expanded}
-                        onOpen={onOpen}
-                        onToggleExpand={onToggleExpand}
-                      />
-                    ) : null
-                  }
-                >
-                  <TaskTableRow
-                    task={task}
-                    taskKey={`${projectSlug}-${task.number}`}
-                    depth={0}
-                    status={getOptionById(statusOptions, task.status)}
+        {pieces.map((piece) => {
+          if ("height" in piece) {
+            return <View key={piece.key} style={{ height: piece.height }} />;
+          }
+          const { index } = piece;
+          const task = group.tasks[index];
+          const counts = relations.subtaskCounts.get(task.id);
+          const canExpand = outline && !!counts;
+          const isExpanded = canExpand && expanded.includes(task.id);
+          return (
+            <DraggableTask
+              key={task.id}
+              gesture={drag.gestureFor(task.id)}
+              offset={drag.offsetFor(group.key, index)}
+              animate={dragging}
+              lifted={drag.draggingId === task.id}
+              onLayout={(event) => {
+                near.measure(task.id, event.nativeEvent.layout.height);
+                if (firstGroupOf.get(task.id) === group.key) {
+                  drag.registerItem(group.key, task.id, event);
+                }
+              }}
+              onUnmount={() => {
+                if (firstGroupOf.get(task.id) === group.key) drag.unregisterItem(task.id);
+              }}
+              trailing={
+                isExpanded ? (
+                  <TaskSubtaskRows
+                    parentId={task.id}
+                    depth={1}
+                    relations={relations}
+                    projectSlug={projectSlug}
+                    statusOptions={statusOptions}
                     priorityOptions={priorityOptions}
                     selecting={selecting}
-                    selected={selectedIds.includes(task.id)}
-                    blocked={isTaskBlocked(task, relations.byId)}
-                    parentKey={outline ? null : parentKeyOf(task, relations.byId, projectSlug)}
-                    subtaskTotal={counts?.total ?? 0}
-                    subtaskDone={counts?.done ?? 0}
-                    expanded={canExpand ? isExpanded : undefined}
-                    onPress={onOpen}
+                    selectedIds={selectedIds}
+                    expanded={expanded}
+                    onOpen={onOpen}
                     onToggleExpand={onToggleExpand}
                   />
-                </DraggableTask>
-              );
-            })}
+                ) : null
+              }
+            >
+              <TaskTableRow
+                task={task}
+                taskKey={`${projectSlug}-${task.number}`}
+                depth={0}
+                status={getOptionById(statusOptions, task.status)}
+                priorityOptions={priorityOptions}
+                selecting={selecting}
+                selected={selectedIds.includes(task.id)}
+                blocked={isTaskBlocked(task, relations.byId)}
+                parentKey={outline ? null : parentKeyOf(task, relations.byId, projectSlug)}
+                subtaskTotal={counts?.total ?? 0}
+                subtaskDone={counts?.done ?? 0}
+                expanded={canExpand ? isExpanded : undefined}
+                onPress={onOpen}
+                onToggleExpand={onToggleExpand}
+              />
+            </DraggableTask>
+          );
+        })}
       </DragShift>,
     );
   }
@@ -239,7 +276,7 @@ export function ProjectTableView({
         />
       ),
     );
-  } else if (!narrowed && !selecting) {
+  } else if (isWhole && !narrowed && !selecting) {
     // No shift: whatever a group above gives up, another takes, so the end of the list never moves.
     blocks.push(
       <ListRow

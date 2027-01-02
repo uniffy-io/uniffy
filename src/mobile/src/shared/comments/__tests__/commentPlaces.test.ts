@@ -8,7 +8,8 @@ import {
   markBlocks,
   marksOfWords,
   placesOfWords,
-  shownMarks,
+  quoteOfBlocks,
+  quotesOfMarks,
 } from "@shared/markdown/wordMarks";
 import { createLetterReader } from "@shared/realtime/markdownLetters";
 
@@ -249,7 +250,7 @@ describe("marks of comments on the page", () => {
     const items = (block: Block) => (block.type === "list" ? block.items : []);
     expect(items(marked[1])[0]).toBe(items(blocks[1])[0]);
     expect(items(marked[1])[1]).not.toBe(items(blocks[1])[1]);
-    expect([...shownMarks(marked)]).toEqual(["c"]);
+    expect([...quotesOfMarks(marked).keys()]).toEqual(["c"]);
   });
 
   it("can overlap", () => {
@@ -272,5 +273,28 @@ describe("the place of a paragraph on the page", () => {
     const places = placesOfWords(blocks, "Done");
     expect(places).toHaveLength(7);
     for (const place of places) expect(letters.slice(place, place + 4)).toBe("Done");
+  });
+});
+
+describe("the quote of a comment", () => {
+  const quoteIn = (marked: string) => {
+    const { source, anchor } = anchorIn(marked);
+    return quotesOfMarks(marksIn(source, anchor!).marked).get("c");
+  };
+
+  it("holds the mentions that the stored words leave out", () => {
+    const marked = `Ask ^${MARIA} when **something** is missing, or read ${MARIA}.^ Thanks`;
+    expect(anchorIn(marked).anchor?.text).toBe(" when something is missing, or read .");
+    expect(quoteIn(marked)).toBe(`${MARIA} when something is missing, or read ${MARIA}.`);
+  });
+
+  it("joins the words of several blocks, and leaves pictures out", () => {
+    expect(quoteIn("^one $a_1$\n\n- `two`\n- ![](https://a.b/c.png) three^")).toBe(
+      "one a₁ two three",
+    );
+  });
+
+  it("is there for words that are selected in the source", () => {
+    expect(quoteOfBlocks(parseMarkdown(`Ask **${MARIA}** now`, "space"))).toBe(`Ask ${MARIA} now`);
   });
 });

@@ -76,7 +76,7 @@ describe("keptFilesIn", () => {
 describe("deleteFolderQuestion", () => {
   it("names the content of a folder", () => {
     expect(deleteFolderQuestion("Plans", { count: 0, more: false })).toBe(
-      '"Plans" and everything in it will be deleted forever. This cannot be undone.',
+      '"Plans" and everything in it cannot be restored after this.',
     );
   });
 

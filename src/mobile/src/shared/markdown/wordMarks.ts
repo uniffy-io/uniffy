@@ -1,3 +1,4 @@
+import { formulaText } from "@shared/markdown/formulaWords";
 import type { Block, Inline } from "@shared/markdown/markdownTree";
 import { THING } from "@shared/realtime/markdownLetters";
 
@@ -188,7 +189,57 @@ export function placesOfWords(blocks: readonly Block[], letters: string): number
   );
 }
 
-/** The ids of all marks that a text shows. */
-export function shownMarks(blocks: readonly Block[]): Set<string> {
-  return new Set(wordParts(blocks).flatMap(({ words }) => marksOfWords(words)));
+/** Words as a quote has them: a mention as it is stored, and nothing for a picture or a footnote. */
+function quoteOfWords(words: readonly Inline[]): string {
+  return words
+    .map((word) => {
+      if ("children" in word) return quoteOfWords(word.children);
+      switch (word.type) {
+        case "text":
+        case "code":
+          return word.text;
+        case "math":
+          return formulaText(word.text);
+        case "break":
+          return " ";
+        case "mention":
+          return `[[[${word.label}|${word.urn}]]]`;
+        case "tag":
+          return `#${word.name}`;
+        default:
+          return "";
+      }
+    })
+    .join("");
+}
+
+function marksWithWords(words: readonly Inline[]): { id: string; quote: string }[] {
+  return words.flatMap((word) => {
+    if (!("children" in word)) return [];
+    if (word.type !== "comment") return marksWithWords(word.children);
+    const quote = quoteOfWords(word.children);
+    return word.ids.map((id) => ({ id, quote }));
+  });
+}
+
+/** The marks that a text shows, each with its words and their mentions. */
+export function quotesOfMarks(blocks: readonly Block[]): Map<string, string> {
+  const quotes = new Map<string, string>();
+  for (const { words } of wordParts(blocks)) {
+    const begun = new Set<string>();
+    for (const { id, quote } of marksWithWords(words)) {
+      const before = quotes.get(id);
+      const gap = before === undefined || begun.has(id) ? "" : " ";
+      quotes.set(id, `${before ?? ""}${gap}${quote}`);
+      begun.add(id);
+    }
+  }
+  return quotes;
+}
+
+/** All words of a text, as a quote has them. */
+export function quoteOfBlocks(blocks: readonly Block[]): string {
+  return wordParts(blocks)
+    .map(({ words }) => quoteOfWords(words))
+    .join(" ");
 }

@@ -1,5 +1,6 @@
 import { urnTypeOf } from "@shared/lib/contentTypes";
-import { mentionName } from "@shared/mentions/mentionFacts";
+import { isBroadcastUrn } from "@shared/mentions/broadcastMentions";
+import { deletedName, mentionName, privateName } from "@shared/mentions/mentionFacts";
 import { sanitizeMentionLabel } from "@shared/mentions/mentionLabel";
 import type { MentionState } from "@shared/mentions/mentionState";
 import { findPieces } from "@shared/mentions/pieces";
@@ -65,4 +66,28 @@ export function mentionsAsWords(text: string): string {
   return (words + text.slice(at)).replace(CUT_MENTION_RE, (_, label: string, urn?: string) =>
     urn && PEOPLE.test(urn) ? personName(label) : "...",
   );
+}
+
+/** Words that are quoted outside of their text. They name an item only when its reader may open it. */
+export function quotedWords(
+  text: string,
+  stateOf: (urn: string) => MentionState | undefined,
+): string {
+  const words = text.replace(MENTION_RE, (_, label: string, urn: string) => {
+    if (isBroadcastUrn(urn)) return personName(label);
+    const state = stateOf(urn);
+    switch (state?.availability) {
+      case "available":
+        return PEOPLE.test(urn)
+          ? personName(mentionName(urn, label, state))
+          : mentionName(urn, label, state);
+      case "deleted":
+        return deletedName(urn);
+      case "restricted":
+        return privateName(urn);
+      default:
+        return "...";
+    }
+  });
+  return words.replace(/\s+/g, " ").trim();
 }

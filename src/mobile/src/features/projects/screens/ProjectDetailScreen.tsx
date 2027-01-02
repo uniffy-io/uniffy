@@ -273,6 +273,7 @@ function viewMenu(
             confirmDestructive({
               title: "Delete view",
               message: `"${active.name}" will be deleted. Tasks are not affected.`,
+              confirmLabel: "Delete view",
               onConfirm: () => views.remove(active),
             }),
         },

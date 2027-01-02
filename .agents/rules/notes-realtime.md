@@ -937,11 +937,12 @@ transport reconnects once the access token differs from the refused one. Screens
 organization change, and a session never reopens content under an organization other than the one
 it was loaded in.
 
-A socket that was refused the view of a document stays silent about it, also after access came back.
-So on a phone an attach of that document opens another socket, which a server that reads the access again on the
-same one serves as well. A change of access reads an open note, task or event again (`applyAccessChange`),
-and a session that was refused opens again after that read (`allowedAt`). A task asks for the change of its
-project, an event also for the one of its calendar.
+The phone asks for a document it may not view any more as the web does, on the same socket: after a change of access
+(`accessChanges.ts`), on reconnect and with every resync. It asks as if it held nothing, since the fresh session
+may hear the rest of that answer. Once the server serves the document, a fresh session replaces the lost one and
+the page reads its item again (`useLostAccess`). A change of access also reads an open note, task or event again
+(`applyAccessChange`), and a session that lost only the right to edit opens again after that read (`allowedAt`). A
+task asks for the change of its project, an event also for the one of its calendar.
 
 Coverage is known once this socket's type 13 arrived for the current generation; socket cleanup
 clears it, and the chip shows Connecting until then. `PersistenceChip` runs in the editor, and on a reading
@@ -965,11 +966,15 @@ unreachable server wipes nothing.
 An `updates` table keeps every own update from its first local event until a checkpoint covers it
 or view access is lost; a receipt changes nothing on the device. After sync a session or drain
 replays every retained update of the server's generation under its original id. A generation keeps
-its draft while any of its updates is retained. A `no view access` or `access revoked` denial runs
+its draft while any of its updates is retained, and a session or drain drops it once a checkpoint covers every
+own edit. A `no view access` or `access revoked` denial runs
 `settleLostAccess` for the generation. When this socket's coverage is known and nothing is transport
 pending, the server holds every own update, so the generation's records and retained updates are
 deleted; otherwise they move whole to a `recovery:` lineage that stays a recovered draft. Neither a
 session nor a drain saves or replays the document afterwards.
+A drain asks for the item of such a draft (`ResolveUrns`). Once the server calls it deleted, which a note in the
+trash is as well, the text moves to the new notes of its person, or goes when it holds nothing of theirs
+(`keepDraftsOfGoneItem`). Restricted or unknown keeps the draft where it is.
 
 Same-generation saves merge prior raw bytes before replacing records, even if current session has
 not hydrated. Serialize recovery reads with writes so a writer cannot remove chunks under an active

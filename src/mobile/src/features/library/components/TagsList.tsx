@@ -57,6 +57,7 @@ export function TagsList({ types, onClear, search, onNew, onEdit }: TagsListProp
     confirmDestructive({
       title: "Delete tag",
       message: `"${tag.name}" will be taken off everything that has it.`,
+      confirmLabel: "Delete tag",
       onConfirm: () =>
         removeTag(tag.id, {
           onError: alertFailure("Could not delete", "The tag was not deleted."),

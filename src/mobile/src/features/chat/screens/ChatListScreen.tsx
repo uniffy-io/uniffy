@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import {
   ArrowCounterClockwise,
@@ -9,7 +9,7 @@ import {
   FolderSimple,
   Plus,
 } from "phosphor-react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ActionSheet } from "@shared/components/ActionSheet";
 import { AppText } from "@shared/components/AppText";
@@ -126,6 +126,15 @@ export function ChatListScreen() {
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [managed, setManaged] = useState<Managed | null>(null);
   const [movedChat, setMovedChat] = useState<SerializedChannel | null>(null);
+  const { tab: linkedTab } = useLocalSearchParams<{ tab?: Tab }>();
+  const navigation = useNavigation();
+  // The screen stays mounted, so the param goes once it was used. The next link works again.
+  useEffect(() => {
+    if (!linkedTab) return;
+    navigation.setParams({ tab: undefined } as never);
+    // eslint-disable-next-line react/react-compiler
+    setTab(linkedTab);
+  }, [linkedTab, navigation]);
 
   useChatStream();
   useActiveCallsSnapshot();
@@ -537,17 +546,19 @@ export function ChatListScreen() {
             isDanger: true,
             onPress: () => {
               if (managed?.kind === "category") {
-                const { id } = managed.category;
+                const { id, name } = managed.category;
                 confirmDestructive({
                   title: "Delete category",
-                  message: "Its channels move back to the top level.",
+                  message: `"${name}" will be deleted. Its channels move back to the top level.`,
+                  confirmLabel: "Delete category",
                   onConfirm: () => deleteCategory.mutate(id),
                 });
               } else if (managed) {
-                const { id } = managed.folder;
+                const { id, name } = managed.folder;
                 confirmDestructive({
                   title: "Delete folder",
-                  message: "Its chats move back to Agent chats.",
+                  message: `"${name}" will be deleted. Its chats move back to Agent chats.`,
+                  confirmLabel: "Delete folder",
                   onConfirm: () => deleteAgentFolder.mutate(id),
                 });
               }

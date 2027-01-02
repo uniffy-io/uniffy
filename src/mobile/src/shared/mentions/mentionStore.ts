@@ -10,7 +10,7 @@ import { resolveUrns } from "@shared/mentions/mentionApi";
 import { accessRequest } from "@shared/mentions/mentionState";
 import type { MentionState } from "@shared/mentions/mentionState";
 import { createMentionStates } from "@shared/mentions/mentionStates";
-import { lookedUpUrns, withLiveNames } from "@shared/mentions/mentionText";
+import { lookedUpUrns, quotedWords, withLiveNames } from "@shared/mentions/mentionText";
 import { permissionsApi } from "@shared/permissions/permissionsApi";
 
 export const mentionStates = createMentionStates({
@@ -57,14 +57,8 @@ export function useMentionState(urn: string): MentionState | undefined {
   return useSyncExternalStore(watch, () => mentionStates.get(urn));
 }
 
-/**
- * Gives a text back with the names its mentions have now, for lists and previews. `texts` are the
- * ones on screen. Only a name that changed draws the component again.
- */
-export function useLiveNames(texts: readonly (string | undefined)[]): (text: string) => string {
-  const joined = texts.join("\n");
-  const urns = useMemo(() => lookedUpUrns(joined), [joined]);
-  const watch = useCallback(
+function useWatch(urns: readonly string[]) {
+  return useCallback(
     (listener: () => void) => {
       const stops = urns.map((urn) => mentionStates.watch(urn, listener));
       return () => {
@@ -73,7 +67,16 @@ export function useLiveNames(texts: readonly (string | undefined)[]): (text: str
     },
     [urns],
   );
-  const live = useSyncExternalStore(watch, () =>
+}
+
+/**
+ * Gives a text back with the names its mentions have now, for lists and previews. `texts` are the
+ * ones on screen. Only a name that changed draws the component again.
+ */
+export function useLiveNames(texts: readonly (string | undefined)[]): (text: string) => string {
+  const joined = texts.join("\n");
+  const urns = useMemo(() => lookedUpUrns(joined), [joined]);
+  const live = useSyncExternalStore(useWatch(urns), () =>
     urns.length > 0 ? withLiveNames(joined, mentionStates.get) : joined,
   );
   return useCallback(
@@ -87,7 +90,13 @@ export function useLiveText(text: string): string {
   return useLiveNames([text])(text);
 }
 
-/** The same for something that happens once, such as copying a message. */
+/** Words that are quoted outside of their text, with the names their reader may see. */
+export function useQuote(text: string): string {
+  const urns = useMemo(() => lookedUpUrns(text), [text]);
+  return useSyncExternalStore(useWatch(urns), () => quotedWords(text, mentionStates.get));
+}
+
+/** The live names for something that happens once, such as copying a message. */
 export function liveText(text: string): string {
   return withLiveNames(text, mentionStates.get);
 }

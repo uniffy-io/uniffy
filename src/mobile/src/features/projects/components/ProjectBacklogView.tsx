@@ -219,6 +219,7 @@ export function ProjectBacklogView({
         onPress: () =>
           confirmDestructive({
             title: "Delete sprint",
+            confirmLabel: "Delete sprint",
             message: [
               `"${sprint.name}" will be deleted.`,
               count === 1 && "Its task moves back to the backlog.",
