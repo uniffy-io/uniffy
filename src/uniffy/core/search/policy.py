@@ -115,6 +115,13 @@ class SearchContainerAccess:
     group_ids: tuple[UUID, ...] = ()
     open_to_org: bool = False
 
+    def with_(self, other: SearchContainerAccess) -> SearchContainerAccess:
+        return SearchContainerAccess(
+            user_ids=tuple(dict.fromkeys(self.user_ids + other.user_ids)),
+            group_ids=tuple(dict.fromkeys(self.group_ids + other.group_ids)),
+            open_to_org=self.open_to_org or other.open_to_org,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class SearchDocumentInput:

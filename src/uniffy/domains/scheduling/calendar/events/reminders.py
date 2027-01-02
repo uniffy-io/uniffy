@@ -12,11 +12,9 @@ from uniffy.core.models.calendar.reminder import EventReminder
 from uniffy.core.types import (
     generate_id,
 )
-from uniffy.domains.scheduling.calendar.reminders import (
-    is_recurring_master,
-    load_exception_dates,
-    next_reminder_start,
-)
+from uniffy.domains.scheduling.calendar.occurrences import load_exception_days
+from uniffy.domains.scheduling.calendar.reminders import next_reminder_start
+from uniffy.domains.scheduling.calendar.series import is_recurring_master
 
 logger = logger.bind(component="scheduling.calendar.events.reminders")
 
@@ -40,7 +38,8 @@ class ReminderStagingOperations:
         exceptions: set[date] = set()
         if is_recurring_master(event):
             await self.session.flush()
-            exceptions = await load_exception_dates(self.session, event.id)
+            days = await load_exception_days(self.session, [event.id])
+            exceptions = days.get(event.id, set())
 
         values: list[dict] = []
         for minutes in intervals:
@@ -89,7 +88,8 @@ class ReminderStagingOperations:
 
         exceptions: set[date] = set()
         if is_recurring_master(event):
-            exceptions = await load_exception_dates(self.session, event.id)
+            days = await load_exception_days(self.session, [event.id])
+            exceptions = days.get(event.id, set())
         now = datetime.now(UTC)
         anchors: dict[int, datetime | None] = {}
         for row in rows:

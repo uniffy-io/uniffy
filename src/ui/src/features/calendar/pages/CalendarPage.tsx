@@ -30,7 +30,7 @@ import {
   fetchCalendars,
   setCalendarVisibility,
 } from "@/features/calendar/store/calendarsThunks";
-import { displayParts, instantDayKey, parseISO } from "@/features/calendar/utils";
+import { displayParts, eventDayKey, instantDayKey, parseISO } from "@/features/calendar/utils";
 import { useContentAccessRefetch } from "@/features/notifications/hooks/useContentAccessRefetch";
 import { subscribeContentRefresh } from "@/features/notifications/contentChangedEmitter";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
@@ -135,7 +135,7 @@ export function CalendarPage() {
       .then((event) => {
         if (event.id !== eventId) dispatch(selectEvent(event.id));
         // Snap the calendar to the event's date so the selection is visible.
-        const eventDate = instantDayKey(event.startTime);
+        const eventDate = eventDayKey(event);
         if (eventDate !== currentDate) {
           dispatch(setCurrentDate(eventDate));
         }

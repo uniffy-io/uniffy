@@ -687,6 +687,58 @@ async def test_calendar_audience_keeps_attendee_blocks_and_private_details(
     assert (await compare())[access.peer_id] is None
 
 
+@pytest.mark.parametrize("through", ["grant", "invitation"])
+@pytest.mark.parametrize("blocked_on", ["series", "day"])
+async def test_calendar_audience_of_an_edited_day_follows_its_series(
+    session: AsyncSession, access: SimpleNamespace, through: str, blocked_on: str
+) -> None:
+    master, override = await _occurrence(
+        session, access, EventVisibility.STANDARD, EventVisibility.STANDARD
+    )
+    adapter = EventRealtimeAdapter(recording_indexer())
+
+    def share(event_id: UUID, user_id: UUID, role: ContentRole) -> None:
+        session.add(
+            ContentMember(
+                organization_id=access.org_id,
+                content_type=ContentType.CALENDAR_EVENT,
+                content_id=event_id,
+                subject_type=SubjectType.USER,
+                subject_id=user_id,
+                role=role,
+                added_by_user_id=access.member_id,
+            )
+        )
+
+    async def compare() -> dict[UUID, ContentRole | None]:
+        roles = await adapter.authorize_many(session, access.user_ids, access.org_id, override.id)
+        for actor in access.user_ids:
+            assert roles[actor] == await adapter.authorize(
+                session, actor, access.org_id, override.id
+            )
+        return roles
+
+    if through == "grant":
+        share(master.id, access.peer_id, ContentRole.EDITOR)
+    else:
+        session.add(EventAttendee(event_id=master.id, user_id=access.peer_id))
+    # The admin holds access on the other row than the one that blocks.
+    blocked_id, open_id = (
+        (master.id, override.id) if blocked_on == "series" else (override.id, master.id)
+    )
+    share(open_id, access.admin_id, ContentRole.EDITOR)
+    await session.commit()
+    roles = await compare()
+    assert roles[access.peer_id] == (
+        ContentRole.EDITOR if through == "grant" else ContentRole.VIEWER
+    )
+    assert roles[access.admin_id] == ContentRole.EDITOR
+
+    share(blocked_id, access.admin_id, ContentRole.BLOCKED)
+    await session.commit()
+    assert (await compare())[access.admin_id] is None
+
+
 @pytest.mark.parametrize("content_type", [ContentType.TASK, ContentType.CALENDAR_EVENT])
 async def test_projection_hint_follows_committed_description(
     session: AsyncSession, access: SimpleNamespace, content_type: ContentType

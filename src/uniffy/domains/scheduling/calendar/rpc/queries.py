@@ -10,10 +10,13 @@ from uniffy_proto.cal.v1.calendar_pb import (
     GetEventsInRangeResponse,
     ListEventsRequest,
     ListEventsResponse,
+    PreviewRecurrenceRequest,
+    PreviewRecurrenceResponse,
+    RecurrenceConfig,
 )
 
 from uniffy.core.auth.principal import current_user_id, resolve_organization_id
-from uniffy.core.converters.proto import timestamp_to_datetime
+from uniffy.core.converters.proto import datetime_to_timestamp, timestamp_to_datetime
 from uniffy.core.errors import ValidationError
 from uniffy.core.search.indexer import build_content_urn
 from uniffy.core.types import ContentType
@@ -21,9 +24,13 @@ from uniffy.domains.permissions.access import ResourceAccessResolver, ResourceKe
 from uniffy.domains.scheduling.calendar import queries
 from uniffy.domains.scheduling.calendar.calendars.reader import CalendarReader
 from uniffy.domains.scheduling.calendar.connections.details import provider_details
-from uniffy.domains.scheduling.calendar.converters import event_to_proto
+from uniffy.domains.scheduling.calendar.converters import (
+    event_to_proto,
+    recurrence_config_from_proto,
+)
 from uniffy.domains.scheduling.calendar.events.reader import CalendarEventReader
 from uniffy.domains.scheduling.calendar.events.state import event_details_hidden
+from uniffy.domains.scheduling.calendar.occurrences import as_seen
 from uniffy.domains.scheduling.calendar.rpc.support import (
     hydrate_event_tags,
     map_domain_error,
@@ -87,6 +94,28 @@ class EventQueryHandlers:
             raise
         except Exception as exc:
             raise map_domain_error("get_event", exc) from exc
+
+    async def preview_recurrence(
+        self,
+        request: PreviewRecurrenceRequest,
+        ctx: RequestContext,
+    ) -> PreviewRecurrenceResponse:
+        user_id = current_user_id()
+        organization_id = resolve_organization_id(request.organization_id)
+        event_id = parse_event_id(request.event_id)
+        rule = recurrence_config_from_proto(request.recurrence or RecurrenceConfig())
+
+        try:
+            async with open_session() as session:
+                preview = await CalendarEventReader(session).preview_recurrence(
+                    user_id, organization_id, event_id, rule
+                )
+        except Exception as exc:
+            raise map_domain_error("preview_recurrence", exc) from exc
+        return PreviewRecurrenceResponse(
+            first_start_time=datetime_to_timestamp(preview.first_start),
+            removed_start_times=[datetime_to_timestamp(start) for start in preview.removed_starts],
+        )
 
     async def list_events(
         self,
@@ -182,8 +211,9 @@ class EventQueryHandlers:
                 )
                 room_info_by_event = await get_room_info_for_events(session, event_ids)
 
+                seen_events = await as_seen(session, events)
                 proto_events = []
-                for event in events:
+                for event, seen in zip(events, seen_events, strict=True):
                     attendees = attendees_by_event.get(event.id, [])
                     room_info = room_info_by_event.get(event.id, {})
                     decision = decisions[ResourceKey(ContentType.CALENDAR_EVENT, event.id)]
@@ -193,7 +223,7 @@ class EventQueryHandlers:
                     user_role = decision.role
                     proto_events.append(
                         event_to_proto(
-                            event,
+                            seen,
                             attendees,
                             tags=tags_by_urn.get(
                                 build_content_urn(ContentType.CALENDAR_EVENT, event.id),

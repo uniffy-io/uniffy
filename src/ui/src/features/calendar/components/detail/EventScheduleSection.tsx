@@ -6,51 +6,46 @@ import { cn } from "@/shared/utils/cn";
 import { formatDateWithWeekday } from "@/shared/utils/dateFormatting";
 import { formatTimeZoneLabel } from "@/shared/utils/timezone";
 import { TimeSelect } from "@/features/calendar/components/modals/TimeSelect";
-import { RecurrenceSelector } from "@/features/calendar/components/modals/RecurrenceSelector";
+import { EventRepeatField } from "@/features/calendar/components/detail/EventRepeatField";
 import { ReminderSelector } from "@/features/calendar/components/modals/ReminderSelector";
 import type { CalendarEvent, RecurrenceConfig } from "@/features/calendar/types";
 import { DAY_OF_WEEK_LABELS } from "@/features/calendar/constants";
 import {
+  allDayDayKeys,
   displayParts,
   formatDateWithDay,
   formatTimeRange,
   getTimezoneOffset,
   instantDayKey,
-  instantFromDisplayParts,
 } from "@/features/calendar/utils";
+import { addDaysToKey } from "@/features/calendar/utils/dateUtils";
+import {
+  endingAtClock,
+  endingOnDay,
+  readingZone,
+  startingAtClock,
+  startingOnDay,
+} from "@/features/calendar/utils/eventTimes";
 import type { EventPatch } from "@/features/calendar/hooks/useEventCommit";
 
-/** Hours as a decimal on the display zone's clock (9:15 -> 9.25). */
-function getTimeValue(isoString: string): number {
-  const { hours, minutes } = displayParts(isoString);
+/** Hours as a decimal on the clock of a zone (9:15 -> 9.25). */
+function getTimeValue(isoString: string, timeZone: string): number {
+  const { hours, minutes } = displayParts(isoString, timeZone);
   return hours + minutes / 60;
 }
 
-function getDateString(isoString: string): string {
-  return instantDayKey(isoString);
+function clockParts(value: number): [hours: number, minutes: number] {
+  return [Math.floor(value), Math.round((value % 1) * 60)];
 }
 
-function generateDateOptions(): { value: string; label: string }[] {
-  const options: { value: string; label: string }[] = [];
-  const today = new Date();
-
-  for (let i = 30; i >= 1; i--) {
-    const date = new Date(today);
-    date.setDate(today.getDate() - i);
-    const dateString = getDateString(date.toISOString());
-    options.push({ value: dateString, label: formatDateWithWeekday(dateString) });
-  }
-
-  for (let i = 0; i <= 60; i++) {
-    const date = new Date(today);
-    date.setDate(today.getDate() + i);
-    const dateString = getDateString(date.toISOString());
-    const label =
-      i === 0 ? `Today, ${formatDateWithWeekday(dateString)}` : formatDateWithWeekday(dateString);
-    options.push({ value: dateString, label });
-  }
-
-  return options;
+/** The days around one, so an event of any year finds its own date in the list. */
+function dateOptionsAround(dayKey: string): { value: string; label: string }[] {
+  const today = instantDayKey(new Date());
+  return Array.from({ length: 91 }, (_, index) => {
+    const value = addDaysToKey(dayKey, index - 30);
+    const label = formatDateWithWeekday(value);
+    return { value, label: value === today ? `Today, ${label}` : label };
+  });
 }
 
 function describeRecurrence(r: RecurrenceConfig): string {
@@ -97,66 +92,46 @@ function describeRecurrence(r: RecurrenceConfig): string {
   }
 }
 
+function describeDays(event: CalendarEvent): string {
+  if (!event.isAllDay) return formatDateWithDay(event.startTime);
+  const { startKey, endKey } = allDayDayKeys(event);
+  return startKey === endKey
+    ? formatDateWithDay(startKey)
+    : `${formatDateWithDay(startKey)} to ${formatDateWithDay(endKey)}`;
+}
+
 interface EventScheduleSectionProps {
   event: CalendarEvent;
   canEdit: boolean;
-  commit: (patch: EventPatch) => void;
+  commit: (patch: EventPatch) => Promise<void>;
 }
 
 export function EventScheduleSection({ event, canEdit, commit }: EventScheduleSectionProps) {
-  const dateOptions = useMemo(() => generateDateOptions(), []);
+  const zone = readingZone(event);
+  const startDate = instantDayKey(event.startTime, zone);
+  const startTime = getTimeValue(event.startTime, zone);
+  const endDate = instantDayKey(event.endTime, zone);
+  const endTime = getTimeValue(event.endTime, zone);
+  const timezoneLabel = formatTimeZoneLabel(zone);
+  const timezoneTitle = `${timezoneLabel} (${getTimezoneOffset(zone)})`;
 
-  const startDate = getDateString(event.startTime);
-  const startTime = getTimeValue(event.startTime);
-  const endDate = getDateString(event.endTime);
-  const endTime = getTimeValue(event.endTime);
-  const timezoneLabel = formatTimeZoneLabel();
-  const timezoneTitle = `${timezoneLabel} (${getTimezoneOffset()})`;
+  const startDateOptions = useMemo(() => dateOptionsAround(startDate), [startDate]);
+  const endDateOptions = useMemo(
+    () => dateOptionsAround(endDate).filter((option) => option.value >= startDate),
+    [endDate, startDate],
+  );
 
-  const commitStartDate = (next: string) => {
-    const { hours, minutes } = displayParts(event.startTime);
-    const current = instantFromDisplayParts(next, hours, minutes);
-    commit({ startTime: current.toISOString() });
-  };
-
-  // Dragging the start past the end would invert the event, so the end follows by 30 minutes.
-  const commitStartTime = (next: number) => {
-    const current = instantFromDisplayParts(
-      instantDayKey(event.startTime),
-      Math.floor(next),
-      Math.round((next % 1) * 60),
-    );
-
-    const end = new Date(event.endTime);
-    if (current >= end) {
-      const shifted = new Date(current.getTime() + 30 * 60000);
-      commit({ startTime: current.toISOString(), endTime: shifted.toISOString() });
-      return;
-    }
-    commit({ startTime: current.toISOString() });
-  };
-
-  const commitEndDate = (next: string) => {
-    const { hours, minutes } = displayParts(event.endTime);
-    const current = instantFromDisplayParts(next, hours, minutes);
-    commit({ endTime: current.toISOString() });
-  };
-
-  const commitEndTime = (next: number) => {
-    const current = instantFromDisplayParts(
-      instantDayKey(event.endTime),
-      Math.floor(next),
-      Math.round((next % 1) * 60),
-    );
-    commit({ endTime: current.toISOString() });
-  };
+  const commitStartDate = (next: string) => commit(startingOnDay(event, next));
+  const commitStartTime = (next: number) => commit(startingAtClock(event, ...clockParts(next)));
+  const commitEndDate = (next: string) => commit(endingOnDay(event, next));
+  const commitEndTime = (next: number) => commit(endingAtClock(event, ...clockParts(next)));
 
   if (!canEdit) {
     return (
       <div className="space-y-2.5">
         <div className="flex items-center gap-3 text-sm">
           <CalendarDots size={16} weight="duotone" className="text-muted-foreground" />
-          <span className="text-foreground">{formatDateWithDay(event.startTime)}</span>
+          <span className="text-foreground">{describeDays(event)}</span>
         </div>
         <div className="flex items-center gap-3 text-sm">
           <Clock size={16} weight="duotone" className="text-muted-foreground" />
@@ -223,7 +198,7 @@ export function EventScheduleSection({ event, canEdit, commit }: EventScheduleSe
               <Select
                 value={startDate}
                 onChange={commitStartDate}
-                options={dateOptions}
+                options={startDateOptions}
                 size="sm"
                 className="w-full"
               />
@@ -233,7 +208,7 @@ export function EventScheduleSection({ event, canEdit, commit }: EventScheduleSe
               <Select
                 value={endDate}
                 onChange={commitEndDate}
-                options={dateOptions}
+                options={endDateOptions}
                 size="sm"
                 className="w-full"
               />
@@ -245,7 +220,7 @@ export function EventScheduleSection({ event, canEdit, commit }: EventScheduleSe
             <Select
               value={startDate}
               onChange={commitStartDate}
-              options={dateOptions}
+              options={startDateOptions}
               size="sm"
               className="w-full"
             />
@@ -263,10 +238,7 @@ export function EventScheduleSection({ event, canEdit, commit }: EventScheduleSe
         </p>
       )}
 
-      <RecurrenceSelector
-        value={event.recurrence}
-        onChange={(recurrence) => commit({ recurrence })}
-      />
+      <EventRepeatField key={event.id} event={event} commit={commit} />
 
       <div>
         <SectionLabel>Reminders</SectionLabel>

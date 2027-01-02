@@ -25,6 +25,7 @@ from uniffy.domains.scheduling.calendar.mail.context import (
 from uniffy.domains.scheduling.calendar.mail.outbox import CalendarMailKind, EventMailRequest
 from uniffy.domains.scheduling.calendar.mail.staging import describe_changes
 from uniffy.domains.scheduling.calendar.mail.withdrawal import withdrawal_document
+from uniffy.domains.scheduling.calendar.occurrences import as_seen
 
 ATTACHMENT_FILENAME = "invite.ics"
 
@@ -44,17 +45,21 @@ _METHODS: dict[CalendarMailKind, CalendarMethod] = {
 
 @dataclass
 class EventMailBundle:
-    """Everything shared by every recipient of one event's mail."""
+    """Everything one message about an event needs."""
 
     event: CalendarEvent
+    # The event the way its guests see it; a series can start later than its row says.
+    seen: CalendarEvent
     organizer_name: str
     attendee_ids: set[UUID] = field(default_factory=set)
     attendee_names: list[str] = field(default_factory=list)
     exports: list[EventExport] = field(default_factory=list)
 
 
-async def load_bundle(session: AsyncSession, event_id: UUID) -> EventMailBundle | None:
-    """Load the event and everyone on it once, for all of its pending mail."""
+async def load_bundle(
+    session: AsyncSession, event_id: UUID, recipient_id: UUID
+) -> EventMailBundle | None:
+    """The event as its organizer sees it, without the days the recipient is blocked on."""
     event = await session.get(CalendarEvent, event_id)
     if event is None:
         return None
@@ -68,8 +73,10 @@ async def load_bundle(session: AsyncSession, event_id: UUID) -> EventMailBundle 
         )
     ).all()
 
+    (seen,) = await as_seen(session, [event])
     return EventMailBundle(
         event=event,
+        seen=seen,
         organizer_name=_display_name(organizer),
         attendee_ids={user_id for user_id, _, _, _ in roster},
         attendee_names=[full or username or email for _, full, username, email in roster],
@@ -78,6 +85,7 @@ async def load_bundle(session: AsyncSession, event_id: UUID) -> EventMailBundle 
             [event],
             viewer_id=event.organizer_id,
             organization_id=event.organization_id,
+            reader_id=recipient_id,
         ),
     )
 
@@ -141,7 +149,7 @@ async def send_event_mail(
     """Send one message; the caller owns what its outcome does to the row."""
     document = build_message_document(bundle, request, recipient_email=recipient.user.email)
     context = build_context(
-        bundle.event,
+        bundle.seen,
         organization_name=recipient.organization.name,
         organizer_name=bundle.organizer_name,
         recipient_timezone=str(resolve_timezone(recipient.timezone)),

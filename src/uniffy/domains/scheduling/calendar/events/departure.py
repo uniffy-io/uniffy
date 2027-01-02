@@ -41,11 +41,9 @@ from uniffy.domains.scheduling.calendar.events.notifications import (
 )
 from uniffy.domains.scheduling.calendar.events.operations import CalendarEventOperations
 from uniffy.domains.scheduling.calendar.mail.staging import stage_withdrawal_mail
-from uniffy.domains.scheduling.calendar.reminders import (
-    is_recurring_master,
-    load_exception_dates,
-    next_reminder_start,
-)
+from uniffy.domains.scheduling.calendar.occurrences import load_exception_days
+from uniffy.domains.scheduling.calendar.reminders import next_reminder_start
+from uniffy.domains.scheduling.calendar.series import is_recurring_master
 
 logger = logger.bind(component="scheduling.calendar.events.departure")
 
@@ -264,8 +262,8 @@ class EventDeparture:
             return True
         if not is_recurring_master(event):
             return False
-        cancelled_or_moved = await load_exception_dates(self.session, event.id)
-        if next_reminder_start(event, cancelled_or_moved, 0, now) is not None:
+        days = await load_exception_days(self.session, [event.id])
+        if next_reminder_start(event, days.get(event.id, set()), 0, now) is not None:
             return True
         moved_ahead = await self.session.scalar(
             select(CalendarEvent.id)

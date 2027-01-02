@@ -30,6 +30,7 @@ const (
 	CalendarService_CreateEvent_FullMethodName                 = "/cal.v1.CalendarService/CreateEvent"
 	CalendarService_GetEvent_FullMethodName                    = "/cal.v1.CalendarService/GetEvent"
 	CalendarService_UpdateEvent_FullMethodName                 = "/cal.v1.CalendarService/UpdateEvent"
+	CalendarService_PreviewRecurrence_FullMethodName           = "/cal.v1.CalendarService/PreviewRecurrence"
 	CalendarService_DeleteEvent_FullMethodName                 = "/cal.v1.CalendarService/DeleteEvent"
 	CalendarService_ListEvents_FullMethodName                  = "/cal.v1.CalendarService/ListEvents"
 	CalendarService_GetEventsInRange_FullMethodName            = "/cal.v1.CalendarService/GetEventsInRange"
@@ -90,6 +91,8 @@ type CalendarServiceClient interface {
 	GetEvent(ctx context.Context, in *GetEventRequest, opts ...grpc.CallOption) (*GetEventResponse, error)
 	// Update an existing event
 	UpdateEvent(ctx context.Context, in *UpdateEventRequest, opts ...grpc.CallOption) (*UpdateEventResponse, error)
+	// What another rule would do to the days of a series; changes nothing
+	PreviewRecurrence(ctx context.Context, in *PreviewRecurrenceRequest, opts ...grpc.CallOption) (*PreviewRecurrenceResponse, error)
 	// Delete an event (soft delete)
 	DeleteEvent(ctx context.Context, in *DeleteEventRequest, opts ...grpc.CallOption) (*DeleteEventResponse, error)
 	// List events with filters (date range, calendar, category, etc.)
@@ -267,6 +270,16 @@ func (c *calendarServiceClient) UpdateEvent(ctx context.Context, in *UpdateEvent
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UpdateEventResponse)
 	err := c.cc.Invoke(ctx, CalendarService_UpdateEvent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *calendarServiceClient) PreviewRecurrence(ctx context.Context, in *PreviewRecurrenceRequest, opts ...grpc.CallOption) (*PreviewRecurrenceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PreviewRecurrenceResponse)
+	err := c.cc.Invoke(ctx, CalendarService_PreviewRecurrence_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -601,6 +614,8 @@ type CalendarServiceServer interface {
 	GetEvent(context.Context, *GetEventRequest) (*GetEventResponse, error)
 	// Update an existing event
 	UpdateEvent(context.Context, *UpdateEventRequest) (*UpdateEventResponse, error)
+	// What another rule would do to the days of a series; changes nothing
+	PreviewRecurrence(context.Context, *PreviewRecurrenceRequest) (*PreviewRecurrenceResponse, error)
 	// Delete an event (soft delete)
 	DeleteEvent(context.Context, *DeleteEventRequest) (*DeleteEventResponse, error)
 	// List events with filters (date range, calendar, category, etc.)
@@ -706,6 +721,9 @@ func (UnimplementedCalendarServiceServer) GetEvent(context.Context, *GetEventReq
 }
 func (UnimplementedCalendarServiceServer) UpdateEvent(context.Context, *UpdateEventRequest) (*UpdateEventResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateEvent not implemented")
+}
+func (UnimplementedCalendarServiceServer) PreviewRecurrence(context.Context, *PreviewRecurrenceRequest) (*PreviewRecurrenceResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PreviewRecurrence not implemented")
 }
 func (UnimplementedCalendarServiceServer) DeleteEvent(context.Context, *DeleteEventRequest) (*DeleteEventResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteEvent not implemented")
@@ -1012,6 +1030,24 @@ func _CalendarService_UpdateEvent_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CalendarServiceServer).UpdateEvent(ctx, req.(*UpdateEventRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CalendarService_PreviewRecurrence_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PreviewRecurrenceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CalendarServiceServer).PreviewRecurrence(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CalendarService_PreviewRecurrence_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CalendarServiceServer).PreviewRecurrence(ctx, req.(*PreviewRecurrenceRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1606,6 +1642,10 @@ var CalendarService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateEvent",
 			Handler:    _CalendarService_UpdateEvent_Handler,
+		},
+		{
+			MethodName: "PreviewRecurrence",
+			Handler:    _CalendarService_PreviewRecurrence_Handler,
 		},
 		{
 			MethodName: "DeleteEvent",

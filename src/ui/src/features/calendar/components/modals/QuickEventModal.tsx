@@ -16,6 +16,7 @@ import {
   instantDayKey,
   instantFromDisplayParts,
 } from "@/features/calendar/utils";
+import { ruleMovedTo } from "@/features/calendar/utils/recurrence";
 import { SchedulingPanel } from "@/features/calendar/components/scheduling/SchedulingPanel";
 import { getEffectiveTimeZone } from "@/shared/utils/timezone";
 import { selectEvent } from "@/features/calendar/store/calendarUiSlice";
@@ -112,7 +113,9 @@ export function QuickEventModal({
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
   const [selectedCalendarId, setSelectedCalendarId] = useState("");
   const [attendees, setAttendees] = useState<Attendee[]>([]);
-  const [recurrence, setRecurrence] = useState<RecurrenceConfig | undefined>(undefined);
+  const [chosenRule, setChosenRule] = useState<RecurrenceConfig | undefined>(undefined);
+  /** The day the event was on when the rule was chosen. */
+  const [ruleKey, setRuleKey] = useState("");
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [tagIds, setTagIds] = useState<string[]>([]);
   // Seeded from the member's defaults so the chips show what the event will get.
@@ -164,6 +167,16 @@ export function QuickEventModal({
 
   const dateOptions = useMemo(() => generateDateOptions(), []);
 
+  // The days of a rule follow the date of the event. Its end was picked by hand and stays.
+  const zone = getEffectiveTimeZone();
+  const startKey = startDate || instantDayKey(new Date());
+  const movedRule = ruleMovedTo(chosenRule, ruleKey, startKey, zone);
+  const recurrence = movedRule ? { ...movedRule, endDate: chosenRule?.endDate } : chosenRule;
+  const handleRecurrenceChange = (rule: RecurrenceConfig | undefined) => {
+    setChosenRule(rule);
+    setRuleKey(startKey);
+  };
+
   const categoryOptions = useMemo(
     () =>
       Object.entries(categories).map(([id, cat]) => ({
@@ -194,7 +207,7 @@ export function QuickEventModal({
           ? Math.min(initialStartHour + prefill.durationMinutes / 60, 23.75)
           : initialEndHour,
       );
-      setRecurrence(undefined);
+      setChosenRule(undefined);
       setTagIds(prefill?.tagIds ?? []);
       setReminders(defaultReminderIntervals);
       const prefillUrl = prefill?.meetingUrl ?? "";
@@ -285,7 +298,7 @@ export function QuickEventModal({
         startTime: eventStartTime.toISOString(),
         endTime: eventEndTime.toISOString(),
         isAllDay: isMultiDay,
-        timezone: getEffectiveTimeZone(),
+        timezone: zone,
         calendarId: targetCalendarId,
         categoryId: isUuid(selectedCategoryId) ? selectedCategoryId : undefined,
         isFocusTime: selectedCategoryId === "cat-deepwork",
@@ -614,7 +627,11 @@ export function QuickEventModal({
             </div>
           )}
 
-          <RecurrenceSelector value={recurrence} onChange={setRecurrence} />
+          <RecurrenceSelector
+            value={recurrence}
+            onChange={handleRecurrenceChange}
+            days={{ firstKey: startKey, openKey: startKey, zone }}
+          />
 
           <div>
             <label className="block text-sm text-muted-foreground mb-1">Reminders</label>

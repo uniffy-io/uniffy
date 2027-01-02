@@ -8,6 +8,17 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
+from uniffy_proto.chat.v1.chat_pb import (
+    AddReactionRequest,
+    GetMessageRequest,
+    GetMessagesRequest,
+    GetPinnedMessagesRequest,
+    GetThreadMessagesRequest,
+    GetThreadRequest,
+    PinMessageRequest,
+    UnpinMessageRequest,
+    UpdateMessageRequest,
+)
 
 from uniffy.core.models.chat.channel import ChannelType, ChatChannel, ChatChannelStats
 from uniffy.core.models.chat.channel_member import ChatChannelMember
@@ -16,11 +27,14 @@ from uniffy.core.models.chat.reaction import ChatReaction
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember, OrganizationRole
 from uniffy.core.models.login.user import User
+from uniffy.core.search import SearchIndexer
 from uniffy.core.types import SubjectType, generate_id
 from uniffy.domains.chat.reactions.operations import (
     REACTOR_PREVIEW_LIMIT,
     ChatReactionOperations,
 )
+from uniffy.domains.chat.service import ChatServiceImpl
+from uniffy.tests.integration.access.rpc_calls import call_rpc
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -249,3 +263,109 @@ async def test_only_database_transitions_emit_reaction_events(
     assert publish.await_count == 2
     assert publish.await_args.kwargs["added"] is False
     assert await ops.get_reactions_for_messages([reactions.quiet_message_id], user_id) == {}
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def thread(session, reactions):
+    """The reacted message opens a thread whose first reply has a reaction of its own."""
+    first, second = (
+        ChatMessage(
+            channel_id=reactions.channel_id,
+            sender_id=reactions.user_ids[1],
+            sender_type=SenderType.USER,
+            content=content,
+            root_id=reactions.message_id,
+            created_at=BASE_TIME + timedelta(minutes=minute),
+        )
+        for minute, content in ((2, "shipped"), (3, "thanks"))
+    )
+    session.add_all([first, second])
+    await session.flush()
+    session.add(ChatReaction(message_id=first.id, user_id=reactions.user_ids[0], emoji="tada"))
+    await session.commit()
+    return NS(first_reply_id=first.id, second_reply_id=second.id)
+
+
+def _groups(message) -> dict[str, tuple[int, bool, list[str]]]:
+    return {
+        group.emoji: (group.count, group.current_user_reacted, list(group.user_ids))
+        for group in message.reactions
+    }
+
+
+async def _call(reactions, method: str, request_type: type, user_id=None, **fields):
+    service = ChatServiceImpl(AsyncMock(), AsyncMock(spec=SearchIndexer), AsyncMock())
+    request = request_type(
+        organization_id=str(reactions.org_id), channel_id=str(reactions.channel_id), **fields
+    )
+    return await call_rpc(
+        getattr(service, method),
+        request,
+        user_id=user_id or reactions.user_ids[0],
+        organization_id=reactions.org_id,
+    )
+
+
+async def test_a_thread_shows_the_reactions_the_channel_shows(reactions, thread) -> None:
+    root_id = str(reactions.message_id)
+    page = await _call(reactions, "get_messages", GetMessagesRequest)
+    in_channel = {message.id: _groups(message) for message in page.messages}
+
+    opened = await _call(reactions, "get_thread", GetThreadRequest, root_message_id=root_id)
+    replies = await _call(
+        reactions, "get_thread_messages", GetThreadMessagesRequest, root_message_id=root_id
+    )
+
+    assert _groups(opened.root_message) == in_channel[root_id]
+    assert _groups(opened.root_message)["fire"][:2] == (REACTOR_COUNT, True)
+    assert {message.id: _groups(message) for message in replies.messages} == {
+        str(thread.first_reply_id): {"tada": (1, True, [str(reactions.user_ids[0])])},
+        str(thread.second_reply_id): {},
+    }
+
+
+async def test_thread_reactions_name_the_viewer_who_asks(reactions, thread) -> None:
+    replies = await _call(
+        reactions,
+        "get_thread_messages",
+        GetThreadMessagesRequest,
+        user_id=reactions.user_ids[1],
+        root_message_id=str(reactions.message_id),
+    )
+
+    assert _groups(replies.messages[0])["tada"][:2] == (1, False)
+
+
+async def test_one_message_keeps_its_reactions_through_every_call(session, reactions) -> None:
+    """Clients replace what they hold with the message a call returns."""
+    message = await session.get(ChatMessage, reactions.message_id)
+    message.created_at = datetime.now(UTC)
+    await session.commit()
+    target = {"message_id": str(reactions.message_id)}
+    expected = _groups((await _call(reactions, "get_message", GetMessageRequest, **target)).message)
+    assert expected["fire"][:2] == (REACTOR_COUNT, True)
+
+    pinned = await _call(reactions, "pin_message", PinMessageRequest, **target)
+    listed = await _call(reactions, "get_pinned_messages", GetPinnedMessagesRequest)
+    unpinned = await _call(reactions, "unpin_message", UnpinMessageRequest, **target)
+    edited = await _call(
+        reactions, "update_message", UpdateMessageRequest, **target, content="ship it now"
+    )
+
+    assert pinned.message.is_pinned and not unpinned.message.is_pinned
+    assert edited.message.content == "ship it now"
+    for returned in (pinned.message, listed.messages[0], unpinned.message, edited.message):
+        assert _groups(returned) == expected
+
+
+async def test_adding_a_reaction_answers_with_its_group(reactions) -> None:
+    added = await _call(
+        reactions,
+        "add_reaction",
+        AddReactionRequest,
+        message_id=str(reactions.quiet_message_id),
+        emoji="ship",
+    )
+
+    assert (added.reaction.emoji, added.reaction.count) == ("ship", 1)
+    assert list(added.reaction.user_ids) == [str(reactions.user_ids[0])]

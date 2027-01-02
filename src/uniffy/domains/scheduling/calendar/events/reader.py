@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from uniffy.core.errors import NotFoundError, ValidationError
@@ -11,6 +11,7 @@ from uniffy.core.models.calendar.activity import EventActivity
 from uniffy.core.models.calendar.attendee import EventAttendee
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.search import SearchIndexer
+from uniffy.core.types import RecurrencePattern
 from uniffy.domains.scheduling.calendar.events.activity import EventActivityOperations
 from uniffy.domains.scheduling.calendar.events.content import EventContentOperations
 from uniffy.domains.scheduling.calendar.events.queries import (
@@ -19,12 +20,20 @@ from uniffy.domains.scheduling.calendar.events.queries import (
     EventQueryOperations,
 )
 from uniffy.domains.scheduling.calendar.events.recurrence.queries import RecurrenceQueryOperations
+from uniffy.domains.scheduling.calendar.events.recurrence.relocation import (
+    RulePreview,
+    SeriesChange,
+)
 from uniffy.domains.scheduling.calendar.events.registration import register_calendar_content
 from uniffy.domains.scheduling.calendar.occurrences import (
+    as_seen,
     load_occurrence_targets,
+    load_seen_series,
     parse_occurrence_reference,
-    project_occurrence,
+    project_day,
 )
+from uniffy.domains.scheduling.calendar.recurrence import check_rule
+from uniffy.domains.scheduling.calendar.series import Series
 
 
 class CalendarEventReader(EventContentOperations):
@@ -57,18 +66,6 @@ class CalendarEventReader(EventContentOperations):
             category_ids,
             channel_id,
             visibility_filter,
-        )
-
-    async def _expand_recurring_events(
-        self,
-        events: list[CalendarEvent],
-        range_start: datetime,
-        range_end: datetime,
-    ) -> list[CalendarEvent]:
-        return await RecurrenceQueryOperations(self)._expand_recurring_events(
-            events,
-            range_start,
-            range_end,
         )
 
     @staticmethod
@@ -173,7 +170,8 @@ class CalendarEventReader(EventContentOperations):
             master_id,
         )
         if reference is None:
-            return event, attendees
+            (seen,) = await as_seen(self.session, [event])
+            return seen, attendees
         targets = await load_occurrence_targets(self.session, organization_id, [reference])
         target = targets[reference]
         if target is None:
@@ -182,7 +180,28 @@ class CalendarEventReader(EventContentOperations):
             return await EventQueryOperations(self).get_event_with_attendees(
                 user_id, organization_id, target.event_id
             )
-        return project_occurrence(event, reference, target), attendees
+        series = await load_seen_series(self.session, [event])
+        seen = series.get(event.id) or Series.of(event)
+        return project_day(event, reference.occurrence_date, seen), attendees
+
+    async def preview_recurrence(
+        self, user_id: UUID, organization_id: UUID, event_id: UUID, rule: dict
+    ) -> RulePreview:
+        """For whoever may save the rule, so they can be asked before days go."""
+        check_rule(rule)
+        event = await self.get_for_edit(user_id, organization_id, event_id)
+        change = await SeriesChange.begin(self, event, None)
+        if change is None:
+            return RulePreview(event.start_time)
+        if rule["pattern"] == RecurrencePattern.NONE and change.goes_on_as is not None:
+            await self._require_edit(user_id, organization_id, change.goes_on_as)
+        visible = await self.session.scalars(
+            select(CalendarEvent.id).where(
+                CalendarEvent.recurrence_id == event.id,
+                self.not_blocked_filter(user_id, organization_id),
+            )
+        )
+        return change.preview(rule, set(visible))
 
     async def list_activities(
         self,

@@ -38,6 +38,7 @@ from uniffy.domains.scheduling.calendar.recurrence import OCCURRENCE_ID_SEPARATO
 from uniffy.domains.scheduling.calendar.rpc.support import (
     hydrate_event_tags,
     map_domain_error,
+    parse_event_id,
     parse_reminders,
     parse_tag_id_list,
     parse_uuid,
@@ -250,15 +251,16 @@ class EventMutationHandlers:
                     **kwargs,
                     call_lifecycle=self.call_lifecycle,
                 )
-                attendees = await queries.get_event_attendees(session, event.id, viewer_id=user_id)
-                room_info = await get_event_room_info(session, event.id)
-                tags_by_urn = await hydrate_event_tags(session, organization_id, [event.id])
+                row_id = parse_event_id(str(event.id))
+                attendees = await queries.get_event_attendees(session, row_id, viewer_id=user_id)
+                room_info = await get_event_room_info(session, row_id)
+                tags_by_urn = await hydrate_event_tags(session, organization_id, [row_id])
                 return UpdateEventResponse(
                     event=event_to_proto(
                         event,
                         attendees,
                         tags=tags_by_urn.get(
-                            build_content_urn(ContentType.CALENDAR_EVENT, event.id),
+                            build_content_urn(ContentType.CALENDAR_EVENT, row_id),
                             [],
                         ),
                         user_role=await operations._resolve_role(user_id, organization_id, event),

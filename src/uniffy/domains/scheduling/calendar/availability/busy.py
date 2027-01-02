@@ -1,7 +1,7 @@
 """Free/busy computation across org members."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select
@@ -11,7 +11,6 @@ from uniffy.core.errors import ValidationError
 from uniffy.core.models.calendar.attendee import EventAttendee
 from uniffy.core.models.calendar.connection import CalendarConnection, ConnectedCalendar
 from uniffy.core.models.calendar.event import CalendarEvent
-from uniffy.core.models.calendar.exception import RecurrenceException
 from uniffy.core.models.calendar.subscription import CalendarSubscription
 from uniffy.core.models.login.organization import Organization
 from uniffy.core.models.login.organization_member import OrganizationMember
@@ -22,7 +21,9 @@ from uniffy.core.models.shared import (
     EventTransparency,
     RecurrencePattern,
 )
+from uniffy.domains.scheduling.calendar.occurrences import load_exception_days_in_range
 from uniffy.domains.scheduling.calendar.recurrence import expand_recurrence
+from uniffy.domains.scheduling.calendar.series import is_recurring_master
 from uniffy.domains.scheduling.intervals import Interval, merge_intervals
 
 # A department-sized group. The cost is really the product of this and the
@@ -167,26 +168,10 @@ async def get_busy_intervals(
     ]
     rows.extend(await _subscribed_busy_rows(session, organization_id, user_ids, blocking))
 
-    master_ids = {
-        event.id
-        for event, _ in rows
-        if event.recurrence_pattern != RecurrencePattern.NONE and event.recurrence_id is None
-    }
-    exceptions_by_event: dict[UUID, set[date]] = {}
-    if master_ids:
-        # Only the exceptions the expansion can skip, which widens its date
-        # window by a day each side of the range.
-        exc_result = await session.execute(
-            select(RecurrenceException).where(
-                and_(
-                    RecurrenceException.event_id.in_(master_ids),
-                    RecurrenceException.original_date >= range_start.date() - timedelta(days=1),
-                    RecurrenceException.original_date <= range_end.date() + timedelta(days=1),
-                )
-            )
-        )
-        for exc in exc_result.scalars().all():
-            exceptions_by_event.setdefault(exc.event_id, set()).add(exc.original_date)
+    masters = {event.id: event for event, _ in rows if is_recurring_master(event)}
+    exceptions_by_event = await load_exception_days_in_range(
+        session, masters.values(), range_start, range_end
+    )
 
     # Occurrence overrides carry their own attendee rows, so a user removed
     # from one occurrence is covered: the exception date drops it from the
@@ -204,18 +189,16 @@ async def get_busy_intervals(
             recurrence_config=event.recurrence_config,
             range_start=range_start,
             range_end=range_end,
-            exception_dates=exceptions_by_event.get(event.id, set()),
+            exception_dates=exceptions_by_event.get(event.id),
             timezone=event.timezone or "UTC",
         )
         intervals = [(o.start_time, o.end_time) for o in occurrences]
-        if event.start_time < range_end and event.end_time > range_start:
-            intervals.append((event.start_time, event.end_time))
         expanded_cache[event.id] = intervals
         return intervals
 
     busy: dict[UUID, dict[bool, list[Interval]]] = {uid: {False: [], True: []} for uid in user_ids}
     for event, user_id in rows:
-        if event.recurrence_pattern != RecurrencePattern.NONE and event.recurrence_id is None:
+        if is_recurring_master(event):
             intervals = _master_intervals(event)
         else:
             intervals = [(event.start_time, event.end_time)]

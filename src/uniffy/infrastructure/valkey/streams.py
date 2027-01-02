@@ -134,7 +134,7 @@ async def set_state(key: str, state: dict[str, Any], *, ttl: int) -> None:
 
     try:
         async with ops_call(_NAMESPACE, "set_state"):
-            pipe = client.pipeline(transaction=False)
+            pipe = client.pipeline(transaction=True)
             pipe.hset(key, mapping={name: dumps_bytes(value) for name, value in state.items()})
             pipe.expire(key, ttl)
             await pipe.execute()

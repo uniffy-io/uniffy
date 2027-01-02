@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { useAppDispatch } from "@/app/hooks";
 import { updateEvent } from "@/features/calendar/store/calendarThunks";
 import { isRecurringEvent } from "@/features/calendar/utils/recurrence";
+import { seriesReach } from "@/features/calendar/utils/seriesEdit";
 import type {
   CalendarEvent,
   EventStatus,
@@ -66,56 +67,56 @@ function isMasterOnly(patch: EventPatch): boolean {
   );
 }
 
+/** A picker or a drop can hand back the time the event has already, which is no edit. */
+function withoutSameTimes(event: CalendarEvent, patch: EventPatch): EventPatch {
+  const edit = { ...patch };
+  if (edit.startTime === event.startTime) delete edit.startTime;
+  if (edit.endTime === event.endTime) delete edit.endTime;
+  return edit;
+}
+
 /**
- * Single write path for inline detail edits. A recurring series has to know which
- * occurrences an edit covers, so its patch is held until the scope dialog resolves
+ * Single write path for edits of an event, in its details and on the grid. A recurring series has
+ * to know which occurrences an edit covers, so its patch is held until the scope dialog resolves
  * rather than written straight through.
  */
-export function useEventCommit(event: CalendarEvent | null) {
+export function useEventCommit() {
   const dispatch = useAppDispatch();
-  const [pendingPatch, setPendingPatch] = useState<EventPatch | null>(null);
-
-  const isRecurring = !!event && isRecurringEvent(event);
-
-  const dispatchPatch = useCallback(
-    (patch: EventPatch, scope?: RecurrenceEditScope) => {
-      if (!event) return;
-      dispatch(
-        updateEvent({
-          eventId: event.id,
-          ...patch,
-          recurrenceEditScope: scope,
-          // Only the per-occurrence scopes need the date; the master path ignores it.
-          occurrenceDate: scope && scope !== "all_events" ? event.occurrenceDate : undefined,
-        }),
-      );
-    },
-    [dispatch, event],
-  );
+  const [pending, setPending] = useState<{ event: CalendarEvent; patch: EventPatch } | null>(null);
 
   const commit = useCallback(
-    (patch: EventPatch) => {
+    async (event: CalendarEvent, patch: EventPatch): Promise<void> => {
+      const edit = withoutSameTimes(event, patch);
+      if (Object.keys(edit).length === 0) return;
       // Channel bindings, rooms, tags, reminders, attendees and the recurrence rule itself
       // are series-level; asking which occurrences they apply to would be a question with
       // one real answer, and answering "this event" would drop the change on the floor.
-      if (isRecurring && !isMasterOnly(patch)) {
-        setPendingPatch(patch);
+      if (isRecurringEvent(event) && !isMasterOnly(edit)) {
+        setPending({ event, patch: edit });
       } else {
-        dispatchPatch(patch);
+        await dispatch(updateEvent({ eventId: event.id, ...edit }));
       }
     },
-    [isRecurring, dispatchPatch],
+    [dispatch],
   );
 
   const resolveScope = useCallback(
     (scope: RecurrenceEditScope) => {
-      if (pendingPatch) dispatchPatch(pendingPatch, scope);
-      setPendingPatch(null);
+      if (pending) {
+        const { event, patch } = pending;
+        dispatch(updateEvent({ eventId: event.id, ...patch, ...seriesReach(event, scope) }));
+      }
+      setPending(null);
     },
-    [pendingPatch, dispatchPatch],
+    [pending, dispatch],
   );
 
-  const cancelScope = useCallback(() => setPendingPatch(null), []);
+  const cancelScope = useCallback(() => setPending(null), []);
 
-  return { commit, pendingPatch, resolveScope, cancelScope, isRecurring };
+  return {
+    /** Settles once the edit is saved or refused, or waits for an answer about its reach. */
+    commit,
+    /** For the dialog that asks which events of a series the edit reaches. */
+    scopeDialog: { isOpen: pending !== null, onSelect: resolveScope, onClose: cancelScope },
+  };
 }

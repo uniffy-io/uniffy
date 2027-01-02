@@ -19,7 +19,7 @@ from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, DE
 from protobuf import DescService
 
 from . import calendar_pb
-from .calendar_pb import AddAttendeesRequest, AddAttendeesResponse, ApplyCalendarImportRequest, ApplyCalendarImportResponse, CreateCalendarRequest, CreateCalendarResponse, CreateCalendarSubscriptionRequest, CreateCalendarSubscriptionResponse, CreateCategoryRequest, CreateCategoryResponse, CreateEventRequest, CreateEventResponse, CreateEventTemplateRequest, CreateEventTemplateResponse, DeleteCalendarRequest, DeleteCalendarResponse, DeleteCategoryRequest, DeleteCategoryResponse, DeleteEventRequest, DeleteEventResponse, DeleteEventTemplateRequest, DeleteEventTemplateResponse, ExportCalendarRequest, ExportCalendarResponse, ExportEventRequest, ExportEventResponse, GetCalendarFeedUrlRequest, GetCalendarFeedUrlResponse, GetCalendarPolicyRequest, GetCalendarPolicyResponse, GetCalendarRequest, GetCalendarResponse, GetCategoryRequest, GetCategoryResponse, GetEventRequest, GetEventResponse, GetEventTemplateRequest, GetEventTemplateResponse, GetEventsInRangeRequest, GetEventsInRangeResponse, GetFreeBusyRequest, GetFreeBusyResponse, ListCalendarsRequest, ListCalendarsResponse, ListCategoriesRequest, ListCategoriesResponse, ListEventActivitiesRequest, ListEventActivitiesResponse, ListEventTemplatesRequest, ListEventTemplatesResponse, ListEventsRequest, ListEventsResponse, PreviewCalendarImportRequest, PreviewCalendarImportResponse, RefreshCalendarSubscriptionRequest, RefreshCalendarSubscriptionResponse, RegenerateCalendarFeedRequest, RegenerateCalendarFeedResponse, RemoveAttendeesRequest, RemoveAttendeesResponse, RevokeCalendarFeedRequest, RevokeCalendarFeedResponse, SetCalendarVisibilityRequest, SetCalendarVisibilityResponse, SuggestMeetingTimesRequest, SuggestMeetingTimesResponse, UpdateAttendeeRoleRequest, UpdateAttendeeRoleResponse, UpdateAttendeeStatusRequest, UpdateAttendeeStatusResponse, UpdateCalendarPolicyRequest, UpdateCalendarPolicyResponse, UpdateCalendarRequest, UpdateCalendarResponse, UpdateCalendarSubscriptionRequest, UpdateCalendarSubscriptionResponse, UpdateCategoryRequest, UpdateCategoryResponse, UpdateEventRequest, UpdateEventResponse, UpdateEventTemplateRequest, UpdateEventTemplateResponse
+from .calendar_pb import AddAttendeesRequest, AddAttendeesResponse, ApplyCalendarImportRequest, ApplyCalendarImportResponse, CreateCalendarRequest, CreateCalendarResponse, CreateCalendarSubscriptionRequest, CreateCalendarSubscriptionResponse, CreateCategoryRequest, CreateCategoryResponse, CreateEventRequest, CreateEventResponse, CreateEventTemplateRequest, CreateEventTemplateResponse, DeleteCalendarRequest, DeleteCalendarResponse, DeleteCategoryRequest, DeleteCategoryResponse, DeleteEventRequest, DeleteEventResponse, DeleteEventTemplateRequest, DeleteEventTemplateResponse, ExportCalendarRequest, ExportCalendarResponse, ExportEventRequest, ExportEventResponse, GetCalendarFeedUrlRequest, GetCalendarFeedUrlResponse, GetCalendarPolicyRequest, GetCalendarPolicyResponse, GetCalendarRequest, GetCalendarResponse, GetCategoryRequest, GetCategoryResponse, GetEventRequest, GetEventResponse, GetEventTemplateRequest, GetEventTemplateResponse, GetEventsInRangeRequest, GetEventsInRangeResponse, GetFreeBusyRequest, GetFreeBusyResponse, ListCalendarsRequest, ListCalendarsResponse, ListCategoriesRequest, ListCategoriesResponse, ListEventActivitiesRequest, ListEventActivitiesResponse, ListEventTemplatesRequest, ListEventTemplatesResponse, ListEventsRequest, ListEventsResponse, PreviewCalendarImportRequest, PreviewCalendarImportResponse, PreviewRecurrenceRequest, PreviewRecurrenceResponse, RefreshCalendarSubscriptionRequest, RefreshCalendarSubscriptionResponse, RegenerateCalendarFeedRequest, RegenerateCalendarFeedResponse, RemoveAttendeesRequest, RemoveAttendeesResponse, RevokeCalendarFeedRequest, RevokeCalendarFeedResponse, SetCalendarVisibilityRequest, SetCalendarVisibilityResponse, SuggestMeetingTimesRequest, SuggestMeetingTimesResponse, UpdateAttendeeRoleRequest, UpdateAttendeeRoleResponse, UpdateAttendeeStatusRequest, UpdateAttendeeStatusResponse, UpdateCalendarPolicyRequest, UpdateCalendarPolicyResponse, UpdateCalendarRequest, UpdateCalendarResponse, UpdateCalendarSubscriptionRequest, UpdateCalendarSubscriptionResponse, UpdateCategoryRequest, UpdateCategoryResponse, UpdateEventRequest, UpdateEventResponse, UpdateEventTemplateRequest, UpdateEventTemplateResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable, Mapping
@@ -99,6 +99,12 @@ class CalendarService(Protocol):
     async def update_event(self, request: UpdateEventRequest, ctx: RequestContext[UpdateEventRequest, UpdateEventResponse], /) -> UpdateEventResponse:
         """
         Update an existing event
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def preview_recurrence(self, request: PreviewRecurrenceRequest, ctx: RequestContext[PreviewRecurrenceRequest, PreviewRecurrenceResponse], /) -> PreviewRecurrenceResponse:
+        """
+        What another rule would do to the days of a series; changes nothing
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
@@ -571,6 +577,29 @@ class CalendarServiceClient(ConnectClient):
                 service_name="cal.v1.CalendarService",
                 input=UpdateEventRequest,
                 output=UpdateEventResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    async def preview_recurrence(
+        self,
+        request: PreviewRecurrenceRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> PreviewRecurrenceResponse:
+        """
+        What another rule would do to the days of a series; changes nothing
+        """
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="PreviewRecurrence",
+                service_name="cal.v1.CalendarService",
+                input=PreviewRecurrenceRequest,
+                output=PreviewRecurrenceResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),
@@ -1343,6 +1372,12 @@ class CalendarServiceSync(Protocol):
         """
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
+    def preview_recurrence(self, request: PreviewRecurrenceRequest, ctx: RequestContext[PreviewRecurrenceRequest, PreviewRecurrenceResponse], /) -> PreviewRecurrenceResponse:
+        """
+        What another rule would do to the days of a series; changes nothing
+        """
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
     def delete_event(self, request: DeleteEventRequest, ctx: RequestContext[DeleteEventRequest, DeleteEventResponse], /) -> DeleteEventResponse:
         """
         Delete an event (soft delete)
@@ -1806,6 +1841,29 @@ class CalendarServiceClientSync(ConnectClientSync):
                 service_name="cal.v1.CalendarService",
                 input=UpdateEventRequest,
                 output=UpdateEventResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+                stream_type=StreamType.UNARY,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def preview_recurrence(
+        self,
+        request: PreviewRecurrenceRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> PreviewRecurrenceResponse:
+        """
+        What another rule would do to the days of a series; changes nothing
+        """
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="PreviewRecurrence",
+                service_name="cal.v1.CalendarService",
+                input=PreviewRecurrenceRequest,
+                output=PreviewRecurrenceResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
                 stream_type=StreamType.UNARY,
             ),

@@ -21,6 +21,9 @@ class PushOperation(StrEnum):
     DELETE_OCCURRENCE = "DELETE_OCCURRENCE"
 
 
+OCCURRENCE_OPERATIONS = (PushOperation.UPSERT_OCCURRENCE, PushOperation.DELETE_OCCURRENCE)
+
+
 class PushState(StrEnum):
     PENDING = "PENDING"
     IN_FLIGHT = "IN_FLIGHT"

@@ -39,6 +39,7 @@ from uniffy.core.realtime.metrics import (
     REALTIME_CHECKPOINT_QUEUE_AGE,
 )
 from uniffy.core.realtime.preflight import ensure_buffer_ready
+from uniffy.infrastructure.valkey.rate import count_hit
 
 logger = logger.bind(component="core.realtime.dispatch")
 
@@ -104,8 +105,7 @@ async def back_off(buffer: UpdateBuffer, scope: BufferScope) -> None:
     client = buffer_client()
     failures_key = _failures_key(scope, buffer.namespace)
     async with buffer_errors():
-        failures = await client.incr(failures_key)
-        await client.expire(failures_key, _FAILURE_MEMORY_SECONDS)
+        failures, _ = await count_hit(client, failures_key, _FAILURE_MEMORY_SECONDS, renew=True)
         seconds = backoff_seconds(failures)
         retry_at = await valkey_now(client) + seconds * 1000
         await client.set(claim_key(scope, buffer.namespace), "backoff", ex=seconds)

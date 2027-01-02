@@ -13,6 +13,7 @@ import {
   subMonths,
   isSameMonth,
   isWeekend,
+  differenceInCalendarDays,
   differenceInMinutes,
   getDay,
   getDate,
@@ -179,26 +180,32 @@ export function displayDayKey(value: Date | string): string {
   return format(value, "yyyy-MM-dd");
 }
 
-/** Display-zone calendar day containing an instant. */
-export function instantDayKey(instant: Date | string): string {
+/** Calendar day containing an instant, in the display zone unless another one is named. */
+export function instantDayKey(
+  instant: Date | string,
+  timeZone: string = getEffectiveTimeZone(),
+): string {
   const d = typeof instant === "string" ? parseISO(instant) : instant;
-  return formatInTimeZone(d, getEffectiveTimeZone(), "yyyy-MM-dd");
+  return formatInTimeZone(d, timeZone, "yyyy-MM-dd");
 }
 
-function dayKeyIn(instant: Date, timeZone: string): string {
+/** The own zone of an event, unless a feed gave it a name this browser does not know. */
+export function eventZone({ timezone }: { timezone?: string }): string {
+  if (!timezone) return getEffectiveTimeZone();
   try {
-    return formatInTimeZone(instant, timeZone, "yyyy-MM-dd");
+    formatInTimeZone(new Date(0), timezone, "HH");
+    return timezone;
   } catch {
-    return formatInTimeZone(instant, getEffectiveTimeZone(), "yyyy-MM-dd");
+    return getEffectiveTimeZone();
   }
 }
 
-function isMidnightIn(instant: Date, timeZone: string): boolean {
-  try {
-    return formatInTimeZone(instant, timeZone, "HH:mm:ss.SSS") === "00:00:00.000";
-  } catch {
-    return formatInTimeZone(instant, getEffectiveTimeZone(), "HH:mm:ss.SSS") === "00:00:00.000";
-  }
+export function addDaysToKey(dayKey: string, days: number): string {
+  return format(addDays(parseISO(dayKey), days), "yyyy-MM-dd");
+}
+
+export function daysBetween(fromKey: string, toKey: string): number {
+  return differenceInCalendarDays(parseISO(toKey), parseISO(fromKey));
 }
 
 /**
@@ -209,13 +216,13 @@ export function allDayDayKeys(event: { startTime: string; endTime: string; timez
   startKey: string;
   endKey: string;
 } {
-  const timeZone = event.timezone || getEffectiveTimeZone();
+  const timeZone = eventZone(event);
   const start = parseISO(event.startTime);
   const end = parseISO(event.endTime);
-  const startKey = dayKeyIn(start, timeZone);
-  let endKey = dayKeyIn(end, timeZone);
-  if (end > start && isMidnightIn(end, timeZone)) {
-    endKey = format(subDays(parseISO(endKey), 1), "yyyy-MM-dd");
+  const startKey = instantDayKey(start, timeZone);
+  let endKey = instantDayKey(end, timeZone);
+  if (end > start && formatInTimeZone(end, timeZone, "HH:mm:ss.SSS") === "00:00:00.000") {
+    endKey = addDaysToKey(endKey, -1);
   }
   return { startKey, endKey: endKey < startKey ? startKey : endKey };
 }
@@ -278,27 +285,49 @@ export function toDateString(date: Date | string): string {
 
 /**
  * The instant at a wall-clock time on a calendar day, read in the DISPLAY
- * zone. Grid clicks, drops and time pickers all mean "this hour on the
- * clock the grid renders", which is not the device clock when a timezone
- * preference is set.
+ * zone unless another one is named. Grid clicks, drops and time pickers all
+ * mean "this hour on the clock the grid renders", which is not the device
+ * clock when a timezone preference is set.
  */
-export function instantFromDisplayParts(day: Date | string, hours: number, minutes: number): Date {
+export function instantFromDisplayParts(
+  day: Date | string,
+  hours: number,
+  minutes: number,
+  timeZone: string = getEffectiveTimeZone(),
+): Date {
   const d = typeof day === "string" ? parseISO(day) : day;
   const wall = `${format(d, "yyyy-MM-dd")}T${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
-  return fromZonedTime(wall, getEffectiveTimeZone());
+  return fromZonedTime(wall, timeZone);
 }
 
-/** Wall-clock parts of an instant on the display zone's clock. */
-export function displayParts(instant: Date | string): {
+/** Wall-clock parts of an instant, on the display zone's clock unless another one is named. */
+export function displayParts(
+  instant: Date | string,
+  timeZone: string = getEffectiveTimeZone(),
+): {
   hours: number;
   minutes: number;
 } {
   const d = typeof instant === "string" ? parseISO(instant) : instant;
-  const zone = getEffectiveTimeZone();
   return {
-    hours: Number(formatInTimeZone(d, zone, "H")),
-    minutes: Number(formatInTimeZone(d, zone, "m")),
+    hours: Number(formatInTimeZone(d, timeZone, "H")),
+    minutes: Number(formatInTimeZone(d, timeZone, "m")),
   };
+}
+
+/** The same clock time some days later, also over a change of the clocks. */
+export function shiftDays(instant: Date, days: number, timeZone: string): Date {
+  if (days === 0) return instant;
+  const dayKey = addDaysToKey(instantDayKey(instant, timeZone), days);
+  return instantAtClock(dayKey, clockOf(instant, timeZone), timeZone);
+}
+
+export function clockOf(instant: Date, timeZone: string): string {
+  return formatInTimeZone(instant, timeZone, "HH:mm:ss");
+}
+
+export function instantAtClock(dayKey: string, clock: string, timeZone: string): Date {
+  return fromZonedTime(`${dayKey}T${clock}`, timeZone);
 }
 
 export function getCurrentTimeInfo(): {

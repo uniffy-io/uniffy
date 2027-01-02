@@ -29,6 +29,7 @@ from uniffy.domains.scheduling.calendar.converters import (
 )
 from uniffy.domains.scheduling.calendar.events.operations import CalendarEventOperations
 from uniffy.domains.scheduling.calendar.events.reader import CalendarEventReader
+from uniffy.domains.scheduling.calendar.occurrences import as_seen
 from uniffy.domains.scheduling.calendar.rpc.support import (
     hydrate_event_tags,
     map_domain_error,
@@ -90,7 +91,7 @@ class AttendeeHandlers:
                 tags_by_urn = await hydrate_event_tags(session, organization_id, [event.id])
                 return UpdateAttendeeRoleResponse(
                     event=event_to_proto(
-                        event,
+                        *await as_seen(session, [event]),
                         attendees,
                         tags=tags_by_urn.get(
                             build_content_urn(ContentType.CALENDAR_EVENT, event.id), []
@@ -127,7 +128,7 @@ class AttendeeHandlers:
                 tags_by_urn = await hydrate_event_tags(session, organization_id, [event.id])
                 return AddAttendeesResponse(
                     event=event_to_proto(
-                        event,
+                        *await as_seen(session, [event]),
                         attendees,
                         tags=tags_by_urn.get(
                             build_content_urn(ContentType.CALENDAR_EVENT, event.id), []
@@ -163,7 +164,7 @@ class AttendeeHandlers:
                 tags_by_urn = await hydrate_event_tags(session, organization_id, [event.id])
                 return RemoveAttendeesResponse(
                     event=event_to_proto(
-                        event,
+                        *await as_seen(session, [event]),
                         attendees,
                         tags=tags_by_urn.get(
                             build_content_urn(ContentType.CALENDAR_EVENT, event.id), []

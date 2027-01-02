@@ -156,6 +156,35 @@ async def calendar_role(
     )
 
 
+async def calendar_roles(
+    session: AsyncSession,
+    checker: PermissionChecker,
+    user_ids: Collection[UUID],
+    organization_id: UUID,
+    calendar_id: UUID,
+) -> dict[UUID, ContentRole | None]:
+    row = (
+        await session.execute(
+            select(Calendar.owner_id, Calendar.access_mode, Calendar.baseline_role).where(
+                Calendar.id == calendar_id,
+                Calendar.organization_id == organization_id,
+                Calendar.is_deleted.is_(False),
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        return dict.fromkeys(user_ids)
+    return await checker.effective_roles(
+        user_ids,
+        organization_id,
+        ContentType.CALENDAR,
+        calendar_id,
+        owner_id=row.owner_id,
+        access_mode=row.access_mode,
+        baseline_role=row.baseline_role,
+    )
+
+
 async def require_calendar_view(
     session: AsyncSession,
     user_id: UUID,

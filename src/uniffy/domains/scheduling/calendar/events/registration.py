@@ -25,6 +25,7 @@ from uniffy.domains.scheduling.calendar.calendars.guards import (
 from uniffy.domains.scheduling.calendar.calendars.search import (
     enqueue_calendar_search_acl_refresh,
     record_calendar_search_acl_refresh,
+    record_edited_days_refresh,
 )
 from uniffy.domains.scheduling.calendar.events.content import EventContentOperations
 
@@ -83,6 +84,10 @@ async def _event_visibility_filter(
     return await operations.event_access_filter(user_id, organization_id)
 
 
+async def _left_to_the_sweep(event_id: UUID) -> None:
+    """Only the edited days of a series wait for it, and they show in the calendar meanwhile."""
+
+
 def register_calendar_content() -> None:
     global _registered
     if _registered:
@@ -98,5 +103,8 @@ def register_calendar_content() -> None:
         ContentType.CALENDAR,
         record_calendar_search_acl_refresh,
         enqueue_calendar_search_acl_refresh,
+    )
+    register_child_acl_refresh_hook(
+        ContentType.CALENDAR_EVENT, record_edited_days_refresh, _left_to_the_sweep
     )
     _registered = True

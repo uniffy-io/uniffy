@@ -1,15 +1,14 @@
 import { useMemo, useState } from "react";
-import { useCalendarNavigation, useCalendarEvents } from "@/features/calendar/hooks";
-import { useAppDispatch, useAppSelector } from "@/app/hooks";
 import {
-  setCurrentDate,
-  setViewMode,
-  startDrag,
-  endDrag,
-  updateEventThunk,
-} from "@/features/calendar/store";
+  useCalendarNavigation,
+  useCalendarEvents,
+  useEventCommit,
+} from "@/features/calendar/hooks";
+import { useAppDispatch, useAppSelector } from "@/app/hooks";
+import { setCurrentDate, setViewMode, startDrag, endDrag } from "@/features/calendar/store";
+import { RecurrenceEditScopeDialog } from "@/features/calendar/components/modals/RecurrenceEditScopeDialog";
 import { eventTint } from "@/features/calendar/constants";
-import { displayParts, instantFromDisplayParts } from "@/features/calendar/utils";
+import { startingOnDay } from "@/features/calendar/utils/eventTimes";
 import { eventDisplayState } from "@/features/calendar/utils/eventDisplay";
 import { LiveMeetingBadge } from "@/features/calendar/components/shared/LiveMeetingBadge";
 import { cn } from "@/shared/utils/cn";
@@ -22,6 +21,7 @@ export function MonthView() {
   const { isMobile } = useBreakpoint();
   const { monthColumns } = useCalendarNavigation();
   const { getEventsForDate, events } = useCalendarEvents();
+  const { commit, scopeDialog } = useEventCommit();
   const categories = useAppSelector((state) => state.calendar.categories);
   const calendars = useAppSelector((state) => state.calendar.calendars);
   const currentUserId = useAppSelector((state) => state.auth.user?.id);
@@ -64,7 +64,7 @@ export function MonthView() {
     }
   };
 
-  const handleDrop = async (e: React.DragEvent, targetDateStr: string) => {
+  const handleDrop = (e: React.DragEvent, targetDateStr: string) => {
     e.preventDefault();
     e.stopPropagation();
     setDragOverDate(null);
@@ -73,27 +73,7 @@ export function MonthView() {
     if (!eventId || eventId !== draggedEventId) return;
 
     const event = events[eventId];
-    if (!event) return;
-
-    // Move date while preserving display-zone time-of-day and duration.
-    const oldStart = new Date(event.startTime);
-    const oldEnd = new Date(event.endTime);
-
-    const { hours, minutes } = displayParts(oldStart);
-    const newStart = instantFromDisplayParts(targetDateStr, hours, minutes);
-
-    const duration = oldEnd.getTime() - oldStart.getTime();
-    const newEnd = new Date(newStart.getTime() + duration);
-
-    try {
-      await dispatch(
-        updateEventThunk({
-          eventId,
-          startTime: newStart.toISOString(),
-          endTime: newEnd.toISOString(),
-        }),
-      ).unwrap();
-    } catch {}
+    if (event) commit(event, startingOnDay(event, targetDateStr));
 
     dispatch(endDrag());
   };
@@ -216,6 +196,8 @@ export function MonthView() {
           </div>
         ))}
       </div>
+
+      <RecurrenceEditScopeDialog {...scopeDialog} action="edit" />
     </div>
   );
 }

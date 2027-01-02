@@ -21,6 +21,7 @@ from uniffy.core.auth.principal import (
 )
 from uniffy.core.errors import NotFoundError, PermissionDeniedError
 from uniffy.domains.chat.reactions.operations import ChatReactionOperations
+from uniffy.domains.chat.reactions.projection import reaction_group_to_proto
 from uniffy.infrastructure.database import open_session
 
 logger = logger.bind(component="chat.reactions.handlers")
@@ -66,14 +67,7 @@ class ReactionHandlers:
                 groups = reactions.get(message_id, [])
                 for g in groups:
                     if g["emoji"] == request.emoji:
-                        return AddReactionResponse(
-                            reaction=ReactionGroup(
-                                emoji=g["emoji"],
-                                count=g["count"],
-                                current_user_reacted=g["current_user_reacted"],
-                                user_ids=g["user_ids"],
-                            )
-                        )
+                        return AddReactionResponse(reaction=reaction_group_to_proto(g))
 
                 return AddReactionResponse(
                     reaction=ReactionGroup(

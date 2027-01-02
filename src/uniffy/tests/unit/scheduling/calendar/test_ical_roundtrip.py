@@ -17,7 +17,7 @@ from uniffy.core.types import (
 )
 from uniffy.domains.scheduling.calendar.ical.emit import EventExport, serialize_events
 from uniffy.domains.scheduling.calendar.ical.parse import ParsedEvent, parse_calendar
-from uniffy.domains.scheduling.calendar.recurrence import _generate_occurrence_dates
+from uniffy.domains.scheduling.calendar.occurrence_dates import generate_dates
 
 BERLIN = "Europe/Berlin"
 TOKYO = "Asia/Tokyo"
@@ -53,7 +53,7 @@ def _dates(
     if pattern == RecurrencePattern.NONE:
         return [start]
     settings = config or {}
-    return _generate_occurrence_dates(
+    return generate_dates(
         event_start_date=start,
         pattern=pattern,
         interval=max(1, settings.get("interval", 1)),

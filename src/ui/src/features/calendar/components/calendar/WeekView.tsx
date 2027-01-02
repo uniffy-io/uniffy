@@ -1,8 +1,13 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { updateEventThunk, openEventModal } from "@/features/calendar/store";
+import { openEventModal } from "@/features/calendar/store";
 import { instantFromDisplayParts } from "@/features/calendar/utils";
-import { useCalendarNavigation, useCalendarEvents } from "@/features/calendar/hooks";
+import { startingAt } from "@/features/calendar/utils/eventTimes";
+import {
+  useCalendarNavigation,
+  useCalendarEvents,
+  useEventCommit,
+} from "@/features/calendar/hooks";
 import {
   TimeColumn,
   TIME_COLUMN_TOP_PADDING,
@@ -12,6 +17,7 @@ import { GridLines } from "@/features/calendar/components/calendar/GridLines";
 import { CurrentTimeIndicator } from "@/features/calendar/components/calendar/CurrentTimeIndicator";
 import { EventBlock } from "@/features/calendar/components/calendar/EventBlock";
 import { AllDayLane } from "@/features/calendar/components/calendar/AllDayLane";
+import { RecurrenceEditScopeDialog } from "@/features/calendar/components/modals/RecurrenceEditScopeDialog";
 import { GRID, LAYOUT } from "@/features/calendar/constants";
 import { useBreakpoint } from "@/shared/hooks/useBreakpoint";
 
@@ -23,6 +29,7 @@ export function WeekView() {
   const gridRef = useRef<HTMLDivElement>(null);
   const { weekColumns, currentDate } = useCalendarNavigation();
   const { getPositionedEventsWeek, events } = useCalendarEvents();
+  const { commit, scopeDialog } = useEventCommit();
 
   const [selectedSlot, setSelectedSlot] = useState<{
     date: string;
@@ -142,7 +149,7 @@ export function WeekView() {
   );
 
   const handleDrop = useCallback(
-    async (e: React.DragEvent) => {
+    (e: React.DragEvent) => {
       e.preventDefault();
       setDropPreview(null);
 
@@ -151,37 +158,13 @@ export function WeekView() {
       const slot = getSlotFromCoordinates(e.clientX, e.clientY);
       if (!slot) return;
 
-      const newStartDate = instantFromDisplayParts(slot.dateObj, slot.hour, slot.isHalf ? 30 : 0);
+      const event = events[draggedEventId];
+      if (!event) return;
 
-      let eventToUpdate = null;
-      for (const evts of positionedEventsMap.values()) {
-        const found = evts.find((event) => event.id === draggedEventId);
-        if (found) {
-          eventToUpdate = found;
-          break;
-        }
-      }
-
-      if (!eventToUpdate) return;
-
-      const start = new Date(eventToUpdate.startTime);
-      const end = new Date(eventToUpdate.endTime);
-      const durationMs = end.getTime() - start.getTime();
-
-      const newStartTime = newStartDate.toISOString();
-      const newEndTime = new Date(newStartDate.getTime() + durationMs).toISOString();
-
-      try {
-        await dispatch(
-          updateEventThunk({
-            eventId: draggedEventId,
-            startTime: newStartTime,
-            endTime: newEndTime,
-          }),
-        ).unwrap();
-      } catch {}
+      const start = instantFromDisplayParts(slot.dateObj, slot.hour, slot.isHalf ? 30 : 0);
+      commit(event, startingAt(event, start));
     },
-    [draggedEventId, getSlotFromCoordinates, positionedEventsMap, dispatch],
+    [draggedEventId, getSlotFromCoordinates, events, commit],
   );
 
   const handleGridClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -340,6 +323,8 @@ export function WeekView() {
           </div>
         </div>
       </div>
+
+      <RecurrenceEditScopeDialog {...scopeDialog} action="edit" />
     </>
   );
 }

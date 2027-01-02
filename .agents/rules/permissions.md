@@ -99,6 +99,8 @@ All member and access-mode changes go through `ContentMembersOperations` (`domai
 | `SetAccessMode` | change `access_mode` / `baseline_role` |
 | `TransferOwnership` | move `owner_id`; previous owner becomes `ADMIN` (requires OWNER) |
 
+When one item continues another one, as a split series does, `ContentContinuation` (`domains/permissions/continuation.py`) copies the members with audit rows and fanout. It is not gated: the caller has checked the edit, and nobody gets more than they had on the source. Expired rows and `OWNER` stay behind, a block on either item wins, and then the higher role.
+
 Every mutation writes a `ContentMemberEvent` audit row in the same transaction (`record_*` helpers in `audit.py`) and publishes a realtime perm fanout (`realtime:perm:{ct}:{id}` - see `notes-realtime.md`). Mutating `access_mode` or `ContentMember` rows directly from a domain bypasses the audit log and the cache invalidation - do not.
 
 ## Authorization reads

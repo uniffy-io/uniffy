@@ -1,7 +1,11 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "@/app/hooks";
-import { updateEventThunk, openEventModal } from "@/features/calendar/store";
-import { useCalendarNavigation, useCalendarEvents } from "@/features/calendar/hooks";
+import { openEventModal } from "@/features/calendar/store";
+import {
+  useCalendarNavigation,
+  useCalendarEvents,
+  useEventCommit,
+} from "@/features/calendar/hooks";
 import {
   TimeColumn,
   TIME_COLUMN_TOP_PADDING,
@@ -11,8 +15,10 @@ import { GridLines } from "@/features/calendar/components/calendar/GridLines";
 import { DayCurrentTimeIndicator } from "@/features/calendar/components/calendar/CurrentTimeIndicator";
 import { EventBlock } from "@/features/calendar/components/calendar/EventBlock";
 import { AllDayLane } from "@/features/calendar/components/calendar/AllDayLane";
+import { RecurrenceEditScopeDialog } from "@/features/calendar/components/modals/RecurrenceEditScopeDialog";
 import { GRID, LAYOUT } from "@/features/calendar/constants";
 import { parseISO, format, instantFromDisplayParts } from "@/features/calendar/utils";
+import { startingAt } from "@/features/calendar/utils/eventTimes";
 
 export function DayView() {
   const dispatch = useAppDispatch();
@@ -20,7 +26,8 @@ export function DayView() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const { currentDate } = useCalendarNavigation();
-  const { getPositionedEvents, visibleEvents } = useCalendarEvents();
+  const { getPositionedEvents, visibleEvents, events } = useCalendarEvents();
+  const { commit, scopeDialog } = useEventCommit();
 
   const [selectedSlot, setSelectedSlot] = useState<{ hour: number; isHalf: boolean } | null>(null);
   const [dropPreview, setDropPreview] = useState<{ hour: number; isHalf: boolean } | null>(null);
@@ -115,7 +122,7 @@ export function DayView() {
   );
 
   const handleDrop = useCallback(
-    async (e: React.DragEvent) => {
+    (e: React.DragEvent) => {
       e.preventDefault();
       setDropPreview(null);
 
@@ -124,29 +131,13 @@ export function DayView() {
       const slot = getSlotFromCoordinates(e.clientY);
       if (!slot) return;
 
-      const newStartDate = instantFromDisplayParts(currentDate, slot.hour, slot.isHalf ? 30 : 0);
+      const event = events[draggedEventId];
+      if (!event) return;
 
-      const match = positionedEvents.find((event) => event.id === draggedEventId);
-      if (!match) return;
-
-      const start = new Date(match.startTime);
-      const end = new Date(match.endTime);
-      const durationMs = end.getTime() - start.getTime();
-
-      const newStartTime = newStartDate.toISOString();
-      const newEndTime = new Date(newStartDate.getTime() + durationMs).toISOString();
-
-      try {
-        await dispatch(
-          updateEventThunk({
-            eventId: draggedEventId,
-            startTime: newStartTime,
-            endTime: newEndTime,
-          }),
-        ).unwrap();
-      } catch {}
+      const start = instantFromDisplayParts(currentDate, slot.hour, slot.isHalf ? 30 : 0);
+      commit(event, startingAt(event, start));
     },
-    [draggedEventId, getSlotFromCoordinates, currentDate, positionedEvents, dispatch],
+    [draggedEventId, getSlotFromCoordinates, currentDate, events, commit],
   );
 
   const handleGridClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -287,6 +278,8 @@ export function DayView() {
           </div>
         </div>
       </div>
+
+      <RecurrenceEditScopeDialog {...scopeDialog} action="edit" />
     </>
   );
 }

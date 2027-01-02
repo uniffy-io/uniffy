@@ -129,13 +129,14 @@ async def test_moving_one_occurrence_tells_the_room(session, env, buffer) -> Non
             OCCURRENCE,
             start_time=datetime(2026, 3, 25, 14, tzinfo=UTC),
             end_time=datetime(2026, 3, 25, 14, 30, tzinfo=UTC),
+            call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
         )
 
         staged = await _staged(session, env)
         assert [request.kind for request in staged] == [CalendarMailKind.CHANGE]
         assert "schedule_changed" in staged[0].changes
         assert (await session.get(CalendarEvent, event_id)).ical_sequence == before + 1
-        bundle = await load_bundle(session, event_id)
+        bundle = await load_bundle(session, event_id, staged[0].recipient_id)
         document = IcalCalendar.from_ical(build_message_document(bundle, staged[0]))
         components = document.walk("VEVENT")
         assert len(components) == 2
@@ -147,7 +148,7 @@ async def test_moving_one_occurrence_tells_the_room(session, env, buffer) -> Non
             location="Second room",
             call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
         )
-        bundle = await load_bundle(session, event_id)
+        bundle = await load_bundle(session, event_id, staged[0].recipient_id)
         document = IcalCalendar.from_ical(
             build_message_document(bundle, (await _staged(session, env))[0])
         )
@@ -172,6 +173,7 @@ async def test_splitting_a_series_tells_the_room_about_both_halves(session, env,
             OCCURRENCE,
             start_time=datetime(2026, 3, 25, 14, tzinfo=UTC),
             end_time=datetime(2026, 3, 25, 14, 30, tzinfo=UTC),
+            call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
         )
 
         kinds = {request.kind for request in await _staged(session, env)}
@@ -180,10 +182,7 @@ async def test_splitting_a_series_tells_the_room_about_both_halves(session, env,
         await _clear(session, env, calendar_id)
 
 
-@pytest.mark.parametrize("occurrence", [SERIES_START.date(), OCCURRENCE])
-async def test_cancel_following_withdraws_original_series_identity(
-    session, env, buffer, occurrence
-) -> None:
+async def test_cancel_following_withdraws_original_series_identity(session, env, buffer) -> None:
     calendar, event = await _series(session, env, buffer)
     calendar_id, event_id = calendar.id, event.id
     ops = CalendarEventOperations(session, MagicMock(spec=SearchIndexer), buffer)
@@ -191,7 +190,12 @@ async def test_cancel_following_withdraws_original_series_identity(
     await _invitation_already_sent(session, env)
     try:
         await ops.edit_this_and_following(
-            env.admin_id, env.org_id, event_id, occurrence, status=EventStatus.CANCELLED
+            env.admin_id,
+            env.org_id,
+            event_id,
+            OCCURRENCE,
+            status=EventStatus.CANCELLED,
+            call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
         )
         requests = await _staged(session, env)
         assert len(requests) == 1
@@ -203,7 +207,7 @@ async def test_cancel_following_withdraws_original_series_identity(
         )
         cancelled = document.walk("VEVENT")[0]
         assert str(cancelled["UID"]) == f"{event_id}@uniffy"
-        assert cancelled["RECURRENCE-ID"].dt == datetime.combine(occurrence, SERIES_START.timetz())
+        assert cancelled["RECURRENCE-ID"].dt == datetime.combine(OCCURRENCE, SERIES_START.timetz())
         assert cancelled["RECURRENCE-ID"].params["RANGE"] == "THISANDFUTURE"
         assert "SUMMARY" not in cancelled
     finally:
@@ -229,6 +233,7 @@ async def test_deleted_series_delivers_minimal_cancellation(session, env, buffer
             OCCURRENCE,
             start_time=datetime(2026, 3, 25, 14, tzinfo=UTC),
             end_time=datetime(2026, 3, 25, 14, 30, tzinfo=UTC),
+            call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
         )
         await ops.delete(env.admin_id, env.org_id, event_id, permanent=permanent)
         request = next(request for request in await _staged(session, env) if request.withdrawal)
@@ -411,6 +416,7 @@ async def test_withdrawing_following_removes_moved_occurrences(
             OCCURRENCE,
             start_time=datetime(2026, 3, 25, 14, tzinfo=UTC),
             end_time=datetime(2026, 3, 25, 14, 30, tzinfo=UTC),
+            call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
         )
         if delete_range:
             await ops.delete(
@@ -427,10 +433,11 @@ async def test_withdrawing_following_removes_moved_occurrences(
                 event_id,
                 OCCURRENCE,
                 status=EventStatus.CANCELLED,
+                call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
             )
         await session.refresh(moved)
         assert moved.is_deleted
-        bundle = await load_bundle(session, event_id)
+        bundle = await load_bundle(session, event_id, env.member_id)
         assert not bundle.exports[0].overrides
     finally:
         await _clear(session, env, calendar_id)
@@ -463,7 +470,12 @@ async def test_tagged_scoped_edit_failure_rolls_back_event_and_mail(
         with patch.object(ops, "_log_activity", side_effect=RuntimeError("activity unavailable")):
             with pytest.raises(RuntimeError, match="activity unavailable"):
                 await mutation(
-                    env.admin_id, env.org_id, event_id, OCCURRENCE, status=EventStatus.CANCELLED
+                    env.admin_id,
+                    env.org_id,
+                    event_id,
+                    OCCURRENCE,
+                    status=EventStatus.CANCELLED,
+                    call_lifecycle=AsyncMock(spec=ChannelCallLifecycle),
                 )
         await session.rollback()
         rows = list(

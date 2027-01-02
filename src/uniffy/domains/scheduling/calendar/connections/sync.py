@@ -19,6 +19,7 @@ from uniffy.core.models.calendar.exception import RecurrenceException
 from uniffy.core.models.calendar.link import CalendarEventLink
 from uniffy.core.models.calendar.participant import CalendarEventParticipant
 from uniffy.core.models.calendar.provider_push import (
+    OCCURRENCE_OPERATIONS,
     CalendarProviderPush,
     PushOperation,
     PushState,
@@ -33,7 +34,8 @@ from uniffy.domains.scheduling.calendar.connections.normalize import (
 )
 from uniffy.domains.scheduling.calendar.connections.people import PeopleSync, own_status
 from uniffy.domains.scheduling.calendar.connections.recurrence import series_rule
-from uniffy.domains.scheduling.calendar.recurrence import expand_recurrence, resolve_event_zone
+from uniffy.domains.scheduling.calendar.occurrences import load_exception_days
+from uniffy.domains.scheduling.calendar.recurrence import expand_recurrence
 
 logger = logger.bind(component="scheduling.calendar.connections.sync")
 
@@ -101,18 +103,13 @@ def _covered_by_snapshot(
     end: datetime | None,
     exceptions: set[date],
 ) -> bool:
-    if (
-        (end is None or event.start_time < end)
-        and event.end_time > start
-        and event.start_time.astimezone(resolve_event_zone(event.timezone)).date() not in exceptions
-    ):
-        return True
     if end is None:
         # Probe two annual cycles per interval. Retain the series if no visible instance
         # is found, since an empty bounded probe cannot prove its absence from the provider.
         interval = max(1, (event.recurrence_config or {}).get("interval", 1))
-        remaining = (datetime.max.replace(tzinfo=UTC) - start).days
-        end = start + timedelta(days=min(732 * interval, remaining))
+        probed_from = max(start, event.start_time)
+        remaining = (datetime.max.replace(tzinfo=UTC) - probed_from).days
+        end = probed_from + timedelta(days=min(732 * interval, remaining))
     return bool(
         expand_recurrence(
             event.start_time,
@@ -171,9 +168,16 @@ class _Round:
             ItemKind.OCCURRENCE,
             ItemKind.CANCELLED_OCCURRENCE,
         )
+        # Days still on their way out are not in this snapshot yet, and the provider sends the
+        # series again once they have arrived.
+        unsettled = {
+            series_id
+            for series_id in batch.complete_series
+            if await self._has_waiting_days(series_id)
+        }
         for kind in order:
             for item in batch.items:
-                if item.kind != kind:
+                if item.kind != kind or item.series_id in unsettled:
                     continue
                 if item.kind == ItemKind.MASTER and item.provider_event_id in batch.mirrored:
                     await self._mirror(item, batch.mirrored[item.provider_event_id])
@@ -183,7 +187,7 @@ class _Round:
                     await self._upsert_occurrence(item)
                 else:
                     await self._cancel_occurrence(item)
-        for series_id in batch.complete_series:
+        for series_id in batch.complete_series - unsettled:
             await self._trim_series(series_id, batch)
         for item in batch.items:
             if item.kind == ItemKind.REMOVED:
@@ -265,6 +269,22 @@ class _Round:
                 self.session.add(
                     RecurrenceException(event_id=master_id, original_date=day, is_cancelled=True)
                 )
+
+    async def _has_waiting_days(self, series_id: str) -> bool:
+        link = await self._master_link(series_id)
+        if link is None:
+            return False
+        found = await self.session.scalar(
+            select(CalendarProviderPush.id)
+            .where(
+                CalendarProviderPush.event_id == link.event_id,
+                CalendarProviderPush.connected_calendar_id == self.target.connected_calendar_id,
+                CalendarProviderPush.operation.in_((PushOperation.UPSERT, *OCCURRENCE_OPERATIONS)),
+                CalendarProviderPush.state.in_((PushState.PENDING, PushState.IN_FLIGHT)),
+            )
+            .limit(1)
+        )
+        return found is not None
 
     async def _outbound_pending(self, event_id: UUID) -> bool:
         found = await self.session.scalar(
@@ -734,15 +754,7 @@ class _Round:
                 )
             ).scalars()
         )
-        exceptions: dict[UUID, set[date]] = {}
-        for event_id, occurrence_date in (
-            await self.session.execute(
-                select(RecurrenceException.event_id, RecurrenceException.original_date).where(
-                    RecurrenceException.event_id.in_([event.id for event in candidates])
-                )
-            )
-        ).all():
-            exceptions.setdefault(event_id, set()).add(occurrence_date)
+        exceptions = await load_exception_days(self.session, [event.id for event in candidates])
         in_window = {
             event.id
             for event in candidates

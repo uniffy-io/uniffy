@@ -234,7 +234,6 @@ def reconcile_instances(
     if master.start_time is None or master.end_time is None:
         return (), ()
     timezone = "UTC" if master.is_all_day else master.timezone
-    zone = resolve_event_zone(timezone)
     expected = {
         occurrence.occurrence_date
         for occurrence in expand_recurrence(
@@ -247,9 +246,6 @@ def reconcile_instances(
             timezone=timezone,
         )
     }
-    # The expander leaves the master's own date out; it is an instance like any other here.
-    if master.start_time < window_end and master.end_time > window_start:
-        expected.add(master.start_time.astimezone(zone).date())
 
     duration = master.end_time - master.start_time
     present: set[date] = set()

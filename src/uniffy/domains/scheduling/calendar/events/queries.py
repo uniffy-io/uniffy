@@ -1,7 +1,8 @@
 """Calendar operations."""
 
+from collections.abc import Set
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 from loguru import logger
@@ -10,13 +11,19 @@ from sqlalchemy.orm import aliased
 
 from uniffy.core.models.calendar.attendee import EventAttendee
 from uniffy.core.models.calendar.event import CalendarEvent
+from uniffy.core.models.calendar.exception import RecurrenceException
 from uniffy.core.pagination import decode_time_cursor, encode_time_cursor
 from uniffy.core.types import (
     RecurrencePattern,
     SortOrder,
 )
 from uniffy.domains.scheduling.calendar import queries
-from uniffy.domains.scheduling.calendar.recurrence import expand_recurrence, recurrence_end_date
+from uniffy.domains.scheduling.calendar.recurrence import (
+    expand_recurrence,
+    reach_of,
+    recurrence_end_date,
+)
+from uniffy.domains.scheduling.calendar.series import is_recurring_master
 
 logger = logger.bind(component="scheduling.calendar.events.queries")
 
@@ -31,40 +38,39 @@ class EventPage:
 
 
 def _overlaps_window(
-    event: CalendarEvent, start_date: datetime | None, end_date: datetime | None
+    event: CalendarEvent,
+    start_date: datetime | None,
+    end_date: datetime | None,
+    exceptions: Set[date] = frozenset(),
 ) -> bool:
-    if (end_date is None or event.start_time < end_date) and (
-        start_date is None or event.end_time > start_date
-    ):
-        return True
-    if event.recurrence_pattern == RecurrencePattern.NONE or start_date is None:
-        return False
+    if not is_recurring_master(event):
+        return (end_date is None or event.start_time < end_date) and (
+            start_date is None or event.end_time > start_date
+        )
     duration = event.end_time - event.start_time
-    lower = start_date - duration
+    lower = max(start_date, event.start_time) if start_date is not None else event.start_time
     ends = recurrence_end_date(event.recurrence_config, event.timezone)
-    if ends is not None and ends < lower.date() - timedelta(days=1):
+    if ends is not None and max(ends, event.start_time.date()) < (
+        (lower - duration).date() - timedelta(days=1)
+    ):
         return False
-    # Two cycles cover timezone boundaries and a filtered daily rule's weekdays.
-    stride_days = {
-        RecurrencePattern.DAILY: 14,
-        RecurrencePattern.WEEKLY: 14,
-        RecurrencePattern.BIWEEKLY: 28,
-        RecurrencePattern.MONTHLY: 62,
-        RecurrencePattern.YEARLY: 732,
-    }[event.recurrence_pattern]
-    interval = max(1, (event.recurrence_config or {}).get("interval", 1))
-    remaining_days = (datetime.max.replace(tzinfo=start_date.tzinfo) - start_date).days
-    horizon = start_date + timedelta(days=min(stride_days * interval, remaining_days))
+    # A second step covers the edges of time zones. Each day that is gone pushes the next one
+    # further out.
+    first_day = (lower - duration).date() - timedelta(days=1)
+    gone = sum(day >= first_day for day in exceptions)
+    last_day = reach_of(lower.date(), event.recurrence_pattern, event.recurrence_config, gone + 2)
+    horizon = datetime.combine(last_day, time.max, UTC)
     upper = min(end_date, horizon) if end_date is not None else horizon
     return any(
-        occurrence.end_time > start_date
+        start_date is None or occurrence.end_time > start_date
         for occurrence in expand_recurrence(
             event.start_time,
             event.end_time,
             event.recurrence_pattern,
             event.recurrence_config,
-            lower,
+            lower - duration,
             upper,
+            exception_dates=exceptions,
             timezone=event.timezone,
         )
     )
@@ -257,6 +263,11 @@ class EventQueryOperations:
         if end_date is not None:
             moved = moved.where(override.start_time < end_date)
         has_override = moved.exists()
+        gone_days = (
+            select(func.array_agg(RecurrenceException.original_date))
+            .where(RecurrenceException.event_id == CalendarEvent.id)
+            .scalar_subquery()
+        )
         overlap = [
             clause
             for clause in (
@@ -276,14 +287,16 @@ class EventQueryOperations:
 
         rows = await self.session.stream(
             query
-            .add_columns(has_override)
+            .add_columns(has_override, gone_days)
             .order_by(CalendarEvent.start_time.asc(), CalendarEvent.id.asc())
             .execution_options(yield_per=MAX_PAGE_SIZE)
         )
         events: list[CalendarEvent] = []
         try:
-            async for event, moved_into_window in rows:
-                if moved_into_window or _overlaps_window(event, start_date, end_date):
+            async for event, moved_into_window, gone in rows:
+                if moved_into_window or _overlaps_window(
+                    event, start_date, end_date, frozenset(gone or ())
+                ):
                     events.append(event)
                     if len(events) > limit:
                         break

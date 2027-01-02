@@ -18,6 +18,7 @@ from uniffy.domains.scheduling.calendar.calendars.access import (
     read_only_calendar_ids,
     read_only_event_ids,
 )
+from uniffy.domains.scheduling.calendar.events.state import _master_event_id
 
 
 @dataclass(frozen=True)
@@ -29,8 +30,9 @@ class ProviderDetails:
 async def provider_details(
     session: AsyncSession, event: CalendarEvent, viewer_id: UUID
 ) -> ProviderDetails:
-    series_id: UUID = event.recurrence_id or event.id
-    statement = select(CalendarEventParticipant).where(CalendarEventParticipant.event_id == event.id)
+    row_id = _master_event_id(event)
+    series_id = event.recurrence_id or row_id
+    statement = select(CalendarEventParticipant).where(CalendarEventParticipant.event_id == row_id)
     if event.guest_list_hidden and viewer_id != event.organizer_id:
         statement = statement.where(
             or_(

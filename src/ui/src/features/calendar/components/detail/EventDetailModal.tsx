@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@/components/ui/modal";
 import { useCalendarEvents } from "@/features/calendar/hooks";
 import { useEventCommit } from "@/features/calendar/hooks/useEventCommit";
+import type { EventPatch } from "@/features/calendar/hooks/useEventCommit";
 import { useConflictScope } from "@/features/calendar/hooks/useCalendars";
 import { useEventPermission } from "@/features/calendar/hooks/useEventPermission";
 import { useAccessPolicyDialog } from "@/features/permissions";
@@ -35,7 +36,8 @@ import { useBookmarkStatuses, useBookmarkToggle } from "@/features/bookmarks";
 import { ExpandableEditor } from "@/components/editor/ExpandableEditor";
 import { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { MentionChipCompact } from "@/components/mention";
-import { formatTimeRange, masterEventId } from "@/features/calendar/utils";
+import { formatTimeRange, isRecurringEvent, masterEventId } from "@/features/calendar/utils";
+import { seriesReach } from "@/features/calendar/utils/seriesEdit";
 import { findConflicts } from "@/features/calendar/utils/eventPositioning";
 import { extractMentionsFromMarkdown } from "@/shared/utils/mentionUtils";
 import { InlineTextField } from "@/features/calendar/components/detail/InlineTextField";
@@ -62,8 +64,10 @@ export function EventDetailModal() {
 
   const { canEdit, canDelete, canManage } = useEventPermission(selectedEvent);
   const { openFor: openAccessPolicyDialog } = useAccessPolicyDialog();
-  const { commit, pendingPatch, resolveScope, cancelScope, isRecurring } =
-    useEventCommit(selectedEvent);
+  const { commit: commitEdit, scopeDialog } = useEventCommit();
+  const commit = async (patch: EventPatch) => {
+    if (selectedEvent) await commitEdit(selectedEvent, patch);
+  };
 
   const eventUrn = selectedEvent ? `urn:uniffy:content:CALENDAR_EVENT:${selectedEvent.id}` : "";
   // Attachments and sharing live on the series row; an expanded occurrence id is not a UUID.
@@ -105,7 +109,7 @@ export function EventDetailModal() {
   });
 
   const handleDeleteClick = () => {
-    if (isRecurring) {
+    if (selectedEvent && isRecurringEvent(selectedEvent)) {
       setShowDeleteScopeDialog(true);
     } else {
       setShowDeleteConfirm(true);
@@ -125,8 +129,7 @@ export function EventDetailModal() {
     await dispatch(
       deleteEventThunk({
         eventId: selectedEvent.id,
-        recurrenceEditScope: scope,
-        occurrenceDate: selectedEvent.occurrenceDate,
+        ...seriesReach(selectedEvent, scope),
       }),
     );
     handleClose();
@@ -431,12 +434,7 @@ export function EventDetailModal() {
         action="delete"
       />
 
-      <RecurrenceEditScopeDialog
-        isOpen={pendingPatch !== null}
-        onClose={cancelScope}
-        onSelect={resolveScope}
-        action="edit"
-      />
+      <RecurrenceEditScopeDialog {...scopeDialog} action="edit" />
     </>
   );
 }

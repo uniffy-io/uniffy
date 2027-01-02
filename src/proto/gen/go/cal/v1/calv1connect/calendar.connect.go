@@ -66,6 +66,9 @@ const (
 	// CalendarServiceUpdateEventProcedure is the fully-qualified name of the CalendarService's
 	// UpdateEvent RPC.
 	CalendarServiceUpdateEventProcedure = "/cal.v1.CalendarService/UpdateEvent"
+	// CalendarServicePreviewRecurrenceProcedure is the fully-qualified name of the CalendarService's
+	// PreviewRecurrence RPC.
+	CalendarServicePreviewRecurrenceProcedure = "/cal.v1.CalendarService/PreviewRecurrence"
 	// CalendarServiceDeleteEventProcedure is the fully-qualified name of the CalendarService's
 	// DeleteEvent RPC.
 	CalendarServiceDeleteEventProcedure = "/cal.v1.CalendarService/DeleteEvent"
@@ -182,6 +185,8 @@ type CalendarServiceClient interface {
 	GetEvent(context.Context, *connect.Request[v1.GetEventRequest]) (*connect.Response[v1.GetEventResponse], error)
 	// Update an existing event
 	UpdateEvent(context.Context, *connect.Request[v1.UpdateEventRequest]) (*connect.Response[v1.UpdateEventResponse], error)
+	// What another rule would do to the days of a series; changes nothing
+	PreviewRecurrence(context.Context, *connect.Request[v1.PreviewRecurrenceRequest]) (*connect.Response[v1.PreviewRecurrenceResponse], error)
 	// Delete an event (soft delete)
 	DeleteEvent(context.Context, *connect.Request[v1.DeleteEventRequest]) (*connect.Response[v1.DeleteEventResponse], error)
 	// List events with filters (date range, calendar, category, etc.)
@@ -322,6 +327,12 @@ func NewCalendarServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+CalendarServiceUpdateEventProcedure,
 			connect.WithSchema(calendarServiceMethods.ByName("UpdateEvent")),
+			connect.WithClientOptions(opts...),
+		),
+		previewRecurrence: connect.NewClient[v1.PreviewRecurrenceRequest, v1.PreviewRecurrenceResponse](
+			httpClient,
+			baseURL+CalendarServicePreviewRecurrenceProcedure,
+			connect.WithSchema(calendarServiceMethods.ByName("PreviewRecurrence")),
 			connect.WithClientOptions(opts...),
 		),
 		deleteEvent: connect.NewClient[v1.DeleteEventRequest, v1.DeleteEventResponse](
@@ -520,6 +531,7 @@ type calendarServiceClient struct {
 	createEvent                 *connect.Client[v1.CreateEventRequest, v1.CreateEventResponse]
 	getEvent                    *connect.Client[v1.GetEventRequest, v1.GetEventResponse]
 	updateEvent                 *connect.Client[v1.UpdateEventRequest, v1.UpdateEventResponse]
+	previewRecurrence           *connect.Client[v1.PreviewRecurrenceRequest, v1.PreviewRecurrenceResponse]
 	deleteEvent                 *connect.Client[v1.DeleteEventRequest, v1.DeleteEventResponse]
 	listEvents                  *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
 	getEventsInRange            *connect.Client[v1.GetEventsInRangeRequest, v1.GetEventsInRangeResponse]
@@ -605,6 +617,11 @@ func (c *calendarServiceClient) GetEvent(ctx context.Context, req *connect.Reque
 // UpdateEvent calls cal.v1.CalendarService.UpdateEvent.
 func (c *calendarServiceClient) UpdateEvent(ctx context.Context, req *connect.Request[v1.UpdateEventRequest]) (*connect.Response[v1.UpdateEventResponse], error) {
 	return c.updateEvent.CallUnary(ctx, req)
+}
+
+// PreviewRecurrence calls cal.v1.CalendarService.PreviewRecurrence.
+func (c *calendarServiceClient) PreviewRecurrence(ctx context.Context, req *connect.Request[v1.PreviewRecurrenceRequest]) (*connect.Response[v1.PreviewRecurrenceResponse], error) {
+	return c.previewRecurrence.CallUnary(ctx, req)
 }
 
 // DeleteEvent calls cal.v1.CalendarService.DeleteEvent.
@@ -781,6 +798,8 @@ type CalendarServiceHandler interface {
 	GetEvent(context.Context, *connect.Request[v1.GetEventRequest]) (*connect.Response[v1.GetEventResponse], error)
 	// Update an existing event
 	UpdateEvent(context.Context, *connect.Request[v1.UpdateEventRequest]) (*connect.Response[v1.UpdateEventResponse], error)
+	// What another rule would do to the days of a series; changes nothing
+	PreviewRecurrence(context.Context, *connect.Request[v1.PreviewRecurrenceRequest]) (*connect.Response[v1.PreviewRecurrenceResponse], error)
 	// Delete an event (soft delete)
 	DeleteEvent(context.Context, *connect.Request[v1.DeleteEventRequest]) (*connect.Response[v1.DeleteEventResponse], error)
 	// List events with filters (date range, calendar, category, etc.)
@@ -917,6 +936,12 @@ func NewCalendarServiceHandler(svc CalendarServiceHandler, opts ...connect.Handl
 		CalendarServiceUpdateEventProcedure,
 		svc.UpdateEvent,
 		connect.WithSchema(calendarServiceMethods.ByName("UpdateEvent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	calendarServicePreviewRecurrenceHandler := connect.NewUnaryHandler(
+		CalendarServicePreviewRecurrenceProcedure,
+		svc.PreviewRecurrence,
+		connect.WithSchema(calendarServiceMethods.ByName("PreviewRecurrence")),
 		connect.WithHandlerOptions(opts...),
 	)
 	calendarServiceDeleteEventHandler := connect.NewUnaryHandler(
@@ -1123,6 +1148,8 @@ func NewCalendarServiceHandler(svc CalendarServiceHandler, opts ...connect.Handl
 			calendarServiceGetEventHandler.ServeHTTP(w, r)
 		case CalendarServiceUpdateEventProcedure:
 			calendarServiceUpdateEventHandler.ServeHTTP(w, r)
+		case CalendarServicePreviewRecurrenceProcedure:
+			calendarServicePreviewRecurrenceHandler.ServeHTTP(w, r)
 		case CalendarServiceDeleteEventProcedure:
 			calendarServiceDeleteEventHandler.ServeHTTP(w, r)
 		case CalendarServiceListEventsProcedure:
@@ -1234,6 +1261,10 @@ func (UnimplementedCalendarServiceHandler) GetEvent(context.Context, *connect.Re
 
 func (UnimplementedCalendarServiceHandler) UpdateEvent(context.Context, *connect.Request[v1.UpdateEventRequest]) (*connect.Response[v1.UpdateEventResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cal.v1.CalendarService.UpdateEvent is not implemented"))
+}
+
+func (UnimplementedCalendarServiceHandler) PreviewRecurrence(context.Context, *connect.Request[v1.PreviewRecurrenceRequest]) (*connect.Response[v1.PreviewRecurrenceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("cal.v1.CalendarService.PreviewRecurrence is not implemented"))
 }
 
 func (UnimplementedCalendarServiceHandler) DeleteEvent(context.Context, *connect.Request[v1.DeleteEventRequest]) (*connect.Response[v1.DeleteEventResponse], error) {

@@ -6,6 +6,7 @@ from uuid import UUID
 from loguru import logger
 from sqlalchemy import select
 
+from uniffy.core.content.mentions import publish_mention_state
 from uniffy.core.content.team_mentions import expand_team_mentions
 from uniffy.core.converters.common_proto import CONTENT_TYPE_TO_PROTO
 from uniffy.core.events import (
@@ -95,6 +96,22 @@ async def publish_event_change(event: CalendarEvent, *, access_changed: bool = F
             )
     except Exception:
         logger.opt(exception=True).warning("Calendar event refresh failed", event_id=str(event.id))
+
+
+async def publish_event_times(event: CalendarEvent, seen: CalendarEvent | None = None) -> None:
+    """Mentions of the event show when it is, for a series its first day that takes place."""
+    times = seen or event
+    try:
+        await publish_mention_state(
+            organization_id=event.organization_id,
+            urn=event.urn,
+            changes={
+                "start_time": times.start_time.isoformat(),
+                "end_time": times.end_time.isoformat(),
+            },
+        )
+    except Exception:
+        logger.opt(exception=True).warning("Event time mention refresh failed")
 
 
 class EventNotifications:

@@ -356,6 +356,9 @@ Conventions:
 - Stampede control via `cache_get_or_set_locked` on the hottest helpers.
 - Per-namespace kill-switch: `UNIFFY_CACHE_DISABLED_NAMESPACES` env var (misses still counted).
 - Soft-deleted rows are NOT seeded into caches whose read path filters `is_deleted=false`.
+- A counter with a window goes through `infrastructure/valkey/rate.py`, never through `INCR` with an
+  `EXPIRE` in a second call: a stop in between leaves a count that never ends and blocks a person for
+  good. A lock that refuses before it counts reads with `read_window`, which also sets a missing end.
 - **The fail-fast contract is load-bearing:** a cache call returns within ~150ms or returns `CACHE_MISS`. Holding a request thread on Valkey beyond that budget is a bug.
 - The realtime update buffer is the one Valkey store whose loss loses user data. Its keys carry no
   TTL, its scripts and key layout belong to `core/realtime/`, and a failed call never falls through
@@ -499,6 +502,36 @@ A client keeps a whole project and asks `SyncProjectTasks` for what changed (`do
 - A write that changes tasks calls `tasks_changed` (`domains/projects/changes.py`) after its commit.
   An operation that commits more than once, or for many tasks, runs inside `one_change_event`, so
   clients hear once per project. The event is a hint: a lost one delays a client, never misleads it.
+
+## Recurring events
+
+A series is one row with a rule, plus a `RecurrenceException` per day that was cancelled or edited.
+
+- `expand_recurrence` returns every day, the first one included, and leaves the exceptions out. No reader
+  adds the row of the series on its own. Days are dates on the clock of the event, never in UTC.
+- The row keeps its first day when that day is gone. People see the series from its first day that still
+  takes place: load with `load_seen_series` or `as_seen` before you answer, notify, mail or index.
+- The times and the rule of an `all_events` edit count from that seen day. `SeriesChange` turns them back
+  and moves the exceptions along. Another rule starts the row on the first day that was not deleted, or
+  it could name days before the ones people see. `moved_days` in `calendar/series.py` is the only place that decides
+  where a day goes. Do not write `original_date` anywhere else, apart from imports and provider sync.
+- `PreviewRecurrence` answers what a rule would do before it is saved: the event that stays and the
+  edited days that go. It runs the plan of `SeriesChange`, so a client asks about what really happens.
+  It names no edited day that is blocked for the person who asks.
+- An edited day is for whoever sees its series, and for whoever has a grant or an invitation on the day
+  itself. A block on either one hides it. Owner, policy and visibility are those of the series. One
+  rule, five readers: `_granted_role` (`events/content.py`, one person), `calendar/access.py` (many
+  events), `filter_resource_audience` (many people), `authorize_many` (live text) and
+  `event_access_filter` (lists). `test_calendar_series_access.py` asks all of them, so add a case there
+  first. The search document of an edited day names the audience of its series in the container fields.
+- "This and following" makes a second series. What hangs on the first one by its id, such as guests, tags,
+  grants and blocks, has to be copied to it (`recurrence/parts.py`, `ContentContinuation`).
+- A series that stops repeating goes on as its first day. When somebody edited that day, the event takes
+  the guests, the grants, the blocks and the room of it, and whoever stops the series needs the right to
+  edit that day (`stage_goes_on_as`).
+- `check_rule` refuses a rule from a client or an agent that no calendar can show. Files and feeds do not
+  pass it, so code that reads a rule has to cope with any interval: bound a window with `reach_of`.
+- An exception whose own row is deleted is a cancelled day. Read the row before you trust `override_event_id`.
 
 ## Shared systems (pointers)
 

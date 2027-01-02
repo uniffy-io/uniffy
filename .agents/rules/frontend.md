@@ -178,6 +178,26 @@ held. Never load a project's tasks with `ListTasks`; it serves bounded pages for
   shared data in a selector (`selectTasksForProject`, `selectTaskHierarchy`) instead of once per hook,
   and never read or write such a list item by item through an immer draft.
 
+## Recurring events
+
+The server keeps a series as its first event and a rule. It stores the times it gets with
+`all_events` as the first event, so the start of a later day would cut off every day before it.
+
+- Every edit of an event, in its details or by a drop on the grid, goes through `useEventCommit`. It
+  asks which events are meant and sends the day the edit was made on (`seriesReach`).
+- `updateEvent` takes the times of that day. `editOfSeries` (`features/calendar/utils/seriesEdit.ts`)
+  turns them into a move of the first event and its rule, on the clock of the event.
+- A change of the rule applies to the whole series at once. `EventRepeatField` asks the server first what
+  it would do (`previewRecurrence`), and `questionBefore` turns the answer into a question. It asks before
+  a rule that ends the series earlier (`lastDayLeft`): "Does not repeat", a lower count, an earlier date,
+  or a count that is used up sooner. A first end asks only when it is before today or the open day. It
+  also asks before events go that were edited on their own. Other days that go while the end stays, as
+  with a weekday taken out, ask nothing.
+- New times come from `features/calendar/utils/eventTimes.ts`, which keeps the length of an event.
+- A rule is read on the clock of the event, its last day too, and starts from the day of the event
+  (`ruleWithPattern`). `biweekly` has interval 1, since the server doubles it. A rule that is gone is
+  sent as `none`, because an unset field means untouched.
+
 ## Error handling
 
 Global pipeline: rejected thunk -> `errorToastMiddleware` -> `friendlyErrorMessage()` (`@/config/errorMessages.ts`) -> toast. Therefore:

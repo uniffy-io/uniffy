@@ -279,6 +279,9 @@ service CalendarService {
   // Update an existing event
   rpc UpdateEvent(UpdateEventRequest) returns (UpdateEventResponse) {}
 
+  // What another rule would do to the days of a series; changes nothing
+  rpc PreviewRecurrence(PreviewRecurrenceRequest) returns (PreviewRecurrenceResponse) {}
+
   // Delete an event (soft delete)
   rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse) {}
 
@@ -601,6 +604,16 @@ message GetEventRequest {
   string organization_id = 2;
 }
 
+// Request to see what another rule would do to a series
+message PreviewRecurrenceRequest {
+  // Event ID
+  string event_id = 1;
+  // Organization ID
+  string organization_id = 2;
+  // The rule as UpdateEvent takes it for the whole series
+  RecurrenceConfig recurrence = 3;
+}
+
 // Request to update an event
 message UpdateEventRequest {
   // Event ID
@@ -702,6 +715,14 @@ message CreateEventResponse {
 // Response containing an event (Get)
 message GetEventResponse {
   CalendarEvent event = 1;
+}
+
+// Response with the effect of a rule on a series
+message PreviewRecurrenceResponse {
+  // Start of the first event, which is the one that stays when the series stops repeating
+  google.protobuf.Timestamp first_start_time = 1;
+  // Starts of the events edited on their own that the rule would remove
+  repeated google.protobuf.Timestamp removed_start_times = 2;
 }
 
 // Response containing an event (Update)

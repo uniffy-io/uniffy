@@ -35,6 +35,7 @@ import {
   ListEventActivitiesRequestSchema,
   ListEventTemplatesRequestSchema,
   PreviewCalendarImportRequestSchema,
+  PreviewRecurrenceRequestSchema,
   RegenerateCalendarFeedRequestSchema,
   RevokeCalendarFeedRequestSchema,
   RemoveAttendeesRequestSchema,
@@ -135,6 +136,9 @@ export const calendarApi = {
   updateEvent: async (request: MessageInitShape<typeof UpdateEventRequestSchema>) => {
     return calendarClient.updateEvent(request);
   },
+
+  previewRecurrence: (request: MessageInitShape<typeof PreviewRecurrenceRequestSchema>) =>
+    calendarClient.previewRecurrence(request),
 
   deleteEvent: async (request: MessageInitShape<typeof DeleteEventRequestSchema>) => {
     return calendarClient.deleteEvent(request);

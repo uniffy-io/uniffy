@@ -173,6 +173,58 @@ class TestResolveRoleOnExpandedOccurrence:
         assert ops.permission_checker.is_blocked.await_args.args[3] == master_id
 
 
+class TestResolveRoleOnEditedOccurrence:
+    """An edited occurrence is its own row; grants and blocks on its series reach it."""
+
+    @staticmethod
+    def _edited(
+        *, own: ContentRole | None, series: ContentRole | None, blocked_on: str | None = None
+    ) -> tuple[CalendarEventOperations, CalendarEvent]:
+        master = _make_event()
+        edited = _make_event()
+        edited.recurrence_id = master.id
+        ops = _make_ops()
+        ops._fetch_by_id = AsyncMock(return_value=master)
+        rows = {"day": edited.id, "series": master.id}
+        roles = {edited.id: own, master.id: series}
+        ops.permission_checker.effective_role = AsyncMock(
+            side_effect=lambda **kwargs: roles[kwargs["content_id"]]
+        )
+        ops.permission_checker.is_blocked = AsyncMock(
+            side_effect=lambda *args: args[3] == rows.get(blocked_on)
+        )
+        return ops, edited
+
+    async def test_a_grant_on_the_series_opens_it(self) -> None:
+        ops, edited = self._edited(own=None, series=ContentRole.EDITOR)
+        role = await ops._resolve_role(generate_id(), edited.organization_id, edited)
+        assert role == ContentRole.EDITOR
+
+    async def test_its_own_higher_grant_stays(self) -> None:
+        ops, edited = self._edited(own=ContentRole.ADMIN, series=ContentRole.VIEWER)
+        role = await ops._resolve_role(generate_id(), edited.organization_id, edited)
+        assert role == ContentRole.ADMIN
+
+    async def test_an_invitation_to_that_day_alone_stays(self) -> None:
+        ops, edited = self._edited(own=None, series=None)
+        ops._is_attendee = AsyncMock(side_effect=lambda *args: args[2] == edited.id)
+        role = await ops._resolve_role(generate_id(), edited.organization_id, edited)
+        assert role == ContentRole.VIEWER
+
+    @pytest.mark.parametrize(
+        ("blocked_on", "own", "series"),
+        [("series", ContentRole.EDITOR, None), ("day", None, ContentRole.EDITOR)],
+    )
+    async def test_a_block_on_either_row_beats_everything_on_that_day(
+        self, blocked_on, own, series
+    ) -> None:
+        ops, edited = self._edited(own=own, series=series, blocked_on=blocked_on)
+        ops._is_attendee = AsyncMock(return_value=True)
+        ops._calendar_derived_role = AsyncMock(return_value=ContentRole.ADMIN)
+        role = await ops._resolve_role(generate_id(), edited.organization_id, edited)
+        assert role is None
+
+
 class TestGetByIdAfterRsvp:
     """The accept-from-notification flow: RSVP succeeds, then the frontend
     fetches the event. The fetch must pass for an invitee on a personal event.

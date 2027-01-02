@@ -3,9 +3,10 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from uniffy.core.auth.permissions.queries import ContentAccessQuery
 from uniffy.core.models.calendar.attendee import EventAttendee
 from uniffy.core.models.calendar.event import CalendarEvent
 from uniffy.core.models.calendar.exception import RecurrenceException
@@ -31,7 +32,9 @@ async def build_exports(
     *,
     viewer_id: UUID,
     organization_id: UUID,
+    reader_id: UUID | None = None,
 ) -> list[EventExport]:
+    """``reader_id`` names who gets a file that is written the way ``viewer_id`` sees the events."""
     if not events:
         return []
 
@@ -41,9 +44,19 @@ async def build_exports(
     ]
 
     exceptions = await _exceptions_for(session, series_ids)
-    overrides = await _overrides_for(session, series_ids)
+    overrides = await _overrides_for(
+        session,
+        series_ids,
+        not_blocked=ContentAccessQuery(session).build_not_blocked_filter(
+            user_id=reader_id or viewer_id,
+            organization_id=organization_id,
+            content_type=ContentType.CALENDAR_EVENT,
+            content_id_column=CalendarEvent.id,
+        ),
+    )
 
     hydrated = list(masters) + [row for rows in overrides.values() for row in rows]
+    exported = {event.id for event in hydrated}
     attendees, rosters = await _attendees_for(session, [event.id for event in hydrated], viewer_id)
     people = await _people_for(session, {event.organizer_id for event in hydrated})
     hidden = await _hidden_from(
@@ -72,7 +85,7 @@ async def build_exports(
                 cancelled_dates=[
                     row.original_date
                     for row in exceptions.get(event.id, ())
-                    if row.is_cancelled and row.override_event_id is None
+                    if row.override_event_id not in exported
                 ],
                 overrides=tuple(
                     EventExport(
@@ -150,7 +163,7 @@ async def _exceptions_for(
 
 
 async def _overrides_for(
-    session: AsyncSession, series_ids: Sequence[UUID]
+    session: AsyncSession, series_ids: Sequence[UUID], *, not_blocked: ColumnElement[bool]
 ) -> dict[UUID, list[CalendarEvent]]:
     if not series_ids:
         return {}
@@ -160,6 +173,7 @@ async def _overrides_for(
                 select(CalendarEvent).where(
                     CalendarEvent.recurrence_id.in_(series_ids),
                     CalendarEvent.is_deleted == False,  # noqa: E712
+                    not_blocked,
                 )
             )
         )

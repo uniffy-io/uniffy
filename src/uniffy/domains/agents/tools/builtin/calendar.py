@@ -260,7 +260,7 @@ async def _execute_read_event(ctx: ToolContext, args: dict) -> ToolResult:
     result = await _format_event_result("Event", event, ctx=ctx)
 
     description = event.description
-    key = (ContentType.CALENDAR_EVENT, event.id)
+    key = (ContentType.CALENDAR_EVENT, event_id)
     await lock_document(ctx.session, key, ctx.organization_id)
     try:
         live = await load_live_document(ctx.buffer, ctx.session, key)
