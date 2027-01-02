@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Text, Image, Animated, Modal, Platform, StyleSheet } from "react-native";
+import { Image, Animated, Modal, Platform, StyleSheet } from "react-native";
+import { Wordmark } from "@shared/components/Wordmark";
+import { useModalTurn } from "@shared/hooks/useModalTurn";
 import { BRAND } from "@theme/theme";
-import { FONT } from "@theme/typography";
 
 const COVER_IN = 250;
 const LOGO_DELAY = 350;
@@ -21,6 +22,7 @@ type Props = {
 export function LoginSplash({ onReveal, onFinished }: Props) {
   const [coverOpacity] = useState(() => new Animated.Value(0));
   const [logoOpacity] = useState(() => new Animated.Value(0));
+  const { stage, modalProps } = useModalTurn(true);
   // Refs keep the latest callbacks without restarting the sequence on re-render.
   const onRevealRef = useRef(onReveal);
   const onFinishedRef = useRef(onFinished);
@@ -53,13 +55,13 @@ export function LoginSplash({ onReveal, onFinished }: Props) {
     });
   }, [coverOpacity, logoOpacity]);
 
+  if (stage === "hidden") return null;
+
   return (
-    // A Modal, not an absolute-fill sibling: on iOS 26 Fabric an inset
-    // overlay at the shell level collapses into flow layout and covers only
-    // part of the screen. The Modal hosts its own full-screen root, the same
-    // escape AtOverlay uses.
+    // A Modal has a window of its own, so it also covers a sheet that is still open. On iOS it
+    // waits for that one.
     <Modal
-      visible
+      {...modalProps}
       transparent
       animationType="none"
       statusBarTranslucent
@@ -73,7 +75,7 @@ export function LoginSplash({ onReveal, onFinished }: Props) {
             style={styles.logo}
             resizeMode="contain"
           />
-          <Text style={styles.wordmark}>uniffy</Text>
+          <Wordmark size={32} tone="brand" />
         </Animated.View>
       </Animated.View>
     </Modal>
@@ -94,11 +96,5 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     marginBottom: 12,
-  },
-  wordmark: {
-    fontFamily: FONT.bold,
-    fontSize: 32,
-    color: BRAND.white,
-    letterSpacing: -0.5,
   },
 });

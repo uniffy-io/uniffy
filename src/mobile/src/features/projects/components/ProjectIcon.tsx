@@ -1,61 +1,46 @@
 import React from "react";
 import {
-  Kanban,
-  Megaphone,
-  Wrench,
-  Rocket,
-  Lightning,
-  Globe,
-  ShoppingCart,
-  GraduationCap,
-  Palette,
   Bug,
+  Cube,
+  Globe,
+  GraduationCap,
+  Heart,
+  Kanban,
+  Lightning,
+  Megaphone,
+  Palette,
+  Rocket,
+  ShoppingCart,
+  Star,
   Target,
   Trophy,
-  Cube,
-  Heart,
-  Star,
+  Wrench,
 } from "phosphor-react-native";
-import type { IconProps } from "phosphor-react-native";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { IconTile } from "@shared/components/IconTile";
 
 /** Same set and same order as the web app's `utils/projectIcons.tsx`. */
-export const PROJECT_ICONS: { name: string; Component: React.ComponentType<IconProps> }[] = [
-  { name: "kanban", Component: Kanban },
-  { name: "megaphone", Component: Megaphone },
-  { name: "wrench", Component: Wrench },
-  { name: "rocket", Component: Rocket },
-  { name: "lightning", Component: Lightning },
-  { name: "globe", Component: Globe },
-  { name: "cart", Component: ShoppingCart },
-  { name: "graduation", Component: GraduationCap },
-  { name: "palette", Component: Palette },
-  { name: "bug", Component: Bug },
-  { name: "target", Component: Target },
-  { name: "trophy", Component: Trophy },
-  { name: "cube", Component: Cube },
-  { name: "heart", Component: Heart },
-  { name: "star", Component: Star },
+export const PROJECT_ICONS: { name: string; label: string; Icon: PhosphorIcon }[] = [
+  { name: "kanban", label: "Board", Icon: Kanban },
+  { name: "megaphone", label: "Megaphone", Icon: Megaphone },
+  { name: "wrench", label: "Wrench", Icon: Wrench },
+  { name: "rocket", label: "Rocket", Icon: Rocket },
+  { name: "lightning", label: "Lightning", Icon: Lightning },
+  { name: "globe", label: "Globe", Icon: Globe },
+  { name: "cart", label: "Cart", Icon: ShoppingCart },
+  { name: "graduation", label: "Graduation cap", Icon: GraduationCap },
+  { name: "palette", label: "Palette", Icon: Palette },
+  { name: "bug", label: "Bug", Icon: Bug },
+  { name: "target", label: "Target", Icon: Target },
+  { name: "trophy", label: "Trophy", Icon: Trophy },
+  { name: "cube", label: "Cube", Icon: Cube },
+  { name: "heart", label: "Heart", Icon: Heart },
+  { name: "star", label: "Star", Icon: Star },
 ];
 
-const ICON_MAP: Record<string, React.ComponentType<IconProps>> = {
-  kanban: Kanban,
-  megaphone: Megaphone,
-  wrench: Wrench,
-  rocket: Rocket,
-  lightning: Lightning,
-  globe: Globe,
-  cart: ShoppingCart,
-  graduation: GraduationCap,
-  palette: Palette,
-  bug: Bug,
-  target: Target,
-  trophy: Trophy,
-  cube: Cube,
-  heart: Heart,
-  star: Star,
-};
+const ICON_BY_NAME = new Map(PROJECT_ICONS.map(({ name, Icon }) => [name, Icon]));
 
-export function ProjectIcon({ icon, color, size }: { icon: string; color: string; size: number }) {
-  const Icon = ICON_MAP[icon] || Kanban;
-  return <Icon size={size} color={color} weight="duotone" />;
+/** The icon of a project on a tile in its shade. */
+export function ProjectTile({ icon, color }: { icon: string; color: string | undefined }) {
+  return <IconTile icon={ICON_BY_NAME.get(icon) ?? Kanban} color={color} />;
 }

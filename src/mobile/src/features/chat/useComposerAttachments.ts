@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert } from "react-native";
-import * as ImagePicker from "expo-image-picker";
-import * as DocumentPicker from "expo-document-picker";
 import { useAuth } from "@core/providers/AuthContext";
 import { deletePickedFile } from "@core/storage/temporaryFiles";
-import { uploadAsset } from "@features/files/useFileMutations";
-import { filesApi } from "@features/files/filesApi";
+import { uploadAsset } from "@shared/files/uploadAsset";
+import { filesApi } from "@shared/files/filesApi";
+import type { PickedFile } from "@shared/files/pickFiles";
 
 export type PendingAttachment = {
   localId: string;
@@ -16,8 +14,6 @@ export type PendingAttachment = {
   progress: number;
   error: boolean;
 };
-
-type PickedAsset = { uri: string; name: string; mimeType: string };
 
 // Composer attachment pipeline: pick, upload into the shared attachments
 // folder, track per-item progress. The ready file ids ride on SendMessage.
@@ -43,8 +39,8 @@ export function useComposerAttachments() {
     };
   }, [discard]);
 
-  const uploadPicked = useCallback(
-    (assets: PickedAsset[]) => {
+  const add = useCallback(
+    (assets: readonly PickedFile[]) => {
       if (!organizationId) return;
       for (const asset of assets) {
         const localId = `att-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
@@ -101,48 +97,6 @@ export function useComposerAttachments() {
     [organizationId],
   );
 
-  const pickPhotos = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
-      allowsMultipleSelection: true,
-      quality: 0.9,
-    });
-    if (result.canceled) return;
-    uploadPicked(
-      result.assets.map((a) => {
-        const mimeType = a.mimeType ?? "image/jpeg";
-        return {
-          uri: a.uri,
-          name: a.fileName || `media-${Date.now()}.${mimeType.split("/")[1] ?? "jpg"}`,
-          mimeType,
-        };
-      }),
-    );
-  }, [uploadPicked]);
-
-  const pickDocuments = useCallback(async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      multiple: true,
-      copyToCacheDirectory: true,
-    });
-    if (result.canceled) return;
-    uploadPicked(
-      result.assets.map((a) => ({
-        uri: a.uri,
-        name: a.name,
-        mimeType: a.mimeType ?? "application/octet-stream",
-      })),
-    );
-  }, [uploadPicked]);
-
-  const handleAttach = useCallback(() => {
-    Alert.alert("Add attachment", undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Photo or video", onPress: () => void pickPhotos() },
-      { text: "Document", onPress: () => void pickDocuments() },
-    ]);
-  }, [pickPhotos, pickDocuments]);
-
   const remove = useCallback(
     (localId: string) => {
       discard(localId);
@@ -151,13 +105,17 @@ export function useComposerAttachments() {
     [discard],
   );
 
-  const clear = useCallback(() => {
-    for (const localId of pickedRef.current.keys()) discard(localId);
+  /** Empties the row. The files go with it, so a message that may come back gives them back. */
+  const take = useCallback(() => {
     setPending([]);
-  }, [discard]);
+    return {
+      giveBack: () => setPending((since) => [...pending, ...since]),
+      discard: () => pending.forEach(({ localId }) => discard(localId)),
+    };
+  }, [pending, discard]);
 
   const uploading = pending.some((p) => !p.fileId && !p.error);
   const readyFileIds = pending.filter((p) => p.fileId).map((p) => p.fileId as string);
 
-  return { pending, handleAttach, remove, clear, uploading, readyFileIds };
+  return { pending, add, remove, take, uploading, readyFileIds };
 }

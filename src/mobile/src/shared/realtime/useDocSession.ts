@@ -28,6 +28,11 @@ export interface UseDocSessionOptions {
    * declaration order), which is too late for the edit to ship.
    */
   onBeforeDetach?: () => void;
+  /**
+   * When the caller last saw that the person may edit the content. A session that lost only the right to
+   * edit before that opens again. Access that went and came back is told by the server itself.
+   */
+  allowedAt?: number;
 }
 
 const subscribeDetached = () => () => {};
@@ -62,6 +67,7 @@ export function useDocSession(opts: UseDocSessionOptions): DocSessionState {
       userId,
       readOnly,
       onGenerationMismatch: () => setReset((value) => value + 1),
+      onAccessReturned: () => setReset((value) => value + 1),
     });
     if (!opened) return;
     // The handle can only exist after the attach side effect succeeds; there
@@ -79,6 +85,17 @@ export function useDocSession(opts: UseDocSessionOptions): DocSessionState {
     handle?.subscribe ?? subscribeDetached,
     handle?.getSnapshot ?? detachedSnapshot,
   );
+
+  const { status } = snapshot;
+  // A viewer is refused every write, and that is no loss.
+  const isRefused = status === "permission_lost" && !readOnly;
+  const refused = useRef(isRefused);
+  useEffect(() => {
+    refused.current = isRefused;
+  });
+  useEffect(() => {
+    if (refused.current) setReset((value) => value + 1);
+  }, [opts.allowedAt]);
 
   const discardRecoveredDraft = useCallback(
     async (id: string) => {

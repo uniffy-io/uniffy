@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { followGoneItems } from "@features/notifications/itemLists";
 import { followNotificationEvents } from "@features/notifications/notificationEvents";
 import { notificationStreamApi } from "@features/notifications/notificationStreamApi";
 import { useAuth } from "@core/providers/AuthContext";
@@ -49,6 +50,11 @@ export function useNotificationStream() {
       }
     };
   }, [organizationId, queryClient]);
+
+  useEffect(
+    () => (organizationId ? followGoneItems(queryClient, organizationId) : undefined),
+    [organizationId, queryClient],
+  );
 }
 
 function start(orgId: string, queryClient: QueryClient) {

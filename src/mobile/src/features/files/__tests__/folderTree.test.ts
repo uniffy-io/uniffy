@@ -1,11 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { GetFilesTreeResponseSchema } from "@uniffy/proto/files/v1/files_pb";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filesApi } from "@features/files/filesApi";
+import { filesApi } from "@shared/files/filesApi";
 import type { FolderNode } from "@features/files/fileSerializer";
+import { allFolders } from "@features/files/folderTree";
 import { useFolderTree } from "@features/files/useFiles";
 
-vi.mock("@features/files/filesApi", () => ({
+vi.mock("@shared/files/filesApi", () => ({
   filesApi: { getFilesTree: vi.fn() },
 }));
 vi.mock("@features/search/searchApi", () => ({ searchApi: {} }));
@@ -79,5 +80,27 @@ describe("folder tree", () => {
       organizationId: "org",
       personalOnly: true,
     });
+  });
+});
+
+describe("allFolders", () => {
+  it("finds folders at any depth", () => {
+    const folder = (name: string, children: FolderNode[] = []): FolderNode => ({
+      id: name,
+      name,
+      children,
+      childCount: children.length,
+    });
+    const tree = [
+      folder("Docs", [folder("Drafts", [folder("Old")]), folder("Plans")]),
+      folder("X"),
+    ];
+    expect(allFolders(tree).map(({ name }) => name)).toEqual([
+      "Docs",
+      "Drafts",
+      "Old",
+      "Plans",
+      "X",
+    ]);
   });
 });

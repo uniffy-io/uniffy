@@ -1,17 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { create } from "@bufbuild/protobuf";
-import { TimestampSchema } from "@bufbuild/protobuf/wkt";
 import { useAuth } from "@core/providers/AuthContext";
+import { isoToTimestamp } from "@shared/lib/timestamps";
 import { roomsApi } from "@features/rooms/roomsApi";
 import { roomToPlain } from "@features/rooms/roomSerializer";
-
-function isoToTimestamp(iso: string) {
-  const date = new Date(iso);
-  return create(TimestampSchema, {
-    seconds: BigInt(Math.floor(date.getTime() / 1000)),
-    nanos: 0,
-  });
-}
 
 export function useRooms() {
   const { organizationId } = useAuth();

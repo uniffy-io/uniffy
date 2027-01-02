@@ -8,8 +8,10 @@ import {
   pendingSendOrganizations,
 } from "@features/chat/pendingSends";
 import { applyMessageUpdate } from "@features/chat/messageUpdates";
+import { applyThreadReaction, refreshThread, removeReply } from "@features/chat/threadCache";
 import { deliverSend } from "@features/chat/sendDelivery";
-import { localSend, mergeSendRows } from "@features/chat/sendState";
+import { changeMessages } from "@features/chat/messageList";
+import { localSend, mergeSendRows, newestFirst } from "@features/chat/sendState";
 import {
   onUserSignOut,
   onUnsyncedEditsCheck,
@@ -17,9 +19,10 @@ import {
   onOrganizationDataDropped,
   onOrganizationLost,
 } from "@core/auth/sessionEvents";
-import { applyUnreadCount, type UnreadMap } from "@features/chat/unreadCounts";
+import { receiveUnreadCount } from "@features/chat/unreadCounts";
 import { useEffect } from "react";
 import { AppState } from "react-native";
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   ChatEventType,
@@ -30,16 +33,12 @@ import {
 import { chatStreamApi } from "@features/chat/chatStreamApi";
 import { draftClientSessionId } from "@features/chat/chatApi";
 import {
-  messagesKey,
-  upsertDraftInCache,
+  draftTakenByMessage,
   removeDraftFromCache,
-} from "@features/chat/useChatMutations";
-import {
-  messageToPlain,
-  draftKey,
-  tsToIso,
-  type SerializedMessage,
-} from "@features/chat/chatSerializer";
+  upsertDraftInCache,
+} from "@features/chat/drafts";
+import { messagesKey } from "@features/chat/useChatMutations";
+import { messageToPlain, draftKey } from "@features/chat/chatSerializer";
 import {
   callToPlain,
   participantToPlain,
@@ -48,7 +47,6 @@ import {
 } from "@features/calls/callsSerializer";
 import {
   upsertActiveCall,
-  removeActiveCall,
   applyParticipantEvent,
   pushCallReaction,
   setCallHost,
@@ -209,7 +207,10 @@ function start(orgId: string, userId: string, queryClient: QueryClient) {
     if (state === "active") kick();
   });
   const removeOnline = addOnlineListener((online) => {
-    if (online) kick();
+    if (!online) return;
+    kick();
+    // A stream that lived through a short loss does not start again and bring them along.
+    void restoreSends(userId, orgId, queryClient, ctl.signal);
   });
   lifecycleUnsubs = [
     () => appStateSub.remove(),
@@ -336,17 +337,17 @@ async function restoreSends(
       try {
         const response = await deliverSend(userId, orgId, request, () => {
           if (!signal.aborted)
-            client.setQueryData<SerializedMessage[]>(key, (old) =>
+            changeMessages(client, key, (old) =>
               mergeSendRows(old ?? [], [localSend(request, userId, false)]),
             );
         });
         if (!signal.aborted && response.message)
-          client.setQueryData<SerializedMessage[]>(key, (old) =>
+          changeMessages(client, key, (old) =>
             mergeSendRows(old ?? [], [messageToPlain(response.message!)]),
           );
       } catch {
         if (!signal.aborted && !isSendSettled(request.clientMessageId))
-          client.setQueryData<SerializedMessage[]>(key, (old) => {
+          changeMessages(client, key, (old) => {
             if (
               old?.some(
                 (row) =>
@@ -388,13 +389,9 @@ function applyUserEvent(
   event: StreamUserChatEventsResponse,
 ) {
   switch (event.payload.case) {
-    case "unreadCount": {
-      const p = event.payload.value;
-      queryClient.setQueryData<UnreadMap>(["chat", "unread", orgId], (current) =>
-        applyUnreadCount(current, p),
-      );
+    case "unreadCount":
+      receiveUnreadCount(queryClient, orgId, event.payload.value);
       break;
-    }
     case "threadActivity":
       void queryClient.invalidateQueries({ queryKey: ["chat", "threads", orgId] });
       break;
@@ -403,14 +400,18 @@ function applyUserEvent(
       // Events this session caused are already reflected locally; applying
       // them would fight the composer mid-keystroke.
       if (p.clientSessionId === draftClientSessionId) break;
-      if (p.deleted) {
-        removeDraftFromCache(queryClient, orgId, draftKey(p.channelId, p.rootMessageId));
+      const key = draftKey(p.channelId, p.rootMessageId);
+      const updatedAtMs = p.updatedAt ? timestampMs(p.updatedAt) : 0;
+      if (p.deleted && !p.clientSessionId) {
+        draftTakenByMessage(queryClient, orgId, key, updatedAtMs);
+      } else if (p.deleted) {
+        removeDraftFromCache(queryClient, orgId, key);
       } else {
         upsertDraftInCache(queryClient, orgId, {
           channelId: p.channelId,
           rootMessageId: p.rootMessageId ?? null,
           content: p.content,
-          updatedAt: tsToIso(p.updatedAt),
+          updatedAtMs,
         });
       }
       break;
@@ -466,7 +467,7 @@ function applyChannelEvent(orgId: string, queryClient: QueryClient, ce: ChatEven
       const targetKey = plain.rootId
         ? ["chat", "threadMessages", orgId, channelId, plain.rootId]
         : msgKey;
-      queryClient.setQueryData<SerializedMessage[]>(targetKey, (old) => {
+      changeMessages(queryClient, targetKey, (old) => {
         if (!old) return old;
         if (ce.eventType === ChatEventType.MESSAGE_UPDATED) return applyMessageUpdate(old, plain);
         const withoutSelf = old.filter(
@@ -479,7 +480,7 @@ function applyChannelEvent(orgId: string, queryClient: QueryClient, ce: ChatEven
             ),
         );
         if (withoutSelf.length === old.length && plain.isDeleted) return old;
-        return [plain, ...withoutSelf].sort((a, b) => b.createdAtSeconds - a.createdAtSeconds);
+        return [plain, ...withoutSelf].sort(newestFirst);
       });
       // Drop the sender's typing row the instant their message lands, so it
       // never lingers behind the message (web parity). Agents keep their row
@@ -495,19 +496,29 @@ function applyChannelEvent(orgId: string, queryClient: QueryClient, ce: ChatEven
       // channel list ordering fresh.
       void queryClient.invalidateQueries({ queryKey: msgKey });
       void queryClient.invalidateQueries({ queryKey: channelsKey });
+      if (plain.rootId) refreshThread(queryClient, orgId, channelId, plain.rootId);
       break;
     }
     case "messageDeleted": {
       const p = ce.payload.value;
-      queryClient.setQueryData<SerializedMessage[]>(msgKey, (old) =>
-        old ? old.filter((m) => m.id !== p.messageId) : old,
-      );
-      void queryClient.invalidateQueries({ queryKey: [...msgKey, "window"] });
+      changeMessages(queryClient, msgKey, (old) => old?.filter((m) => m.id !== p.messageId));
+      void queryClient.invalidateQueries({ queryKey: msgKey });
+      removeReply(queryClient, orgId, channelId, p.messageId);
       break;
     }
-    case "reaction":
+    case "reaction": {
+      const { messageId, emoji, userId } = ce.payload.value;
+      const added = ce.eventType === ChatEventType.REACTION_ADDED;
       void queryClient.invalidateQueries({ queryKey: msgKey });
+      applyThreadReaction(
+        queryClient,
+        orgId,
+        channelId,
+        { messageId, emoji, userId, added },
+        currentUserId ?? "",
+      );
       break;
+    }
     case "typing": {
       const p = ce.payload.value;
       const started = ce.eventType === ChatEventType.TYPING_STARTED;
@@ -533,7 +544,7 @@ function applyChannelEvent(orgId: string, queryClient: QueryClient, ce: ChatEven
     }
     case "agentTokenDelta": {
       const p = ce.payload.value;
-      queryClient.setQueryData<SerializedMessage[]>(msgKey, (old) => {
+      changeMessages(queryClient, msgKey, (old) => {
         if (!old) return old;
         let found = false;
         const next = old.map((m) => {
@@ -600,7 +611,6 @@ function applyChannelEvent(orgId: string, queryClient: QueryClient, ce: ChatEven
       const call = ce.payload.value.call;
       if (!call) break;
       if (ce.eventType === ChatEventType.CALL_ENDED) {
-        removeActiveCall(queryClient, orgId, call.channelId, call.id);
         recordEndedCall(queryClient, orgId, {
           callId: call.id,
           channelId: call.channelId,

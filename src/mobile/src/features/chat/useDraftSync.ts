@@ -1,14 +1,10 @@
-import { useCallback, useEffect, useRef, type RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
 import { useDrafts } from "@features/chat/useChat";
-import {
-  useSaveDraft,
-  useDeleteDraft,
-  removeDraftFromCache,
-} from "@features/chat/useChatMutations";
 import { draftKey } from "@features/chat/chatSerializer";
-import { parseMentions, toCanonical, type MentionEntry } from "@shared/mentions/useMentionInput";
+import { deleteDraftOptions, removeDraftFromCache, saveDraftOptions } from "@features/chat/drafts";
+import { sourceOf, type ShownText } from "@shared/mentions/shownText";
 
 const SAVE_DEBOUNCE_MS = 1500;
 
@@ -21,12 +17,13 @@ const SAVE_DEBOUNCE_MS = 1500;
 export function useDraftSync(args: {
   channelId: string;
   rootMessageId?: string;
-  draft: string;
-  setDraft: (text: string) => void;
-  mentionsRef: RefObject<MentionEntry[]>;
+  shown: ShownText;
+  /** Shows a stored draft in the composer. */
+  load: (source: string) => void;
   editing?: boolean;
 }): { flushOnSend: () => void } {
-  const { channelId, draft, setDraft, mentionsRef, editing = false } = args;
+  const { channelId, shown, load, editing = false } = args;
+  const draft = useMemo(() => sourceOf(shown), [shown]);
   const rootMessageId = args.rootMessageId || undefined;
   const { organizationId } = useAuth();
   const queryClient = useQueryClient();
@@ -43,8 +40,8 @@ export function useDraftSync(args: {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflightSaveRef = useRef<Promise<unknown> | null>(null);
 
-  const { mutateAsync: saveDraft } = useSaveDraft();
-  const { mutate: deleteDraft } = useDeleteDraft();
+  const { mutateAsync: saveDraft } = useMutation(saveDraftOptions(queryClient, organizationId));
+  const { mutate: deleteDraft } = useMutation(deleteDraftOptions(queryClient, organizationId));
 
   const syncNow = useCallback(
     (canonical: string) => {
@@ -65,17 +62,15 @@ export function useDraftSync(args: {
 
   // Hydrate once per draft key, when the first drafts snapshot arrives. Text
   // the user already typed wins over the stored draft; the next debounced
-  // save then overwrites the server copy.
+  // save then overwrites the server copy. An edit that has the composer waits,
+  // or the empty composer after it would delete the stored draft.
   useEffect(() => {
-    if (draftsQuery.data === undefined || hydratedKeyRef.current === key) return;
+    if (draftsQuery.data === undefined || hydratedKeyRef.current === key || editing) return;
     hydratedKeyRef.current = key;
     const saved = draftsQuery.data[key];
     lastSyncedRef.current = saved?.content ?? "";
-    if (!saved || draft.length > 0 || editing) return;
-    const { display, mentions } = parseMentions(saved.content);
-    mentionsRef.current = mentions;
-    setDraft(display);
-  }, [draftsQuery.data, key, draft, editing, setDraft, mentionsRef]);
+    if (saved && draft.length === 0) load(saved.content);
+  }, [draftsQuery.data, key, draft, editing, load]);
 
   // Remote apply: another session changed the draft. Re-hydrate only when the
   // local composer has no unsaved edits, so live typing is never clobbered.
@@ -83,25 +78,23 @@ export function useDraftSync(args: {
     if (hydratedKeyRef.current !== key || editing) return;
     const remote = savedContent ?? "";
     if (remote === lastSyncedRef.current) return;
-    if (toCanonical(draft, mentionsRef.current) !== lastSyncedRef.current) return;
-    const { display, mentions } = parseMentions(remote);
-    mentionsRef.current = mentions;
-    setDraft(display);
+    if (draft !== lastSyncedRef.current) return;
+    load(remote);
     lastSyncedRef.current = remote;
-  }, [savedContent, key, draft, editing, setDraft, mentionsRef]);
+  }, [savedContent, key, draft, editing, load]);
 
   useEffect(() => {
     if (editing) return;
     const timer = setTimeout(() => {
       if (timerRef.current === timer) timerRef.current = null;
-      syncNow(toCanonical(draft, mentionsRef.current));
+      syncNow(draft);
     }, SAVE_DEBOUNCE_MS);
     timerRef.current = timer;
     return () => {
       clearTimeout(timer);
       if (timerRef.current === timer) timerRef.current = null;
     };
-  }, [draft, editing, syncNow, mentionsRef]);
+  }, [draft, editing, syncNow]);
 
   // Unmount flush: persist whatever the debounce had not shipped yet. syncNow
   // no-ops when everything already matches the server.
@@ -113,9 +106,9 @@ export function useDraftSync(args: {
     return () => {
       const state = composeStateRef.current;
       if (state.editing) return;
-      syncNow(toCanonical(state.draft, mentionsRef.current));
+      syncNow(state.draft);
     };
-  }, [syncNow, mentionsRef]);
+  }, [syncNow]);
 
   // Called before sending the composed message: the server clears the draft
   // inside the send pipeline. A save already on the wire cannot be recalled

@@ -1,3 +1,4 @@
+import { hasNumber } from "@features/projects/taskFilters";
 import type { SerializedTask } from "@features/projects/projectsSerializer";
 
 export type BlockerSectionKey = "siblings" | "epic" | "recent" | "other";
@@ -48,7 +49,7 @@ function byRecency(a: SerializedTask, b: SerializedTask): number {
 }
 
 function matches(task: SerializedTask, needle: string): boolean {
-  return !needle || task.title.toLowerCase().includes(needle) || `#${task.number}`.includes(needle);
+  return !needle || task.title.toLowerCase().includes(needle) || hasNumber(task, needle);
 }
 
 /**
@@ -64,8 +65,7 @@ export function rankBlockerCandidates(
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const excluded = new Set([current.id, ...excludeIds]);
   const currentEpics = new Set(epicIdsOf(current, byId));
-  const raw = query.trim().toLowerCase();
-  const needle = /^\d+$/.test(raw) ? `#${raw}` : raw;
+  const needle = query.trim().toLowerCase();
 
   const siblings: SerializedTask[] = [];
   const epic: SerializedTask[] = [];

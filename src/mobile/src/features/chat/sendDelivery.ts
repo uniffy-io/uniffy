@@ -1,6 +1,8 @@
+import { queryClient } from "@core/api/queryClient";
 import { getServerUrl } from "@core/config/serverUrl";
 import { getAuthGeneration } from "@core/auth/sessionEvents";
 import { chatApi } from "@features/chat/chatApi";
+import { saveDraftAgain } from "@features/chat/drafts";
 import {
   preparePendingSend,
   forgetPendingSend,
@@ -34,6 +36,10 @@ export async function deliverSend(
   }
   const response = await sendingRequest;
   if (!response.message) throw new Error("Message confirmation unavailable");
+  const { channelId, rootId } = pending.request;
+  // Before the send is forgotten, since until then the draft counts as written after it.
+  if (generation === getAuthGeneration())
+    saveDraftAgain(queryClient, organizationId, { channelId, rootMessageId: rootId });
   await forgetPendingSend(pending).catch(() => {});
   return response;
 }

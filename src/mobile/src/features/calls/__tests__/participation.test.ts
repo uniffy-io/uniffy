@@ -5,7 +5,10 @@ import {
   activeCallsKey,
   applyParticipantEvent,
   pushCallReaction,
+  pushRingInvite,
   reactionsKey,
+  recordEndedCall,
+  ringInvitesKey,
   upsertActiveCall,
   syncActiveCalls,
   setCallHost,
@@ -93,6 +96,39 @@ describe("call participation cache", () => {
     for (let i = 0; i < 10; i++)
       pushCallReaction(qc, "org", { ...reaction, id: String(i), expiresAt: Date.now() + 5000 });
     expect(qc.getQueryData(reactionsKey("org"))).toHaveLength(5);
+  });
+});
+
+describe("a call that is over", () => {
+  const ring = (callId: string) => ({
+    callId,
+    channelId: "channel",
+    channelName: "Team",
+    callType: "DIRECT" as const,
+    callerUserId: "host",
+    callerName: "Host",
+    callerAvatarUrl: null,
+    expiresAtSeconds: Date.now() / 1000 + 30,
+  });
+  const ended = { callId: "call", channelId: "channel", reason: "ALL_LEFT" as const, atMs: 1 };
+  const ringing = (qc: QueryClient) =>
+    qc.getQueryData<{ callId: string }[]>(ringInvitesKey("org"))?.map(({ callId }) => callId) ?? [];
+
+  it("stops ringing and leaves the channel, while another call goes on", () => {
+    const qc = new QueryClient();
+    upsertActiveCall(qc, "org", call);
+    pushRingInvite(qc, "org", ring("call"));
+    pushRingInvite(qc, "org", ring("other"));
+    recordEndedCall(qc, "org", ended);
+    expect(ringing(qc)).toEqual(["other"]);
+    expect(qc.getQueryData(activeCallsKey("org"))).toEqual({});
+  });
+
+  it("does not ring when its end arrived first", () => {
+    const qc = new QueryClient();
+    recordEndedCall(qc, "org", ended);
+    pushRingInvite(qc, "org", ring("call"));
+    expect(ringing(qc)).toEqual([]);
   });
 });
 

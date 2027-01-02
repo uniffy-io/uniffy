@@ -5,9 +5,6 @@ import { keepStorageKeys } from "@core/auth/storageKey";
 import { useAuth } from "@core/providers/AuthContext";
 import { formatRelativeTime } from "@shared/lib/dateFormatting";
 import { userFacingError } from "@shared/lib/userFacingError";
-import type { SessionInfo } from "@uniffy/proto/auth/v1/auth_pb";
-
-export type SerializedSession = Omit<SessionInfo, "$typeName">;
 
 export function useSessions() {
   const queryClient = useQueryClient();
@@ -27,7 +24,9 @@ export function useSessions() {
 
   const revokeMutation = useMutation({
     mutationFn: (sessionId: string) => authApi.revokeSession(sessionId),
-    onSuccess: () => {
+    onError: (error) =>
+      Alert.alert("Could not sign out this device", userFacingError(error, "Try again.")),
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
     },
   });
@@ -35,14 +34,14 @@ export function useSessions() {
   const revokeOthersMutation = useMutation({
     // The server replaces the storage seed with it, so this phone takes the new one over.
     mutationFn: async () => {
-      if (!user) throw new Error("Sign in to end other sessions");
+      if (!user) throw new Error("Sign in to sign out other devices");
       await keepStorageKeys(
         user.id,
         async () => (await authApi.revokeOtherSessions()).newCacheKeySeed,
       );
     },
     onError: (error) =>
-      Alert.alert("Could not sign out your other sessions", userFacingError(error, "Try again.")),
+      Alert.alert("Could not sign out your other devices", userFacingError(error, "Try again.")),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
     },
@@ -50,10 +49,12 @@ export function useSessions() {
 
   return {
     sessions: query.data ?? [],
-    isLoading: query.isLoading,
-    error: query.error,
+    loaded: query.data !== undefined,
+    failed: query.isError,
+    fetching: query.isFetching,
+    refetch: query.refetch,
     revokeSession: revokeMutation.mutate,
-    isRevoking: revokeMutation.isPending,
+    revokingId: revokeMutation.isPending ? revokeMutation.variables : null,
     revokeOtherSessions: revokeOthersMutation.mutate,
     isRevokingOthers: revokeOthersMutation.isPending,
   };

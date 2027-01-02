@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { findUnsyncedOrganizations } from "@core/auth/sessionEvents";
+import { findUnsyncedEdits } from "@core/auth/sessionEvents";
 import { useAuth } from "@core/providers/AuthContext";
-import {
-  confirmDiscardUnsyncedEdits,
-  type UnsyncedEditsWording,
-} from "@features/auth/unsyncedEditsPrompt";
+import type { UnsyncedEditsWording } from "@features/auth/unsyncedEdits";
+import { confirmDiscardUnsyncedEdits } from "@features/auth/unsyncedEditsPrompt";
 import { MY_ORGANIZATIONS_QUERY_KEY } from "@features/auth/useMyOrganizations";
 import { accountDeletionApi } from "@features/you/accountDeletionApi";
 import {
@@ -31,7 +29,7 @@ const PREVIEW_QUERY_KEY = ["account-deletion", "preview"];
 const OWNER_CANDIDATES_QUERY_KEY = ["account-deletion", "owner-candidates"];
 
 const DELETE_ACCOUNT_WORDING: UnsyncedEditsWording = {
-  consequence: "Deleting your account deletes them.",
+  action: "Deleting your account",
   alternative: "delete your account to discard them",
   discardLabel: "Discard and continue",
 };
@@ -100,10 +98,10 @@ export function useDeleteAccount() {
     setSubmitting(true);
     setError(null);
     try {
-      const unsynced = await findUnsyncedOrganizations(user.id);
+      const unsynced = await findUnsyncedEdits(user.id);
       if (unsynced) {
         const discard = await confirmDiscardUnsyncedEdits({
-          organizationIds: unsynced,
+          edits: unsynced,
           currentOrganizationId: organizationId,
           selectOrganization,
           wording: DELETE_ACCOUNT_WORDING,

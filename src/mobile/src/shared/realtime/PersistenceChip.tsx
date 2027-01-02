@@ -1,18 +1,23 @@
 import React from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
+import { AppText } from "@shared/components/AppText";
+import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import type { ThemeColors } from "@theme/theme";
 import type { PersistenceState } from "@shared/realtime/persistenceState";
+import type { ThemeColors } from "@theme/theme";
+import { perPlatform } from "@theme/platform";
+import { TOUCH } from "@theme/tokens";
 
-interface ChipCopy {
+interface PersistenceCopy {
   label: string;
+  /** Explains the label. */
   title: string;
   dot: keyof ThemeColors;
+  /** Edits are at risk, so the page says it and not only its header. */
   alert?: boolean;
 }
 
-const COPY: Record<PersistenceState, ChipCopy> = {
+const COPY: Record<PersistenceState, PersistenceCopy> = {
   saved: { label: "Saved", title: "All your edits are saved.", dot: "green" },
   synced: { label: "Synced", title: "Shared with collaborators, saving shortly.", dot: "textDim" },
   syncing: { label: "Syncing", title: "Sending your latest edits.", dot: "textDim" },
@@ -73,31 +78,33 @@ const COPY: Record<PersistenceState, ChipCopy> = {
   },
 };
 
+export function persistenceCopy(state: PersistenceState): PersistenceCopy {
+  return COPY[state];
+}
+
 /** Save state of a live document. Static on purpose: routine saves never flash or announce. */
 export function PersistenceChip({ state }: { state: PersistenceState }) {
   const T = useTheme();
   const { label, title, dot, alert } = COPY[state];
   return (
-    <Pressable
+    <Touch
       onPress={() => Alert.alert(label, title)}
-      hitSlop={8}
-      accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={title}
       accessibilityLiveRegion={alert ? "polite" : "none"}
-      style={[
-        styles.chip,
-        {
-          backgroundColor: alert ? T.red + "18" : T.surface,
-          borderColor: alert ? T.red + "55" : T.border,
-        },
-      ]}
+      style={styles.chip}
     >
       <View style={[styles.dot, { backgroundColor: T[dot] }]} />
-      <Text numberOfLines={1} style={[styles.label, { color: alert ? T.red : T.textDim }]}>
+      <AppText
+        variant="footnote"
+        weight="medium"
+        tone={alert ? "danger" : "secondary"}
+        numberOfLines={1}
+        style={styles.label}
+      >
         {label}
-      </Text>
-    </Pressable>
+      </AppText>
+    </Touch>
   );
 }
 
@@ -105,21 +112,11 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    alignSelf: "flex-start",
+    gap: 6,
+    minHeight: perPlatform(TOUCH),
     maxWidth: "100%",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  label: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontFamily: FONT.medium,
-  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  label: { flexShrink: 1 },
 });

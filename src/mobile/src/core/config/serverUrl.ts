@@ -8,16 +8,25 @@ export const DEFAULT_SERVER_URL = "https://cloud.uniffy.io";
 
 const SERVER_URL_KEY = "uniffy_server_url";
 
-// Accepts what a user types ("acme.uniffy.io", "https://acme.uniffy.io/api/")
-// and returns a bare origin with no scheme-less host, no trailing slash, and no
-// trailing /api - getApiBaseUrl() is the single place /api is appended.
+// Scheme, host with its port, and whatever a link copied from the browser has behind them.
+const ADDRESS =
+  /^(?:(https?):\/\/)?((?:\[[\da-f:.]+\]|[^\s/?#:@\\[\]]+)(?::\d{1,5})?)(?:[/?#].*)?$/i;
+
+/** Whether this can be the address of a server. An empty field stands for the hosted service. */
+export function isServerAddress(raw: string): boolean {
+  const value = raw.trim();
+  return !value || ADDRESS.test(value);
+}
+
+/**
+ * The origin of what a person types or pastes ("acme.uniffy.io", "https://acme.uniffy.io/notes").
+ * A server has no path of its own, getApiBaseUrl() is the single place /api is appended.
+ */
 export function normalizeServerUrl(raw: string): string {
-  let value = raw.trim();
+  const value = raw.trim();
   if (!value) return DEFAULT_SERVER_URL;
-  if (!/^https?:\/\//i.test(value)) value = `https://${value}`;
-  value = value.replace(/\/+$/, "");
-  value = value.replace(/\/api$/i, "");
-  return value.replace(/\/+$/, "");
+  const [, scheme = "https", host = value] = ADDRESS.exec(value) ?? [];
+  return `${scheme}://${host}`.toLowerCase();
 }
 
 /**
@@ -25,7 +34,7 @@ export function normalizeServerUrl(raw: string): string {
  * for a server someone else operates, so the app only shows them there.
  */
 export function isHostedServer(raw: string): boolean {
-  return normalizeServerUrl(raw).toLowerCase() === DEFAULT_SERVER_URL;
+  return normalizeServerUrl(raw) === DEFAULT_SERVER_URL;
 }
 
 let serverOrigin = DEFAULT_SERVER_URL;

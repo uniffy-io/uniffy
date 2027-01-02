@@ -4,7 +4,7 @@ import {
   canRecall,
   canSubmit,
   graceLeft,
-  lockHint,
+  hasNews,
   sheetFor,
   sheetSummary,
   statusLook,
@@ -34,6 +34,22 @@ function sheet(overrides: Partial<SerializedTimesheet> = {}): SerializedTimeshee
   };
 }
 
+describe("hasNews", () => {
+  it("is quiet about a period that runs", () => {
+    expect(hasNews(sheet(), NOW)).toBe(false);
+  });
+
+  it.each([
+    { status: "submitted" as const },
+    { status: "rejected" as const },
+    { locked: true },
+    { periodClosed: true },
+    { graceUntil: "2026-10-28T12:00:00Z" },
+  ])("speaks up for %o", (change) => {
+    expect(hasNews(sheet(change), NOW)).toBe(true);
+  });
+});
+
 describe("sheet actions", () => {
   it("submits an open or rejected sheet and recalls a submitted one", () => {
     expect(canSubmit(sheet(), NOW)).toBe(true);
@@ -49,23 +65,6 @@ describe("sheet actions", () => {
   });
 });
 
-describe("lockHint", () => {
-  it("says nothing while the days accept writes", () => {
-    expect(lockHint(undefined)).toBeUndefined();
-    expect(lockHint(sheet({ status: "approved" }))).toBeUndefined();
-  });
-
-  it("names what to do for each kind of lock", () => {
-    expect(lockHint(sheet({ locked: true, periodClosed: true }))).toBe("This period is closed.");
-    expect(lockHint(sheet({ locked: true, status: "submitted" }))).toBe(
-      "Submitted for review; recall it to edit.",
-    );
-    expect(lockHint(sheet({ locked: true, status: "approved" }))).toBe(
-      "Approved; ask your reviewer to reopen it.",
-    );
-  });
-});
-
 describe("sheetSummary", () => {
   it("names the reviewer a submitted sheet waits on", () => {
     const summary = sheetSummary(
@@ -75,6 +74,11 @@ describe("sheetSummary", () => {
     );
     expect(summary.label).toBe("Submitted");
     expect(summary.detail).toBe("Waiting for review by Alice Johnson since Oct 26.");
+  });
+
+  it("says how to change the hours of a submitted sheet", () => {
+    const { detail } = sheetSummary(sheet({ status: "submitted", locked: true }), undefined, NOW);
+    expect(detail).toBe("Waiting for review. Recall it to change the hours.");
   });
 
   it("adds the grace window to an approved sheet", () => {
@@ -90,7 +94,7 @@ describe("sheetSummary", () => {
   it("reads an open sheet past its lock date as locked", () => {
     const summary = sheetSummary(sheet({ locked: true }), undefined, NOW);
     expect(summary.label).toBe("Locked");
-    expect(summary.tone).toBe("warning");
+    expect(summary.tone).toBe("default");
   });
 });
 
@@ -121,7 +125,7 @@ describe("rejected detail", () => {
 describe("statusLook", () => {
   it("reads a closed period and an open sheet past its lock as such", () => {
     expect(statusLook("approved", true, true)).toEqual({ label: "Closed", tone: "default" });
-    expect(statusLook("open", true, false)).toEqual({ label: "Locked", tone: "warning" });
+    expect(statusLook("open", true, false)).toEqual({ label: "Locked", tone: "default" });
     expect(statusLook("submitted", true, false)).toEqual({ label: "Submitted", tone: "info" });
   });
 });

@@ -1,12 +1,10 @@
 import { useCallback, useState } from "react";
 import { useAuth } from "@core/providers/AuthContext";
-import {
-  confirmDiscardUnsyncedEdits,
-  type UnsyncedEditsWording,
-} from "@features/auth/unsyncedEditsPrompt";
+import type { UnsyncedEditsWording } from "@features/auth/unsyncedEdits";
+import { confirmDiscardUnsyncedEdits } from "@features/auth/unsyncedEditsPrompt";
 
 const SIGN_OUT_WORDING: UnsyncedEditsWording = {
-  consequence: "Signing out deletes them.",
+  action: "Signing out",
   alternative: "sign out to delete them",
   discardLabel: "Discard and sign out",
 };
@@ -21,7 +19,7 @@ async function signOutWithPrompt(
   const result = await logout();
   if (result.status === "signed_out") return true;
   const discard = await confirmDiscardUnsyncedEdits({
-    organizationIds: result.organizationIds,
+    edits: result.edits,
     currentOrganizationId: organizationId,
     selectOrganization,
     wording: SIGN_OUT_WORDING,

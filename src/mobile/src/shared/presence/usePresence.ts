@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { AppState } from "react-native";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { PresenceStatus } from "@uniffy/proto/presence/v1/presence_pb";
 import { presenceApi } from "@shared/presence/presenceApi";
+import { usePageInterval } from "@shared/hooks/usePageInterval";
 import { useAuth } from "@core/providers/AuthContext";
 import { isUuid } from "@shared/lib/uuid";
 
@@ -66,7 +67,8 @@ export function usePresenceHeartbeat() {
 
 /**
  * Bulk presence for the given user ids as status strings ("online", "away",
- * "dnd", "offline"). Polled - mobile has no presence event stream.
+ * "dnd", "offline"), without a person whose status is not read yet. Polled - mobile has no presence
+ * event stream.
  */
 export function usePresences(userIds: string[]): Record<string, string> {
   const { organizationId } = useAuth();
@@ -74,19 +76,23 @@ export function usePresences(userIds: string[]): Record<string, string> {
   // whole bulk request with INVALID_ARGUMENT.
   const ids = useMemo(() => [...new Set(userIds.filter(isUuid))].sort(), [userIds]);
 
+  const refetchInterval = usePageInterval(() => PRESENCE_REFRESH_MS);
   const query = useQuery({
     queryKey: ["presence", organizationId ?? "", ids.join(",")],
     enabled: !!organizationId && ids.length > 0,
     staleTime: 30_000,
-    refetchInterval: PRESENCE_REFRESH_MS,
+    refetchInterval,
+    // A new id makes a new query, and nobody goes offline while it reads.
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const res = await presenceApi.getBulkPresence({
         organizationId: organizationId ?? "",
         userIds: ids,
       });
       const statuses: Record<string, string> = {};
-      for (const [userId, presence] of Object.entries(res.presences)) {
-        statuses[userId] = STATUS_LABELS[presence.status] ?? "offline";
+      for (const id of ids) {
+        const status = res.presences[id]?.status ?? PresenceStatus.OFFLINE;
+        statuses[id] = STATUS_LABELS[status] ?? "offline";
       }
       return statuses;
     },

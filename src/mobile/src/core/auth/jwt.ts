@@ -1,6 +1,5 @@
-// Decodes the JWT exp claim without verifying - the client only needs the
-// expiry instant to schedule a refresh. Manual base64url decode because atob
-// is not guaranteed across every Hermes/react-native-web combination.
+// Reads the claims of a JWT without verifying them, which is the work of the server. Manual
+// base64url decode because atob is not guaranteed across every Hermes/react-native-web combination.
 const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 function base64UrlDecode(input: string): string {
@@ -22,16 +21,33 @@ function base64UrlDecode(input: string): string {
   return out;
 }
 
-export function getTokenExpiryMs(token: string): number | null {
+type Claims = { exp?: unknown; sub?: unknown; org_id?: unknown };
+
+function readPayload(token: string): Claims {
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3) return {};
   try {
-    const payload = JSON.parse(base64UrlDecode(parts[1])) as { exp?: number };
-    if (typeof payload.exp !== "number") return null;
-    return payload.exp * 1000;
+    return JSON.parse(base64UrlDecode(parts[1])) as Claims;
   } catch {
-    return null;
+    return {};
   }
+}
+
+export function getTokenExpiryMs(token: string): number | null {
+  const { exp } = readPayload(token);
+  return typeof exp === "number" ? exp * 1000 : null;
+}
+
+/** The user a token belongs to. */
+export function getTokenUserId(token: string): string | null {
+  const { sub } = readPayload(token);
+  return typeof sub === "string" && sub ? sub : null;
+}
+
+/** The organization a token was issued for. */
+export function getTokenOrganizationId(token: string): string | null {
+  const { org_id: organizationId } = readPayload(token);
+  return typeof organizationId === "string" && organizationId ? organizationId : null;
 }
 
 const EXPIRY_BUFFER_MS = 60_000;

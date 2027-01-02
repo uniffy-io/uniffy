@@ -1,97 +1,83 @@
 import React, { useMemo, useState } from "react";
-import { confirmDestructive } from "@shared/lib/confirmDestructive";
-import { formatDateShort } from "@shared/lib/dateFormatting";
+import { StyleSheet, View } from "react-native";
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Alert,
-} from "react-native";
-import {
+  Archive,
+  BellSlash,
+  Brain,
+  ClockCounterClockwise,
+  FolderSimple,
   Hash,
   Lock,
-  Robot,
-  ChatCircle,
   PencilSimple,
-  Archive,
-  Trash,
   SignOut,
-  UserPlus,
-  X,
-  Check,
-  FolderSimple,
-  Brain,
-  CaretUp,
-  CaretDown,
-  BellSlash,
-  Bell,
-  MagnifyingGlass,
-  Gauge,
-  ClockCounterClockwise,
+  Trash,
+  UserMinus,
+  UsersThree,
 } from "phosphor-react-native";
+import { ActionSheet, type ActionItem } from "@shared/components/ActionSheet";
+import { AppText } from "@shared/components/AppText";
 import { Avatar } from "@shared/components/Avatar";
 import { BottomSheet } from "@shared/components/BottomSheet";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import type { ChatMemberSubject } from "@features/chat/useChatMutations";
-import type { DirectorySubject } from "@shared/directory/directorySerializer";
-import { usePickerRows } from "@shared/directory/usePickerRows";
+import { ChoiceSheet } from "@shared/components/ChoiceSheet";
+import { PartRow, PartState } from "@shared/components/PartState";
+import { HEADER_ICONS } from "@shared/components/headerIcons";
+import { IconTile } from "@shared/components/IconTile";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { NamePromptSheet } from "@shared/components/NamePromptSheet";
+import { SegmentedControl } from "@shared/components/SegmentedControl";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetRow } from "@shared/components/SheetRow";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { StatusPill } from "@shared/components/StatusPill";
+import { confirmDestructive } from "@shared/lib/confirmDestructive";
+import { formatDateShort } from "@shared/lib/dateFormatting";
 import { usePresences } from "@shared/presence/usePresence";
-import { AgentMemoryPanel } from "@features/agents/components/AgentMemoryPanel";
+import { tellIfOffline } from "@shared/lib/alertFailure";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { AgentMemorySheet } from "@features/agents/components/AgentMemorySheet";
 import type { MemorySubject } from "@features/agents/memorySerializer";
+import type { useAgents } from "@features/agents/useAgents";
 import {
   selfConversationLabel,
+  type NotificationLevel,
   type SerializedChannel,
   type SerializedMember,
-  type SerializedCategory,
-  type NotificationLevel,
 } from "@features/chat/chatSerializer";
+import { AddMembersSheet } from "@features/chat/components/AddMembersSheet";
+import type { useCategories, useChannelMembers } from "@features/chat/useChat";
+import type { ChatMemberSubject } from "@features/chat/useChatMutations";
 
-const NOTIFICATION_LEVELS: { key: NotificationLevel; label: string }[] = [
-  { key: "ALL", label: "All" },
-  { key: "MENTIONS", label: "Mentions" },
-  { key: "NONE", label: "None" },
+const AVATAR = 72;
+const NO_MEMBERS: SerializedMember[] = [];
+// A large channel would push everything below its members out of reach.
+const MEMBERS_SHOWN = 6;
+
+const NOTIFICATION_LEVELS: { value: NotificationLevel; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "MENTIONS", label: "Mentions" },
+  { value: "NONE", label: "None" },
 ];
 
-export interface AddableAgent {
-  id: string;
-  name: string;
-}
+const HOUR_SECONDS = 3600;
+const MUTE_CHOICES: { label: string; hours: number | null }[] = [
+  { label: "For 1 hour", hours: 1 },
+  { label: "For 8 hours", hours: 8 },
+  { label: "For 24 hours", hours: 24 },
+  { label: "Until I turn it off", hours: null },
+];
 
-export function ChannelDetailsSheet({
-  visible,
-  T,
-  channel,
-  members,
-  categories,
-  currentUserId,
-  agents,
-  onClose,
-  onRename,
-  onSetNotificationLevel,
-  onMute,
-  onUnmute,
-  onAddMembers,
-  onRemoveMember,
-  onMoveToCategory,
-  onArchive,
-  onDelete,
-  onLeave,
-  onShowAgentContext,
-  onShowCallHistory,
-  memorySubject,
-  isMemoryModerator = false,
-}: {
+type Panel = "rename" | "members" | "category" | "mute" | "memory";
+
+type ChannelDetailsSheetProps = {
   visible: boolean;
-  T: ThemeColors;
   channel: SerializedChannel;
-  members: SerializedMember[];
-  categories: SerializedCategory[];
+  /** The one the conversation goes by: the other person, or the name of the channel. */
+  title: string;
+  members: ReturnType<typeof useChannelMembers>;
+  categories: ReturnType<typeof useCategories>;
   currentUserId: string;
-  agents: AddableAgent[];
+  agents: ReturnType<typeof useAgents>;
   onClose: () => void;
   onRename: (name: string) => void;
   onSetNotificationLevel: (level: NotificationLevel) => void;
@@ -109,12 +95,50 @@ export function ChannelDetailsSheet({
   /** Set only where an agent can act; absent hides the memory section entirely. */
   memorySubject?: MemorySubject;
   isMemoryModerator?: boolean;
-}) {
-  const [renaming, setRenaming] = useState(false);
-  const [nameDraft, setNameDraft] = useState("");
-  const [addingMembers, setAddingMembers] = useState(false);
-  const [pickingCategory, setPickingCategory] = useState(false);
-  const [memoryExpanded, setMemoryExpanded] = useState(false);
+};
+
+function kindLabel(channel: SerializedChannel): string {
+  if (channel.isSelfDm) return "Only you can see this conversation";
+  if (channel.isAgentDm) return "Chat with an agent";
+  const kind = {
+    PUBLIC: "Public channel",
+    PRIVATE: "Private channel",
+    GROUP_DM: "Group message",
+    DIRECT: "Direct message",
+  }[channel.channelType];
+  return channel.createdAtIso ? `${kind}, since ${formatDateShort(channel.createdAtIso)}` : kind;
+}
+
+/** What a conversation is, who is in it, and what can be changed about it. */
+export function ChannelDetailsSheet({
+  visible,
+  channel,
+  title,
+  members: membersQuery,
+  categories: categoriesQuery,
+  currentUserId,
+  agents,
+  onClose,
+  onRename,
+  onSetNotificationLevel,
+  onMute,
+  onUnmute,
+  onAddMembers,
+  onRemoveMember,
+  onMoveToCategory,
+  onArchive,
+  onDelete,
+  onLeave,
+  onShowAgentContext,
+  onShowCallHistory,
+  memorySubject,
+  isMemoryModerator = false,
+}: ChannelDetailsSheetProps) {
+  const members = membersQuery.data ?? NO_MEMBERS;
+  const categories = categoriesQuery.data ?? [];
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [allMembers, setAllMembers] = useState(false);
+  const [memberAction, setMemberAction] = useState<SerializedMember | null>(null);
 
   const memberUserIds = useMemo(
     () => (visible ? members.filter((m) => m.subjectType === "USER").map((m) => m.subjectId) : []),
@@ -128,664 +152,325 @@ export function ChannelDetailsSheet({
   // Agent DM names are per-user custom names, so the human member can always rename.
   const canRename = canManage || channel.isAgentDm;
   const selfMember = members.find((m) => m.subjectId === currentUserId);
+  const canLeave = !isDm && !!selfMember && channel.currentUserRole !== "OWNER";
+  const name = channel.isSelfDm
+    ? selfConversationLabel(selfMember?.displayName || channel.name)
+    : title;
+  const category = categories.find((c) => c.id === channel.categoryId);
 
-  const TypeIcon = channel.isAgentDm
-    ? Robot
-    : channel.channelType === "PRIVATE"
-      ? Lock
-      : isDm
-        ? ChatCircle
-        : Hash;
+  const shownMembers = allMembers ? members : members.slice(0, MEMBERS_SHOWN);
+  const memberActions = (member: SerializedMember): ActionItem[] => [
+    ...(member.subjectType === "AGENT" && onShowAgentContext
+      ? [
+          {
+            icon: HEADER_ICONS.usage,
+            label: "Context usage",
+            onPress: () => onShowAgentContext(member.subjectId),
+          },
+        ]
+      : []),
+    ...(canManage && member.subjectId !== currentUserId
+      ? [
+          {
+            icon: UserMinus,
+            label: "Remove from channel",
+            isDanger: true,
+            onPress: () =>
+              confirmDestructive({
+                title: "Remove member",
+                message: `Remove ${member.displayName} from the channel?`,
+                confirmLabel: "Remove",
+                onConfirm: () => onRemoveMember({ kind: member.subjectType, id: member.subjectId }),
+              }),
+          },
+        ]
+      : []),
+  ];
 
-  const promptMute = () => {
-    const now = Math.floor(Date.now() / 1000);
-    Alert.alert("Mute channel", undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "For 1 hour", onPress: () => onMute(now + 3600) },
-      { text: "For 8 hours", onPress: () => onMute(now + 8 * 3600) },
-      { text: "For 24 hours", onPress: () => onMute(now + 24 * 3600) },
-      { text: "Until I turn it off", onPress: () => onMute(null) },
-    ]);
-  };
+  const closePanel = () => setPanel(null);
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <ScrollView
-        style={styles.scroll}
-        keyboardShouldPersistTaps="handled"
+      <SheetScroll
+        contentContainerStyle={styles.content}
+
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <View style={[styles.typeIcon, { backgroundColor: T.accentSoft }]}>
-            <TypeIcon size={20} color={T.accent} weight="duotone" />
+        <View style={styles.head}>
+          <View style={styles.avatar}>
+            <DetailsAvatar channel={channel} members={members} currentUserId={currentUserId} />
           </View>
-          <View style={{ flex: 1 }}>
-            {renaming ? (
-              <View style={styles.renameRow}>
-                <TextInput
-                  value={nameDraft}
-                  onChangeText={setNameDraft}
-                  autoFocus
-                  style={[
-                    styles.renameInput,
-                    { color: T.textBright, backgroundColor: T.bg, borderColor: T.border },
-                  ]}
-                />
-                <TouchableOpacity
-                  onPress={() => {
-                    const trimmed = nameDraft.trim();
-                    if (trimmed && trimmed !== channel.displayName) onRename(trimmed);
-                    setRenaming(false);
-                  }}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Check size={18} color={T.green} weight="bold" />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <View style={styles.titleRow}>
-                <Text style={[styles.title, { color: T.textBright }]} numberOfLines={1}>
-                  {channel.isSelfDm
-                    ? selfConversationLabel(selfMember?.displayName || channel.name)
-                    : channel.displayName}
-                </Text>
-                {canRename ? (
-                  <TouchableOpacity
-                    onPress={() => {
-                      setNameDraft(channel.isAgentDm ? channel.displayName : channel.name);
-                      setRenaming(true);
-                    }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <PencilSimple size={15} color={T.textDim} weight="duotone" />
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            )}
-            <Text style={[styles.subtitle, { color: T.textDim }]}>
-              {channel.isSelfDm
-                ? "Only you can see this conversation"
-                : channel.channelType === "PUBLIC"
-                  ? "Public channel"
-                  : channel.channelType === "PRIVATE"
-                    ? "Private channel"
-                    : channel.channelType === "GROUP_DM"
-                      ? "Group message"
-                      : "Direct message"}
-              {channel.isSelfDm ? null : " · "}
-              {channel.isSelfDm
-                ? null
-                : `${channel.memberCount} ${channel.memberCount === 1 ? "member" : "members"}`}
-              {channel.createdAtIso ? ` · Created ${formatDateShort(channel.createdAtIso)}` : null}
-            </Text>
-          </View>
-        </View>
-
-        {channel.description ? (
-          <Text style={[styles.description, { color: T.text }]}>{channel.description}</Text>
-        ) : null}
-
-        <Text style={[styles.sectionLabel, { color: T.textDim }]}>NOTIFICATIONS</Text>
-        <View style={styles.levelRow}>
-          {NOTIFICATION_LEVELS.map(({ key, label }) => {
-            const active = (selfMember?.notificationLevel ?? "ALL") === key;
-            return (
-              <TouchableOpacity
-                key={key}
-                style={[
-                  styles.levelPill,
-                  active
-                    ? { backgroundColor: T.accent }
-                    : {
-                        backgroundColor: T.bg,
-                        borderColor: T.border,
-                        borderWidth: StyleSheet.hairlineWidth,
-                      },
-                ]}
-                onPress={() => onSetNotificationLevel(key)}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.levelPillText, { color: active ? "#fff" : T.textDim }]}>
-                  {label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-          <TouchableOpacity
-            style={[
-              styles.levelPill,
-              styles.muteBtn,
-              { backgroundColor: T.bg, borderColor: T.border },
-            ]}
-            onPress={() => (selfMember?.isMuted ? onUnmute() : promptMute())}
-            activeOpacity={0.7}
-          >
-            {selfMember?.isMuted ? (
-              <Bell size={13} color={T.textDim} weight="bold" />
-            ) : (
-              <BellSlash size={13} color={T.textDim} weight="bold" />
-            )}
-            <Text style={[styles.levelPillText, { color: T.textDim }]}>
-              {selfMember?.isMuted ? "Unmute" : "Mute"}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.membersHeader}>
-          <Text style={[styles.sectionLabel, { color: T.textDim }]}>MEMBERS</Text>
-          {canManage ? (
-            <TouchableOpacity
-              onPress={() => setAddingMembers(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={styles.addMembersBtn}
-            >
-              <UserPlus size={14} color={T.accent} weight="bold" />
-              <Text style={[styles.addMembersText, { color: T.accent }]}>Add</Text>
-            </TouchableOpacity>
+          <AppText variant="title2" style={styles.centered} accessibilityRole="header">
+            {name}
+          </AppText>
+          <AppText variant="subhead" tone="secondary" style={styles.centered}>
+            {kindLabel(channel)}
+          </AppText>
+          {channel.description ? (
+            <AppText variant="callout" style={[styles.centered, styles.description]}>
+              {channel.description}
+            </AppText>
           ) : null}
         </View>
-        {members.map((m) => (
-          <View key={m.subjectId} style={[styles.memberRow, { borderTopColor: T.border }]}>
-            <Avatar
-              name={m.displayName}
-              avatarUrl={m.avatarUrl ?? undefined}
-              size={30}
-              presence={
-                m.subjectType === "USER" ? (presenceByUser[m.subjectId] ?? "offline") : null
-              }
-              presenceRingColor={T.surface}
+
+        <ListGroup title="Notifications">
+          <View style={styles.levels}>
+            <SegmentedControl
+              items={NOTIFICATION_LEVELS}
+              value={selfMember?.notificationLevel ?? "ALL"}
+              onChange={onSetNotificationLevel}
+              accessibilityLabel="Notify me about"
             />
-            <Text style={[styles.memberName, { color: T.textBright }]} numberOfLines={1}>
-              {m.displayName}
-              {m.subjectId === currentUserId ? " (you)" : ""}
-            </Text>
-            {m.subjectType === "AGENT" ? (
-              <View style={[styles.roleTag, { backgroundColor: T.accentSoft }]}>
-                <Text style={[styles.roleTagText, { color: T.accent }]}>AGENT</Text>
-              </View>
+          </View>
+          <ListRow
+            icon={BellSlash}
+            title={selfMember?.isMuted ? "Unmute" : "Mute"}
+            value={selfMember?.isMuted ? "Muted" : undefined}
+            onPress={() => (selfMember?.isMuted ? onUnmute() : setPanel("mute"))}
+          />
+        </ListGroup>
+
+        {onShowCallHistory || memorySubject || canRename || canManage ? (
+          <ListGroup title="Conversation">
+            {canRename ? (
+              <ListRow icon={PencilSimple} title="Rename" onPress={() => setPanel("rename")} />
             ) : null}
-            {m.role !== "MEMBER" ? (
-              <View style={[styles.roleTag, { backgroundColor: T.accentSoft }]}>
-                <Text style={[styles.roleTagText, { color: T.accent }]}>{m.role}</Text>
-              </View>
+            {canManage && !categoriesQuery.data ? (
+              <PartRow icon={FolderSimple} title="Category" query={categoriesQuery} />
+            ) : canManage ? (
+              <ListRow
+                icon={FolderSimple}
+                title="Category"
+                value={category?.name ?? "None"}
+                chevron
+                onPress={() => setPanel("category")}
+              />
             ) : null}
-            {m.subjectType === "AGENT" && onShowAgentContext ? (
-              <TouchableOpacity
-                onPress={() => onShowAgentContext(m.subjectId)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Context usage for ${m.displayName}`}
-              >
-                <Gauge size={16} color={T.textDim} weight="duotone" />
-              </TouchableOpacity>
+            {onShowCallHistory ? (
+              <ListRow
+                icon={ClockCounterClockwise}
+                title="Call history"
+                chevron
+                onPress={onShowCallHistory}
+              />
             ) : null}
-            {canManage && m.subjectId !== currentUserId ? (
-              <TouchableOpacity
+            {memorySubject ? (
+              <ListRow
+                icon={Brain}
+                title="Agent memory"
+                chevron
+                onPress={() => setPanel("memory")}
+              />
+            ) : null}
+          </ListGroup>
+        ) : null}
+
+        {channel.isSelfDm ? null : (
+          <ListGroup
+            title="Members"
+            count={membersQuery.data?.length}
+            action={canManage ? { label: "Add", onPress: () => setPanel("members") } : undefined}
+          >
+            <PartState query={membersQuery} what="Members" quiet />
+            {shownMembers.map((member) => (
+              <ListRow
+                key={member.subjectId}
+                leading={
+                  <MemberAvatar member={member} presence={presenceByUser[member.subjectId]} />
+                }
+                title={
+                  member.subjectId === currentUserId
+                    ? `${member.displayName} (you)`
+                    : member.displayName
+                }
+                trailing={
+                  member.subjectType === "AGENT" ? (
+                    <StatusPill label="Agent" />
+                  ) : member.role !== "MEMBER" ? (
+                    <StatusPill label={member.role === "OWNER" ? "Owner" : "Admin"} />
+                  ) : undefined
+                }
+                onMore={
+                  memberActions(member).length > 0 ? () => setMemberAction(member) : undefined
+                }
+              />
+            ))}
+            {members.length > shownMembers.length ? (
+              <ListRow
+                title={`Show all ${members.length} members`}
+                muted
+                onPress={() => setAllMembers(true)}
+              />
+            ) : null}
+          </ListGroup>
+        )}
+
+        {canLeave || canManage ? (
+          <ListGroup>
+            {canManage ? (
+              <ListRow
+                icon={Archive}
+                title="Archive channel"
                 onPress={() =>
                   confirmDestructive({
-                    title: "Remove member",
-                    message: `Remove ${m.displayName} from the channel?`,
-                    confirmLabel: "Remove",
-                    onConfirm: () => onRemoveMember({ kind: m.subjectType, id: m.subjectId }),
+                    title: "Archive channel",
+                    message: "Nobody can send messages in it until it is restored.",
+                    confirmLabel: "Archive",
+                    onConfirm: onArchive,
                   })
                 }
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <X size={15} color={T.textDim} weight="bold" />
-              </TouchableOpacity>
+              />
             ) : null}
-          </View>
-        ))}
-
-        {memorySubject || onShowCallHistory || canManage || (!isDm && selfMember) ? (
-          <Text style={[styles.sectionLabel, { color: T.textDim }]}>ACTIONS</Text>
-        ) : null}
-        {onShowCallHistory ? (
-          <ActionRow
-            T={T}
-            icon={<ClockCounterClockwise size={17} color={T.text} weight="duotone" />}
-            label="Call history"
-            onPress={onShowCallHistory}
-          />
-        ) : null}
-        {memorySubject ? (
-          <>
-            <TouchableOpacity
-              style={[styles.actionRow, { borderTopColor: T.border }]}
-              onPress={() => setMemoryExpanded((open) => !open)}
-              activeOpacity={0.7}
-            >
-              <Brain size={17} color={T.text} weight="duotone" />
-              <Text style={[styles.actionLabel, { color: T.text }]}>Agent memory</Text>
-              {memoryExpanded ? (
-                <CaretUp size={14} color={T.textDim} weight="bold" />
-              ) : (
-                <CaretDown size={14} color={T.textDim} weight="bold" />
-              )}
-            </TouchableOpacity>
-            {memoryExpanded ? (
-              <View style={styles.memoryPanel}>
-                <AgentMemoryPanel
-                  T={T}
-                  subject={memorySubject}
-                  isModerator={canManage || isMemoryModerator}
-                  enabled={visible && memoryExpanded}
-                />
-              </View>
+            {canLeave ? (
+              <ListRow
+                icon={SignOut}
+                title="Leave channel"
+                destructive
+                onPress={() =>
+                  confirmDestructive({
+                    title: "Leave channel",
+                    message: `Leave #${channel.name}?`,
+                    confirmLabel: "Leave",
+                    onConfirm: onLeave,
+                  })
+                }
+              />
             ) : null}
-          </>
+            {canManage ? (
+              <ListRow
+                icon={Trash}
+                title="Delete channel"
+                destructive
+                onPress={() =>
+                  confirmDestructive({
+                    title: "Delete channel",
+                    message: `"${channel.name}" and all of its messages will be deleted for good.`,
+                    confirmLabel: "Delete channel",
+                    onConfirm: onDelete,
+                  })
+                }
+              />
+            ) : null}
+          </ListGroup>
         ) : null}
-        {canManage ? (
-          <>
-            <ActionRow
-              T={T}
-              icon={<FolderSimple size={17} color={T.text} weight="duotone" />}
-              label="Move to category"
-              onPress={() => setPickingCategory(true)}
-            />
-            <ActionRow
-              T={T}
-              icon={<Archive size={17} color={T.text} weight="duotone" />}
-              label="Archive channel"
-              onPress={() =>
-                confirmDestructive({
-                  title: "Archive channel",
-                  message: "This cannot be undone.",
-                  confirmLabel: "Archive",
-                  onConfirm: onArchive,
-                })
-              }
-            />
-            <ActionRow
-              T={T}
-              icon={<Trash size={17} color={T.red} weight="duotone" />}
-              label="Delete channel"
-              danger
-              onPress={() =>
-                confirmDestructive({
-                  title: "Delete channel",
-                  message: "This cannot be undone.",
-                  onConfirm: onDelete,
-                })
-              }
-            />
-          </>
-        ) : null}
-        {!isDm && selfMember && channel.currentUserRole !== "OWNER" ? (
-          <ActionRow
-            T={T}
-            icon={<SignOut size={17} color={T.red} weight="duotone" />}
-            label="Leave channel"
-            danger
-            onPress={() =>
-              confirmDestructive({
-                title: "Leave channel",
-                message: `Leave #${channel.name}?`,
-                confirmLabel: "Leave",
-                onConfirm: onLeave,
-              })
-            }
-          />
-        ) : null}
-        <View style={styles.bottomPad} />
-      </ScrollView>
+      </SheetScroll>
 
-      <AddMembersModal
-        visible={addingMembers}
-        T={T}
+      <NamePromptSheet
+        visible={panel === "rename"}
+        title={channel.isAgentDm ? "Rename chat" : "Rename channel"}
+        cta="Rename"
+        initialName={channel.isAgentDm ? channel.displayName : channel.name}
+        onClose={closePanel}
+        onSubmit={(next) => {
+          if (tellIfOffline("Could not rename")) return;
+          closePanel();
+          if (next !== channel.displayName) onRename(next);
+        }}
+      />
+
+      <AddMembersSheet
+        visible={panel === "members"}
         agents={agents}
         existingIds={members.map((m) => m.subjectId)}
-        onClose={() => setAddingMembers(false)}
+        onClose={closePanel}
         onAdd={(subjects) => {
-          setAddingMembers(false);
+          closePanel();
           if (subjects.length > 0) onAddMembers(subjects);
         }}
       />
 
-      <CategoryPickerModal
-        visible={pickingCategory}
-        T={T}
-        categories={categories}
-        currentCategoryId={channel.categoryId}
-        onClose={() => setPickingCategory(false)}
-        onPick={(categoryId) => {
-          setPickingCategory(false);
-          onMoveToCategory(categoryId);
-        }}
+      <ChoiceSheet
+        visible={panel === "category"}
+        onClose={closePanel}
+        title="Category"
+        choices={[
+          { value: "", label: "None", muted: true },
+          ...categories.map(({ id, name }) => ({ value: id, label: name })),
+        ]}
+        value={channel.categoryId ?? ""}
+        onSelect={(categoryId) => onMoveToCategory(categoryId || undefined)}
+      />
+
+      <BottomSheet visible={panel === "mute"} onClose={closePanel}>
+        <SheetHeader title="Mute" />
+        {MUTE_CHOICES.map(({ label, hours }) => (
+          <SheetRow
+            key={label}
+            title={label}
+            onPress={() => {
+              closePanel();
+              onMute(hours ? Math.floor(Date.now() / 1000) + hours * HOUR_SECONDS : null);
+            }}
+          />
+        ))}
+      </BottomSheet>
+
+      {memorySubject ? (
+        <AgentMemorySheet
+          visible={panel === "memory"}
+          subject={memorySubject}
+          isModerator={canManage || isMemoryModerator}
+          onClose={closePanel}
+        />
+      ) : null}
+
+      <ActionSheet
+        visible={!!memberAction}
+        onClose={() => setMemberAction(null)}
+        title={memberAction?.displayName ?? ""}
+        leading={memberAction ? <MemberAvatar member={memberAction} /> : undefined}
+        actions={memberAction ? memberActions(memberAction) : []}
       />
     </BottomSheet>
   );
 }
 
-function ActionRow({
-  T,
-  icon,
-  label,
-  danger,
-  onPress,
-}: {
-  T: ThemeColors;
-  icon: React.ReactNode;
-  label: string;
-  danger?: boolean;
-  onPress: () => void;
-}) {
+function MemberAvatar({ member, presence }: { member: SerializedMember; presence?: string }) {
+  const isAgent = member.subjectType === "AGENT";
   return (
-    <TouchableOpacity
-      style={[styles.actionRow, { borderTopColor: T.border }]}
-      onPress={onPress}
-      activeOpacity={0.7}
-    >
-      {icon}
-      <Text style={[styles.actionLabel, { color: danger ? T.red : T.textBright }]}>{label}</Text>
-    </TouchableOpacity>
+    <Avatar
+      name={member.displayName}
+      avatarUrl={member.avatarUrl ?? undefined}
+      size={40}
+      isAgent={isAgent}
+      presence={isAgent ? null : presence}
+    />
   );
 }
 
-function AddMembersModal({
-  visible,
-  T,
-  agents,
-  existingIds,
-  onClose,
-  onAdd,
+function DetailsAvatar({
+  channel,
+  members,
+  currentUserId,
 }: {
-  visible: boolean;
-  T: ThemeColors;
-  agents: AddableAgent[];
-  existingIds: string[];
-  onClose: () => void;
-  onAdd: (subjects: ChatMemberSubject[]) => void;
+  channel: SerializedChannel;
+  members: SerializedMember[];
+  currentUserId: string;
 }) {
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-
-  const existing = useMemo(() => new Set(existingIds), [existingIds]);
-  const agentIds = useMemo(() => new Set(agents.map((agent) => agent.id)), [agents]);
-  const { rows, isLoading, notePick } = usePickerRows({
-    query: search,
-    selectedIds: useMemo(
-      () => [...selected].filter((id) => !agentIds.has(id)),
-      [selected, agentIds],
-    ),
-    enabled: visible,
-    notSuggested: existingIds,
-  });
-  const matchingAgents = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return agents.filter(
-      (agent) => !existing.has(agent.id) && agent.name.toLowerCase().includes(q),
+  if (channel.channelType === "DIRECT") {
+    const shown =
+      members.find((m) => m.subjectId !== currentUserId) ??
+      members.find((m) => m.subjectId === currentUserId);
+    return (
+      <Avatar
+        name={shown?.displayName ?? channel.displayName}
+        avatarUrl={shown?.avatarUrl ?? undefined}
+        size={AVATAR}
+        isAgent={channel.isAgentDm}
+      />
     );
-  }, [agents, existing, search]);
-  // People first, then agents, so the sections read in a stable order.
-  const candidates: { id: string; name: string; person?: DirectorySubject }[] = [
-    ...[...rows.selected, ...rows.rest].map((person) => ({
-      id: person.id,
-      name: person.name,
-      person,
-    })),
-    ...matchingAgents,
-  ];
-
-  const toggle = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  return (
-    <BottomSheet visible={visible} onClose={onClose}>
-      <View style={styles.pickerHeader}>
-        <Text style={[styles.pickerTitle, { color: T.textBright }]}>Add members</Text>
-        <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <X size={18} color={T.textDim} weight="bold" />
-        </TouchableOpacity>
-      </View>
-      <View style={[styles.searchBox, { backgroundColor: T.bg, borderColor: T.border }]}>
-        <MagnifyingGlass size={16} color={T.textDim} weight="bold" />
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search people"
-          placeholderTextColor={T.textDim}
-          style={[styles.searchInput, { color: T.textBright }]}
-        />
-      </View>
-      <ScrollView
-        style={styles.pickerList}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {candidates.map((s) => {
-          const active = selected.has(s.id);
-          const isMember = existing.has(s.id);
-          return (
-            <TouchableOpacity
-              key={s.id}
-              style={[styles.memberRow, { borderTopColor: T.border, opacity: isMember ? 0.5 : 1 }]}
-              onPress={() => {
-                if (s.person && !active) notePick(s.person);
-                toggle(s.id);
-              }}
-              disabled={isMember}
-              activeOpacity={0.7}
-            >
-              {!s.person ? (
-                <View style={[styles.agentPickerIcon, { backgroundColor: T.accentSoft }]}>
-                  <Robot size={16} color={T.accent} weight="fill" />
-                </View>
-              ) : (
-                <Avatar name={s.name} avatarUrl={s.person.avatarUrl} size={30} />
-              )}
-              <Text style={[styles.memberName, { color: T.textBright }]} numberOfLines={1}>
-                {s.name}
-              </Text>
-              {!s.person ? (
-                <View style={[styles.roleTag, { backgroundColor: T.accentSoft }]}>
-                  <Text style={[styles.roleTagText, { color: T.accent }]}>AGENT</Text>
-                </View>
-              ) : null}
-              {isMember ? (
-                <Text style={[styles.roleTagText, { color: T.textDim }]}>Already added</Text>
-              ) : (
-                <View
-                  style={[
-                    styles.checkbox,
-                    active
-                      ? { backgroundColor: T.accent, borderColor: T.accent }
-                      : { borderColor: T.border },
-                  ]}
-                >
-                  {active ? <Check size={12} color="#fff" weight="bold" /> : null}
-                </View>
-              )}
-            </TouchableOpacity>
-          );
-        })}
-        {candidates.length === 0 ? (
-          <Text style={[styles.pickerEmpty, { color: T.textDim }]}>
-            {isLoading ? "Loading..." : "No people found"}
-          </Text>
-        ) : null}
-      </ScrollView>
-      <TouchableOpacity
-        style={[styles.cta, { backgroundColor: selected.size > 0 ? T.accent : T.surfaceHover }]}
-        disabled={selected.size === 0}
-        onPress={() => {
-          onAdd([...selected].map((id) => ({ kind: agentIds.has(id) ? "AGENT" : "USER", id })));
-          setSelected(new Set());
-          setSearch("");
-        }}
-        activeOpacity={0.8}
-      >
-        <Text style={[styles.ctaText, { color: selected.size > 0 ? "#fff" : T.textDim }]}>
-          Add {selected.size > 0 ? `${selected.size} ` : ""}
-          {selected.size === 1 ? "member" : "members"}
-        </Text>
-      </TouchableOpacity>
-    </BottomSheet>
-  );
-}
-
-function CategoryPickerModal({
-  visible,
-  T,
-  categories,
-  currentCategoryId,
-  onClose,
-  onPick,
-}: {
-  visible: boolean;
-  T: ThemeColors;
-  categories: SerializedCategory[];
-  currentCategoryId: string | null;
-  onClose: () => void;
-  onPick: (categoryId: string | undefined) => void;
-}) {
-  return (
-    <BottomSheet visible={visible} onClose={onClose}>
-      <View style={styles.pickerHeader}>
-        <Text style={[styles.pickerTitle, { color: T.textBright }]}>Move to category</Text>
-        <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <X size={18} color={T.textDim} weight="bold" />
-        </TouchableOpacity>
-      </View>
-      <TouchableOpacity
-        style={[styles.actionRow, { borderTopColor: T.border }]}
-        onPress={() => onPick(undefined)}
-        activeOpacity={0.7}
-      >
-        <Text style={[styles.actionLabel, { color: T.textBright }]}>No category</Text>
-        {!currentCategoryId ? <Check size={15} color={T.accent} weight="bold" /> : null}
-      </TouchableOpacity>
-      {categories.map((cat) => (
-        <TouchableOpacity
-          key={cat.id}
-          style={[styles.actionRow, { borderTopColor: T.border }]}
-          onPress={() => onPick(cat.id)}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.actionLabel, { color: T.textBright }]}>{cat.name}</Text>
-          {currentCategoryId === cat.id ? <Check size={15} color={T.accent} weight="bold" /> : null}
-        </TouchableOpacity>
-      ))}
-      <View style={styles.bottomPad} />
-    </BottomSheet>
-  );
+  }
+  const icon =
+    channel.channelType === "PRIVATE" ? Lock : channel.channelType === "PUBLIC" ? Hash : UsersThree;
+  return <IconTile icon={icon} size={AVATAR} />;
 }
 
 const styles = StyleSheet.create({
-  scroll: { paddingHorizontal: 20 },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
-  typeIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 17, fontFamily: FONT.bold, flexShrink: 1 },
-  subtitle: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-  renameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  renameInput: {
-    flex: 1,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    fontSize: 15,
-    fontFamily: FONT.semibold,
-  },
-  description: { fontSize: 13, fontFamily: FONT.regular, lineHeight: 19, paddingVertical: 6 },
-  sectionLabel: {
-    fontSize: 11,
-    fontFamily: FONT.semibold,
-    letterSpacing: 0.8,
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  levelRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  levelPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 },
-  levelPillText: { fontSize: 12, fontFamily: FONT.semibold },
-  muteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  membersHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  addMembersBtn: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 16 },
-  addMembersText: { fontSize: 12, fontFamily: FONT.semibold },
-  memberRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 9,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  memberName: { flex: 1, fontSize: 14, fontFamily: FONT.medium },
-  roleTag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
-  roleTagText: { fontSize: 9, fontFamily: FONT.bold, letterSpacing: 0.4 },
-  actionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 13,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  actionLabel: { flex: 1, fontSize: 14, fontFamily: FONT.medium },
-  memoryPanel: { paddingBottom: 8 },
-  bottomPad: { height: 12 },
-  pickerHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 10,
-  },
-  pickerTitle: { fontSize: 16, fontFamily: FONT.semibold },
-  searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 20,
-    marginBottom: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  searchInput: { flex: 1, paddingVertical: 9, fontSize: 14, fontFamily: FONT.regular },
-  pickerList: { maxHeight: 320, paddingHorizontal: 20 },
-  pickerEmpty: {
-    fontSize: 13,
-    fontFamily: FONT.regular,
-    textAlign: "center",
-    paddingVertical: 20,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  agentPickerIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cta: {
-    marginHorizontal: 20,
-    marginTop: 10,
-    paddingVertical: 13,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  ctaText: { fontSize: 14, fontFamily: FONT.semibold },
+  content: { gap: SPACE.xxl, paddingBottom: SPACE.lg },
+  head: { alignItems: "center", gap: SPACE.xs, paddingHorizontal: SPACE.xxl },
+  avatar: { marginBottom: SPACE.sm },
+  centered: { textAlign: "center" },
+  description: { marginTop: SPACE.sm },
+  levels: { paddingHorizontal: GUTTER, paddingVertical: SPACE.md },
+  // Lines up with the titles of the groups, which stand inside of their margin.
 });

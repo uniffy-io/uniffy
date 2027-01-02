@@ -1,9 +1,9 @@
+import { addDaysToKey } from "@shared/lib/days";
 import type { SerializedDayTotal, SerializedWorklog } from "@features/projects/timeSerializer";
 
 export type WeekStart = "monday" | "saturday" | "sunday";
 
 const WEEK_START_INDEX: Record<WeekStart, number> = { sunday: 0, monday: 1, saturday: 6 };
-const DAY_MS = 86_400_000;
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTH_SHORT = [
@@ -27,27 +27,17 @@ function utcOf(key: string): number {
   return Date.UTC(year, month - 1, day);
 }
 
-function keyOf(ms: number): string {
-  const date = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
-}
-
-export function addDays(key: string, days: number): string {
-  return keyOf(utcOf(key) + days * DAY_MS);
-}
-
 export function normalizeWeekStart(value: string | null | undefined): WeekStart {
   return value === "sunday" || value === "saturday" ? value : "monday";
 }
 
 export function weekStartOf(key: string, weekStart: WeekStart): string {
   const offset = (new Date(utcOf(key)).getUTCDay() - WEEK_START_INDEX[weekStart] + 7) % 7;
-  return addDays(key, -offset);
+  return addDaysToKey(key, -offset);
 }
 
 export function weekDays(startKey: string): string[] {
-  return Array.from({ length: 7 }, (_, index) => addDays(startKey, index));
+  return Array.from({ length: 7 }, (_, index) => addDaysToKey(startKey, index));
 }
 
 export function weekdayShort(key: string): string {
@@ -118,13 +108,9 @@ export function requirementsFor(
   );
 }
 
-export type DayStatus = "none" | "logged" | "under" | "met" | "over";
-
-export function dayStatus(total: number, required: number): DayStatus {
-  if (required <= 0) return total > 0 ? "logged" : "none";
-  if (total === 0) return "none";
-  if (total < required) return "under";
-  return total === required ? "met" : "over";
+/** Whether a day has all the hours it asks for. A day that asks for none is never done. */
+export function isDayDone(total: number, required: number): boolean {
+  return required > 0 && total >= required;
 }
 
 /** The word under a day that is away: a whole day off, or half of one. */

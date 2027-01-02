@@ -1,5 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import type { Query, QueryClient } from "@tanstack/react-query";
+import { CancelledError, type Query, type QueryClient } from "@tanstack/react-query";
+import { isUnanswered } from "@core/api/appQueryClient";
 import type { StreamUserChatEventsResponse } from "@uniffy/proto/chat/v1/chat_stream_pb";
 import { ChatEventType } from "@uniffy/proto/chat/v1/chat_stream_pb";
 import { RecoveryQueue } from "@features/chat/recoveryQueue";
@@ -16,6 +17,10 @@ function denied(error: unknown) {
     error instanceof ConnectError &&
     [Code.PermissionDenied, Code.NotFound, Code.Unauthenticated].includes(error.code)
   );
+}
+/** Loading, with nothing to show but own messages sent in the meantime. */
+function waits(query: Query) {
+  return isUnanswered(query) && query.state.status !== "error";
 }
 type Paged = { pages: unknown[]; pageParams: unknown[] };
 type Paging = {
@@ -35,14 +40,56 @@ export function createChatRecovery(orgId: string, client: QueryClient, signal: A
     client
       .getQueryCache()
       .findAll({ predicate: (q) => q.queryKey[0] === "chat" && q.queryKey[2] === orgId });
+  /** A query without an answer reads by itself, so it stays as it is until the server answers. */
+  function firstRead(query: Query) {
+    const writes = query.state.dataUpdateCount;
+    const answer = query.fetch();
+    // The queue may be stopped before it looks at the outcome.
+    answer.catch(() => {});
+    return { answer, writes };
+  }
+  function deny(query: Query, channelId: unknown, error: unknown) {
+    if (channelId) deniedChannels.add(channelId);
+    for (const cached of queries()) {
+      if (cached === query || (channelId && cached.queryKey[3] === channelId)) {
+        cached.setState({
+          data: undefined,
+          dataUpdatedAt: 0,
+          error: error as Error,
+          status: "error",
+          fetchStatus: "idle",
+        });
+      }
+    }
+  }
   function request(query: Query) {
     const fn = query.options.queryFn;
     if (typeof fn !== "function") return;
+    const waiting = waits(query);
+    // What is under way began before the stream, so its answer may be too old.
+    if (waiting) query.cancel({ silent: true });
+    let first = waiting ? firstRead(query) : undefined;
     queue.request(query.queryHash, async () => {
-      await client.cancelQueries({ queryKey: query.queryKey, exact: true }, { revert: false });
-      const before = query.state.data;
       const channelId = query.queryKey[3];
+      const started = first;
+      first = undefined;
       if (channelId && deniedChannels.has(channelId)) return () => {};
+      if (started || waits(query)) {
+        if (!query.isActive()) return () => {};
+        const { answer, writes } = started ?? firstRead(query);
+        try {
+          await answer;
+          // A message sent in the meantime may be newer than the answer that landed on it.
+          return () => query.state.dataUpdateCount <= writes + 1;
+        } catch (error) {
+          // Called off. Whoever still shows the query waits for an answer.
+          if (error instanceof CancelledError) return () => !query.isActive();
+          if (!denied(error)) throw error;
+          return () => deny(query, channelId, error);
+        }
+      }
+      await client.cancelQueries({ queryKey: query.queryKey, exact: true });
+      const before = query.state.data;
       try {
         const fetch = (pageParam?: unknown) =>
           fn({
@@ -123,19 +170,7 @@ export function createChatRecovery(orgId: string, client: QueryClient, signal: A
         };
       } catch (error) {
         if (!denied(error)) throw error;
-        return () => {
-          if (channelId) deniedChannels.add(channelId);
-          for (const cached of queries()) {
-            if (cached === query || (channelId && cached.queryKey[3] === channelId)) {
-              cached.setState({
-                data: undefined,
-                error: error as Error,
-                status: "error",
-                fetchStatus: "idle",
-              });
-            }
-          }
-        };
+        return () => deny(query, channelId, error);
       }
     });
   }
@@ -157,7 +192,7 @@ export function createChatRecovery(orgId: string, client: QueryClient, signal: A
           client.removeQueries({ queryKey: query.queryKey, exact: true });
         continue;
       }
-      if (!query.getObserversCount()) {
+      if (!query.getObserversCount() && kind !== "drafts") {
         client.removeQueries({ queryKey: query.queryKey, exact: true });
         continue;
       }
@@ -209,9 +244,11 @@ export function createChatRecovery(orgId: string, client: QueryClient, signal: A
           : event.payload.case === "unreadCount"
             ? kind === "unread"
             : event.payload.case === "threadActivity" && kind === "threads";
-      if (affected && queue.changed(query.queryHash)) {
-        void client.cancelQueries({ queryKey: query.queryKey, exact: true }, { revert: false });
-      }
+      if (!affected || !queue.changed(query.queryHash)) continue;
+      // A first answer may land, since the queue reads once more after it. Drafts are the exception:
+      // the event wrote one into the empty cache, and the answer would take it out.
+      if (isUnanswered(query) && kind !== "drafts") continue;
+      void client.cancelQueries({ queryKey: query.queryKey, exact: true });
     }
   }
   return { recover, changed, stop: () => queue.stop() };

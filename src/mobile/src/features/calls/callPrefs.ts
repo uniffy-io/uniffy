@@ -121,14 +121,6 @@ export function useCameraFit(): [CameraFit, (fit: CameraFit) => void] {
   return usePref(cameraFitPref);
 }
 
-export function getRingtoneEnabled(): Promise<boolean> {
-  return ringtonePref.get();
-}
-
-export function setRingtoneEnabled(enabled: boolean): Promise<void> {
-  return ringtonePref.set(enabled);
-}
-
 export function useRingtoneEnabled(): [boolean, (enabled: boolean) => void] {
   return usePref(ringtonePref);
 }
@@ -146,10 +138,6 @@ export function useScreenShareQuality(): [
 
 export function getPreferredAudioOutput(): Promise<string | null> {
   return audioOutputPref.get();
-}
-
-export function setPreferredAudioOutput(deviceId: string | null): Promise<void> {
-  return audioOutputPref.set(deviceId);
 }
 
 export function usePreferredAudioOutput(): [string | null, (deviceId: string | null) => void] {

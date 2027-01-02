@@ -2,6 +2,7 @@ import { Alert } from "react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useAuth } from "@core/providers/AuthContext";
+import { OFFLINE_MESSAGE, failedOffline } from "@core/api/offline";
 import { isCurrentSession } from "@core/auth/sessionScope";
 import {
   projectQueryKey,
@@ -351,6 +352,7 @@ export function useToggleTaskWatcher() {
  * means nothing to a reader. Strip the prefix, keep the sentence.
  */
 export function serverMessage(error: unknown, fallback: string): string {
+  if (failedOffline(error)) return OFFLINE_MESSAGE;
   const raw =
     error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : "";
   if (!raw) return fallback;
@@ -363,6 +365,7 @@ function writtenTasks({ task, updatedParent }: MoveTaskResponse | UpdateTaskResp
 }
 
 function moveErrorMessage(error: unknown): string {
+  if (failedOffline(error)) return OFFLINE_MESSAGE;
   if (error instanceof ConnectError) {
     if (error.code === Code.PermissionDenied) {
       return error.rawMessage || "You do not have permission to move this task";

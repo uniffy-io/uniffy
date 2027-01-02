@@ -1,646 +1,360 @@
-import React, { useEffect, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  TextInput,
-  Platform,
-  useWindowDimensions,
-} from "react-native";
-import * as Clipboard from "expo-clipboard";
-import {
-  DotsThree,
-  Export,
-  DownloadSimple,
-  BookmarkSimple,
-  PencilSimple,
-  Plus,
-  ArrowCounterClockwise,
-} from "phosphor-react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BottomSheet } from "@shared/components/BottomSheet";
-import { DomainHeader, domainHeaderHeight } from "@shared/components/DomainHeader";
-import { ActionSheet } from "@shared/components/ActionSheet";
-import { SheetHeader } from "@shared/components/SheetHeader";
-import { CommentButton } from "@shared/comments/CommentsSheet";
-import { ShareButton } from "@shared/permissions/ShareSheet";
-import { FilePreview } from "@features/files/components/FilePreview";
-import { TagPickerSheet } from "@features/tags/components/TagPickerSheet";
-import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import React, { useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { useLocalSearchParams, useNavigation } from "expo-router";
+import { DownloadSimple, PencilSimple } from "phosphor-react-native";
+import { AccessLost } from "@shared/components/AccessLost";
+import { AppText } from "@shared/components/AppText";
+import { Button } from "@shared/components/Button";
+import { NotOpened } from "@shared/components/ErrorState";
+import { HEADER_ICONS } from "@shared/components/headerIcons";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { LoadingState } from "@shared/components/LoadingState";
+import { NamePromptSheet } from "@shared/components/NamePromptSheet";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import type { HeaderMenuSection } from "@shared/components/screenHeaderTypes";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
+import { useScreenState } from "@shared/components/screenState";
+import { useCommentsAction } from "@shared/comments/useCommentsAction";
+import { bookmarkItem, referenceLinkItem } from "@shared/components/menuItems";
+import { readState } from "@shared/lib/failedRead";
+import { useShareAction } from "@shared/permissions/useShareAction";
+import { useDirectory } from "@shared/directory/useDirectory";
+import { useLostAccess } from "@shared/hooks/useLostAccess";
+import { useReadOnReturn } from "@shared/hooks/useReadOnReturn";
 import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT, FILE_COLORS } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { useFile, useFileVersions } from "@features/files/useFiles";
-import {
-  useDeleteFile,
-  useUpdateFile,
-  useRestoreFileVersion,
-} from "@features/files/useFileMutations";
-import { useFileDownload } from "@features/files/useFileDownload";
-import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookmarks";
+import { alertFailure, sendOrRetry, tellIfOffline } from "@shared/lib/alertFailure";
+import { confirmDestructive } from "@shared/lib/confirmDestructive";
+import { formatDateShort } from "@shared/lib/dateFormatting";
+import { fileExtension } from "@shared/lib/fileExtension";
 import { useAuth } from "@core/providers/AuthContext";
+import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookmarks";
+import { FileDescriptionSheet } from "@features/files/components/FileDescriptionSheet";
+import { FilePreview } from "@features/files/components/FilePreview";
+import { FileVersionsSheet } from "@features/files/components/FileVersionsSheet";
+import { mediaFacts, typeName } from "@features/files/fileFacts";
+import type { FileFact } from "@features/files/fileFacts";
+import { useFileDownload } from "@features/files/useFileDownload";
+import { useDeleteFile, useUpdateFile } from "@features/files/useFileMutations";
+import { useFile } from "@shared/media/useFile";
+import { usePreviewHeight } from "@features/files/usePreviewHeight";
+import { PHOTO_RATIO } from "@shared/media/shapes";
+import { TagPickerSheet } from "@features/tags/components/TagPickerSheet";
+import { TagRow } from "@features/tags/components/TagRow";
+import { ContentType } from "@uniffy/proto/common/v1/common_pb";
+import { GUTTER, SPACE } from "@theme/tokens";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime()) || d.getTime() === 0) return "—";
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
-}
-
-function fmtDuration(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-function getFileColor(ext: string) {
-  return FILE_COLORS[ext.toLowerCase()] ?? FILE_COLORS.default;
-}
+// A photo carries dozens of fields, the first ones are those people look for.
+const CAMERA_FACTS_SHOWN = 12;
+const GAP = SPACE.xl;
 
 export function FileDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
-  const headerHeight = domainHeaderHeight(insets.top, fontScale);
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
+  const navigation = useNavigation();
   const auth = useAuth();
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [tagSheetOpen, setTagSheetOpen] = useState(false);
-  const [descOpen, setDescOpen] = useState(false);
-  const [descValue, setDescValue] = useState("");
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const fileQuery = useFile(id);
+  useReadOnReturn(fileQuery, "stale");
+  const file = fileQuery.data;
+  const ownerIds = useMemo(() => (file ? [file.ownerId] : []), [file]);
+  const directory = useDirectory(ownerIds);
+  const owner = file && (file.ownerInfo?.name || directory.byId.get(file.ownerId)?.name);
   const deleteFile = useDeleteFile();
   const updateFile = useUpdateFile();
   const download = useFileDownload();
-  const bookmarked = useIsBookmarked(fileQuery.data?.urn ?? "");
+  const isBookmarked = useIsBookmarked(file?.urn ?? "").data ?? false;
   const toggleBookmark = useToggleBookmark();
-  const versions = useFileVersions(id, versionsOpen);
-  const restoreVersion = useRestoreFileVersion();
+  const comments = useCommentsAction(ContentType.FILE, file?.id);
+  const share = useShareAction(ContentType.FILE, file);
 
-  if (fileQuery.isLoading) {
-    return (
-      <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-        <DomainHeader title="Files" color={T.accent} icon="files" />
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={T.accent} />
-        </View>
-      </View>
-    );
-  }
-
-  const file = fileQuery.data;
-  if (!file) return null;
-
-  const fileColor = getFileColor(file.ext);
-  const uploaderName = file.ownerInfo?.name || auth.user?.fullName || "Unknown";
-  const selectedTagIds = file.tagObjects.map((t) => t.id);
-  const isBookmarked = bookmarked.data ?? false;
-
-  const copyReferenceLink = async () => {
-    await Clipboard.setStringAsync(`urn:uniffy:content:FILE:${file.id}`);
-    Alert.alert("Copied", "Reference link copied to clipboard.");
-  };
-
-  const openDescription = () => {
-    setDescValue(file.description ?? "");
-    setDescOpen(true);
-  };
-
-  const saveDescription = () => {
-    updateFile.mutate(
-      { fileId: file.id, description: descValue.trim() },
-      { onSettled: () => setDescOpen(false) },
-    );
-  };
-
-  const onToggleTag = (tagId: string) => {
+  const selectedTagIds = file?.tagObjects.map((tag) => tag.id) ?? [];
+  const toggleTag = (tagId: string) => {
+    if (!file) return;
     const next = selectedTagIds.includes(tagId)
-      ? selectedTagIds.filter((t) => t !== tagId)
+      ? selectedTagIds.filter((other) => other !== tagId)
       : [...selectedTagIds, tagId];
-    updateFile.mutate({ fileId: file.id, tagIds: next });
+    updateFile.mutate(
+      { fileId: file.id, tagIds: next },
+      { onError: alertFailure("Could not save", "The tags of the file are unchanged.") },
+    );
   };
 
-  const details: { label: string; value: string }[] = [
-    { label: "Type", value: file.mimeType || `${file.ext.toUpperCase()} file` },
-    { label: "Size", value: file.size },
-    { label: "Created", value: fmtDate(file.createdAt) },
-    { label: "Modified", value: fmtDate(file.editedAt) },
-    { label: "Version", value: `v${file.version}` },
-  ];
+  const submitRename = (name: string) => {
+    if (!file) return;
+    updateFile.mutate(
+      { fileId: file.id, filename: name },
+      {
+        onSuccess: () => setRenameOpen(false),
+        onError: alertFailure("Could not rename", "The file kept its name."),
+      },
+    );
+  };
 
-  const meta = file.metadata;
-  const metaRows: { label: string; value: string }[] = [];
-  if (meta?.width && meta?.height) {
-    metaRows.push({ label: "Dimensions", value: `${meta.width} × ${meta.height}` });
-  }
-  if (meta?.durationSeconds) {
-    metaRows.push({ label: "Duration", value: fmtDuration(meta.durationSeconds) });
-  }
-  if (meta?.pageCount) metaRows.push({ label: "Pages", value: String(meta.pageCount) });
-  if (meta?.format) metaRows.push({ label: "Format", value: meta.format });
-  if (meta?.colorMode) metaRows.push({ label: "Color mode", value: meta.colorMode });
-  if (meta?.sampleRate) metaRows.push({ label: "Sample rate", value: `${meta.sampleRate} Hz` });
-  if (meta?.bitrate) {
-    metaRows.push({ label: "Bitrate", value: `${Math.round(meta.bitrate / 1000)} kbps` });
-  }
-  if (meta?.channels) metaRows.push({ label: "Channels", value: String(meta.channels) });
+  const saveDescription = (description: string) => {
+    if (!file) return;
+    sendOrRetry(
+      async () => {
+        await updateFile.mutateAsync({ fileId: file.id, description });
+        setDescriptionOpen(false);
+      },
+      "Could not save",
+      "The description was not saved.",
+    );
+  };
 
-  const exifEntries = Object.entries(meta?.exif ?? {}).slice(0, 12);
+  const confirmDelete = () => {
+    if (!file) return;
+    confirmDestructive({
+      title: "Delete file",
+      message: `"${file.filename}" will move to trash.`,
+      onConfirm: () => {
+        if (tellIfOffline("Could not delete")) return;
+        deleteFile.mutate(file.id);
+        navigation.goBack();
+      },
+    });
+  };
+
+  const isLost = useLostAccess("idle", [fileQuery], deleteFile);
+  if (isLost) return <AccessLost page="File" />;
+
+  const saving = !!file && download.isBusy(file.id);
+  const menu: HeaderMenuSection[] = file
+    ? [
+        {
+          items: [
+            {
+              key: "send",
+              label: "Send a copy",
+              icon: HEADER_ICONS.sendCopy,
+              disabled: saving,
+              onPress: () => void download.saveOrShare(file.id, file.filename, file.mimeType),
+            },
+            bookmarkItem(isBookmarked, () => toggleBookmark.mutate(file.urn)),
+            referenceLinkItem(`urn:uniffy:content:FILE:${file.id}`),
+          ],
+        },
+        {
+          items: [
+            {
+              key: "rename",
+              label: "Rename",
+              icon: HEADER_ICONS.rename,
+              onPress: () => setRenameOpen(true),
+            },
+            {
+              key: "tags",
+              label: "Tags",
+              icon: HEADER_ICONS.tag,
+              onPress: () => setTagsOpen(true),
+            },
+            {
+              key: "description",
+              label: "Description",
+              icon: HEADER_ICONS.description,
+              onPress: () => setDescriptionOpen(true),
+            },
+            {
+              key: "versions",
+              label: "Version history",
+              icon: HEADER_ICONS.history,
+              onPress: () => setVersionsOpen(true),
+            },
+          ],
+        },
+        {
+          items: [
+            {
+              key: "delete",
+              label: "Delete",
+              icon: HEADER_ICONS.trash,
+              destructive: true,
+              onPress: confirmDelete,
+            },
+          ],
+        },
+      ]
+    : [];
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      {/* The header floats over the page so the file scrolls under its glass;
-          the content starts beneath it by the header's computed height. */}
-      <View style={styles.headerOverlay}>
-        <DomainHeader
-          title="Files"
-          color={T.accent}
-          icon="files"
-          translucent
-          rightActions={
-            <>
-              <TouchableOpacity
-                onPress={() => toggleBookmark.mutate(file.urn)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <BookmarkSimple
-                  size={20}
-                  color={isBookmarked ? T.accent : T.text}
-                  weight={isBookmarked ? "fill" : "regular"}
-                />
-              </TouchableOpacity>
-              <CommentButton contentType={ContentType.FILE} contentId={file.id} color={T.accent} />
-              <ShareButton contentType={ContentType.FILE} contentId={file.id} color={T.accent} />
-              <TouchableOpacity
-                onPress={() => setSheetOpen(true)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <DotsThree size={22} color={T.text} weight="bold" />
-              </TouchableOpacity>
-            </>
-          }
+    <Screen
+      header={
+        <ScreenHeader
+          title={file?.filename ?? "File"}
+          titleOnScroll={!!file || fileQuery.isLoading}
+          actions={file ? [comments.action, share.action] : []}
+          menu={menu}
         />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: headerHeight + 20, paddingBottom: bottomPad },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[styles.previewCard, { backgroundColor: T.surface, borderColor: T.border }]}>
-          <FilePreview
-            fileId={file.id}
-            filename={file.filename}
-            mimeType={file.mimeType}
-            ext={file.ext}
-            organizationId={auth.organizationId ?? ""}
+      }
+    >
+      <ScreenScroll
+        gap={GAP}
+        contentContainerStyle={styles.page}
+        state={readState(fileQuery)}
+        loading={<LoadingFile />}
+        error={
+          <NotOpened
+            what="file"
+            error={fileQuery.error}
+            onRetry={() => void fileQuery.refetch()}
+            retrying={fileQuery.isRefetching}
           />
-          <View style={styles.previewActions}>
-            <TouchableOpacity
-              style={[styles.previewBtn, { backgroundColor: T.accent }]}
-              onPress={() => download.saveToDevice(file.id, file.filename, file.mimeType)}
-              disabled={download.isBusy(file.id)}
-            >
-              {download.isBusy(file.id) ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <DownloadSimple size={14} color="#fff" weight="bold" />
-              )}
-              <Text style={[styles.previewBtnText, { color: "#fff" }]}>Download</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.previewBtn,
-                { backgroundColor: T.surfaceHover, borderColor: T.border, borderWidth: 1 },
-              ]}
-              onPress={() => download.saveOrShare(file.id, file.filename, file.mimeType)}
-              disabled={download.isBusy(file.id)}
-            >
-              <Export size={14} color={T.text} weight="duotone" />
-              <Text style={[styles.previewBtnText, { color: T.text }]}>Share</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        }
+      >
+        {file ? (
+          <>
+            <FilePreview
+              fileId={file.id}
+              filename={file.filename}
+              mimeType={file.mimeType}
+              ext={file.ext}
+              version={file.version}
+              organizationId={auth.organizationId ?? ""}
+              size={file.metadata}
+            />
+            <FileName name={file.filename} />
+            <AppText variant="subhead" tone="secondary" style={styles.facts}>
+              {`${file.size}, added ${formatDateShort(file.createdAt)}`}
+            </AppText>
+            <View style={styles.inset}>
+              <Button
+                full
+                label="Download"
+                icon={DownloadSimple}
+                busy={saving}
+                onPress={() => void download.saveToDevice(file.id, file.filename, file.mimeType)}
+              />
+            </View>
+            <TagRow tags={file.tagObjects} onPress={() => setTagsOpen(true)} />
 
-        <View>
-          <Text style={[styles.fileTitle, { color: T.textBright }]}>{file.filename}</Text>
-          <Text style={[styles.fileMeta, { color: T.textDim }]}>
-            {file.size} · Uploaded {fmtDate(file.createdAt)}
-          </Text>
-        </View>
+            <ListGroup title="Description">
+              <ListRow
+                title={file.description || "Add a description"}
+                titleLines={0}
+                muted={!file.description}
+                chevron
+                accessibilityHint="Edits the description"
+                onPress={() => setDescriptionOpen(true)}
+              />
+            </ListGroup>
 
-        <View style={[styles.uploaderRow, { backgroundColor: T.surface, borderColor: T.border }]}>
-          <View style={[styles.uploaderAvatar, { backgroundColor: T.accent + "22" }]}>
-            <Text style={[styles.uploaderInitial, { color: T.accent }]}>
-              {uploaderName.charAt(0).toUpperCase()}
-            </Text>
-          </View>
-          <View>
-            <Text style={[styles.uploaderName, { color: T.textBright }]}>{uploaderName}</Text>
-            <Text style={[styles.uploaderMeta, { color: T.textDim }]}>Owner</Text>
-          </View>
-        </View>
+            <ListGroup title="Details">
+              {owner ? <ListRow title="Owner" value={owner} /> : null}
+              <ListRow title="Type" value={typeName(file.ext, file.mimeType)} />
+              <FactRows facts={mediaFacts(file.metadata)} />
+              <ListRow title="Changed" value={formatDateShort(file.editedAt)} />
+              <ListRow
+                title="Version"
+                value={String(file.version)}
+                chevron
+                accessibilityHint="Opens the version history"
+                onPress={() => setVersionsOpen(true)}
+              />
+            </ListGroup>
 
-        <TouchableOpacity
-          style={[styles.descriptionCard, { backgroundColor: T.surface, borderColor: T.border }]}
-          onPress={openDescription}
-          activeOpacity={0.7}
-        >
-          <View style={styles.cardHeaderRow}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>DESCRIPTION</Text>
-            <PencilSimple size={15} color={T.textDim} weight="duotone" />
-          </View>
-          <Text style={[styles.descriptionText, { color: file.description ? T.text : T.textDim }]}>
-            {file.description || "Add a description"}
-          </Text>
-        </TouchableOpacity>
+            <CameraFacts exif={file.metadata?.exif ?? {}} />
+          </>
+        ) : null}
+      </ScreenScroll>
 
-        <DetailCard rows={details} />
-
-        {metaRows.length > 0 && (
-          <View style={styles.metaSection}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>METADATA</Text>
-            <DetailCard rows={metaRows} />
-          </View>
-        )}
-
-        {exifEntries.length > 0 && (
-          <View style={styles.metaSection}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>CAMERA / EXIF</Text>
-            <DetailCard rows={exifEntries.map(([label, value]) => ({ label, value }))} />
-          </View>
-        )}
-
-        <View style={styles.tagsSection}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={[styles.sectionLabel, { color: T.textDim }]}>TAGS</Text>
-            <TouchableOpacity
-              onPress={() => setTagSheetOpen(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <PencilSimple size={15} color={T.textDim} weight="duotone" />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.tagsRow}>
-            {file.tagObjects.map((tag) => (
-              <View key={tag.id} style={[styles.tag, { backgroundColor: tag.color + "22" }]}>
-                <Text style={[styles.tagText, { color: tag.color }]}>{tag.name}</Text>
-              </View>
-            ))}
-            <TouchableOpacity
-              style={[styles.tagAdd, { borderColor: T.border }]}
-              onPress={() => setTagSheetOpen(true)}
-            >
-              <Plus size={12} color={T.textDim} weight="bold" />
-              <Text style={[styles.tagAddText, { color: T.textDim }]}>Add tag</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </ScrollView>
-
-      <ActionSheet
-        visible={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title={file.filename}
-        subtitle={`${file.size} · v${file.version}`}
-        icon="files"
-        iconColor={fileColor}
-        actions={[
-          {
-            icon: "download",
-            label: "Save to device",
-            onPress: () => download.saveToDevice(file.id, file.filename, file.mimeType),
-          },
-          {
-            icon: "share-2",
-            label: "Share",
-            onPress: () => download.saveOrShare(file.id, file.filename, file.mimeType),
-          },
-          { icon: "edit-2", label: "Edit description", onPress: openDescription },
-          { icon: "tag", label: "Edit tags", onPress: () => setTagSheetOpen(true) },
-          {
-            icon: "clock-history",
-            label: "Version history",
-            onPress: () => setVersionsOpen(true),
-          },
-          { icon: "at-sign", label: "Copy reference link", onPress: copyReferenceLink },
-          {
-            icon: "trash-2",
-            label: "Delete file",
-            isDanger: true,
-            onPress: () => {
-              deleteFile.mutate(file.id);
-              setSheetOpen(false);
-              router.back();
-            },
-          },
-        ]}
+      {comments.sheet}
+      {share.sheet}
+      <NamePromptSheet
+        visible={renameOpen}
+        title="Rename file"
+        cta="Rename"
+        icon={PencilSimple}
+        initialName={file?.filename}
+        lockedSuffix={file ? fileExtension(file.filename) : ""}
+        pending={updateFile.isPending}
+        onClose={() => setRenameOpen(false)}
+        onSubmit={submitRename}
       />
-
       <TagPickerSheet
-        visible={tagSheetOpen}
-        onClose={() => setTagSheetOpen(false)}
+        visible={tagsOpen}
+        onClose={() => setTagsOpen(false)}
         selectedIds={selectedTagIds}
-        onToggle={onToggleTag}
+        onToggle={toggleTag}
         busy={updateFile.isPending}
       />
-
-      <DescriptionSheet
-        visible={descOpen}
-        value={descValue}
-        onChange={setDescValue}
-        onCancel={() => setDescOpen(false)}
+      <FileDescriptionSheet
+        visible={descriptionOpen}
+        description={file?.description ?? ""}
+        onClose={() => setDescriptionOpen(false)}
         onSave={saveDescription}
         saving={updateFile.isPending}
       />
+      {file ? (
+        <FileVersionsSheet
+          visible={versionsOpen}
+          onClose={() => setVersionsOpen(false)}
+          fileId={file.id}
+          currentVersion={file.version}
+        />
+      ) : null}
+    </Screen>
+  );
+}
 
-      <VersionsModal
-        visible={versionsOpen}
-        onClose={() => setVersionsOpen(false)}
-        loading={versions.isLoading}
-        versions={versions.data ?? []}
-        currentVersion={file.version}
-        onRestore={(versionId) =>
-          restoreVersion.mutate(
-            { fileId: file.id, versionId },
-            { onSettled: () => setVersionsOpen(false) },
-          )
-        }
-        restoring={restoreVersion.isPending}
-      />
+function LoadingFile() {
+  const T = useTheme();
+  const height = usePreviewHeight(PHOTO_RATIO);
+  return (
+    <>
+      <View style={{ height, backgroundColor: T.surface }} />
+      <LoadingState rows={4} leading="none" />
+    </>
+  );
+}
+
+/** The name below the preview. The header repeats it once this one is out of sight. */
+function FileName({ name }: { name: string }) {
+  const { setTitleEnd } = useScreenState();
+  return (
+    <View
+      style={styles.inset}
+      onLayout={(event) => {
+        const { y, height } = event.nativeEvent.layout;
+        setTitleEnd(y + height);
+      }}
+    >
+      <AppText variant="title2" accessibilityRole="header" selectable>
+        {name}
+      </AppText>
     </View>
   );
 }
 
-function DetailCard({ rows }: { rows: { label: string; value: string }[] }) {
-  const T = useTheme();
+function FactRows({ facts }: { facts: FileFact[] }) {
   return (
-    <View style={[styles.detailsCard, { backgroundColor: T.surface, borderColor: T.border }]}>
-      {rows.map((d, i) => (
-        <View
-          key={d.label}
-          style={[
-            styles.detailRow,
-            {
-              borderBottomColor: T.border,
-              borderBottomWidth: i < rows.length - 1 ? StyleSheet.hairlineWidth : 0,
-            },
-          ]}
-        >
-          <Text style={[styles.detailLabel, { color: T.textDim }]}>{d.label}</Text>
-          <Text style={[styles.detailValue, { color: T.textBright }]} numberOfLines={1}>
-            {d.value}
-          </Text>
-        </View>
+    <>
+      {facts.map(({ label, value }) => (
+        <ListRow key={label} title={label} value={value} />
       ))}
-    </View>
+    </>
   );
 }
 
-function DescriptionSheet({
-  visible,
-  value,
-  onChange,
-  onCancel,
-  onSave,
-  saving,
-}: {
-  visible: boolean;
-  value: string;
-  onChange: (v: string) => void;
-  onCancel: () => void;
-  onSave: () => void;
-  saving: boolean;
-}) {
-  const T = useTheme();
-  const inputRef = useRef<TextInput>(null);
-
-  // Android hands focus to the sheet's own window only once it has presented, so
-  // a multiline input that autofocuses on mount gets the caret but no keyboard.
-  // Re-asserting focus after the present raises it.
-  useEffect(() => {
-    if (!visible) return;
-    const t = setTimeout(() => inputRef.current?.focus(), 150);
-    return () => clearTimeout(t);
-  }, [visible]);
-
+function CameraFacts({ exif }: { exif: Record<string, string> }) {
+  const facts = Object.entries(exif)
+    .slice(0, CAMERA_FACTS_SHOWN)
+    .map(([label, value]) => ({ label, value }));
+  if (facts.length === 0) return null;
   return (
-    <BottomSheet visible={visible} onClose={onCancel} fill>
-      <SheetHeader
-        title="Description"
-        busy={saving}
-        actions={[
-          { label: "Cancel", onPress: onCancel, tone: "muted" },
-          { label: "Save", onPress: onSave, disabled: saving },
-        ]}
-      />
-      <TextInput
-        ref={inputRef}
-        style={[
-          styles.descInput,
-          { backgroundColor: T.pageBg, color: T.textBright, borderColor: T.border },
-        ]}
-        value={value}
-        onChangeText={onChange}
-        placeholder="Describe this file"
-        placeholderTextColor={T.textDim}
-        multiline
-        autoFocus
-        textAlignVertical="top"
-      />
-    </BottomSheet>
-  );
-}
-
-function VersionsModal({
-  visible,
-  onClose,
-  loading,
-  versions,
-  currentVersion,
-  onRestore,
-  restoring,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  loading: boolean;
-  versions: { id: string; versionNumber: number; size: string; createdAt: string }[];
-  currentVersion: number;
-  onRestore: (versionId: string) => void;
-  restoring: boolean;
-}) {
-  const T = useTheme();
-  return (
-    <BottomSheet visible={visible} onClose={onClose} style={styles.versionsSheet}>
-      <Text style={[styles.moveTitle, { color: T.textBright }]}>Version history</Text>
-      {loading ? (
-        <View style={{ padding: 24 }}>
-          <ActivityIndicator size="small" color={T.accent} />
-        </View>
-      ) : versions.length === 0 ? (
-        <Text style={[styles.versionEmpty, { color: T.textDim }]}>No previous versions</Text>
-      ) : (
-        <ScrollView style={{ maxHeight: 360 }}>
-          {versions.map((v) => {
-            const isCurrent = v.versionNumber === currentVersion;
-            return (
-              <View key={v.id} style={[styles.versionRow, { borderBottomColor: T.border }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.versionName, { color: T.textBright }]}>
-                    Version {v.versionNumber}
-                    {isCurrent ? " (current)" : ""}
-                  </Text>
-                  <Text style={[styles.versionMeta, { color: T.textDim }]}>
-                    {v.size} · {fmtDate(v.createdAt)}
-                  </Text>
-                </View>
-                {!isCurrent && (
-                  <TouchableOpacity
-                    style={[styles.versionRestore, { borderColor: T.border }]}
-                    onPress={() => onRestore(v.id)}
-                    disabled={restoring}
-                  >
-                    <ArrowCounterClockwise size={14} color={T.accent} weight="bold" />
-                    <Text style={[styles.versionRestoreText, { color: T.accent }]}>Restore</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            );
-          })}
-        </ScrollView>
-      )}
-    </BottomSheet>
+    <ListGroup title="Camera">
+      <FactRows facts={facts} />
+    </ListGroup>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  headerOverlay: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10 },
-  scrollContent: { padding: 20, gap: 20 },
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60 },
-  previewCard: {
-    borderRadius: 16,
-    padding: 20,
-    alignItems: "center",
-    gap: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  previewActions: { flexDirection: "row", gap: 12 },
-  previewBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  previewBtnText: { fontSize: 14, fontFamily: FONT.semibold },
-  fileTitle: { fontSize: 20, fontFamily: FONT.bold, lineHeight: 28 },
-  fileMeta: { fontSize: 13, fontFamily: FONT.regular, marginTop: 4 },
-  uploaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  uploaderAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  uploaderInitial: { fontSize: 14, fontFamily: FONT.semibold },
-  uploaderName: { fontSize: 14, fontFamily: FONT.semibold },
-  uploaderMeta: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-  cardHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  descriptionCard: { padding: 14, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
-  descriptionText: { fontSize: 14, fontFamily: FONT.regular, lineHeight: 20 },
-  detailsCard: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  detailRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-  },
-  detailLabel: { fontSize: 13, fontFamily: FONT.regular },
-  detailValue: { fontSize: 13, fontFamily: FONT.medium, flexShrink: 1, textAlign: "right" },
-  metaSection: { gap: 10 },
-  sectionLabel: { fontSize: 11, fontFamily: FONT.semibold, letterSpacing: 0.8 },
-  tagsSection: { gap: 10 },
-  tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
-  tag: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-  tagText: { fontSize: 12, fontFamily: FONT.medium },
-  tagAdd: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderStyle: "dashed",
-  },
-  tagAddText: { fontSize: 12, fontFamily: FONT.medium },
-  // `flex` rather than a height: the sheet is already sized to the space above
-  // the keyboard, so the input's job is to take whatever the header leaves.
-  descInput: {
-    flex: 1,
-    marginHorizontal: 16,
-    marginTop: 4,
-    fontSize: 15,
-    fontFamily: FONT.regular,
-    lineHeight: 22,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  versionsSheet: { maxHeight: "70%" },
-  moveTitle: {
-    fontSize: 15,
-    fontFamily: FONT.semibold,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
-  versionEmpty: { fontSize: 14, fontFamily: FONT.regular, padding: 24, textAlign: "center" },
-  versionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  versionName: { fontSize: 14, fontFamily: FONT.semibold },
-  versionMeta: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-  versionRestore: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  versionRestoreText: { fontSize: 13, fontFamily: FONT.semibold },
+  // The preview touches the header.
+  page: { paddingTop: 0 },
+  inset: { paddingHorizontal: GUTTER },
+  // Right under the name, inside the gap of the page.
+  facts: { paddingHorizontal: GUTTER, marginTop: SPACE.xs - GAP },
 });

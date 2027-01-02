@@ -14,6 +14,7 @@ import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { ConnectError, Code } from "@connectrpc/connect";
 import type { ConnectionState, DisconnectReason, Room } from "livekit-client";
+import { JoinCallContext } from "@shared/mentions/joinCall";
 import { callsApi } from "@features/calls/callsApi";
 import { getDeviceId, getDeviceLabel } from "@core/auth/deviceId";
 import { resolveSignalingUrl } from "@features/calls/signalingUrl";
@@ -1029,7 +1030,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     // channel in it, so switching orgs has to drop both. The provider
     // deliberately never unmounts, so a remount key is not available here and
     // the reset has to be explicit.
-    // eslint-disable-next-line react/react-compiler -- clear feedback across organization boundaries
+    // eslint-disable-next-line react/react-compiler
     setFeedback(null);
     // eslint-disable-next-line react/react-compiler
     setPrejoinTarget(null);
@@ -1268,7 +1269,11 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <CallContext.Provider value={value}>{children}</CallContext.Provider>;
+  return (
+    <CallContext.Provider value={value}>
+      <JoinCallContext.Provider value={openPrejoin}>{children}</JoinCallContext.Provider>
+    </CallContext.Provider>
+  );
 }
 
 export function useCall(): CallContextValue {

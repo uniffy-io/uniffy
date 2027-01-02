@@ -1,51 +1,40 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { ChatText } from "phosphor-react-native";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { StyleSheet } from "react-native";
+import { ArrowBendDownRight } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { Touch } from "@shared/components/Touch";
+import { useTheme } from "@shared/hooks/useTheme";
+import { SPACE } from "@theme/tokens";
 import type { SerializedThreadReplyContext } from "@features/chat/chatSerializer";
+import { MESSAGE_LINE_SLOP } from "@features/chat/messageMetrics";
 
 /** The optional preview uses a cached root; opening the thread fetches its content. */
 export function ThreadReplyCaption({
   context,
   rootPreview,
-  T,
   onPress,
 }: {
   context: SerializedThreadReplyContext;
   rootPreview?: string;
-  T: ThemeColors;
   onPress: (rootMessageId: string) => void;
 }) {
+  const T = useTheme();
   return (
-    <TouchableOpacity
+    <Touch
       style={styles.caption}
       onPress={() => onPress(context.rootMessageId)}
-      activeOpacity={0.7}
-      accessibilityRole="button"
+      hitSlop={MESSAGE_LINE_SLOP}
       accessibilityLabel="Replied to a thread. Open the thread"
     >
-      <ChatText size={12} color={T.textDim} weight="duotone" />
-      <Text style={[styles.label, { color: T.textDim }]}>Replied to a thread</Text>
-      {rootPreview ? (
-        <>
-          <Text style={[styles.label, { color: T.textDim }]}>·</Text>
-          <View style={styles.previewWrap}>
-            <Text style={[styles.preview, { color: T.textDim }]} numberOfLines={1}>
-              {rootPreview}
-            </Text>
-          </View>
-        </>
-      ) : null}
-    </TouchableOpacity>
+      <ArrowBendDownRight size={16} color={T.textDim} />
+      <AppText variant="footnote" tone="secondary" numberOfLines={1} style={styles.text}>
+        {rootPreview ? `Replied to: ${rootPreview}` : "Replied to a thread"}
+      </AppText>
+    </Touch>
   );
 }
 
 const styles = StyleSheet.create({
-  caption: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 },
-  label: { fontSize: 11, fontFamily: FONT.medium },
-  // The preview is the only part that may be cut, so it owns the flexible slot;
-  // without the wrapper the row's gap pushes it past the bubble's edge.
-  previewWrap: { flexShrink: 1 },
-  preview: { fontSize: 11, fontFamily: FONT.regular },
+  caption: { flexDirection: "row", alignItems: "center", gap: SPACE.xs, marginTop: SPACE.xs },
+  text: { flexShrink: 1 },
 });

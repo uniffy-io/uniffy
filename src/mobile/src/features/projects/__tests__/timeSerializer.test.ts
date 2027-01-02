@@ -13,7 +13,6 @@ import {
 } from "@uniffy/proto/projects/v1/time_pb";
 import {
   dayTotalToPlain,
-  localDayKey,
   reviewRowToPlain,
   timePolicyToPlain,
   timesheetToPlain,
@@ -60,12 +59,6 @@ describe("worklogToPlain", () => {
     expect(plain.source).toBe("manual");
     expect(plain.createdAt).toBe("");
     expect(plain.startedAt).toBeNull();
-  });
-});
-
-describe("localDayKey", () => {
-  it("formats the device day with zero padding", () => {
-    expect(localDayKey(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 });
 

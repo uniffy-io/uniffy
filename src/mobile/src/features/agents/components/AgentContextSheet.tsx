@@ -1,9 +1,16 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from "react-native";
-import { Gauge, ArrowsInLineVertical, ArrowCounterClockwise } from "phosphor-react-native";
+import { Alert, StyleSheet, View } from "react-native";
+import { AppText } from "@shared/components/AppText";
 import { BottomSheet } from "@shared/components/BottomSheet";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { Button } from "@shared/components/Button";
+import { ErrorState } from "@shared/components/ErrorState";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { LoadingState } from "@shared/components/LoadingState";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { useFills } from "@shared/components/surfaceLevel";
+import { useTheme } from "@shared/hooks/useTheme";
+import { GUTTER, SPACE } from "@theme/tokens";
 import {
   useChannelAgentContext,
   useCompactAgentContext,
@@ -23,7 +30,6 @@ const MIN_COMPACTABLE_MESSAGES = 5;
 
 export function AgentContextSheet({
   visible,
-  T,
   channelId,
   agentId,
   agentName,
@@ -31,7 +37,6 @@ export function AgentContextSheet({
   onClose,
 }: {
   visible: boolean;
-  T: ThemeColors;
   channelId: string;
   agentId: string;
   agentName?: string;
@@ -43,13 +48,6 @@ export function AgentContextSheet({
   const compact = useCompactAgentContext(channelId, agentId);
   const reset = useResetAgentContext(channelId, agentId);
   const stats = statsQuery.data;
-
-  const meterColor =
-    stats && stats.usedPercent >= 90
-      ? T.red
-      : stats && stats.usedPercent >= 70
-        ? T.yellow
-        : T.green;
 
   const canCompact = (stats?.activeMessages ?? 0) > MIN_COMPACTABLE_MESSAGES;
   const freeableTokens = stats
@@ -65,173 +63,114 @@ export function AgentContextSheet({
       "The agent forgets everything before this point. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Reset", style: "destructive", onPress: () => reset.mutate() },
+        { text: "Reset context", style: "destructive", onPress: () => reset.mutate() },
       ],
     );
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} style={styles.sheet}>
-      <View style={styles.header}>
-        <Gauge size={18} color={T.accent} weight="duotone" />
-        <Text style={[styles.title, { color: T.textBright }]} numberOfLines={1}>
-          {agentName ? `${agentName} context` : "Agent context"}
-        </Text>
-      </View>
+    <BottomSheet visible={visible} onClose={onClose}>
+      <SheetHeader title="Context usage" subtitle={agentName} />
 
-      {statsQuery.isLoading || !stats ? (
-        <View style={styles.loading}>
-          <ActivityIndicator size="small" color={T.accent} />
-        </View>
+      {statsQuery.isError ? (
+        <ErrorState onRetry={() => void statsQuery.refetch()} retrying={statsQuery.isFetching} />
+      ) : !stats ? (
+        <LoadingState rows={3} leading="none" />
       ) : stats.contextWindowTokens === 0 ? (
-        <Text style={[styles.notice, { color: T.textDim }]}>
+        <AppText variant="callout" tone="secondary" style={styles.notice}>
           No model configured for this agent yet.
-        </Text>
+        </AppText>
       ) : (
-        <>
-          <View style={styles.meterBlock}>
-            <View style={styles.meterLabels}>
-              <Text style={[styles.meterPercent, { color: T.textBright }]}>
-                {stats.usedPercent}%
-              </Text>
-              <Text style={[styles.meterDetail, { color: T.textDim }]}>
-                {formatTokens(stats.activeTokens)} / {formatTokens(stats.tokenBudget)} tokens
-              </Text>
+        <View style={styles.content}>
+          <View style={styles.usage}>
+            <View style={styles.numbers}>
+              <AppText variant="title1">{stats.usedPercent}%</AppText>
+              <AppText variant="subhead" tone="secondary">
+                {formatTokens(stats.activeTokens)} of {formatTokens(stats.tokenBudget)} tokens
+              </AppText>
             </View>
-            <View style={[styles.meterTrack, { backgroundColor: T.bg }]}>
-              <View
-                style={[
-                  styles.meterFill,
-                  { backgroundColor: meterColor, width: `${Math.max(stats.usedPercent, 2)}%` },
-                ]}
-              />
-            </View>
-            <Text style={[styles.meterHint, { color: T.textDim }]}>
-              {formatTokens(stats.contextWindowTokens)} token context window
-              {stats.wasReset ? " · conversation was reset" : ""}
-            </Text>
+            <Meter percent={stats.usedPercent} />
+            <AppText variant="footnote" tone="secondary">
+              {stats.tokensUntilCompaction > 0
+                ? `${formatTokens(stats.tokensUntilCompaction)} tokens until older messages are summarized.`
+                : "The next message summarizes the older ones."}
+            </AppText>
           </View>
 
-          <StatRow
-            T={T}
-            label="Active messages"
-            value={`${stats.activeMessages} of ${stats.totalMessages}`}
-          />
-          {stats.compactedMessages > 0 ? (
-            <StatRow
-              T={T}
-              label="Rolled into summaries"
-              value={`${stats.compactedMessages} messages · ${stats.summaryCount} ${stats.summaryCount === 1 ? "summary" : "summaries"}`}
+          <ListGroup>
+            <ListRow title="Context window" value={formatTokens(stats.contextWindowTokens)} />
+            <ListRow
+              title="Active messages"
+              value={`${stats.activeMessages} of ${stats.totalMessages}`}
             />
-          ) : null}
-          {stats.lastInputTokens > 0 || stats.lastOutputTokens > 0 ? (
-            <StatRow
-              T={T}
-              label="Last turn"
-              value={`${formatTokens(stats.lastInputTokens)} in · ${formatTokens(stats.lastOutputTokens)} out${stats.lastCacheReadTokens > 0 ? ` · ${formatTokens(stats.lastCacheReadTokens)} cached` : ""}`}
-            />
-          ) : null}
-
-          <Text
-            style={[
-              styles.compactionHint,
-              { color: stats.tokensUntilCompaction > 0 ? T.textDim : T.yellow },
-            ]}
-          >
-            {stats.tokensUntilCompaction > 0
-              ? `${formatTokens(stats.tokensUntilCompaction)} tokens until auto-compaction`
-              : "Auto-compaction will run on the next message"}
-          </Text>
+            {stats.compactedMessages > 0 ? (
+              <ListRow
+                title="Summarized"
+                value={`${stats.compactedMessages} in ${stats.summaryCount} ${stats.summaryCount === 1 ? "summary" : "summaries"}`}
+              />
+            ) : null}
+            {stats.lastInputTokens > 0 || stats.lastOutputTokens > 0 ? (
+              <ListRow
+                title="Last turn"
+                value={`${formatTokens(stats.lastInputTokens)} in, ${formatTokens(stats.lastOutputTokens)} out${stats.lastCacheReadTokens > 0 ? `, ${formatTokens(stats.lastCacheReadTokens)} cached` : ""}`}
+              />
+            ) : null}
+            {stats.wasReset ? <ListRow title="Conversation was reset" /> : null}
+          </ListGroup>
 
           {canMutate ? (
-            <>
-              <TouchableOpacity
-                style={[
-                  styles.action,
-                  { backgroundColor: T.bg, borderColor: T.border },
-                  canCompact ? null : styles.actionDisabled,
-                ]}
+            <View style={styles.actions}>
+              <Button
+                full
+                kind="secondary"
+                label={
+                  !canCompact
+                    ? "Nothing to summarize yet"
+                    : freeableTokens > 0
+                      ? `Summarize now, frees about ${formatTokens(freeableTokens)}`
+                      : "Summarize now"
+                }
+                busy={compact.isPending}
+                disabled={!canCompact}
                 onPress={() => compact.mutate()}
-                disabled={compact.isPending || !canCompact}
-                activeOpacity={0.7}
-              >
-                <ArrowsInLineVertical size={17} color={T.accent} weight="duotone" />
-                <Text style={[styles.actionLabel, { color: T.textBright }]}>
-                  {compact.isPending
-                    ? "Compacting..."
-                    : !canCompact
-                      ? "Nothing to compact yet"
-                      : freeableTokens > 0
-                        ? `Compact conversation (~${formatTokens(freeableTokens)} freeable)`
-                        : "Force compact"}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.action, { backgroundColor: T.bg, borderColor: T.border }]}
+              />
+              <Button
+                full
+                kind="plain"
+                label="Reset conversation"
+                busy={reset.isPending}
                 onPress={confirmReset}
-                disabled={reset.isPending}
-                activeOpacity={0.7}
-              >
-                <ArrowCounterClockwise size={17} color={T.red} weight="duotone" />
-                <Text style={[styles.actionLabel, { color: T.red }]}>
-                  {reset.isPending ? "Resetting..." : "Reset conversation"}
-                </Text>
-              </TouchableOpacity>
-            </>
+              />
+            </View>
           ) : null}
-        </>
+        </View>
       )}
     </BottomSheet>
   );
 }
 
-function StatRow({ T, label, value }: { T: ThemeColors; label: string; value: string }) {
+function Meter({ percent }: { percent: number }) {
+  const T = useTheme();
+  const { control } = useFills();
+  const fill = percent >= 90 ? T.red : percent >= 70 ? T.yellow : T.green;
   return (
-    <View style={[styles.statRow, { borderTopColor: T.border }]}>
-      <Text style={[styles.statLabel, { color: T.textDim }]}>{label}</Text>
-      <Text style={[styles.statValue, { color: T.textBright }]} numberOfLines={1}>
-        {value}
-      </Text>
+    <View style={[styles.track, { backgroundColor: control }]}>
+      <View
+        style={[
+          styles.fill,
+          { backgroundColor: fill, width: `${Math.min(100, Math.max(percent, 2))}%` },
+        ]}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // The stat rows and buttons sit flush to the sheet edge, so the inset belongs
-  // to the sheet itself rather than to each block.
-  sheet: { paddingHorizontal: 20 },
-  header: { flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 12 },
-  title: { fontSize: 16, fontFamily: FONT.semibold, flexShrink: 1 },
-  loading: { paddingVertical: 32, alignItems: "center" },
-  notice: { fontSize: 13, fontFamily: FONT.regular, paddingVertical: 20 },
-  compactionHint: { fontSize: 12, fontFamily: FONT.regular, paddingTop: 12 },
-  meterBlock: { paddingBottom: 14 },
-  meterLabels: { flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 6 },
-  meterPercent: { fontSize: 22, fontFamily: FONT.bold },
-  meterDetail: { fontSize: 12, fontFamily: FONT.regular },
-  meterTrack: { height: 8, borderRadius: 4, overflow: "hidden" },
-  meterFill: { height: "100%", borderRadius: 4 },
-  meterHint: { fontSize: 11, fontFamily: FONT.regular, marginTop: 6 },
-  statRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  statLabel: { fontSize: 13, fontFamily: FONT.regular },
-  statValue: { fontSize: 13, fontFamily: FONT.medium, flexShrink: 1 },
-  action: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 10,
-  },
-  actionDisabled: { opacity: 0.5 },
-  actionLabel: { fontSize: 14, fontFamily: FONT.medium },
+  content: { gap: SPACE.xl, paddingBottom: SPACE.sm },
+  notice: { paddingHorizontal: GUTTER, paddingVertical: SPACE.lg },
+  usage: { paddingHorizontal: GUTTER, gap: SPACE.sm },
+  numbers: { flexDirection: "row", alignItems: "baseline", gap: SPACE.sm },
+  track: { height: 8, borderRadius: 4, overflow: "hidden" },
+  fill: { height: 8, borderRadius: 4 },
+  actions: { paddingHorizontal: GUTTER, gap: SPACE.xs },
 });

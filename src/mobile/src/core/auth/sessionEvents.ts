@@ -75,13 +75,38 @@ export async function listUnsyncedOrganizations(userId: string): Promise<string[
   return [...new Set(results.flat())];
 }
 
-/** Null when every edit is saved. A check that failed names no organization but still asks, so
- * it resolves an empty list. */
-export function findUnsyncedOrganizations(userId: string): Promise<readonly string[] | null> {
-  return listUnsyncedOrganizations(userId).then(
-    (ids) => (ids.length ? ids : null),
-    () => [],
-  );
+/** A text that only its person can save: a note that was never created, a description of a series. */
+export type KeptText = { organizationId: string; kind: "note" | "description" };
+
+/** What sign-out would delete before the server has it. */
+export type UnsyncedEdits = {
+  /** Organizations whose edits save by themselves once they are open. */
+  organizationIds: readonly string[];
+  keptTexts: readonly KeptText[];
+};
+
+const keptTextChecks = new Set<(userId: string) => Promise<readonly KeptText[]>>();
+
+/** Registers a check that lists the texts that wait for their person on this device. */
+export function onKeptTextsCheck(
+  check: (userId: string) => Promise<readonly KeptText[]>,
+): () => void {
+  keptTextChecks.add(check);
+  return () => {
+    keptTextChecks.delete(check);
+  };
+}
+
+/** Null when everything is saved. A check that failed names nothing but still asks. */
+export async function findUnsyncedEdits(userId: string): Promise<UnsyncedEdits | null> {
+  try {
+    const organizationIds = await listUnsyncedOrganizations(userId);
+    const kept = await Promise.all([...keptTextChecks].map((check) => check(userId)));
+    const keptTexts = kept.flat();
+    return organizationIds.length || keptTexts.length ? { organizationIds, keptTexts } : null;
+  } catch {
+    return { organizationIds: [], keptTexts: [] };
+  }
 }
 
 // Fired when the refresh token is definitively rejected by the server. The

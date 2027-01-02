@@ -63,6 +63,8 @@ export interface OpenDocSessionOptions {
   /** Suppresses every write frame, which the server refuses from a viewer anyway. */
   readOnly?: boolean;
   onGenerationMismatch?: () => void;
+  /** The server serves the document again after view access was lost, for a fresh session. */
+  onAccessReturned?: () => void;
 }
 
 export interface DocSessionHandle {
@@ -211,7 +213,10 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
   }
 
   const retain = retainCoverage(storageKey, docName);
-  const unsubscribeState = realtimeMultiplexer.subscribeDocState(docName, publish);
+  const unsubscribeState = realtimeMultiplexer.subscribeDocState(docName, () => {
+    dropCheckpointed();
+    publish();
+  });
   let subscription: DocSubscription;
   try {
     subscription = realtimeMultiplexer.attach({
@@ -247,6 +252,7 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
         if (!readOnly && !lostAccess) void trackDraftWrite(retain(events));
       },
       onSync: () => recover(RECOVERY_RETRY_MS),
+      onAccessReturned: options.onAccessReturned,
       // The draft belongs to a generation the server replaced, so closing must keep it.
       onGenerationMismatch: () => {
         denied = true;
@@ -271,6 +277,18 @@ export function openDocSession(options: OpenDocSessionOptions): DocSessionHandle
   }
   if (readOnly) realtimeMultiplexer.setDocReadOnly(subscription.docName, true);
   publish();
+
+  // A checkpoint holds every own edit, so a copy that is still here later says that one is unsaved.
+  function dropCheckpointed(): void {
+    const isSaved = () => !closing && !realtimeMultiplexer.getDocState(docName).checkpointPending;
+    const generation = String(ydoc.getMap("doc_meta").get("generation") ?? "");
+    if (!dirty || !serverSynced || denied || !generation || !isSaved()) return;
+    dirty = false;
+    void discardGeneration(storageKey, generation, isSaved).catch((error) => {
+      dirty = true;
+      console.warn("[realtime] could not drop a saved draft", error);
+    });
+  }
 
   // The server keeps what it accepted. Once this socket has shown every own update accepted the
   // device copy goes; otherwise it becomes a recovered draft. No drain replays it afterwards.

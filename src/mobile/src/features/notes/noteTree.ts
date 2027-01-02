@@ -1,11 +1,10 @@
+import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import { NodeType, NoteListOrder, NoteSection } from "@uniffy/proto/notes/v1/notes_pb";
 import { formatRelativeSeconds } from "@shared/lib/dateFormatting";
 import { bucketForNote } from "@features/notes/noteSerializer";
 import type { ContentBucket, PlainTimestamp, SerializedNote } from "@features/notes/noteSerializer";
 
 export const NOTE_PAGE_SIZE = 200;
-/** Server counts stop at this many rows and report the rest as capped. */
-export const NOTE_COUNT_CAP = 10_000;
 
 export interface TreeNode {
   id: string;
@@ -182,6 +181,16 @@ export function placementOf(node: {
   };
 }
 
+/**
+ * The access a note takes in another place, or undefined when it keeps its own. A folder holds
+ * notes of the organization or personal ones, and only a step between the two changes who can open
+ * the note: one that is shared with a few people stays shared with them.
+ */
+export function accessAfterMove(from: number, to: number): AccessMode | undefined {
+  const crosses = (from === AccessMode.OPEN_TO_ORG) !== (to === AccessMode.OPEN_TO_ORG);
+  return crosses ? (to as AccessMode) : undefined;
+}
+
 export function sectionOfPlacement(placement: NotePlacement, userId: string): ContentBucket {
   return bucketForNote(placement.accessMode, placement.ownerId, userId);
 }
@@ -198,6 +207,12 @@ export const noteTreeKeys = {
   ) => ["notes-tree", orgId, userId, "roots", section, order] as const,
   children: (orgId: string | null, userId: string | undefined, parentId: string) =>
     ["notes-tree", orgId, userId, "children", parentId] as const,
+  childrenInOrder: (
+    orgId: string | null,
+    userId: string | undefined,
+    parentId: string,
+    order: TreeOrder,
+  ) => ["notes-tree", orgId, userId, "children", parentId, order] as const,
   folders: (orgId: string | null, userId: string | undefined, section: ContentBucket) =>
     ["notes-tree", orgId, userId, "folders", section] as const,
   folderBranch: (
@@ -233,5 +248,5 @@ export function folderSummary(
   if (noteCount > 0) {
     parts.push(`${formatNoteCount(noteCount, false)} ${noteCount === 1 ? "note" : "notes"}`);
   }
-  return parts.join(" · ");
+  return parts.join(", ");
 }

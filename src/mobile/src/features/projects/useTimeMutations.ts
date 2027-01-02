@@ -3,8 +3,9 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { getEffectiveTimeZone } from "@core/datetimePrefs";
 import { useAuth } from "@core/providers/AuthContext";
+import { localDayKey } from "@shared/lib/zonedTime";
 import { projectsApi } from "@features/projects/projectsApi";
-import { localDayKey, timerToPlain, worklogToPlain } from "@features/projects/timeSerializer";
+import { timerToPlain, worklogToPlain } from "@features/projects/timeSerializer";
 import { requestTaskSync } from "@features/projects/taskSetSync";
 import { timerQueryKey } from "@features/projects/useActiveTimer";
 import {
@@ -133,7 +134,7 @@ export function useStartTimer() {
         organizationId: organizationId!,
         taskId: args.taskId,
         description: "",
-        workDate: localDayKey(),
+        workDate: localDayKey(new Date()),
       });
       return {
         timer: timerToPlain(response.timer!),
@@ -199,7 +200,7 @@ export function useStopTimer() {
     mutationFn: async (args: { taskId: string; projectId: string; discard?: boolean }) => {
       const response = await projectsApi.stopTimer({
         organizationId: organizationId!,
-        workDate: localDayKey(),
+        workDate: localDayKey(new Date()),
         discard: args.discard ?? false,
       });
       return {

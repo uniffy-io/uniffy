@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { ListTrashResponseSchema } from "@uniffy/proto/files/v1/files_pb";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filesApi } from "@features/files/filesApi";
+import { filesApi } from "@shared/files/filesApi";
 import {
   TRASH_PAGE_SIZE,
   trashItemRows,
@@ -11,7 +11,7 @@ import {
   type TrashPage,
 } from "@features/files/trashItems";
 
-vi.mock("@features/files/filesApi", () => ({
+vi.mock("@shared/files/filesApi", () => ({
   filesApi: { listTrash: vi.fn() },
 }));
 

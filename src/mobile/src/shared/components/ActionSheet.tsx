@@ -1,76 +1,29 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform } from "react-native";
-import { CaretRight } from "phosphor-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BottomSheet } from "@shared/components/BottomSheet";
+import { StyleSheet, View } from "react-native";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { BottomSheet, SheetDragArea, useCloseThen } from "@shared/components/BottomSheet";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { IconTile } from "@shared/components/IconTile";
+import { ListRow } from "@shared/components/ListRow";
+import type { HeaderIcon } from "@shared/components/screenHeaderTypes";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import type { Domain } from "@core/types";
-import { DOMAIN_ICON } from "@shared/mentions/ReferenceChip";
-import * as Ph from "phosphor-react-native";
+import { GUTTER, SPACE } from "@theme/tokens";
 
-function getPhosphorIcon(name: string): React.ComponentType<any> {
-  const map: Record<string, React.ComponentType<any>> = {
-    "edit-2": Ph.PencilSimple,
-    "edit-3": Ph.NotePencil,
-    "at-sign": Ph.At,
-    "share-2": Ph.ShareNetwork,
-    star: Ph.Star,
-    "map-pin": Ph.MapPin,
-    folder: Ph.FolderSimple,
-    download: Ph.DownloadSimple,
-    "trash-2": Ph.Trash,
-    "external-link": Ph.ArrowSquareOut,
-    clock: Ph.Clock,
-    "plus-circle": Ph.PlusCircle,
-    users: Ph.Users,
-    archive: Ph.Archive,
-    "folder-plus": Ph.FolderPlus,
-    camera: Ph.Camera,
-    "file-plus": Ph.FilePlus,
-    edit: Ph.PencilSimple,
-    "user-plus": Ph.UserPlus,
-    video: Ph.Video,
-    repeat: Ph.ArrowsClockwise,
-    "corner-down-right": Ph.ArrowBendDownRight,
-    bookmark: Ph.BookmarkSimple,
-    copy: Ph.Copy,
-    pin: Ph.PushPin,
-    zap: Ph.Lightning,
-    lock: Ph.Lock,
-    key: Ph.Key,
-    bell: Ph.Bell,
-    grid: Ph.GridFour,
-    moon: Ph.Moon,
-    "help-circle": Ph.Question,
-    "message-square": Ph.ChatText,
-    info: Ph.Info,
-    "log-out": Ph.SignOut,
-    upload: Ph.UploadSimple,
-    "link-2": Ph.LinkSimple,
-    check: Ph.Check,
-    "check-circle": Ph.CheckCircle,
-    "arrow-up": Ph.ArrowUp,
-    "sort-asc": Ph.SortAscending,
-    "sort-desc": Ph.SortDescending,
-    "clock-history": Ph.ClockCounterClockwise,
-    tag: Ph.Tag,
-    "file-text": Ph.FileText,
-    user: Ph.User,
-    buildings: Ph.Buildings,
-    stack: Ph.Stack,
-    settings: Ph.GearSix,
-    smile: Ph.Smiley,
-  };
-  return map[name] ?? Ph.DotsThree;
-}
+const TILE_SIZE = 40;
 
 export type ActionItem = {
-  icon: string;
+  key?: string;
+  /** One of `HEADER_ICONS`, so an action looks the same here and in a header menu. */
+  icon: HeaderIcon | PhosphorIcon;
   label: string;
   sublabel?: string;
-  color?: string;
+  /** Marks the current choice, or something that is switched on. */
+  selected?: boolean;
+  disabled?: boolean;
+  /** The sheet closes first, so this may open another sheet or a dialog of the system. */
   onPress: () => void;
+  /** Goes to the end of the sheet, in red. The action itself still asks for confirmation. */
   isDanger?: boolean;
   /**
    * Keeps the sheet up after the press. For actions that complete in place -
@@ -78,6 +31,7 @@ export type ActionItem = {
    * reader may still want to do to the same item.
    */
   keepOpen?: boolean;
+  testID?: string;
 };
 
 type ActionSheetProps = {
@@ -85,109 +39,86 @@ type ActionSheetProps = {
   onClose: () => void;
   title: string;
   subtitle?: string;
-  icon?: string | Domain;
-  iconColor?: string;
+  subtitleLines?: number;
+  icon?: PhosphorIcon;
+  /** Replaces the icon, for example the avatar of a person. */
+  leading?: React.ReactNode;
+  /** Between the title and the actions, for example a row of reactions. */
+  header?: React.ReactNode;
   actions: ActionItem[];
 };
 
+/** Everything one item can do, as rows. Menus of a whole screen sit in its header. */
 export function ActionSheet({
   visible,
   onClose,
   title,
   subtitle,
+  subtitleLines = 2,
   icon,
-  iconColor,
+  leading,
+  header,
   actions,
 }: ActionSheetProps) {
-  const insets = useSafeAreaInsets();
   const T = useTheme();
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const regular = actions.filter((action) => !action.isDanger);
+  const danger = actions.filter((action) => action.isDanger);
 
-  const regularActions = actions.filter((a) => !a.isDanger);
-  const dangerActions = actions.filter((a) => a.isDanger);
+  const hasMark = !!icon || !!leading;
 
-  const domainKeys: Domain[] = ["notes", "files", "chat", "calendar", "projects"];
-  const isDomain = icon && domainKeys.includes(icon as Domain);
-  const HeaderIcon = isDomain ? DOMAIN_ICON[icon as Domain] : icon ? getPhosphorIcon(icon) : null;
+  const renderAction = (action: ActionItem) => (
+    <ActionRow key={action.key ?? action.label} action={action} inset={hasMark} />
+  );
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} padBottom={false}>
-      <View style={{ paddingBottom: bottomPad + 8 }}>
-        {(title || icon) && (
-          <View style={[styles.header, { borderBottomColor: T.border }]}>
-            {HeaderIcon && iconColor && (
-              <View style={[styles.headerIcon, { backgroundColor: iconColor + "20" }]}>
-                {React.createElement(HeaderIcon, { size: 18, color: iconColor, weight: "bold" })}
-              </View>
-            )}
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.headerTitle, { color: T.textBright }]}>{title}</Text>
-              {subtitle && (
-                <Text style={[styles.headerSubtitle, { color: T.textDim }]}>{subtitle}</Text>
-              )}
+    <BottomSheet visible={visible} onClose={onClose}>
+      {title || icon || leading ? (
+        <SheetDragArea>
+          <View style={styles.header}>
+            {leading ?? (icon ? <IconTile icon={icon} size={TILE_SIZE} /> : null)}
+            <View style={styles.titles}>
+              <AppText variant="headline" numberOfLines={2} accessibilityRole="header">
+                {title}
+              </AppText>
+              {subtitle ? (
+                <AppText variant="subhead" tone="secondary" numberOfLines={subtitleLines}>
+                  {subtitle}
+                </AppText>
+              ) : null}
             </View>
           </View>
-        )}
-
-        <ScrollView bounces={false}>
-          {regularActions.map((action, i) => {
-            const ActionIcon = getPhosphorIcon(action.icon);
-            return (
-              <TouchableOpacity
-                key={i}
-                style={[styles.actionRow, { borderBottomColor: T.border }]}
-                onPress={() => {
-                  action.onPress();
-                  if (!action.keepOpen) onClose();
-                }}
-                activeOpacity={0.7}
-              >
-                <View
-                  style={[
-                    styles.actionIcon,
-                    { backgroundColor: (action.color ?? T.textDim) + "18" },
-                  ]}
-                >
-                  <ActionIcon size={16} color={action.color ?? T.text} weight="duotone" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.actionLabel, { color: action.color ?? T.textBright }]}>
-                    {action.label}
-                  </Text>
-                  {action.sublabel && (
-                    <Text style={[styles.actionSub, { color: T.textDim }]}>{action.sublabel}</Text>
-                  )}
-                </View>
-                <CaretRight size={14} color={T.textDim} weight="bold" />
-              </TouchableOpacity>
-            );
-          })}
-
-          {dangerActions.map((action, i) => {
-            const ActionIcon = getPhosphorIcon(action.icon);
-            return (
-              <TouchableOpacity
-                key={`danger-${i}`}
-                style={[styles.actionRow, { borderBottomColor: T.border }]}
-                onPress={() => {
-                  action.onPress();
-                  onClose();
-                }}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.actionIcon, { backgroundColor: "#FA525218" }]}>
-                  <ActionIcon size={16} color="#FA5252" weight="duotone" />
-                </View>
-                <Text style={[styles.actionLabel, { color: "#FA5252", flex: 1 }]}>
-                  {action.label}
-                </Text>
-                <CaretRight size={14} color="#FA525270" weight="bold" />
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
+        </SheetDragArea>
+      ) : null}
+      {header}
+      <SheetScroll bounces={false}>
+        {regular.map(renderAction)}
+        {regular.length > 0 && danger.length > 0 ? (
+          <View style={[styles.divider, { backgroundColor: T.border }]} />
+        ) : null}
+        {danger.map(renderAction)}
+      </SheetScroll>
     </BottomSheet>
+  );
+}
+
+/** `inset` lines the label up with the title, which stands after a tile. */
+function ActionRow({ action, inset }: { action: ActionItem; inset: boolean }) {
+  const closeThen = useCloseThen();
+  return (
+    <ListRow
+      icon={"Icon" in action.icon ? action.icon.Icon : action.icon}
+      iconSlot={inset ? TILE_SIZE : undefined}
+      title={action.label}
+      titleLines={2}
+      subtitle={action.sublabel}
+      subtitleLines={2}
+      selected={action.selected}
+      disabled={action.disabled}
+      destructive={action.isDanger}
+      separator={false}
+      testID={action.testID}
+      onPress={() => (action.keepOpen ? action.onPress() : closeThen(action.onPress))}
+    />
   );
 }
 
@@ -195,49 +126,15 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: SPACE.md,
+    paddingHorizontal: GUTTER,
+    paddingTop: SPACE.xs,
+    paddingBottom: SPACE.md,
   },
-  headerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontSize: 15,
-    fontFamily: FONT.semibold,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    fontFamily: FONT.regular,
-    marginTop: 2,
-  },
-  actionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  actionIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actionLabel: {
-    fontSize: 15,
-    fontFamily: FONT.medium,
-  },
-  actionSub: {
-    fontSize: 12,
-    fontFamily: FONT.regular,
-    marginTop: 1,
+  titles: { flex: 1, minWidth: 0, gap: 1 },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: GUTTER,
+    marginVertical: SPACE.xs,
   },
 });

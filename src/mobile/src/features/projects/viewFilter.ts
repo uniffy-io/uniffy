@@ -14,6 +14,7 @@ import type {
   TaskFilterNode,
 } from "@uniffy/proto/projects/v1/projects_pb";
 import type { WeekStartDay } from "@core/datetimePrefs";
+import { addDaysToKey } from "@shared/lib/days";
 import { zonedDayKey } from "@shared/lib/zonedTime";
 import {
   ASSIGNEE_FIELD_ID,
@@ -168,12 +169,6 @@ function pseudoValue(task: SerializedTask, pseudo: Pseudo, ctx: FilterContext): 
   }
 }
 
-function addDays(dayKey: string, days: number): string {
-  const date = new Date(`${dayKey}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
 /** Day arithmetic runs on UTC midnights so a DST change never shifts a relative date. */
 function resolveDate(
   date: TaskFilterDate | undefined,
@@ -187,18 +182,18 @@ function resolveDate(
     case RelativeDateAnchor.START_OF_WEEK:
     case RelativeDateAnchor.END_OF_WEEK: {
       const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-      const start = addDays(today, -((weekday - weekStartsOn + 7) % 7));
-      const day = anchor === RelativeDateAnchor.START_OF_WEEK ? start : addDays(start, 6);
-      return addDays(day, offsetDays);
+      const start = addDaysToKey(today, -((weekday - weekStartsOn + 7) % 7));
+      const day = anchor === RelativeDateAnchor.START_OF_WEEK ? start : addDaysToKey(start, 6);
+      return addDaysToKey(day, offsetDays);
     }
     case RelativeDateAnchor.START_OF_MONTH:
-      return addDays(`${today.slice(0, 7)}-01`, offsetDays);
+      return addDaysToKey(`${today.slice(0, 7)}-01`, offsetDays);
     case RelativeDateAnchor.END_OF_MONTH: {
       const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-      return addDays(last, offsetDays);
+      return addDaysToKey(last, offsetDays);
     }
     default:
-      return addDays(today, offsetDays);
+      return addDaysToKey(today, offsetDays);
   }
 }
 

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { SerializedWorklog } from "@features/projects/timeSerializer";
 import {
-  addDays,
   dayOfMonth,
-  dayStatus,
+  isDayDone,
   dayTotals,
   entriesByDay,
   formatDayLong,
@@ -47,8 +46,6 @@ describe("week arithmetic", () => {
       "2026-10-24",
       "2026-10-25",
     ]);
-    expect(addDays("2026-10-31", 1)).toBe("2026-11-01");
-    expect(addDays("2028-03-01", -1)).toBe("2028-02-29");
     expect(normalizeWeekStart("tuesday")).toBe("monday");
     expect(normalizeWeekStart("sunday")).toBe("sunday");
   });
@@ -100,11 +97,10 @@ describe("week totals", () => {
   });
 
   it("grades a day against its requirement", () => {
-    expect(dayStatus(0, 480)).toBe("none");
-    expect(dayStatus(120, 480)).toBe("under");
-    expect(dayStatus(480, 480)).toBe("met");
-    expect(dayStatus(600, 480)).toBe("over");
-    expect(dayStatus(60, 0)).toBe("logged");
-    expect(dayStatus(0, 0)).toBe("none");
+    expect(isDayDone(0, 480)).toBe(false);
+    expect(isDayDone(120, 480)).toBe(false);
+    expect(isDayDone(480, 480)).toBe(true);
+    expect(isDayDone(600, 480)).toBe(true);
+    expect(isDayDone(60, 0)).toBe(false);
   });
 });

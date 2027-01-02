@@ -1,160 +1,105 @@
-import React, { useState, useCallback, useMemo } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-  RefreshControl,
-  ActivityIndicator,
-  Alert,
-} from "react-native";
-import * as Clipboard from "expo-clipboard";
-import {
-  Plus,
-  DotsThree,
-  Kanban,
-  CheckCircle,
-  Buildings,
-  Lock,
-  ChartBar,
-  Clock,
-} from "phosphor-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import React, { useCallback, useMemo, useState } from "react";
+import { Kanban, Lock } from "phosphor-react-native";
 import { router } from "expo-router";
-import { DomainHeader } from "@shared/components/DomainHeader";
 import { ActionSheet } from "@shared/components/ActionSheet";
+import { ChipRow } from "@shared/components/ChipRow";
+import { ControlRow } from "@shared/components/ControlRow";
+import { EmptyState } from "@shared/components/EmptyState";
+import { HEADER_ICONS } from "@shared/components/headerIcons";
+import { ListRow } from "@shared/components/ListRow";
+import { LoadingState } from "@shared/components/LoadingState";
+import { bookmarkItem, referenceLinkItem } from "@shared/components/menuItems";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenList } from "@shared/components/ScreenList";
 import { confirmDestructive } from "@shared/lib/confirmDestructive";
+import { readState } from "@shared/lib/failedRead";
 import { sanitizeMentionLabel } from "@shared/mentions/mentionLabel";
 import { bucketForContent } from "@shared/permissions/contentRoles";
 import type { ContentBucket } from "@shared/permissions/contentRoles";
 import { useTheme } from "@shared/hooks/useTheme";
 import { useAuth } from "@core/providers/AuthContext";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
 import { useIsBookmarked, useToggleBookmark } from "@features/bookmarks/useBookmarks";
 import { useProjectShades, useProjectsList } from "@features/projects/useProjects";
 import { useDeleteProject } from "@features/projects/useProjectMutations";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
+import { useReadOnReturn } from "@shared/hooks/useReadOnReturn";
 import type { SerializedProject } from "@features/projects/projectsSerializer";
-import { projectStats } from "@features/projects/projectsSerializer";
-import { ProjectIcon } from "@features/projects/components/ProjectIcon";
+import { projectStats, tasksDoneLabel } from "@features/projects/projectsSerializer";
+import { ProjectTile } from "@features/projects/components/ProjectIcon";
 
 type ProjectScope = "all" | ContentBucket;
 
 // Web narrows to personal/organization only, which leaves a project someone
-// shared directly with you reachable from "All" alone. The extra segment keeps
+// shared directly with you reachable from "All" alone. The extra chip keeps
 // every project in reach without changing what the shared buckets mean.
-const SCOPES: { key: ProjectScope; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "personal", label: "Mine" },
-  { key: "shared", label: "Shared" },
-  { key: "organization", label: "Org" },
+const SCOPES: { value: ProjectScope; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "personal", label: "Personal" },
+  { value: "shared", label: "Shared" },
+  { value: "organization", label: "Organization" },
 ];
 
-function projectSheetSubtitle(project: SerializedProject): string {
-  const { done, total } = projectStats(project);
-  const tasks = `${done}/${total} task${total === 1 ? "" : "s"}`;
-  if (project.memberCount === 0) return tasks;
-  return `${tasks} - ${project.memberCount} member${project.memberCount === 1 ? "" : "s"}`;
+const EMPTY_SCOPE: Record<ContentBucket, { title: string; text: string }> = {
+  personal: { title: "No personal projects yet", text: "Projects only you can open show up here." },
+  shared: {
+    title: "Nothing shared with you yet",
+    text: "Projects that others share show up here.",
+  },
+  organization: {
+    title: "No organization projects yet",
+    text: "Projects the whole organization can open show up here.",
+  },
+};
+
+function newProject() {
+  router.push("/projects/create");
 }
 
-const ProjectCard = React.memo(function ProjectCard({
+function projectSheetSubtitle(project: SerializedProject): string {
+  const tasks = tasksDoneLabel(projectStats(project));
+  if (project.memberCount === 0) return tasks;
+  return `${tasks}, ${project.memberCount} member${project.memberCount === 1 ? "" : "s"}`;
+}
+
+const ProjectRow = React.memo(function ProjectRow({
   project,
-  projectColor,
+  shade,
   onPress,
   onMore,
 }: {
   project: SerializedProject;
-  projectColor: string;
+  shade: string | undefined;
   onPress: (project: SerializedProject) => void;
   onMore: (project: SerializedProject) => void;
 }) {
   const T = useTheme();
-  const stats = projectStats(project);
-
+  const isPrivate = project.visibility !== "ORGANIZATION";
+  const summary = tasksDoneLabel(projectStats(project));
   return (
-    <TouchableOpacity
-      style={[styles.projectCard, { backgroundColor: T.surface, borderColor: T.border }]}
+    <ListRow
+      leading={<ProjectTile icon={project.icon} color={shade} />}
+      title={project.name}
+      titleAccessory={isPrivate ? <Lock size={14} color={T.textDim} /> : undefined}
+      subtitle={summary}
       onPress={() => onPress(project)}
-      activeOpacity={0.8}
-    >
-      <View style={styles.projectTop}>
-        <View style={[styles.projectIcon, { backgroundColor: projectColor + "20" }]}>
-          <ProjectIcon icon={project.icon} color={projectColor} size={16} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.projectName, { color: T.textBright }]}>{project.name}</Text>
-          <View style={styles.metaRow}>
-            {project.visibility === "ORGANIZATION" ? (
-              <View style={[styles.visibilityBadge, { backgroundColor: T.surfaceHover }]}>
-                <Buildings size={10} color={T.textDim} weight="fill" />
-                <Text style={[styles.visibilityText, { color: T.textDim }]}>Org</Text>
-              </View>
-            ) : (
-              <View style={[styles.visibilityBadge, { backgroundColor: T.surfaceHover }]}>
-                <Lock size={10} color={T.textDim} weight="fill" />
-                <Text style={[styles.visibilityText, { color: T.textDim }]}>Private</Text>
-              </View>
-            )}
-            {project.memberCount > 0 && (
-              <Text style={[styles.memberCount, { color: T.textDim }]}>
-                {project.memberCount} member{project.memberCount !== 1 ? "s" : ""}
-              </Text>
-            )}
-          </View>
-        </View>
-        <TouchableOpacity
-          onPress={() => onMore(project)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <DotsThree size={20} color={T.textDim} weight="bold" />
-        </TouchableOpacity>
-      </View>
-
-      {project.description ? (
-        <Text style={[styles.descriptionText, { color: T.textDim }]} numberOfLines={2}>
-          {project.description}
-        </Text>
-      ) : null}
-
-      <View style={styles.progressSection}>
-        <View style={[styles.progressTrack, { backgroundColor: T.surfaceHover }]}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${stats.progress}%` as any, backgroundColor: projectColor },
-            ]}
-          />
-        </View>
-        <Text style={[styles.progressPct, { color: T.textDim }]}>{stats.progress}%</Text>
-      </View>
-
-      <View style={styles.taskStats}>
-        <View style={styles.taskStat}>
-          <CheckCircle size={11} color={T.green} weight="fill" />
-          <Text style={[styles.taskStatNum, { color: T.text }]}>{stats.done} done</Text>
-        </View>
-        <View style={styles.taskStat}>
-          <View style={[styles.dot, { backgroundColor: T.blue }]} />
-          <Text style={[styles.taskStatNum, { color: T.text }]}>{stats.inProgress} open</Text>
-        </View>
-        <Text style={[styles.taskStatNum, { color: T.textDim, marginLeft: "auto" }]}>
-          {stats.total} total
-        </Text>
-      </View>
-    </TouchableOpacity>
+      onLongPress={() => onMore(project)}
+      onMore={() => onMore(project)}
+      accessibilityLabel={[project.name, isPrivate ? "private" : null, summary]
+        .filter(Boolean)
+        .join(", ")}
+    />
   );
 });
 
 export function ProjectsListScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
   const [sheetProject, setSheetProject] = useState<SerializedProject | null>(null);
   const [scope, setScope] = useState<ProjectScope>("all");
 
   const { user } = useAuth();
   const projectsQuery = useProjectsList();
+  useReadOnReturn(projectsQuery);
+  const refresh = usePullRefresh(projectsQuery.refetch);
   const shades = useProjectShades();
   const deleteProject = useDeleteProject();
   const toggleBookmark = useToggleBookmark();
@@ -174,24 +119,15 @@ export function ProjectsListScreen() {
     );
   }, [allProjects, scope, currentUserId]);
 
-  const onRefresh = useCallback(() => {
-    projectsQuery.refetch();
-  }, [projectsQuery]);
-
   const openProject = useCallback((project: SerializedProject) => {
-    router.push(`/projects/${project.id}` as any);
-  }, []);
-
-  const copyReferenceLink = useCallback(async (project: SerializedProject) => {
-    await Clipboard.setStringAsync(project.urn);
-    Alert.alert("Copied", "Reference link copied to clipboard.");
+    router.push(`/projects/${project.id}`);
   }, []);
 
   // Seeds a new note that opens with the project already @-mentioned, so the
   // note and the project reference each other from the first save.
   const openProjectNote = useCallback((project: SerializedProject) => {
     router.push({
-      pathname: "/notes/edit" as any,
+      pathname: "/notes/edit",
       params: {
         initialTitle: `${project.name} notes`,
         initialContent: `[[[${sanitizeMentionLabel(project.name)}|${project.urn}]]]\n\n`,
@@ -201,174 +137,114 @@ export function ProjectsListScreen() {
 
   const renderProject = useCallback(
     ({ item }: { item: SerializedProject }) => (
-      <ProjectCard
+      <ProjectRow
         project={item}
-        projectColor={shades[item.id] ?? T.accent}
+        shade={shades[item.id]}
         onPress={openProject}
         onMore={setSheetProject}
       />
     ),
-    [openProject, shades, T.accent],
+    [openProject, shades],
   );
 
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
-
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title="Projects"
-        color={T.accent}
-        icon="projects"
-        rightActions={
-          <>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              onPress={() => router.push("/projects/time" as any)}
-              accessibilityLabel="My time"
-              testID="projects-my-time"
-            >
-              <Clock size={20} color={T.text} weight="duotone" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              onPress={() => router.push("/projects/portfolio" as any)}
-            >
-              <ChartBar size={20} color={T.text} weight="duotone" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              onPress={() => router.push("/projects/create" as any)}
-            >
-              <Plus size={21} color={T.accent} weight="bold" />
-            </TouchableOpacity>
-          </>
+    <Screen
+      header={
+        <ScreenHeader
+          variant="root"
+          title="Projects"
+          actions={[
+            { key: "new", label: "New project", icon: HEADER_ICONS.add, onPress: newProject },
+          ]}
+          menu={[
+            {
+              items: [
+                {
+                  key: "my-time",
+                  label: "My time",
+                  icon: HEADER_ICONS.time,
+                  onPress: () => router.push("/projects/time"),
+                },
+                {
+                  key: "portfolio",
+                  label: "Portfolio",
+                  icon: HEADER_ICONS.portfolio,
+                  onPress: () => router.push("/projects/portfolio"),
+                },
+              ],
+            },
+          ]}
+        />
+      }
+    >
+      <ScreenList
+        data={projects}
+        keyExtractor={(project) => project.id}
+        renderItem={renderProject}
+        controlRow={
+          <ControlRow>
+            <ChipRow
+              items={SCOPES}
+              value={scope}
+              onChange={setScope}
+              accessibilityLabel="Which projects to show"
+            />
+          </ControlRow>
+        }
+        state={readState(projectsQuery)}
+        onRetry={projectsQuery.refetch}
+        loading={<LoadingState leading="tile" />}
+        refresh={refresh}
+        empty={
+          scope === "all" || allProjects.length === 0 ? (
+            <EmptyState
+              icon={Kanban}
+              title="No projects yet"
+              text="Create the first one to plan and track work."
+              action={{ label: "New project", onPress: newProject }}
+            />
+          ) : (
+            <EmptyState
+              icon={Kanban}
+              {...EMPTY_SCOPE[scope]}
+              secondaryAction={{ label: "Show all", onPress: () => setScope("all") }}
+            />
+          )
         }
       />
-
-      <View style={[styles.scopeRow, { backgroundColor: T.bg, borderBottomColor: T.border }]}>
-        {SCOPES.map((option) => {
-          const isActive = scope === option.key;
-          return (
-            <TouchableOpacity
-              key={option.key}
-              style={[
-                styles.scopeChip,
-                isActive
-                  ? { backgroundColor: T.accent }
-                  : {
-                      backgroundColor: T.surface,
-                      borderColor: T.border,
-                      borderWidth: StyleSheet.hairlineWidth,
-                    },
-              ]}
-              onPress={() => setScope(option.key)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.scopeText, { color: isActive ? "#fff" : T.textDim }]}>
-                {option.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {projectsQuery.isLoading && !projectsQuery.data ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={T.accent} />
-        </View>
-      ) : (
-        <FlatList
-          data={projects}
-          keyExtractor={(item) => item.id}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: bottomPad }}
-          refreshControl={
-            <RefreshControl
-              refreshing={projectsQuery.isFetching && !projectsQuery.isLoading}
-              onRefresh={onRefresh}
-              tintColor={T.accent}
-              colors={[T.accent]}
-            />
-          }
-          ListEmptyComponent={
-            allProjects.length > 0 ? (
-              <View style={styles.emptyState}>
-                <View style={[styles.emptyIconWrap, { backgroundColor: T.accentSoft }]}>
-                  <Kanban size={36} color={T.accent} weight="duotone" />
-                </View>
-                <Text style={[styles.emptyTitle, { color: T.textBright }]}>Nothing here</Text>
-                <Text style={[styles.emptySubtitle, { color: T.textDim }]}>
-                  No projects in this view. Switch to All to see the rest.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.emptyState}>
-                <View style={[styles.emptyIconWrap, { backgroundColor: T.accentSoft }]}>
-                  <Kanban size={36} color={T.accent} weight="duotone" />
-                </View>
-                <Text style={[styles.emptyTitle, { color: T.textBright }]}>No projects yet</Text>
-                <Text style={[styles.emptySubtitle, { color: T.textDim }]}>
-                  Create your first project to track work
-                </Text>
-                <TouchableOpacity
-                  style={[styles.emptyCta, { backgroundColor: T.accent }]}
-                  activeOpacity={0.8}
-                  onPress={() => router.push("/projects/create" as any)}
-                >
-                  <Text style={styles.emptyCtaText}>Create project</Text>
-                </TouchableOpacity>
-              </View>
-            )
-          }
-          renderItem={renderProject}
-        />
-      )}
 
       <ActionSheet
         visible={!!sheetProject}
         onClose={() => setSheetProject(null)}
         title={sheetProject?.name ?? ""}
         subtitle={sheetProject ? projectSheetSubtitle(sheetProject) : ""}
-        icon="projects"
-        iconColor={(sheetProject && shades[sheetProject.id]) || T.accent}
+        leading={
+          sheetProject ? (
+            <ProjectTile icon={sheetProject.icon} color={shades[sheetProject.id]} />
+          ) : undefined
+        }
         actions={[
           {
-            icon: "plus-circle",
-            label: "Add task",
+            icon: HEADER_ICONS.add,
+            label: "New task",
             onPress: () => {
               const pid = sheetProject?.id;
               setSheetProject(null);
-              if (pid)
-                router.push({
-                  pathname: "/projects/task/create" as any,
-                  params: { projectId: pid },
-                });
+              if (pid) {
+                router.push({ pathname: "/projects/task/create", params: { projectId: pid } });
+              }
             },
           },
           {
-            icon: "at-sign",
-            label: "Copy reference link",
-            sublabel: sheetProject?.urn ?? "",
-            onPress: () => {
-              const target = sheetProject;
-              setSheetProject(null);
-              if (target) void copyReferenceLink(target);
-            },
+            ...bookmarkItem(sheetIsBookmarked, () => {
+              if (sheetProject) toggleBookmark.mutate(sheetProject.urn);
+            }),
+            keepOpen: true,
           },
+          { ...referenceLinkItem(sheetProject?.urn ?? ""), keepOpen: true },
           {
-            icon: "star",
-            label: sheetIsBookmarked ? "Remove from favorites" : "Add to favorites",
-            onPress: () => {
-              const target = sheetProject;
-              setSheetProject(null);
-              if (target) toggleBookmark.mutate(target.urn);
-            },
-          },
-          {
-            icon: "edit-3",
-            label: "Create project note",
-            color: T.accent,
+            icon: HEADER_ICONS.compose,
+            label: "New project note",
             onPress: () => {
               const target = sheetProject;
               setSheetProject(null);
@@ -376,8 +252,8 @@ export function ProjectsListScreen() {
             },
           },
           {
-            icon: "trash-2",
-            label: "Delete project",
+            icon: HEADER_ICONS.trash,
+            label: "Delete",
             isDanger: true,
             onPress: () => {
               const target = sheetProject;
@@ -385,81 +261,13 @@ export function ProjectsListScreen() {
               if (!target) return;
               confirmDestructive({
                 title: "Delete project",
-                message: `"${target.name}" and its ${target.taskCount} task${target.taskCount === 1 ? "" : "s"} will be moved to the trash.`,
+                message: `"${target.name}" and its ${target.taskCount} task${target.taskCount === 1 ? "" : "s"} will move to trash.`,
                 onConfirm: () => deleteProject.mutate(target.id),
               });
             },
           },
         ]}
       />
-    </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
-  scopeRow: {
-    flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  scopeChip: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scopeText: { fontSize: 13, fontFamily: FONT.medium },
-  projectCard: {
-    borderRadius: 14,
-    padding: 14,
-    gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  projectTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  projectIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  projectName: { fontSize: 15, fontFamily: FONT.semibold },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
-  visibilityBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  visibilityText: { fontSize: 10, fontFamily: FONT.medium },
-  memberCount: { fontSize: 11, fontFamily: FONT.regular },
-  descriptionText: { fontSize: 13, fontFamily: FONT.regular, lineHeight: 18 },
-  progressSection: { flexDirection: "row", alignItems: "center", gap: 10 },
-  progressTrack: { flex: 1, height: 5, borderRadius: 3, overflow: "hidden" },
-  progressFill: { height: 5, borderRadius: 3 },
-  progressPct: { fontSize: 12, fontFamily: FONT.semibold, width: 36 },
-  taskStats: { flexDirection: "row", alignItems: "center", gap: 12 },
-  taskStat: { flexDirection: "row", alignItems: "center", gap: 4 },
-  taskStatNum: { fontSize: 11, fontFamily: FONT.regular },
-  dot: { width: 9, height: 9, borderRadius: 5 },
-  emptyState: { alignItems: "center", paddingTop: 60, gap: 12 },
-  emptyIconWrap: {
-    width: 76,
-    height: 76,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  emptyTitle: { fontSize: 17, fontFamily: FONT.semibold },
-  emptySubtitle: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center" },
-  emptyCta: { marginTop: 8, paddingHorizontal: 24, paddingVertical: 11, borderRadius: 10 },
-  emptyCtaText: { fontSize: 14, fontFamily: FONT.semibold, color: "#fff" },
-});

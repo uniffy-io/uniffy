@@ -1,19 +1,21 @@
 import { computeCriticalPath } from "@features/projects/criticalPath";
 import type { CriticalPathResult } from "@features/projects/criticalPath";
 import { isTaskBlocked } from "@features/projects/taskRelations";
+import { areaAround } from "@features/projects/tileGrid";
+import type { Rect } from "@features/projects/tileGrid";
 import type { SerializedTask, SerializedSprint } from "@features/projects/projectsSerializer";
 
 /**
  * Node geometry. Narrower and shorter than the web card because the whole graph
  * has to stay legible on a phone at a scale that still shows its shape.
  */
-export const NODE_W = 200;
-export const NODE_H = 92;
+export const NODE_W = 232;
+export const NODE_H = 124;
 export const H_GAP = 64;
-const V_GAP = 14;
-const MARGIN = 28;
+const V_GAP = 16;
+const MARGIN = 20;
 
-const GROUP_HEADER_H = 30;
+const GROUP_HEADER_H = 36;
 const GROUP_PADDING = 14;
 const GROUP_GAP = 26;
 
@@ -272,6 +274,8 @@ export function buildGraphLayout(
   };
 }
 
+export type EdgeGeometry = { path: string; arrow: string; bounds: Rect };
+
 /**
  * A cubic curve from one node's right edge to the next node's left edge, plus
  * the arrowhead that sits on its end.
@@ -281,7 +285,7 @@ export function buildGraphLayout(
  * of degenerating into a straight line. The arrowhead is drawn rather than
  * left to an SVG marker so its angle follows the curve's end tangent.
  */
-export function edgeGeometry(from: LayoutNode, to: LayoutNode): { path: string; arrow: string } {
+export function edgeGeometry(from: LayoutNode, to: LayoutNode): EdgeGeometry {
   const sx = from.x + NODE_W;
   const sy = from.y + NODE_H / 2;
   const ex = to.x;
@@ -304,5 +308,7 @@ export function edgeGeometry(from: LayoutNode, to: LayoutNode): { path: string; 
   return {
     path: `M ${sx} ${sy} C ${cp1x} ${sy}, ${cp2x} ${cp2y}, ${ex} ${ey}`,
     arrow: `${ex},${ey} ${x1},${y1} ${x2},${y2}`,
+    // A curve stays between its control points. The arrow and the mark at its start reach past them.
+    bounds: areaAround([sx, cp1x, cp2x, ex], [sy, ey], size),
   };
 }

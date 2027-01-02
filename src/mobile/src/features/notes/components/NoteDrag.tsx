@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import type {
   FlatList,
   NativeScrollEvent,
@@ -19,20 +19,24 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
-import { FolderSimple, Graph, NotePencil } from "phosphor-react-native";
-import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
+import { HeaderHeightContext } from "expo-router/react-navigation";
+import { FolderSimple } from "phosphor-react-native";
+import type { AccessMode } from "@uniffy/proto/common/v1/common_pb";
+import { AppText } from "@shared/components/AppText";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import { useMoveNote } from "@features/notes/useNoteMutations";
-import { confirmOrgMove } from "@features/notes/orgMoveConfirm";
-import { placementOf } from "@features/notes/noteTree";
+import { NoteGlyph } from "@features/notes/components/NoteGlyph";
+import { useNoteMove } from "@features/notes/useNoteMove";
+import { accessAfterMove, placementOf } from "@features/notes/noteTree";
 import type { NotePlacement, TreeNode } from "@features/notes/noteTree";
+import { isIOS } from "@theme/platform";
+import { floatingShadow } from "@theme/shadow";
+import { RADIUS, SPACE } from "@theme/tokens";
 
 export type DragNote = NotePlacement & {
   title: string;
   isCanvas: boolean;
   isFolder: boolean;
-  iconValue: string | null;
+  icon: TreeNode["icon"];
 };
 
 export type DropFolder = { id: string; accessMode: number; parentId: string | null };
@@ -43,7 +47,7 @@ export function toDragNote(node: TreeNode): DragNote {
     title: node.title,
     isCanvas: node.isCanvas,
     isFolder: node.type === "folder",
-    iconValue: node.icon?.value ?? null,
+    icon: node.icon,
   };
 }
 
@@ -53,23 +57,15 @@ const DRAG_ACTIVATE_MS = 280;
 const AUTO_SCROLL_EDGE = 170;
 const AUTO_SCROLL_STEP = 12;
 const AUTO_SCROLL_INTERVAL_MS = 16;
+const GHOST_ICON = 20;
 
 // Which move a drop would perform, or null when it cannot change anything (the
 // folder the note is already in) or would put a folder inside its own child.
-// Deeper cycles are refused by the server, which the move surfaces. Mirrors the
-// web sidebar's handleDrop: the note adopts the target folder's access mode
-// whenever the two differ, and only going org-wide asks first.
-function dropPlan(
-  note: DragNote,
-  folder: DropFolder,
-): { targetAccessMode?: AccessMode; confirmOrg: boolean } | null {
+// Deeper cycles are refused by the server, which the move surfaces.
+function dropPlan(note: DragNote, folder: DropFolder): { targetAccessMode?: AccessMode } | null {
   if (folder.id === note.id || folder.id === note.parentId) return null;
   if (folder.parentId === note.id) return null;
-  if (folder.accessMode === note.accessMode) return { confirmOrg: false };
-  return {
-    targetAccessMode: folder.accessMode as AccessMode,
-    confirmOrg: folder.accessMode === AccessMode.OPEN_TO_ORG,
-  };
+  return { targetAccessMode: accessAfterMove(note.accessMode, folder.accessMode) };
 }
 
 type DragApi = {
@@ -110,7 +106,7 @@ type TargetRect = { x: number; y: number; w: number; h: number; atOffset: number
 export function NoteDragProvider({ children }: { children: React.ReactNode }) {
   const T = useTheme();
   const { height: windowHeight } = useWindowDimensions();
-  const { mutate: mutateMove } = useMoveNote();
+  const { move } = useNoteMove();
 
   const [dragNote, setDragNote] = useState<DragNote | null>(null);
   const [activeDropId, setActiveDropId] = useState<string | null>(null);
@@ -123,6 +119,13 @@ export function NoteDragProvider({ children }: { children: React.ReactNode }) {
   const scrollRef = useRef<FlatList<any> | null>(null);
   const scrollOffsetRef = useRef(0);
   const scrollMaxRef = useRef(Number.MAX_SAFE_INTEGER);
+  // On iOS the list starts below its transparent header, at a negative offset. The header is at
+  // its full height only there, so the largest one seen marks the start.
+  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const scrollMinRef = useRef(0);
+  useEffect(() => {
+    if (isIOS) scrollMinRef.current = Math.min(scrollMinRef.current, -headerHeight);
+  }, [headerHeight]);
   const autoScrollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoScrollDir = useRef(0);
   const lastPointRef = useRef({ x: 0, y: 0 });
@@ -178,7 +181,10 @@ export function NoteDragProvider({ children }: { children: React.ReactNode }) {
 
   const autoScrollTick = useCallback(() => {
     const next = Math.min(
-      Math.max(scrollOffsetRef.current + autoScrollDir.current * AUTO_SCROLL_STEP, 0),
+      Math.max(
+        scrollOffsetRef.current + autoScrollDir.current * AUTO_SCROLL_STEP,
+        scrollMinRef.current,
+      ),
       scrollMaxRef.current,
     );
     if (next === scrollOffsetRef.current) return;
@@ -248,20 +254,16 @@ export function NoteDragProvider({ children }: { children: React.ReactNode }) {
     (note: DragNote, folder: DropFolder) => {
       const plan = dropPlan(note, folder);
       if (!plan) return;
-      const doMove = () =>
-        mutateMove({
+      move(
+        {
           from: placementOf(note),
           targetAccessMode: plan.targetAccessMode,
           parentId: folder.id,
-        });
-      if (plan.confirmOrg) {
-        confirmOrgMove(doMove);
-        return;
-      }
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      doMove();
+        },
+        () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
+      );
     },
-    [mutateMove],
+    [move],
   );
 
   const finishDrag = useCallback(() => {
@@ -340,22 +342,24 @@ export function NoteDragProvider({ children }: { children: React.ReactNode }) {
                 pointerEvents="none"
                 style={[
                   styles.ghost,
-                  { backgroundColor: T.surface, borderColor: T.accent },
+                  floatingShadow(6),
+                  { backgroundColor: T.surfaceHover },
                   ghostStyle,
                 ]}
               >
                 {dragNote.isFolder ? (
-                  <FolderSimple size={16} color={T.accent} weight="fill" />
-                ) : dragNote.iconValue ? (
-                  <Text style={styles.ghostEmoji}>{dragNote.iconValue}</Text>
-                ) : dragNote.isCanvas ? (
-                  <Graph size={16} color={T.accent} weight="duotone" />
+                  <FolderSimple size={GHOST_ICON} color={T.textDim} />
                 ) : (
-                  <NotePencil size={16} color={T.accent} weight="fill" />
+                  <NoteGlyph
+                    icon={dragNote.icon}
+                    isCanvas={dragNote.isCanvas}
+                    size={GHOST_ICON}
+                    color={T.textDim}
+                  />
                 )}
-                <Text style={[styles.ghostTitle, { color: T.textBright }]} numberOfLines={1}>
+                <AppText variant="subhead" weight="semibold" numberOfLines={1} style={styles.title}>
                   {dragNote.title || "Untitled"}
-                </Text>
+                </AppText>
               </Animated.View>
             ) : null}
           </View>
@@ -444,19 +448,13 @@ const styles = StyleSheet.create({
     left: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    maxWidth: 240,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    elevation: 6,
-    shadowColor: "#000",
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    gap: SPACE.sm,
+    maxWidth: 260,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    borderRadius: RADIUS.menu,
+    borderCurve: "continuous",
   },
-  ghostEmoji: { fontSize: 16 },
-  ghostTitle: { fontSize: 14, fontFamily: FONT.semibold, flexShrink: 1 },
+  title: { flexShrink: 1 },
   dragSource: { opacity: 0.35 },
 });

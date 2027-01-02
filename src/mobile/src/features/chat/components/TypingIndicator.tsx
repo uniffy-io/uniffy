@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
@@ -11,9 +11,10 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { Stop } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { Button } from "@shared/components/Button";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { SPACE } from "@theme/tokens";
 
 const BAR_COUNT = 4;
 const BAR_STAGGER_MS = 130;
@@ -75,43 +76,36 @@ function typingText(names: string[]): string {
   return "Several people are typing";
 }
 
-// Agents get a bare wave plus a compact Stop control pinned above the
-// composer; humans get an understated name row with the same wave.
+/** Who is writing, on a line above the composer. An agent can be stopped there. */
 export function TypingIndicator({ agentIds, humans, onStopAgents }: TypingIndicatorProps) {
   const T = useTheme();
+  const agentRuns = agentIds.length > 0;
 
-  if (agentIds.length === 0 && humans.length === 0) return null;
+  if (!agentRuns && humans.length === 0) return null;
 
   return (
-    <View style={styles.row}>
-      {agentIds.length > 0 ? (
-        <>
-          <TypingWave color={T.accent} />
-          <Pressable
-            onPress={() => onStopAgents(agentIds)}
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.stopPill,
-              {
-                backgroundColor: pressed ? `${T.red}26` : T.surface,
-                borderColor: T.border,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Stop the agent"
-          >
-            <Stop size={11} color={T.textDim} weight="fill" />
-            <Text style={[styles.stopLabel, { color: T.textDim }]}>Stop</Text>
-          </Pressable>
-        </>
-      ) : (
-        <>
-          <Text numberOfLines={1} style={[styles.typingLabel, { color: T.textDim }]}>
-            {typingText(humans.map((h) => h.name))}
-          </Text>
-          <TypingWave color={T.accent} />
-        </>
-      )}
+    <View
+      // Messages pass under the line, so it has the color of the page.
+      style={[styles.row, { backgroundColor: T.pageBg }]}
+      accessibilityLiveRegion="polite"
+    >
+      <TypingWave color={T.textDim} />
+      <AppText variant="footnote" tone="secondary" numberOfLines={1} style={styles.label}>
+        {agentRuns
+          ? agentIds.length === 1
+            ? "The agent is working"
+            : "The agents are working"
+          : typingText(humans.map((h) => h.name))}
+      </AppText>
+      {agentRuns ? (
+        <Button
+          size="small"
+          kind="secondary"
+          label="Stop"
+          accessibilityLabel="Stop the agent"
+          onPress={() => onStopAgents(agentIds)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -120,39 +114,16 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 16,
-    minHeight: 26,
-    marginBottom: 4,
+    gap: SPACE.sm,
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    marginHorizontal: SPACE.md,
+    marginBottom: SPACE.xs,
+    paddingHorizontal: SPACE.md,
+    minHeight: 28,
+    borderRadius: 14,
   },
-  wave: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    height: 12,
-  },
-  bar: {
-    width: 3,
-    height: 12,
-    borderRadius: 2,
-  },
-  stopPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    height: 24,
-    borderRadius: 12,
-    paddingLeft: 7,
-    paddingRight: 9,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  stopLabel: {
-    fontSize: 11,
-    fontFamily: FONT.medium,
-  },
-  typingLabel: {
-    fontSize: 12,
-    fontFamily: FONT.regular,
-    flexShrink: 1,
-  },
+  wave: { flexDirection: "row", alignItems: "center", gap: 3, height: 12 },
+  bar: { width: 3, height: 12, borderRadius: 2 },
+  label: { flexShrink: 1 },
 });

@@ -1,15 +1,29 @@
 import React, { useMemo } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Clock, Diamond, Globe, Lightning, User, UserMinus } from "phosphor-react-native";
+import { StyleSheet } from "react-native";
+import {
+  ClockCountdown,
+  Diamond,
+  Globe,
+  Lightning,
+  User,
+  UserCircleDashed,
+} from "phosphor-react-native";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
 import type { TaskFilterGroup } from "@uniffy/proto/projects/v1/projects_pb";
 import { BottomSheet } from "@shared/components/BottomSheet";
 import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetScroll } from "@shared/components/SheetScroll";
 import { SheetSection, SheetChip } from "@shared/components/SheetSection";
 import { Avatar } from "@shared/components/Avatar";
+import { Button } from "@shared/components/Button";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
 import { useTheme } from "@shared/hooks/useTheme";
 import { useDirectory } from "@shared/directory/useDirectory";
 import { useAuth } from "@core/providers/AuthContext";
-import { FONT } from "@theme/typography";
+import { SPACE } from "@theme/tokens";
+import { PriorityGlyph } from "@features/projects/components/PriorityGlyph";
+import { StatusGlyph } from "@features/projects/components/StatusGlyph";
 import { TASK_TYPES } from "@features/projects/taskTypes";
 import {
   activeFacetCount,
@@ -50,7 +64,6 @@ export function TaskFilterSheet({
   statusOptions,
   priorityOptions,
   sprints,
-  accentColor,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -61,11 +74,9 @@ export function TaskFilterSheet({
   statusOptions: PlainSelectOption[];
   priorityOptions: PlainSelectOption[];
   sprints: SerializedSprint[];
-  accentColor?: string;
 }) {
   const T = useTheme();
   const { user } = useAuth();
-  const accent = accentColor || T.accent;
   const { facets, advancedCount } = useMemo(() => readFacets(filter), [filter]);
 
   const personIds = useMemo(() => {
@@ -129,45 +140,59 @@ export function TaskFilterSheet({
       <SheetChip
         key={id}
         label={subject?.name ?? "Unknown"}
-        tint={accent}
         selected={facets.ids[facet].ids.includes(id)}
         onPress={() => toggle(facet, id)}
       >
-        <Avatar name={subject?.name ?? "?"} avatarUrl={subject?.avatarUrl} size={18} />
+        <Avatar name={subject?.name ?? "?"} avatarUrl={subject?.avatarUrl} size={22} />
       </SheetChip>
     );
   };
+
+  const mark = (Icon: PhosphorIcon, selected: boolean) => (
+    <Icon
+      key={selected ? "on" : "off"}
+      size={18}
+      color={selected ? T.accentText : T.textDim}
+      weight={selected ? "fill" : "regular"}
+    />
+  );
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
       <SheetHeader
         title="Filter tasks"
-        accentColor={accent}
         actions={[
           ...(count > 0
-            ? [{ label: "Clear all", onPress: () => onChange(undefined), tone: "muted" as const }]
+            ? [
+                {
+                  label: "Clear filters",
+                  onPress: () => onChange(undefined),
+                  tone: "muted" as const,
+                },
+              ]
             : []),
           { label: "Done", onPress: onClose },
         ]}
       />
 
-      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-        {advancedCount > 0 && (
-          <View style={[styles.advanced, { backgroundColor: T.surface, borderColor: T.border }]}>
-            <Globe size={16} color={T.textDim} weight="duotone" />
-            <Text style={[styles.advancedText, { color: T.text }]}>
-              {advancedCount === 1
-                ? "1 advanced condition from the web"
-                : `${advancedCount} advanced conditions from the web`}
-            </Text>
-            <TouchableOpacity
-              onPress={() => onChange(clearAdvanced(filter))}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={[styles.advancedClear, { color: accent }]}>Clear</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+      <SheetScroll showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        {advancedCount > 0 ? (
+          <ListGroup style={styles.advanced}>
+            <ListRow
+              icon={Globe}
+              title={`${advancedCount} condition${advancedCount === 1 ? "" : "s"} from the web`}
+              subtitle="Stay on until you clear them"
+              trailing={
+                <Button
+                  kind="plain"
+                  size="small"
+                  label="Clear"
+                  onPress={() => onChange(clearAdvanced(filter))}
+                />
+              }
+            />
+          </ListGroup>
+        ) : null}
 
         <SheetSection title="Status">
           {statusOptions.map((opt) => (
@@ -177,7 +202,9 @@ export function TaskFilterSheet({
               tint={opt.color}
               selected={facets.ids.status.ids.includes(opt.id)}
               onPress={() => toggle("status", opt.id)}
-            />
+            >
+              <StatusGlyph status={opt} size={18} />
+            </SheetChip>
           ))}
         </SheetSection>
 
@@ -189,30 +216,26 @@ export function TaskFilterSheet({
               tint={opt.color}
               selected={facets.ids.priority.ids.includes(opt.id)}
               onPress={() => toggle("priority", opt.id)}
-            />
+            >
+              <PriorityGlyph priority={opt} size={16} />
+            </SheetChip>
           ))}
         </SheetSection>
 
         <SheetSection title="Assignee">
           <SheetChip
             label="Me"
-            tint={accent}
             selected={facets.ids.assignee.me}
             onPress={() => flag("assignee", "me")}
           >
-            <User size={14} color={facets.ids.assignee.me ? accent : T.textDim} weight="bold" />
+            {mark(User, facets.ids.assignee.me)}
           </SheetChip>
           <SheetChip
             label="Unassigned"
-            tint={accent}
             selected={facets.ids.assignee.empty}
             onPress={() => flag("assignee", "empty")}
           >
-            <UserMinus
-              size={14}
-              color={facets.ids.assignee.empty ? accent : T.textDim}
-              weight="bold"
-            />
+            {mark(UserCircleDashed, facets.ids.assignee.empty)}
           </SheetChip>
           {people.assignees.map((id) => personChip("assignee", id))}
         </SheetSection>
@@ -220,11 +243,10 @@ export function TaskFilterSheet({
         <SheetSection title="Creator">
           <SheetChip
             label="Me"
-            tint={accent}
             selected={facets.ids.creator.me}
             onPress={() => flag("creator", "me")}
           >
-            <User size={14} color={facets.ids.creator.me ? accent : T.textDim} weight="bold" />
+            {mark(User, facets.ids.creator.me)}
           </SheetChip>
           {people.creators.map((id) => personChip("creator", id))}
         </SheetSection>
@@ -253,7 +275,7 @@ export function TaskFilterSheet({
                 selected={selected}
                 onPress={() => toggle("taskType", type.value)}
               >
-                <type.Icon size={14} color={selected ? accent : T.textDim} weight="duotone" />
+                {mark(type.Icon, selected)}
               </SheetChip>
             );
           })}
@@ -284,19 +306,17 @@ export function TaskFilterSheet({
         <SheetSection title="Due">
           {DUE_PRESETS.map((preset) => {
             const selected = facets.due === preset.value;
-            const tint = preset.value === "overdue" ? T.red : accent;
             return (
               <SheetChip
                 key={preset.value}
                 label={preset.label}
-                tint={tint}
+                tint={preset.value === "overdue" ? T.red : undefined}
                 selected={selected}
-                showCheck={false}
                 onPress={() => write({ ...facets, due: selected ? null : preset.value })}
               >
-                {preset.value === "overdue" && (
-                  <Clock size={13} color={selected ? T.red : T.textDim} weight="duotone" />
-                )}
+                {preset.value === "overdue" ? (
+                  <ClockCountdown size={18} color={selected ? T.red : T.textDim} />
+                ) : null}
               </SheetChip>
             );
           })}
@@ -308,7 +328,7 @@ export function TaskFilterSheet({
             selected={facets.milestone}
             onPress={() => write({ ...facets, milestone: !facets.milestone })}
           >
-            <Diamond size={13} color={facets.milestone ? accent : T.textDim} weight="duotone" />
+            {mark(Diamond, facets.milestone)}
           </SheetChip>
         </SheetSection>
 
@@ -323,30 +343,18 @@ export function TaskFilterSheet({
                   selected={selected}
                   onPress={() => toggle("epic", epic.id)}
                 >
-                  <Lightning size={13} color={selected ? accent : T.textDim} weight="duotone" />
+                  {mark(Lightning, selected)}
                 </SheetChip>
               );
             })}
           </SheetSection>
         )}
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { maxHeight: 520 },
-  advanced: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  advancedText: { flex: 1, fontSize: 13, fontFamily: FONT.medium },
-  advancedClear: { fontSize: 13, fontFamily: FONT.semibold },
+  content: { paddingTop: SPACE.xs },
+  advanced: { marginBottom: SPACE.xl },
 });

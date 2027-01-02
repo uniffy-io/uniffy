@@ -60,7 +60,7 @@
       [
         "@config-plugins/react-native-webrtc",
         {
-          "cameraPermission": "Uniffy uses your camera for video calls.",
+          "cameraPermission": "Uniffy uses your camera for video calls and to take photos you add to your files.",
           "microphonePermission": "Uniffy uses your microphone for calls."
         }
       ],
@@ -74,6 +74,7 @@
         }
       ],
       "expo-asset",
+      "./plugins/dialog-theme",
       ["expo-build-properties", { "ios": { "enableSceneSupport": true } }]
     ],
     "experiments": {

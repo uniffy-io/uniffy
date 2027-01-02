@@ -101,13 +101,6 @@ export function formatClock(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-/** The device's calendar day as YYYY-MM-DD; the server never derives a day from an instant. */
-export function localDayKey(date: Date = new Date()): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
 export interface SerializedDayTotal {
   day: string;
   minutes: number;

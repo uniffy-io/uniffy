@@ -196,7 +196,8 @@ The server keeps a series as its first event and a rule. It stores the times it 
 - New times come from `features/calendar/utils/eventTimes.ts`, which keeps the length of an event.
 - A rule is read on the clock of the event, its last day too, and starts from the day of the event
   (`ruleWithPattern`). `biweekly` has interval 1, since the server doubles it. A rule that is gone is
-  sent as `none`, because an unset field means untouched.
+  sent as `none`, because an unset field means untouched. The app holds the same rules in
+  `recurrenceRule.ts` and `timePatch.ts` of `src/mobile/src/features/calendar`.
 
 ## Error handling
 

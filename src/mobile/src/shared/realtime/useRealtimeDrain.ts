@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useAuth } from "@core/providers/AuthContext";
 import {
+  onKeptTextsCheck,
   onSettleDeviceWrites,
   onUnsyncedEditsCheck,
   onUserSignOut,
@@ -20,11 +21,13 @@ import {
   signOutDrafts,
   stopMobileDrains,
 } from "@shared/realtime/drain";
+import { listKeptTexts } from "@shared/realtime/keptTexts";
 
 export function useRealtimeDrain(): void {
   const { user, organizationId } = useAuth();
   useEffect(() => onUserSignOut(signOutDrafts), []);
   useEffect(() => onUnsyncedEditsCheck(settleUnsyncedEdits), []);
+  useEffect(() => onKeptTextsCheck(listKeptTexts), []);
   useEffect(() => onSettleDeviceWrites(settleDraftWrites), []);
   useEffect(() => {
     if (!user?.id || !organizationId) return;

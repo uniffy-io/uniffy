@@ -1,11 +1,15 @@
 import React, { useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { ArrowsClockwise, Image as ImageIcon } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { Button } from "@shared/components/Button";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetRow } from "@shared/components/SheetRow";
+import { useTheme } from "@shared/hooks/useTheme";
 import { userFacingError } from "@shared/lib/userFacingError";
 import { useAuth } from "@core/providers/AuthContext";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { SPACE } from "@theme/tokens";
 import { runtimeApi } from "@features/agents/agentsApi";
 import { formatImageCost, type ImageGenerationMeta } from "@features/agents/imageMeta";
 
@@ -36,26 +40,25 @@ function applicablePresets(
  * re-run of the tool under the caller's identity, not an LLM turn.
  */
 export function GeneratedImageCard({
-  T,
   meta,
   channelId,
   messageId,
 }: {
-  T: ThemeColors;
   meta: ImageGenerationMeta;
   channelId: string;
   messageId: string;
 }) {
+  const T = useTheme();
   const { organizationId } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [pending, setPending] = useState(false);
 
-  const chips = [
+  const facts = [
     meta.params.aspect_ratio,
     meta.params.resolution,
     meta.params.quality,
     meta.cost !== null ? formatImageCost(meta.cost) : null,
-  ].filter((chip): chip is string => !!chip && chip !== "auto");
+  ].filter((fact): fact is string => !!fact && fact !== "auto");
 
   const presets = [
     ...applicablePresets(RATIO_PRESETS, meta.params),
@@ -81,35 +84,26 @@ export function GeneratedImageCard({
 
   return (
     <View style={styles.row}>
-      <ImageIcon size={12} color={T.textDim} weight="duotone" />
-      <Text style={[styles.chips, { color: T.textDim }]} numberOfLines={1}>
-        {chips.length > 0 ? chips.join(" · ") : meta.model}
-      </Text>
+      <ImageIcon size={16} color={T.textDim} />
+      <AppText variant="footnote" tone="secondary" numberOfLines={1} style={styles.facts}>
+        {facts.length > 0 ? facts.join(", ") : meta.model}
+      </AppText>
       {presets.length > 0 ? (
-        <TouchableOpacity
-          style={[styles.regenButton, { borderColor: T.border }]}
+        <Button
+          size="small"
+          kind="secondary"
+          icon={ArrowsClockwise}
+          label="Again"
+          accessibilityLabel="Generate the image again"
+          busy={pending}
           onPress={() => setMenuOpen(true)}
-          disabled={pending}
-          activeOpacity={0.7}
-        >
-          <ArrowsClockwise size={11} color={T.accent} weight="bold" />
-          <Text style={[styles.regenLabel, { color: T.accent }]}>
-            {pending ? "Regenerating..." : "Regenerate"}
-          </Text>
-        </TouchableOpacity>
+        />
       ) : null}
 
-      <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} style={styles.sheet}>
-        <Text style={[styles.sheetTitle, { color: T.textBright }]}>Regenerate with...</Text>
+      <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        <SheetHeader title="Generate again" />
         {presets.map(({ label, patch }) => (
-          <TouchableOpacity
-            key={label}
-            style={[styles.presetRow, { borderTopColor: T.border }]}
-            onPress={() => void regenerate(patch)}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.presetLabel, { color: T.textBright }]}>{label}</Text>
-          </TouchableOpacity>
+          <SheetRow key={label} title={label} onPress={() => void regenerate(patch)} />
         ))}
       </BottomSheet>
     </View>
@@ -117,20 +111,6 @@ export function GeneratedImageCard({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 6 },
-  chips: { fontSize: 11, fontFamily: FONT.regular, flexShrink: 1 },
-  regenButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  regenLabel: { fontSize: 11, fontFamily: FONT.medium },
-  sheet: { paddingHorizontal: 20 },
-  sheetTitle: { fontSize: 16, fontFamily: FONT.semibold, paddingBottom: 6 },
-  presetRow: { paddingVertical: 13, borderTopWidth: StyleSheet.hairlineWidth },
-  presetLabel: { fontSize: 14, fontFamily: FONT.medium },
+  row: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, marginTop: SPACE.xs },
+  facts: { flexShrink: 1 },
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
 import {
+  accessAfterMove,
   compareTreeNodes,
   flattenTreePages,
   folderSummary,
@@ -113,6 +114,21 @@ describe("flattenTreePages", () => {
   });
 });
 
+describe("accessAfterMove", () => {
+  const { OWNER_ONLY, EXPLICIT_MEMBERS, OPEN_TO_ORG } = AccessMode;
+
+  it("keeps the access of a note between personal places", () => {
+    expect(accessAfterMove(EXPLICIT_MEMBERS, OWNER_ONLY)).toBeUndefined();
+    expect(accessAfterMove(OWNER_ONLY, EXPLICIT_MEMBERS)).toBeUndefined();
+    expect(accessAfterMove(OPEN_TO_ORG, OPEN_TO_ORG)).toBeUndefined();
+  });
+
+  it("changes it between a personal place and the organization", () => {
+    expect(accessAfterMove(EXPLICIT_MEMBERS, OPEN_TO_ORG)).toBe(OPEN_TO_ORG);
+    expect(accessAfterMove(OPEN_TO_ORG, OWNER_ONLY)).toBe(OWNER_ONLY);
+  });
+});
+
 describe("sectionOfPlacement", () => {
   const at = (accessMode: AccessMode, ownerId: string) =>
     sectionOfPlacement({ id: "n", parentId: null, accessMode, ownerId }, ME);
@@ -134,7 +150,7 @@ describe("counts", () => {
 
   it("summarizes a folder", () => {
     expect(folderSummary(0, 0, false)).toBeNull();
-    expect(folderSummary(3, 1, false)).toBe("1 folder · 2 notes");
+    expect(folderSummary(3, 1, false)).toBe("1 folder, 2 notes");
     expect(folderSummary(2, 2, false)).toBe("2 folders");
     expect(folderSummary(10_000, 40, true)).toBe("10,000+ items");
   });

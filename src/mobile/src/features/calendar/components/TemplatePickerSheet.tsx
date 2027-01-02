@@ -1,74 +1,55 @@
 import React from "react";
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+
 import { Copy } from "phosphor-react-native";
+import type { SerializedTemplate } from "@features/calendar/calendarSerializer";
+import { durationLabel } from "@features/calendar/eventTimes";
+import { useEventTemplates } from "@features/calendar/useCalendar";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { EmptyState } from "@shared/components/EmptyState";
+import { ErrorState } from "@shared/components/ErrorState";
+import { LoadingState } from "@shared/components/LoadingState";
 import { SheetHeader } from "@shared/components/SheetHeader";
 import { SheetRow } from "@shared/components/SheetRow";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import { useEventTemplates } from "@features/calendar/useCalendar";
-import type { SerializedTemplate } from "@features/calendar/calendarSerializer";
-
-function durationLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes % 60 === 0) return `${minutes / 60}h`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
+import { SheetScroll } from "@shared/components/SheetScroll";
 
 export function TemplatePickerSheet({
   visible,
   onClose,
   onApply,
-  accentColor,
 }: {
   visible: boolean;
   onClose: () => void;
   onApply: (template: SerializedTemplate) => void;
-  accentColor?: string;
 }) {
-  const T = useTheme();
-  const accent = accentColor || T.accent;
   const templates = useEventTemplates();
-
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <SheetHeader title="Use a template" accentColor={accent} />
-      <ScrollView style={{ maxHeight: 360 }}>
+      <SheetHeader title="Use a template" />
+      <SheetScroll>
+        {templates.isPending ? <LoadingState rows={3} leading="none" /> : null}
+        {templates.isLoadingError ? <ErrorState onRetry={() => void templates.refetch()} /> : null}
+        {templates.data?.length === 0 ? (
+          <EmptyState
+            icon={Copy}
+            title="No templates yet"
+            text="Save an event as a template to find it here."
+          />
+        ) : null}
         {templates.data?.map((template) => (
           <SheetRow
             key={template.id}
+            icon={Copy}
             title={template.title}
-            subtitle={
-              [durationLabel(template.durationMinutes), template.location]
-                .filter(Boolean)
-                .join(" · ") || undefined
-            }
-            leading={<Copy size={18} color={accent} weight="duotone" />}
+            subtitle={[durationLabel(template.durationMinutes), template.location]
+              .filter(Boolean)
+              .join(" \u00b7 ")}
             onPress={() => {
               onApply(template);
               onClose();
             }}
           />
         ))}
-        {templates.isLoading && (
-          <View style={styles.loading}>
-            <ActivityIndicator size="small" color={accent} />
-          </View>
-        )}
-        {!templates.isLoading && (templates.data?.length ?? 0) === 0 && (
-          <Text style={[styles.empty, { color: T.textDim }]}>No templates yet</Text>
-        )}
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  loading: { padding: 16, alignItems: "center" },
-  empty: {
-    fontSize: 14,
-    fontFamily: FONT.regular,
-    textAlign: "center",
-    paddingVertical: 24,
-  },
-});

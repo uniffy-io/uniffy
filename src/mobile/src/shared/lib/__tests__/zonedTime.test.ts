@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDeadline } from "@shared/lib/zonedTime";
+import { formatDeadline, localDayKey } from "@shared/lib/zonedTime";
 
 describe("formatDeadline", () => {
   const instant = new Date("2027-01-13T23:30:00Z");
@@ -10,5 +10,11 @@ describe("formatDeadline", () => {
 
   it("moves the day with the zone it is read in", () => {
     expect(formatDeadline(instant, "Asia/Tokyo")).toMatch(/January 14, 2027.*8:30.AM GMT\+9$/);
+  });
+});
+
+describe("localDayKey", () => {
+  it("formats the device day with zero padding", () => {
+    expect(localDayKey(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 });

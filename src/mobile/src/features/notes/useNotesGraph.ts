@@ -9,7 +9,6 @@ export interface GraphNode {
   id: string;
   label: string;
   connections: number;
-  color: string;
   x: number;
   y: number;
 }
@@ -29,7 +28,6 @@ export interface NotesGraphData {
   links: GraphLink[];
 }
 
-const NOTE_COLOR = "#8b5cf6";
 const GRAPH_NODE_TYPES = [NodeType.NOTE, NodeType.TEMPLATE, NodeType.CANVAS];
 
 function parseUrn(urn: string): { type: string; id: string } | null {
@@ -74,7 +72,6 @@ function buildGraph(rawNotes: SerializedNote[]): NotesGraphData {
       id: note.id,
       label: note.title || "Untitled",
       connections: connectionCount.get(note.id) ?? 0,
-      color: NOTE_COLOR,
       x: pos.x,
       y: pos.y,
     };

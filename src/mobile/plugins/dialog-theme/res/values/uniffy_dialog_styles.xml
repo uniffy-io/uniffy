@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="ThemeOverlay.Uniffy.Dialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+    <item name="android:windowBackground">@drawable/uniffy_dialog_background</item>
+    <item name="android:windowElevation">6dp</item>
+    <item name="android:backgroundDimAmount">0.45</item>
+    <item name="colorAccent">@color/uniffy_dialog_button</item>
+    <item name="alertDialogStyle">@style/AlertDialog.Uniffy</item>
+    <item name="buttonBarStyle">@style/Widget.Uniffy.Dialog.ButtonBar</item>
+    <item name="buttonBarButtonStyle">@style/Widget.Uniffy.Dialog.Button</item>
+  </style>
+
+  <style name="AlertDialog.Uniffy" parent="AlertDialog.AppCompat">
+    <item name="android:layout">@layout/uniffy_dialog</item>
+  </style>
+
+  <style name="Widget.Uniffy.Dialog.Title" parent="RtlOverlay.DialogWindowTitle.AppCompat">
+    <item name="android:textAppearance">@style/TextAppearance.Uniffy.Dialog.Title</item>
+    <item name="android:paddingTop">6dp</item>
+    <item name="android:paddingBottom">8dp</item>
+  </style>
+
+  <style name="TextAppearance.Uniffy.Dialog.Title" parent="TextAppearance.AppCompat.Title">
+    <item name="android:textColor">@color/uniffy_dialog_title</item>
+  </style>
+
+  <style name="Widget.Uniffy.Dialog.ButtonBar" parent="Widget.AppCompat.ButtonBar.AlertDialog">
+    <item name="android:paddingTop">12dp</item>
+    <item name="android:paddingBottom">8dp</item>
+  </style>
+
+  <style name="Widget.Uniffy.Dialog.Button" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+    <item name="android:background">@drawable/uniffy_dialog_button</item>
+    <item name="android:minWidth">48dp</item>
+    <item name="android:paddingStart">12dp</item>
+    <item name="android:paddingEnd">12dp</item>
+    <item name="android:textColor">@color/uniffy_dialog_button</item>
+    <item name="android:textAllCaps">false</item>
+    <item name="android:letterSpacing">0</item>
+  </style>
+</resources>

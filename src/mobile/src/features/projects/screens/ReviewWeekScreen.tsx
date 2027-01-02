@@ -1,49 +1,47 @@
-import React, { useMemo, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { CaretLeft, CaretRight, Check, HourglassHigh, X } from "phosphor-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Check, Clock, HourglassHigh, X } from "phosphor-react-native";
 import { useAuth } from "@core/providers/AuthContext";
+import { AppText } from "@shared/components/AppText";
 import { Avatar } from "@shared/components/Avatar";
 import { BottomSheet } from "@shared/components/BottomSheet";
-import { DomainHeader } from "@shared/components/DomainHeader";
+import { Button } from "@shared/components/Button";
+import { EmptyState } from "@shared/components/EmptyState";
+import { ErrorState } from "@shared/components/ErrorState";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { LoadingState } from "@shared/components/LoadingState";
+import { Rows } from "@shared/components/Rows";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
 import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { TextField } from "@shared/components/TextField";
 import { useDirectory } from "@shared/directory/useDirectory";
-import { useTheme } from "@shared/hooks/useTheme";
-import { zonedParts } from "@shared/lib/zonedTime";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { DayHeader } from "@features/projects/components/DayHeader";
+import { PeriodStepper } from "@features/projects/components/PeriodStepper";
 import { SheetStatusChip } from "@features/projects/components/SheetStatusChip";
-import { endOf, wallOf } from "@features/projects/timeClock";
+import { TimeEntryRow } from "@features/projects/components/TimeEntryRow";
+import { WeekTotal } from "@features/projects/components/WeekTotal";
 import { formatMinutes } from "@features/projects/timeFormatting";
-import { localDayKey, type SerializedWorklog } from "@features/projects/timeSerializer";
-import { graceLeft, periodLabel, statusLook } from "@features/projects/timesheetStatus";
+import { graceLeft, periodLabel, shortDate, statusLook } from "@features/projects/timesheetStatus";
 import {
-  addDays,
-  dayStatus,
   dayTotals,
   entriesByDay,
-  formatDayLong,
   formatDayRange,
   normalizeWeekStart,
-  offLabel,
   requirementsFor,
   weekDays,
   weekStartOf,
-  type DayStatus,
 } from "@features/projects/timeWeek";
 import { useMyWeek, useTimePolicy, useTimesheet } from "@features/projects/useMyTime";
+import { usePullRefresh } from "@shared/hooks/usePullRefresh";
+import { addDaysToKey } from "@shared/lib/days";
+import { readState } from "@shared/lib/failedRead";
+import { localDayKey } from "@shared/lib/zonedTime";
 import { useTaskLabels } from "@features/projects/useTaskLabels";
 import {
   useApproveTimesheet,
@@ -51,22 +49,9 @@ import {
   useRejectTimesheet,
 } from "@features/projects/useTimeReview";
 
-const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 const GRACE_HOURS = 24;
-const ACTION_GAP = 8;
 // The keyboard lifts the sheet over a few frames; scrolling before it settles lands short.
 const KEYBOARD_SETTLE_MS = 250;
-
-function clockOf(entry: SerializedWorklog): string | null {
-  if (!entry.startedAt) return null;
-  const parts = zonedParts(new Date(entry.startedAt));
-  const start = wallOf(parts.hour * 60 + parts.minute);
-  return `${start} to ${endOf(start, entry.durationMinutes)}`;
-}
-
-function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
 
 /** Asks for the reason a rejected sheet carries back to its person. */
 function RejectSheet({
@@ -80,7 +65,6 @@ function RejectSheet({
   onClose: () => void;
   onReject: (reason: string) => void;
 }) {
-  const T = useTheme();
   const scroll = useRef<ScrollView>(null);
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
@@ -95,56 +79,42 @@ function RejectSheet({
     <BottomSheet visible={visible} onClose={onClose}>
       <SheetHeader
         title="Reject timesheet"
+        subtitle="They will see your reason on their week."
+        busy={busy}
         actions={[
           {
-            label: busy ? "Sending" : "Reject",
+            label: "Reject",
             onPress: () => trimmed && onReject(trimmed),
             disabled: busy || !trimmed,
           },
         ]}
       />
-      <ScrollView
-        ref={scroll}
-        style={styles.sheetScroll}
-        contentContainerStyle={styles.sheetBody}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={[styles.sheetLead, { color: T.textDim }]}>
-          They will see your reason on their week.
-        </Text>
-        <Text style={[styles.label, { color: T.textDim }]}>Reason</Text>
-        <TextInput
-          style={[
-            styles.input,
-            { backgroundColor: T.pageBg, borderColor: T.border, color: T.textBright },
-          ]}
+      <SheetScroll ref={scroll} style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+        <TextField
+          label="Reason"
           value={reason}
           onChangeText={setReason}
           onFocus={() =>
             setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), KEYBOARD_SETTLE_MS)
           }
           placeholder="What needs to change"
-          placeholderTextColor={T.textDim}
           multiline
           autoFocus
           testID="reject-reason"
         />
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
 
 /** One person's week as their reviewer sees it: read-only entries and the review actions. */
 export function ReviewWeekScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const params = useLocalSearchParams<{ userId: string; day?: string }>();
   const userId = params.userId;
-  const today = localDayKey();
+  const today = localDayKey(new Date());
   const [anchor, setAnchor] = useState(params.day || today);
   const [rejectOpen, setRejectOpen] = useState(false);
-  const [actionsWidth, setActionsWidth] = useState(0);
 
   const policyQuery = useTimePolicy();
   const policy = policyQuery.data;
@@ -177,21 +147,6 @@ export function ReviewWeekScreen() {
   const look = sheet ? statusLook(sheet.status, sheet.locked, sheet.periodClosed) : null;
   const graceFor = sheet ? graceLeft(sheet) : null;
 
-  const statusColor: Record<DayStatus, string> = {
-    none: T.textDim,
-    logged: T.text,
-    under: T.yellow,
-    met: T.green,
-    over: T.green,
-  };
-
-  // An equal share of the measured row: flex shares follow the labels' widths on Android.
-  const actionCount = pending ? 3 : 1;
-  const actionWidth =
-    actionsWidth > 0
-      ? { width: (actionsWidth - ACTION_GAP * (actionCount - 1)) / actionCount }
-      : null;
-
   const confirmApprove = () => {
     if (!sheet) return;
     Alert.alert(
@@ -219,248 +174,160 @@ export function ReviewWeekScreen() {
     );
   };
 
+  const { refetch: refetchWeek } = weekQuery;
+  const { refetch: refetchSheet } = sheetQuery;
+  const refresh = usePullRefresh(
+    useCallback(
+      // The sheet of someone without approvals was never asked for.
+      () => (sheet ? Promise.all([refetchWeek(), refetchSheet()]) : refetchWeek()),
+      [sheet, refetchWeek, refetchSheet],
+    ),
+  );
+
   const shownDays = days.filter(
     (day) => (byDay[day]?.length ?? 0) > 0 || requirements[day].required > 0,
   );
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
+  const range = formatDayRange(days[0], days[6]);
+  const sentLine =
+    sheet?.status === "submitted" && sheet.submittedAt
+      ? `Sent ${shortDate(sheet.submittedAt)} ${
+          sentTo
+            ? sentTo === user?.id
+              ? "to you"
+              : `to ${byId.get(sentTo)?.name ?? "another reviewer"}`
+            : "to every reviewer"
+        }`
+      : null;
+
+  const review =
+    sheet && look ? (
+      <ListGroup testID="review-sheet">
+        <View style={styles.sheet}>
+          <View style={styles.sheetHead}>
+            <SheetStatusChip
+              label={look.label}
+              tone={look.tone}
+              status={sheet.status}
+              locked={sheet.locked}
+              periodClosed={sheet.periodClosed}
+              testID="review-status"
+            />
+            <AppText variant="footnote" tone="secondary" numberOfLines={1} style={styles.sentLine}>
+              {sentLine ?? (periodLabel(sheet) === range ? "" : periodLabel(sheet))}
+            </AppText>
+          </View>
+          {sheet.submitComment ? (
+            <AppText testID="review-submit-note">{sheet.submitComment}</AppText>
+          ) : null}
+          {sheet.reviewComment ? (
+            <AppText variant="subhead" tone="secondary" testID="review-comment">
+              Review: {sheet.reviewComment}
+            </AppText>
+          ) : null}
+          {graceFor ? (
+            <AppText variant="subhead" tone="secondary">
+              Open for edits {graceFor}.
+            </AppText>
+          ) : null}
+          {pending ? (
+            <View style={styles.actions}>
+              <Button
+                full
+                kind="secondary"
+                label="Reject"
+                icon={X}
+                onPress={() => setRejectOpen(true)}
+                disabled={busy}
+                style={styles.action}
+                testID="review-reject"
+              />
+              <Button
+                full
+                label="Approve"
+                icon={Check}
+                onPress={confirmApprove}
+                busy={busy}
+                style={styles.action}
+                testID="review-approve"
+              />
+            </View>
+          ) : null}
+        </View>
+        {canReview ? (
+          <ListRow
+            icon={HourglassHigh}
+            title={`Allow edits for ${GRACE_HOURS} hours`}
+            disabled={busy}
+            onPress={confirmGrace}
+            testID="review-grace"
+          />
+        ) : null}
+      </ListGroup>
+    ) : null;
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title={name}
-        subtitle={formatDayRange(days[0], days[6])}
-        color={T.accent}
-        icon="projects"
-        leading={<Avatar name={name} avatarUrl={person?.avatarUrl} size={30} circle />}
-        rightActions={
+    <Screen
+      header={
+        <ScreenHeader
+          variant="identity"
+          title={name}
+          subtitle={look?.label}
+          identity={{
+            avatar: <Avatar name={name} avatarUrl={person?.avatarUrl} size={36} />,
+            accessibilityLabel: `Week of ${name}`,
+          }}
+        />
+      }
+    >
+      <ScreenScroll refresh={refresh}>
+        <View style={styles.stepper}>
+          <PeriodStepper
+            label={range}
+            unit="week"
+            onPrevious={() => setAnchor(addDaysToKey(days[0], -7))}
+            onNext={() => setAnchor(addDaysToKey(days[0], 7))}
+            onToday={days.includes(today) ? undefined : () => setAnchor(today)}
+            testID="review"
+          />
+        </View>
+        {weekQuery.data ? (
           <>
-            <TouchableOpacity
-              hitSlop={HIT_SLOP}
-              onPress={() => setAnchor(addDays(days[0], -7))}
-              accessibilityLabel="Previous week"
-              testID="review-previous"
-            >
-              <CaretLeft size={20} color={T.text} weight="bold" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              hitSlop={HIT_SLOP}
-              onPress={() => setAnchor(addDays(days[0], 7))}
-              accessibilityLabel="Next week"
-              testID="review-next"
-            >
-              <CaretRight size={20} color={T.text} weight="bold" />
-            </TouchableOpacity>
-          </>
-        }
-      />
-
-      {weekQuery.isLoading && !weekQuery.data ? (
-        <ActivityIndicator style={{ padding: 32 }} size="large" color={T.accent} />
-      ) : (
-        <ScrollView
-          contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: bottomPad }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={weekQuery.isRefetching}
-              onRefresh={() => {
-                void weekQuery.refetch();
-                void sheetQuery.refetch();
-              }}
-              tintColor={T.accent}
-            />
-          }
-        >
-          <Text style={[styles.total, { color: T.textBright }]} testID="review-total">
-            {formatMinutes(weekTotal)}
-            {weekRequired > 0 && (
-              <Text style={{ color: T.textDim }}> of {formatMinutes(weekRequired)}</Text>
-            )}
-          </Text>
-
-          {sheet && look && (
-            <View
-              style={[
-                styles.card,
-                styles.sheetCard,
-                { backgroundColor: T.surface, borderColor: T.border },
-              ]}
-              testID="review-sheet"
-            >
-              <View style={styles.sheetHead}>
-                <SheetStatusChip
-                  label={look.label}
-                  tone={look.tone}
-                  status={sheet.status}
-                  locked={sheet.locked}
-                  periodClosed={sheet.periodClosed}
-                  testID="review-status"
-                />
-                <Text style={[styles.period, { color: T.textDim }]}>{periodLabel(sheet)}</Text>
-              </View>
-              {sheet.status === "submitted" && sheet.submittedAt ? (
-                <Text style={[styles.detail, { color: T.textDim }]}>
-                  Sent {shortDate(sheet.submittedAt)}
-                  {sentTo
-                    ? sentTo === user?.id
-                      ? " to you"
-                      : ` to ${byId.get(sentTo)?.name ?? "another reviewer"}`
-                    : " to every reviewer"}
-                  .
-                </Text>
-              ) : null}
-              {sheet.submitComment ? (
-                <Text style={[styles.note, { color: T.text }]} testID="review-submit-note">
-                  "{sheet.submitComment}"
-                </Text>
-              ) : null}
-              {sheet.reviewComment ? (
-                <Text style={[styles.detail, { color: T.textDim }]} testID="review-comment">
-                  Review: {sheet.reviewComment}
-                </Text>
-              ) : null}
-              {graceFor ? (
-                <View style={styles.graceRow}>
-                  <HourglassHigh size={13} color={T.textDim} />
-                  <Text style={[styles.detail, { color: T.textDim }]}>
-                    Open for edits {graceFor}.
-                  </Text>
-                </View>
-              ) : null}
-
-              {canReview && (
-                <View
-                  style={styles.actions}
-                  onLayout={(event) => setActionsWidth(event.nativeEvent.layout.width)}
-                >
-                  {busy ? (
-                    <ActivityIndicator color={T.accent} />
-                  ) : (
-                    <>
-                      <TouchableOpacity
-                        style={[
-                          styles.action,
-                          actionWidth,
-                          { borderColor: T.border, borderWidth: 1 },
-                        ]}
-                        onPress={confirmGrace}
-                        testID="review-grace"
-                      >
-                        <HourglassHigh size={14} color={T.text} />
-                        <Text style={[styles.actionText, { color: T.text }]} numberOfLines={1}>
-                          Grace
-                        </Text>
-                      </TouchableOpacity>
-                      {pending && (
-                        <>
-                          <TouchableOpacity
-                            style={[
-                              styles.action,
-                              actionWidth,
-                              { borderColor: T.red, borderWidth: 1 },
-                            ]}
-                            onPress={() => setRejectOpen(true)}
-                            testID="review-reject"
-                          >
-                            <X size={14} color={T.red} weight="bold" />
-                            <Text style={[styles.actionText, { color: T.red }]} numberOfLines={1}>
-                              Reject
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.action, actionWidth, { backgroundColor: T.accent }]}
-                            onPress={confirmApprove}
-                            testID="review-approve"
-                          >
-                            <Check size={14} color="#fff" weight="bold" />
-                            <Text style={[styles.actionText, { color: "#fff" }]} numberOfLines={1}>
-                              Approve
-                            </Text>
-                          </TouchableOpacity>
-                        </>
-                      )}
-                    </>
-                  )}
-                </View>
-              )}
-            </View>
-          )}
-
-          {shownDays.length === 0 ? (
-            <Text style={[styles.empty, { color: T.textDim }]}>Nothing logged this week.</Text>
-          ) : (
-            shownDays.map((day) => {
-              const entries = byDay[day] ?? [];
-              const { required, off } = requirements[day];
-              const away = offLabel(required, off);
-              return (
-                <View
-                  key={day}
-                  style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}
-                  testID="review-day"
-                >
-                  <View style={styles.dayHead}>
-                    <Text style={[styles.dayTitle, { color: T.textBright }]}>
-                      {formatDayLong(day)}
-                      {away ? <Text style={{ color: T.textDim }}> · {away}</Text> : null}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.dayTotal,
-                        { color: statusColor[dayStatus(totals[day], required)] },
-                      ]}
-                    >
-                      {formatMinutes(totals[day])}
-                      {required > 0 && (
-                        <Text style={{ color: T.textDim }}> / {formatMinutes(required)}</Text>
-                      )}
-                    </Text>
-                  </View>
-                  {entries.length === 0 ? (
-                    <Text style={[styles.nothing, { color: T.textDim }]}>Nothing logged.</Text>
-                  ) : (
-                    entries.map((entry) => {
-                      const label = labels[entry.taskId];
-                      const clock = clockOf(entry);
-                      return (
-                        <View
+            <WeekTotal minutes={weekTotal} required={weekRequired} testID="review-total" />
+            {review}
+            {shownDays.length === 0 ? (
+              <EmptyState
+                icon={Clock}
+                title="Nothing logged"
+                text={`${name} has no time entries this week.`}
+              />
+            ) : (
+              shownDays.map((day) => {
+                const entries = byDay[day] ?? [];
+                return (
+                  <View key={day} testID="review-day">
+                    <DayHeader day={day} minutes={totals[day]} requirement={requirements[day]} />
+                    <Rows>
+                      {entries.length === 0 ? <ListRow title="Nothing logged" muted /> : null}
+                      {entries.map((entry) => (
+                        <TimeEntryRow
                           key={entry.id}
-                          style={[styles.entry, { borderTopColor: T.border }]}
+                          entry={entry}
+                          label={labels[entry.taskId]}
                           testID="review-entry"
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text
-                              style={[styles.entryTitle, { color: T.textBright }]}
-                              numberOfLines={1}
-                            >
-                              {label?.code ? (
-                                <Text style={{ color: T.textDim }}>{label.code} </Text>
-                              ) : null}
-                              {label?.title ?? "Task"}
-                            </Text>
-                            {clock || entry.description ? (
-                              <Text
-                                style={[styles.entryNote, { color: T.textDim }]}
-                                numberOfLines={2}
-                              >
-                                {[clock, entry.description].filter(Boolean).join(" · ")}
-                              </Text>
-                            ) : null}
-                          </View>
-                          <Text style={[styles.entryMinutes, { color: T.text }]}>
-                            {formatMinutes(entry.durationMinutes)}
-                          </Text>
-                        </View>
-                      );
-                    })
-                  )}
-                </View>
-              );
-            })
-          )}
-        </ScrollView>
-      )}
+                        />
+                      ))}
+                    </Rows>
+                  </View>
+                );
+              })
+            )}
+          </>
+        ) : readState(weekQuery) === "loading" ? (
+          <LoadingState leading="none" />
+        ) : (
+          <ErrorState onRetry={() => void weekQuery.refetch()} />
+        )}
+      </ScreenScroll>
 
       <RejectSheet
         visible={rejectOpen}
@@ -474,66 +341,18 @@ export function ReviewWeekScreen() {
           );
         }}
       />
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  total: { fontSize: 22, fontFamily: FONT.bold },
-  card: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  sheetCard: { padding: 14, gap: 8 },
-  sheetHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  period: { fontSize: 12, fontFamily: FONT.regular },
-  detail: { fontSize: 13, fontFamily: FONT.regular, lineHeight: 18 },
-  note: { fontSize: 14, fontFamily: FONT.regular, fontStyle: "italic", lineHeight: 19 },
-  graceRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  // The actions split the row evenly whatever their labels.
-  actions: { flexDirection: "row", gap: ACTION_GAP, marginTop: 4 },
-  action: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 9,
-  },
-  actionText: { flexShrink: 1, fontSize: 13, fontFamily: FONT.semibold },
-  empty: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center", padding: 24 },
-  dayHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 14,
-    gap: 8,
-  },
-  dayTitle: { fontSize: 15, fontFamily: FONT.semibold, flexShrink: 1 },
-  dayTotal: { fontSize: 14, fontFamily: FONT.semibold },
-  nothing: { fontSize: 13, fontFamily: FONT.regular, paddingHorizontal: 14, paddingBottom: 14 },
-  entry: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  entryTitle: { fontSize: 14, fontFamily: FONT.medium },
-  entryNote: { fontSize: 12, fontFamily: FONT.regular, marginTop: 2 },
-  entryMinutes: { fontSize: 14, fontFamily: FONT.semibold },
+  // Sits right under the header and close to the total it moves through.
+  stepper: { marginTop: -SPACE.sm, marginBottom: -SPACE.lg },
+  sheet: { gap: SPACE.md, padding: GUTTER },
+  sheetHead: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
+  sentLine: { flex: 1 },
+  actions: { flexDirection: "row", gap: SPACE.md },
+  action: { flex: 1 },
   sheetScroll: { flexShrink: 1 },
-  sheetBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
-  sheetLead: { fontSize: 13, fontFamily: FONT.regular, lineHeight: 18 },
-  label: { fontSize: 12, fontFamily: FONT.medium, marginTop: 6 },
-  input: {
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    fontFamily: FONT.regular,
-    minHeight: 88,
-    textAlignVertical: "top",
-  },
+  sheetBody: { paddingHorizontal: GUTTER, paddingTop: SPACE.xs, paddingBottom: SPACE.lg },
 });

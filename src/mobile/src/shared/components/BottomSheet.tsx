@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import {
   Modal,
   Pressable,
@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import type { PanGesture } from "react-native-gesture-handler";
 import Animated, {
   interpolate,
   runOnJS,
@@ -20,8 +21,13 @@ import Animated, {
   Extrapolation,
 } from "react-native-reanimated";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SurfaceLevelContext } from "@shared/components/surfaceLevel";
+import { ModalLevelContext, useModalTurn } from "@shared/hooks/useModalTurn";
 import { useTheme } from "@shared/hooks/useTheme";
+import { useWindowInsets } from "@shared/navigation/windowInsets";
+import { withAlpha } from "@theme/colorUtils";
+import { perPlatform } from "@theme/platform";
+import { RADIUS, SPACE } from "@theme/tokens";
 
 type BottomSheetProps = {
   visible: boolean;
@@ -44,18 +50,55 @@ const EXIT_MS = 200;
 // Past a quarter of the sheet, or on a fast flick, the drag reads as dismiss.
 const DISMISS_RATIO = 0.25;
 const DISMISS_VELOCITY = 800;
+// An overshoot would lift the sheet off the bottom edge and show a gap below it.
+const SNAP_BACK = { damping: 26, stiffness: 220, overshootClamping: true };
 // Floor for the keyboard-shrunk cap, so an unusually tall keyboard leaves a
 // scrollable sheet rather than a sliver or a negative height.
 const MIN_SHEET_HEIGHT = 160;
 // Breathing room under the sheet's last control, on top of any safe-area inset.
-const SHEET_PAD_BOTTOM = 8;
+export const SHEET_PAD_BOTTOM = SPACE.sm;
 // What a `fill` sheet leaves below the status bar: enough backdrop to still be
 // tappable, and enough to read as a sheet rather than a second screen.
 const FILL_TOP_GAP = 12;
+// A drag has to travel before it starts, so a press on a header button stays a press.
+const DRAG_START = 6;
 
-// Shared drawer shell: the modal, the backdrop, the grabber, and the drag that
-// grabber implies. The animation is ours rather than Modal's animationType,
-// because a Modal's own slide cannot be driven by a finger.
+type SheetControls = {
+  createDrag: () => PanGesture;
+  closeThen: (run: () => void) => void;
+};
+
+const SheetContext = createContext<SheetControls | null>(null);
+
+/** Lets the content of a sheet be dragged like its grabber. Outside of a sheet it does nothing. */
+export function SheetDragArea({ children }: { children: React.ReactElement }) {
+  const createDrag = useContext(SheetContext)?.createDrag;
+  const drag = useMemo(() => createDrag?.(), [createDrag]);
+  return drag ? <GestureDetector gesture={drag}>{children}</GestureDetector> : children;
+}
+
+/**
+ * Closes the sheet around and runs the rest. On iOS that is after the sheet is gone, since a picker
+ * or a share dialog that opens over a closing sheet is taken away with it.
+ */
+export function useCloseThen(): (run: () => void) => void {
+  const sheet = useContext(SheetContext);
+  if (!sheet) throw new Error("useCloseThen needs a BottomSheet around it.");
+  return sheet.closeThen;
+}
+
+const atOnce = (run: () => void) => run();
+
+/** For something that leads away: a sheet around it closes first. Without one it runs at once. */
+export function useLeaveSheet(): (run: () => void) => void {
+  return useContext(SheetContext)?.closeThen ?? atOnce;
+}
+
+/**
+ * Shell of every sheet: the modal, the scrim, the grabber and the drag that closes it. The
+ * animation is ours and not the one of `Modal`, which no finger can drive. When it may be on screen
+ * is decided by `useModalTurn`, so a sheet can open in the same moment as another one closes.
+ */
 export function BottomSheet({
   visible,
   onClose,
@@ -65,14 +108,12 @@ export function BottomSheet({
   fill = false,
 }: BottomSheetProps) {
   const T = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();
   const { height: windowHeight } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
 
-  // Kept mounted across the exit so the sheet can animate out; Modal would
-  // otherwise tear it down the moment `visible` flips.
-  const [mounted, setMounted] = useState(visible);
-  const [sheetHeight, setSheetHeight] = useState(windowHeight);
+  const { slot, stage, modalProps } = useModalTurn(visible);
+  const sheetHeight = useSharedValue(windowHeight);
   const translateY = useSharedValue(windowHeight);
   // Same source as KeyboardSpacer and the chat composer. RN's own
   // `Keyboard.endCoordinates.height` is NOT interchangeable here: on Android it
@@ -82,18 +123,14 @@ export function BottomSheet({
   const keyboard = useReanimatedKeyboardAnimation();
 
   useEffect(() => {
-    if (visible) {
-      // `mounted` is a latch, not derived state: it has to outlive `visible`
-      // going false so the exit animation can play to its end before the tree
-      // unmounts. Nothing pure can express "true now, and still true for the
-      // next 200ms", so the prop drives it from here.
-      setMounted(true);
+    if (stage === "shown") {
       translateY.value = reducedMotion ? 0 : withTiming(0, { duration: ENTER_MS });
       return;
     }
+    if (stage !== "leaving") return;
     if (reducedMotion) {
-      translateY.value = sheetHeight;
-      setMounted(false);
+      translateY.value = sheetHeight.value;
+      slot.contentLeft();
       return;
     }
     // A JS timer, not a withTiming completion callback: runOnJS from a
@@ -102,40 +139,63 @@ export function BottomSheet({
     // call runs after the free and aborts the process (reanimated#9786). This
     // sheet often exits at the busiest possible moment (a call just connected),
     // which made that race a process death on a large share of call joins. The
-    // cleanup covers a reopen mid-exit, as the `finished` guard did before.
-    translateY.value = withTiming(sheetHeight, { duration: EXIT_MS });
-    const unmountTimer = setTimeout(() => setMounted(false), EXIT_MS);
-    return () => clearTimeout(unmountTimer);
-  }, [visible, reducedMotion, sheetHeight, translateY]);
+    // cleanup covers a reopen mid-exit.
+    translateY.value = withTiming(sheetHeight.value, { duration: EXIT_MS });
+    const exit = setTimeout(slot.contentLeft, EXIT_MS);
+    return () => clearTimeout(exit);
+  }, [stage, slot, reducedMotion, sheetHeight, translateY]);
 
-  const onSheetLayout = useCallback(
-    (h: number) => {
-      setSheetHeight(h);
-      // A sheet that has not opened yet parks off-screen at its real height, so
-      // the first open does not slide in from an arbitrary window-height gap.
-      if (!visible) translateY.value = h;
-    },
-    [visible, translateY],
+  // Owners clear what the sheet is about in the moment they close it. It keeps its last content
+  // while it slides away.
+  const lastContent = useRef(children);
+  const visibleRef = useRef(visible);
+  useEffect(() => {
+    visibleRef.current = visible;
+    if (visible) lastContent.current = children;
+  }, [visible, children]);
+
+  const dismissByDrag = useCallback(() => {
+    onClose();
+    // The owner can refuse to close, for example while it saves. The sheet comes back then.
+    setTimeout(() => {
+      if (visibleRef.current) translateY.value = withSpring(0, SNAP_BACK);
+    }, EXIT_MS);
+  }, [onClose, translateY]);
+
+  // Only the grabber and the header drag: most sheets hold a scroll view, and a pan over the
+  // whole surface would fight it for the gesture.
+  const createDrag = useCallback(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-DRAG_START, DRAG_START])
+        .onUpdate((e) => {
+          translateY.value = Math.max(0, e.translationY);
+        })
+        .onEnd((e) => {
+          const past = e.translationY > sheetHeight.value * DISMISS_RATIO;
+          if (past || e.velocityY > DISMISS_VELOCITY) {
+            translateY.value = withTiming(sheetHeight.value, { duration: EXIT_MS });
+            runOnJS(dismissByDrag)();
+          } else {
+            translateY.value = withSpring(0, SNAP_BACK);
+          }
+        }),
+    [dismissByDrag, sheetHeight, translateY],
   );
+  const grabberDrag = useMemo(() => createDrag(), [createDrag]);
 
-  // Only the grabber strip drags: most sheets hold a ScrollView, and a pan over
-  // the whole surface would fight it for the gesture.
-  const pan = Gesture.Pan()
-    .onUpdate((e) => {
-      translateY.value = Math.max(0, e.translationY);
-    })
-    .onEnd((e) => {
-      const past = e.translationY > sheetHeight * DISMISS_RATIO;
-      if (past || e.velocityY > DISMISS_VELOCITY) {
-        translateY.value = withTiming(sheetHeight, { duration: EXIT_MS }, (finished) => {
-          if (finished) runOnJS(onClose)();
-        });
-      } else {
-        translateY.value = withSpring(0, { damping: 22, stiffness: 220 });
-      }
-    });
+  const closeThen = useCallback(
+    (run: () => void) => {
+      // A second tap while the sheet slides away.
+      if (slot.stage.get() !== "shown") return;
+      slot.afterwards(run);
+      onClose();
+    },
+    [slot, onClose],
+  );
+  const controls = useMemo(() => ({ createDrag, closeThen }), [createDrag, closeThen]);
 
-  // A Modal is its own window, so the shell's KeyboardSpacer cannot reach it and
+  // A Modal is its own window that no KeyboardSpacer reaches, and
   // KeyboardProvider has turned off Android's native resize - lifting the sheet
   // by the keyboard is what keeps a focused input visible. The cap has to shrink
   // by the same amount or the sheet is merely pushed, and a sheet that sets its
@@ -165,13 +225,19 @@ export function BottomSheet({
     };
   });
   const backdropStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(translateY.value, [0, sheetHeight], [1, 0], Extrapolation.CLAMP),
+    opacity: interpolate(translateY.value, [0, sheetHeight.value], [1, 0], Extrapolation.CLAMP),
   }));
 
-  if (!mounted) return null;
+  if (stage === "hidden") return null;
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+    <Modal
+      {...modalProps}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
       {/* Android needs a root inside the modal for detectors to receive touches
         (the shell's root does not reach into a separate modal window). */}
       <GestureHandlerRootView style={styles.fill}>
@@ -182,20 +248,28 @@ export function BottomSheet({
         <Animated.View
           style={[
             styles.sheet,
-            { backgroundColor: T.surface },
+            { backgroundColor: T.sheet },
             style,
             // After the caller's style, never before: a sheet that sets its own
             // height must not out-rank the keyboard clamp inside sheetStyle.
             sheetStyle,
           ]}
-          onLayout={(e) => onSheetLayout(e.nativeEvent.layout.height)}
+          onLayout={(e) => {
+            sheetHeight.value = e.nativeEvent.layout.height;
+          }}
         >
-          <GestureDetector gesture={pan}>
+          <GestureDetector gesture={grabberDrag}>
             <View style={styles.grabZone}>
-              <View style={[styles.handle, { backgroundColor: T.border }]} />
+              <View style={[styles.handle, { backgroundColor: withAlpha(T.textDim, 0.5) }]} />
             </View>
           </GestureDetector>
-          {children}
+          <SheetContext.Provider value={controls}>
+            <ModalLevelContext.Provider value={slot}>
+              <SurfaceLevelContext.Provider value="sheet">
+                {visible ? children : lastContent.current}
+              </SurfaceLevelContext.Provider>
+            </ModalLevelContext.Provider>
+          </SheetContext.Provider>
         </Animated.View>
       </GestureHandlerRootView>
     </Modal>
@@ -208,7 +282,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(0,0,0,0.45)",
   },
   sheet: {
     position: "absolute",
@@ -216,19 +290,18 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     maxHeight: "80%",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: RADIUS.sheet,
+    borderTopRightRadius: RADIUS.sheet,
+    borderCurve: "continuous",
   },
-  // Wider than the grabber it draws: the drag has to be catchable without
-  // hitting a 4px bar exactly.
+  // Larger than the grabber it draws, which nobody can hit exactly.
   grabZone: {
-    paddingTop: 8,
-    paddingBottom: 6,
+    paddingTop: perPlatform({ ios: 7, android: 14 }),
+    paddingBottom: 10,
     alignItems: "center",
   },
   handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
+    ...perPlatform({ ios: { width: 36, height: 5 }, android: { width: 32, height: 4 } }),
+    borderRadius: 3,
   },
 });

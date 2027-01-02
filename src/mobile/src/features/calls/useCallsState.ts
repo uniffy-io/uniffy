@@ -112,6 +112,8 @@ export function setCallHost(
 }
 
 export function pushRingInvite(qc: QueryClient, orgId: string, invite: RingInvite) {
+  // The ring and the end of a call travel apart, so the end can arrive first.
+  if (qc.getQueryData<LastEndedCall>(lastEndedCallKey(orgId))?.callId === invite.callId) return;
   qc.setQueryData<RingInvite[]>(ringInvitesKey(orgId), (old) => {
     const rest = (old ?? []).filter((r) => r.callId !== invite.callId);
     return [...rest, invite];
@@ -124,7 +126,10 @@ export function dismissRingInvite(qc: QueryClient, orgId: string, callId: string
   );
 }
 
+/** Takes a call that is over off the screen, its ring included. */
 export function recordEndedCall(qc: QueryClient, orgId: string, ended: LastEndedCall) {
+  removeActiveCall(qc, orgId, ended.channelId, ended.callId);
+  dismissRingInvite(qc, orgId, ended.callId);
   qc.setQueryData<LastEndedCall>(lastEndedCallKey(orgId), ended);
 }
 

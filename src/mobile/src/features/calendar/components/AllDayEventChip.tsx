@@ -1,78 +1,52 @@
 import React from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import { StyleSheet } from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 import { AirplaneTilt } from "phosphor-react-native";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import { eventDisplayState } from "@features/calendar/eventDisplay";
 import type { SerializedEvent } from "@features/calendar/calendarSerializer";
+import { EventBar, LiveDot } from "@features/calendar/components/EventBlock";
+import { eventLook } from "@features/calendar/components/eventLook";
+import { AppText } from "@shared/components/AppText";
+import { Touch } from "@shared/components/Touch";
+import { useTheme } from "@shared/hooks/useTheme";
+import { SPACE } from "@theme/tokens";
 
-/**
- * The chip both grids pin above their scrolling canvas for all-day events, so
- * a banner spanning a week reads exactly like the same event in the day view.
- * The compact variant is sized by the caller and drops the trailing label,
- * which the week's own gutter already carries.
- */
+/** An event without a time, above the hours of a day or a week. `compact` is the size for a week. */
 export function AllDayEventChip({
   event,
   color,
-  live,
+  liveChannelIds,
   onPress,
   compact = false,
-  showAllDayLabel = false,
   style,
 }: {
   event: SerializedEvent;
   color: string;
-  live: boolean;
+  liveChannelIds: ReadonlySet<string>;
   onPress: () => void;
   compact?: boolean;
-  showAllDayLabel?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const T = useTheme();
-  const display = eventDisplayState(event);
-
+  const look = eventLook(event, color, liveChannelIds, T);
   return (
-    <TouchableOpacity
-      style={[
-        styles.chip,
-        compact ? styles.chipCompact : styles.chipRoomy,
-        (display.cancelled || display.tentative) && styles.faded,
-        { backgroundColor: color + (display.free ? "1A" : "33"), borderColor: color },
-        style,
-      ]}
+    <Touch
+      style={[styles.chip, compact && styles.compact, { backgroundColor: look.fill }, style]}
       onPress={onPress}
-      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={look.spoken}
     >
-      {display.outOfOffice ? (
-        <AirplaneTilt size={compact ? 10 : 12} color={T.textDim} weight="duotone" />
-      ) : null}
-      {live ? (
-        <View
-          style={[compact ? styles.liveDotCompact : styles.liveDot, { backgroundColor: T.red }]}
-        />
-      ) : null}
-      <Text
-        style={[
-          compact ? styles.titleCompact : styles.title,
-          { color: T.textBright },
-          display.cancelled && styles.struck,
-        ]}
+      <EventBar color={look.bar} style={styles.bar} />
+      {look.outOfOffice ? <AirplaneTilt size={compact ? 12 : 16} color={T.textDim} /> : null}
+      {look.live ? <LiveDot /> : null}
+      <AppText
+        variant={compact ? "caption" : "subhead"}
+        weight="semibold"
         numberOfLines={1}
+        style={[styles.title, { color: look.titleInk }, look.cancelled && styles.struck]}
       >
-        {display.title}
-      </Text>
-      {showAllDayLabel ? (
-        <Text style={[styles.allDayLabel, { color: T.textDim }]}>All day</Text>
-      ) : null}
-    </TouchableOpacity>
+        {look.title}
+      </AppText>
+    </Touch>
   );
 }
 
@@ -80,25 +54,15 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
+    gap: 6,
+    minHeight: 32,
+    paddingRight: SPACE.sm,
+    borderRadius: 8,
+    borderCurve: "continuous",
     overflow: "hidden",
   },
-  chipRoomy: {
-    gap: 6,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  chipCompact: {
-    gap: 4,
-    borderRadius: 7,
-    paddingHorizontal: 7,
-  },
-  faded: { opacity: 0.65 },
-  title: { fontSize: 13, fontFamily: FONT.semibold, flexShrink: 1 },
-  titleCompact: { fontSize: 11, fontFamily: FONT.medium, flexShrink: 1 },
+  compact: { gap: SPACE.xs, minHeight: 0, paddingRight: SPACE.xs, borderRadius: 6 },
+  bar: { alignSelf: "stretch" },
+  title: { flexShrink: 1 },
   struck: { textDecorationLine: "line-through" },
-  allDayLabel: { fontSize: 12, fontFamily: FONT.semibold },
-  liveDot: { width: 7, height: 7, borderRadius: 3.5 },
-  liveDotCompact: { width: 6, height: 6, borderRadius: 3 },
 });

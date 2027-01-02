@@ -36,14 +36,6 @@ export function fieldRefKey(ref: TaskFieldRef | undefined): string {
   }
 }
 
-export function isFieldRef(ref: TaskFieldRef | undefined, fieldId: string): boolean {
-  return ref?.ref.case === "fieldId" && ref.ref.value === fieldId;
-}
-
-export function isPseudoRef(ref: TaskFieldRef | undefined, pseudo: TaskPseudoField): boolean {
-  return ref?.ref.case === "pseudo" && ref.ref.value === pseudo;
-}
-
 function nodeKey(node: TaskFilterNode): string {
   return toJsonString(TaskFilterNodeSchema, node);
 }

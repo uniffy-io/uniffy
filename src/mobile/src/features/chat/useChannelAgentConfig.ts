@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
+import { alertFailure } from "@shared/lib/alertFailure";
 import { chatApi } from "@features/chat/chatApi";
 import { parseModelParamValues, type ModelParamValues } from "@features/agents/modelParamsSchema";
 
@@ -101,7 +102,8 @@ export function useUpdateChannelAgentConfig(channelId: string, agentId: string) 
       });
       return { previous };
     },
-    onError: (_err, _patch, ctx) => {
+    onError: (error, _patch, ctx) => {
+      alertFailure("Could not save", "The model settings were not changed.")(error);
       if (ctx?.previous) {
         queryClient.setQueryData(key, ctx.previous);
       } else {

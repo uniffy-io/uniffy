@@ -1,54 +1,138 @@
 import React from "react";
-import { View, Text, StyleSheet, Platform } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { CaretDown, CaretUp } from "phosphor-react-native";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
-
-export const MONO_FONT = Platform.select({ ios: "Menlo", default: "monospace" });
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { SurfaceLevelContext, useFills } from "@shared/components/surfaceLevel";
+import { Touch } from "@shared/components/Touch";
+import { useTheme } from "@shared/hooks/useTheme";
+import { perPlatform } from "@theme/platform";
+import { SPACE, TOUCH } from "@theme/tokens";
+import { MONO, TYPE } from "@theme/typography";
 
 // Expanded payloads render fully inline and scroll with the conversation: a
 // nested ScrollView never receives scroll gestures inside the inverted chat
 // list on Android. The cap keeps a giant payload from bloating the list.
 const MONO_CHAR_LIMIT = 20000;
 
-// Matches the row gap of the cards that host these blocks: expanded details add
-// this on top of their own measured height, so the inverted-list scroll
-// compensation stays exact.
-export const DETAILS_GAP = 6;
+const HEAD_HEIGHT = 40;
+const HEAD_SLOP = (perPlatform(TOUCH) - HEAD_HEIGHT) / 2;
 
-export function DetailsCaret({ T, open }: { T: ThemeColors; open: boolean }) {
+type AgentPaneProps = {
+  icon?: PhosphorIcon;
+  iconTone?: "secondary" | "danger" | "success" | "warning";
+  /** In place of the icon, for example a spinner. */
+  leading?: React.ReactNode;
+  title: string;
+  titleLines?: number;
+  note?: string;
+  open?: boolean;
+  /** Without it the pane has nothing to unfold. */
+  onToggle?: () => void;
+  children?: React.ReactNode;
+};
+
+/**
+ * What an agent did besides answering: its thoughts, its tools, an error. One quiet block for all
+ * of them, folded to a line, with its content inside of the same block.
+ */
+export function AgentPane({
+  icon: Icon,
+  iconTone = "secondary",
+  leading,
+  title,
+  titleLines = 1,
+  note,
+  open = false,
+  onToggle,
+  children,
+}: AgentPaneProps) {
+  const T = useTheme();
+  const fills = useFills();
+  const ink = { secondary: T.textDim, danger: T.red, success: T.green, warning: T.yellow }[
+    iconTone
+  ];
   return (
-    <View style={styles.caret}>
-      {open ? (
-        <CaretUp size={12} color={T.textDim} weight="bold" />
-      ) : (
-        <CaretDown size={12} color={T.textDim} weight="bold" />
-      )}
+    <View style={[styles.pane, open && styles.paneOpen, { backgroundColor: fills.group }]}>
+      <Touch
+        style={styles.head}
+        onPress={onToggle}
+        disabled={!onToggle}
+        hitSlop={{ top: HEAD_SLOP, bottom: HEAD_SLOP }}
+        accessibilityState={onToggle ? { expanded: open } : undefined}
+      >
+        {leading ?? (Icon ? <Icon size={18} color={ink} weight="fill" /> : null)}
+        <AppText
+          variant="subhead"
+          weight="semibold"
+          numberOfLines={titleLines}
+          style={styles.title}
+        >
+          {title}
+        </AppText>
+        {note ? (
+          <AppText variant="footnote" tone="secondary" numberOfLines={1}>
+            {note}
+          </AppText>
+        ) : null}
+        {onToggle ? <DetailsCaret open={open} /> : null}
+      </Touch>
+      {children ? (
+        <SurfaceLevelContext.Provider value={fills.groupLevel}>
+          <View style={styles.body}>{children}</View>
+        </SurfaceLevelContext.Provider>
+      ) : null}
     </View>
   );
 }
 
-export function MonoBlock({ T, text }: { T: ThemeColors; text: string }) {
+export function DetailsCaret({ open }: { open: boolean }) {
+  const T = useTheme();
+  const Caret = open ? CaretUp : CaretDown;
+  return (
+    <View>
+      <Caret size={16} color={T.textDim} />
+    </View>
+  );
+}
+
+export function MonoBlock({ text }: { text: string }) {
+  const T = useTheme();
   const truncated = text.length > MONO_CHAR_LIMIT;
   return (
-    <View style={[styles.monoBlock, { backgroundColor: T.bg, borderColor: T.border }]}>
-      <Text style={[styles.monoText, { color: T.text }]}>
+    <View>
+      <Text style={[styles.mono, { color: T.textDim }]}>
         {truncated ? text.slice(0, MONO_CHAR_LIMIT) : text}
       </Text>
       {truncated ? (
-        <Text style={[styles.monoTruncatedNote, { color: T.textDim }]}>Output truncated</Text>
+        <AppText variant="footnote" tone="secondary">
+          The rest is cut.
+        </AppText>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  caret: { paddingTop: 2 },
-  monoBlock: {
-    borderRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 8,
+  // Folded it hugs its title, so a run of them does not look like a stack of buttons.
+  pane: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    borderRadius: 16,
+    borderCurve: "continuous",
+    marginTop: SPACE.xs,
+    marginBottom: SPACE.sm,
   },
-  monoTruncatedNote: { fontSize: 10, fontFamily: FONT.medium, marginTop: 6 },
-  monoText: { fontSize: 11, fontFamily: MONO_FONT, lineHeight: 16 },
+  paneOpen: { alignSelf: "stretch" },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACE.sm,
+    minHeight: HEAD_HEIGHT,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.xs,
+  },
+  title: { flexShrink: 1 },
+  body: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.md, gap: SPACE.md },
+  mono: { fontFamily: MONO, fontSize: TYPE.footnote.fontSize, lineHeight: 19 },
 });

@@ -7,7 +7,7 @@ import {
   digest,
 } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
-import { fromBase64 } from "lib0/buffer";
+import { fromBase64 } from "@core/base64";
 import { decodeUtf8, encodeUtf8 } from "lib0/string";
 import { authApi } from "@core/auth/authApi";
 

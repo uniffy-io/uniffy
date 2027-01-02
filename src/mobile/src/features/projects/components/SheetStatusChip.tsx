@@ -1,74 +1,42 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
-import {
-  CheckCircle,
-  HourglassHigh,
-  Lock,
-  PaperPlaneTilt,
-  XCircle,
-  type IconProps,
-} from "phosphor-react-native";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { CheckCircle, HourglassHigh, Lock, PaperPlaneTilt, XCircle } from "phosphor-react-native";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import { StatusPill } from "@shared/components/StatusPill";
+import type { PillTone } from "@shared/components/StatusPill";
 import type { SerializedTimesheetStatus } from "@features/projects/timeSerializer";
 import type { SheetTone } from "@features/projects/timesheetStatus";
 
-interface ChipState {
-  status: SerializedTimesheetStatus;
-  locked?: boolean;
-  periodClosed?: boolean;
-}
+const ICON: Record<SerializedTimesheetStatus, PhosphorIcon> = {
+  open: HourglassHigh,
+  submitted: PaperPlaneTilt,
+  approved: CheckCircle,
+  rejected: XCircle,
+};
 
-function StatusIcon({ status, locked, periodClosed, ...props }: IconProps & ChipState) {
-  if (periodClosed || (locked && status === "open")) return <Lock {...props} />;
-  if (status === "approved") return <CheckCircle {...props} />;
-  if (status === "submitted") return <PaperPlaneTilt {...props} />;
-  if (status === "rejected") return <XCircle {...props} />;
-  return <HourglassHigh {...props} />;
-}
+const PILL_TONE: Record<SheetTone, PillTone> = {
+  default: "neutral",
+  info: "accent",
+  success: "success",
+  warning: "warning",
+  danger: "danger",
+};
 
-export function useToneColor(): (tone: SheetTone) => string {
-  const T = useTheme();
-  const colors: Record<SheetTone, string> = {
-    default: T.textDim,
-    info: T.accent,
-    success: T.green,
-    warning: T.yellow,
-    danger: T.red,
-  };
-  return (tone) => colors[tone];
-}
-
-/** A sheet's state as a tinted pill with its icon. */
+/** Where a timesheet stands. */
 export function SheetStatusChip({
   label,
   tone,
-  small = false,
+  status,
+  locked = false,
+  periodClosed = false,
   testID,
-  ...state
-}: ChipState & { label: string; tone: SheetTone; small?: boolean; testID?: string }) {
-  const color = useToneColor()(tone);
-  return (
-    <View
-      style={[styles.chip, small && styles.small, { backgroundColor: color + "22" }]}
-      testID={testID}
-    >
-      <StatusIcon {...state} size={small ? 11 : 13} color={color} weight="bold" />
-      <Text style={[styles.text, small && styles.smallText, { color }]}>{label}</Text>
-    </View>
-  );
+}: {
+  label: string;
+  tone: SheetTone;
+  status: SerializedTimesheetStatus;
+  locked?: boolean;
+  periodClosed?: boolean;
+  testID?: string;
+}) {
+  const icon = periodClosed || (locked && status === "open") ? Lock : ICON[status];
+  return <StatusPill label={label} tone={PILL_TONE[tone]} icon={icon} testID={testID} />;
 }
-
-const styles = StyleSheet.create({
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  small: { paddingHorizontal: 7, paddingVertical: 2 },
-  text: { fontSize: 12, fontFamily: FONT.semibold },
-  smallText: { fontSize: 11 },
-});

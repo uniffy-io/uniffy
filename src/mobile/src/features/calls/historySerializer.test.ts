@@ -22,14 +22,14 @@ describe("call history", () => {
     );
     expect(record.attended).toBe(true);
     expect(record.outcome).toBe("Missed");
-    expect(callDuration(record)).toBe("2m 10s");
+    expect(callDuration(record)).toBe("2 min");
   });
   it("opens search, web and native links at the same record", () => {
-    expect(nativeRouteFor(SearchResultType.CALL, "call")).toBe("/calls/call");
-    expect(appPathForLink("https://example.com/calls/call", "https://example.com")).toBe(
-      "/calls/call",
-    );
-    expect(appPathForLink("uniffy://calls/call", "https://example.com")).toBe("/calls/call");
-    expect(appPathForLink("https://other.com/calls/call", "https://example.com")).toBeNull();
+    const id = "0e8f1b9e-6f0a-4a53-9c1f-0d5f3b1f2a77";
+    const server = "https://example.com";
+    expect(nativeRouteFor(SearchResultType.CALL, id)).toBe(`/calls/${id}`);
+    expect(appPathForLink(`${server}/calls/${id}`, server)).toBe(`/calls/${id}`);
+    expect(appPathForLink(`uniffy://calls/${id}`, server)).toBe(`/calls/${id}`);
+    expect(appPathForLink(`https://other.com/calls/${id}`, server)).toBeNull();
   });
 });

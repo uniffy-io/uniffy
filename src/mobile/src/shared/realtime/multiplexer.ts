@@ -42,7 +42,12 @@ import {
   decodeSessionState,
   type RealtimeStatus,
 } from "@shared/realtime/protocol";
+import { onAccessMoved } from "@shared/realtime/accessChanges";
 import { UpdateCoverage, type CoverageTransition } from "@shared/realtime/updateCoverage";
+
+// The fresh document may hear the rest of an answer that a lost one asked for, so that one asks for
+// everything.
+const NOTHING_HELD = new Y.Doc();
 
 // Marks transactions applied from the wire so the update handler does not echo
 // them back to the server.
@@ -60,6 +65,8 @@ const RECONNECT_INITIAL_MS = 500;
 const AUTH_RETRY_LIMIT = 5;
 const RECONNECT_MAX_MS = 15_000;
 const RECONNECT_MULTIPLIER = 1.5;
+// Android waits without end for the answer to a handshake.
+const HANDSHAKE_LIMIT_MS = 10_000;
 // First resend after the server refuses a write it may take later; later ones back off.
 const UNAVAILABLE_RETRY_MS = 5_000;
 const RESYNC_INTERVAL_MS = 30_000;
@@ -72,6 +79,11 @@ const MAX_LOCAL_BYTES = 8 * 1024 * 1024;
 // y-protocols/awareness GCs peer entries after `outdatedTimeout` (30s);
 // without periodic keep-alive, peer presence vanishes on typing pauses.
 const AWARENESS_KEEPALIVE_MS = 15_000;
+// The server drops a second question about the same document for five seconds, also after a page
+// closed it and the next one opened it again.
+const AWARENESS_QUERY_GAP_MS = 5_500;
+// The server says so right after the change, while many pages read again as well.
+const ACCESS_CHANGE_DELAY_MS = 500;
 
 // iOS passes through inactive on the way to the app switcher, which can kill the app without a
 // background event, so both states flush.
@@ -157,6 +169,9 @@ export interface MultiplexerAttachOptions {
   onOrganizationMismatch?: () => void;
   onCloseCode?: (code: number) => void;
   onWriteDenied?: (reason: string, noView?: boolean) => void;
+  /** The server serves the doc again after `onWriteDenied` said there is no view access. This doc hears
+   * nothing of it, a fresh one takes its place. */
+  onAccessReturned?: () => void;
   /** Fires with every batch of coverage transitions, before the doc state changes. */
   onCoverage?: (events: readonly UpdateCoverageEvent[]) => void;
 }
@@ -186,6 +201,8 @@ interface DocEntry {
   mismatchSocket: WebSocket | null;
   requestedReadOnly: boolean;
   denied: boolean;
+  // Denied because view access went, so the server is asked again until it serves the doc.
+  accessLost: boolean;
   generation: string | null;
   // Epoch of the latest session state on this socket, null until the first.
   socketEpoch: string | null;
@@ -209,6 +226,7 @@ interface DocEntry {
   savingUnavailable: boolean;
   retryTimer: ReturnType<typeof setTimeout> | null;
   retryDelayMs: number;
+  awarenessQueryTimer: ReturnType<typeof setTimeout> | null;
   state: RealtimeDocState;
   updateHandler: (update: Uint8Array, origin: unknown) => void;
   awarenessHandler: (
@@ -230,6 +248,7 @@ class RealtimeMultiplexer {
   private reconnectDelayMs = RECONNECT_INITIAL_MS;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private resyncTimer: ReturnType<typeof setInterval> | null = null;
+  private handshakeTimer: ReturnType<typeof setTimeout> | null = null;
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private awarenessKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private stateListeners = new Map<string, Set<(state: RealtimeDocState) => void>>();
@@ -238,6 +257,9 @@ class RealtimeMultiplexer {
   private destroyed = false;
   // Set by close 4426 and kept until the app runs a build that speaks the server's protocol.
   private upgradeRequired = false;
+  private accessChangeTimer: ReturnType<typeof setTimeout> | null = null;
+  // When this socket last asked who else has a document open.
+  private awarenessQueriedAt = new Map<string, number>();
   // The access token close 4403 refused. The server refuses it the same way on every reconnect,
   // so the transport waits for a refresh, a sign-in or a workspace switch to replace it.
   private forbiddenToken: string | null = null;
@@ -304,6 +326,7 @@ class RealtimeMultiplexer {
       mismatchSocket: null,
       requestedReadOnly: false,
       denied: false,
+      accessLost: false,
       generation: null,
       socketEpoch: null,
       // An empty state vector encodes as one byte.
@@ -318,6 +341,7 @@ class RealtimeMultiplexer {
       savingUnavailable: false,
       retryTimer: null,
       retryDelayMs: UNAVAILABLE_RETRY_MS,
+      awarenessQueryTimer: null,
       state: DETACHED_DOC_STATE,
       updateHandler: (update, origin) => {
         // Skip echoes of frames we just applied from the wire.
@@ -383,6 +407,7 @@ class RealtimeMultiplexer {
     entry.flushBatch();
     if (entry.syncDeadline) clearTimeout(entry.syncDeadline);
     if (entry.retryTimer !== null) clearTimeout(entry.retryTimer);
+    if (entry.awarenessQueryTimer !== null) clearTimeout(entry.awarenessQueryTimer);
     entry.ydoc.off("update", entry.updateHandler);
     entry.ydoc.off("afterAllTransactions", entry.scheduleBatch);
     entry.awareness.off("change", entry.awarenessHandler);
@@ -461,9 +486,19 @@ class RealtimeMultiplexer {
     this.socketOrgId = orgId;
     this.emitStatusAll("connecting");
     for (const entry of this.docs.values()) if (!this.servesDoc(entry)) this.reportMismatch(entry);
+    this.handshakeTimer = setTimeout(() => {
+      this.dropSocket();
+      this.emitStatusAll("disconnected");
+      this.scheduleReconnect();
+    }, HANDSHAKE_LIMIT_MS);
 
     ws.onopen = () => {
-      if (this.ws !== ws) return;
+      if (this.ws !== ws) {
+        // Closing it earlier does not end a handshake that is still under way.
+        ws.close();
+        return;
+      }
+      this.endHandshake();
       this.wsConnecting = false;
       this.wsConnected = true;
       for (const entry of this.docs.values()) {
@@ -532,7 +567,13 @@ class RealtimeMultiplexer {
     };
   }
 
+  private endHandshake(): void {
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer);
+    this.handshakeTimer = null;
+  }
+
   private cleanupSocket(): void {
+    this.endHandshake();
     for (const entry of this.docs.values()) {
       if (entry.syncDeadline) clearTimeout(entry.syncDeadline);
       entry.syncDeadline = null;
@@ -543,6 +584,7 @@ class RealtimeMultiplexer {
     }
     this.ws = null;
     this.socketOrgId = null;
+    this.awarenessQueriedAt.clear();
     this.wsConnected = false;
     this.wsConnecting = false;
     this.stopResyncTimer();
@@ -723,7 +765,8 @@ class RealtimeMultiplexer {
       return;
     }
     const entry = this.docs.get(docName);
-    if (!entry || entry.denied || !this.servesDoc(entry)) return;
+    if (!entry || !this.servesDoc(entry)) return;
+    if (entry.denied && !entry.accessLost) return;
     // A refused upgrade also opens, then closes before any frame; only a frame proves a session.
     this.authAttempts = 0;
     this.membershipRefreshed = false;
@@ -733,7 +776,12 @@ class RealtimeMultiplexer {
 
     const decoder = decoding.createDecoder(payload);
     const messageType = decoding.readVarUint(decoder);
-    if (messageType === MESSAGE_GENERATION) {
+    if (entry.accessLost) {
+      // Every attach starts with the generation; a refusal answers with another denial.
+      if (messageType !== MESSAGE_GENERATION) return;
+      entry.accessLost = false;
+      entry.options.onAccessReturned?.();
+    } else if (messageType === MESSAGE_GENERATION) {
       const generation = decodeGeneration(payload);
       const local = entry.ydoc.getMap("doc_meta").get("generation") ?? entry.options.heldGeneration;
       if (typeof local === "string" && local !== generation) {
@@ -819,7 +867,11 @@ class RealtimeMultiplexer {
         this.rejectConflict(entry);
         return;
       }
-      entry.denied = scope === 1;
+      entry.denied = entry.accessLost = scope === 1;
+      if (entry.denied && entry.syncDeadline) {
+        clearTimeout(entry.syncDeadline);
+        entry.syncDeadline = null;
+      }
       entry.readOnly = true;
       if (reason.includes("too large")) {
         this.rejectOversized(entry);
@@ -1045,6 +1097,10 @@ class RealtimeMultiplexer {
   private sendForDoc(docName: string, payload: Uint8Array): boolean {
     const target = this.docs.get(docName);
     if (target?.denied || (target && !this.servesDoc(target))) return false;
+    return this.sendFrame(docName, payload);
+  }
+
+  private sendFrame(docName: string, payload: Uint8Array): boolean {
     const frame = encodeDocFrame(docName, payload);
     if (frame.length > 1024 * 1024) {
       const entry = this.docs.get(docName);
@@ -1071,22 +1127,38 @@ class RealtimeMultiplexer {
     // ...and ask peers to re-announce theirs. The backend keeps no awareness
     // map, so without this an idle peer's presence stays hidden until their
     // next keep-alive. Peers reply via their MESSAGE_QUERY_AWARENESS handler.
+    this.queryAwareness(entry);
+  }
+
+  private queryAwareness(entry: DocEntry): void {
+    if (entry.awarenessQueryTimer !== null) clearTimeout(entry.awarenessQueryTimer);
+    entry.awarenessQueryTimer = null;
+    const queriedAt = this.awarenessQueriedAt.get(entry.docName);
+    const wait = queriedAt === undefined ? 0 : queriedAt + AWARENESS_QUERY_GAP_MS - Date.now();
+    if (wait > 0) {
+      entry.awarenessQueryTimer = setTimeout(() => this.queryAwareness(entry), wait);
+      return;
+    }
     const enc = encoding.createEncoder();
     encoding.writeVarUint(enc, MESSAGE_QUERY_AWARENESS);
-    this.sendForDoc(entry.docName, encoding.toUint8Array(enc));
+    if (this.sendForDoc(entry.docName, encoding.toUint8Array(enc))) {
+      this.awarenessQueriedAt.set(entry.docName, Date.now());
+    }
   }
 
   private sendInitialSync(entry: DocEntry): void {
-    if (entry.rejected || entry.denied || !this.servesDoc(entry)) return;
-    if (!entry.syncDeadline)
+    if (entry.rejected || !this.servesDoc(entry)) return;
+    if (entry.denied && !entry.accessLost) return;
+    // A document without access is answered with a denial, which is no reason to reconnect.
+    if (!entry.syncDeadline && !entry.accessLost)
       entry.syncDeadline = setTimeout(() => {
         entry.syncDeadline = null;
         this.forceReconnect();
       }, 10_000);
     const enc = encoding.createEncoder();
     encoding.writeVarUint(enc, MESSAGE_SYNC);
-    syncProtocol.writeSyncStep1(enc, entry.ydoc);
-    this.sendForDoc(entry.docName, encoding.toUint8Array(enc));
+    syncProtocol.writeSyncStep1(enc, entry.accessLost ? NOTHING_HELD : entry.ydoc);
+    this.sendFrame(entry.docName, encoding.toUint8Array(enc));
   }
 
   private emitStatusAll(status: RealtimeStatus): void {
@@ -1121,13 +1193,16 @@ class RealtimeMultiplexer {
         return;
       }
       if (state !== "active") return;
+      // The next document can attach to this socket, so the timers run without one as well.
+      if (this.wsConnected) {
+        this.startResyncTimer();
+        this.startAwarenessKeepaliveTimer();
+      }
       if (this.docs.size === 0) return;
       this.authAttempts = 0;
       if (!this.wsConnected && !this.wsConnecting) {
         this.forceReconnect();
       } else if (this.wsConnected) {
-        this.startResyncTimer();
-        this.startAwarenessKeepaliveTimer();
         // Catch up in one round: peers GC'd our awareness while suspended,
         // and the doc may have moved without us.
         for (const entry of this.docs.values()) {
@@ -1154,6 +1229,13 @@ class RealtimeMultiplexer {
         this.cleanupSocket();
       }
     });
+    // A task follows its project and an event its calendar, so any change may bring a lost doc back.
+    onAccessMoved(() => {
+      this.accessChangeTimer ??= setTimeout(() => {
+        this.accessChangeTimer = null;
+        for (const entry of this.docs.values()) if (entry.accessLost) this.sendInitialSync(entry);
+      }, ACCESS_CHANGE_DELAY_MS);
+    });
     onAuthBoundary((organizationId) => {
       this.destroyed = false;
       this.forbiddenToken = null;
@@ -1177,6 +1259,7 @@ class RealtimeMultiplexer {
         if (entry.syncDeadline) clearTimeout(entry.syncDeadline);
         if (entry.batchTimer !== null) clearTimeout(entry.batchTimer);
         if (entry.retryTimer !== null) clearTimeout(entry.retryTimer);
+        if (entry.awarenessQueryTimer !== null) clearTimeout(entry.awarenessQueryTimer);
         entry.ydoc.off("update", entry.updateHandler);
         entry.ydoc.off("afterAllTransactions", entry.scheduleBatch);
         entry.awareness.off("change", entry.awarenessHandler);

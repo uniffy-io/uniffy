@@ -2,9 +2,10 @@ import React, { useEffect, useRef } from "react";
 import { StyleSheet } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { floatingShadow } from "@theme/shadow";
+import { SPRING } from "@theme/tokens";
 
 const MARGIN = 12;
-const SPRING = { damping: 20, stiffness: 220 };
 
 // A floating self-view tile the user can drag around the call stage. It stays
 // within the container bounds and snaps to the nearest horizontal edge on
@@ -40,8 +41,8 @@ export function DraggablePip({
       y.value = MARGIN;
       return;
     }
-    x.value = withSpring(Math.min(x.value, maxX), SPRING);
-    y.value = withSpring(Math.min(y.value, maxY), SPRING);
+    x.value = withSpring(Math.min(x.value, maxX), SPRING.snap);
+    y.value = withSpring(Math.min(y.value, maxY), SPRING.snap);
   }, [containerWidth, containerHeight, maxX, maxY, x, y]);
 
   const pan = Gesture.Pan()
@@ -55,7 +56,7 @@ export function DraggablePip({
     })
     .onEnd(() => {
       const atRight = x.value + width / 2 > containerWidth / 2;
-      x.value = withSpring(atRight ? maxX : MARGIN, SPRING);
+      x.value = withSpring(atRight ? maxX : MARGIN, SPRING.snap);
     });
 
   const style = useAnimatedStyle(() => ({
@@ -80,10 +81,6 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     borderRadius: 14,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 8,
+    ...floatingShadow(6),
   },
 });

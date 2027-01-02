@@ -6,7 +6,7 @@ import {
   ListFilesResponseSchema,
 } from "@uniffy/proto/files/v1/files_pb";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filesApi } from "@features/files/filesApi";
+import { filesApi } from "@shared/files/filesApi";
 import {
   firstPageOnly,
   FOCUS_REFETCH_MAX_PAGES,
@@ -16,7 +16,7 @@ import {
   type FolderFilesParams,
 } from "@features/files/folderFiles";
 
-vi.mock("@features/files/filesApi", () => ({
+vi.mock("@shared/files/filesApi", () => ({
   filesApi: { listFiles: vi.fn() },
 }));
 

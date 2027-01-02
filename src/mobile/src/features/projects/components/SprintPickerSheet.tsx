@@ -1,12 +1,12 @@
 import React from "react";
-import { View, Text, ScrollView, StyleSheet } from "react-native";
-import { BottomSheet } from "@shared/components/BottomSheet";
-import { SheetHeader } from "@shared/components/SheetHeader";
-import { SheetRow } from "@shared/components/SheetRow";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
-import { SPRINT_STATUS_LABEL, sprintStatusTint } from "@features/projects/projectsSerializer";
+import { FlagBanner, Stack } from "phosphor-react-native";
+import { ChoiceSheet } from "@shared/components/ChoiceSheet";
+import { StatusPill } from "@shared/components/StatusPill";
+import { SPRINT_TONE } from "@features/projects/components/SprintHeader";
+import { SPRINT_STATUS_LABEL } from "@features/projects/projectsSerializer";
 import type { SerializedSprint } from "@features/projects/projectsSerializer";
+
+const BACKLOG = "";
 
 export function SprintPickerSheet({
   visible,
@@ -14,69 +14,38 @@ export function SprintPickerSheet({
   sprints,
   selectedId,
   onSelect,
-  accentColor,
 }: {
   visible: boolean;
   onClose: () => void;
   sprints: SerializedSprint[];
   selectedId: string | undefined;
   onSelect: (sprintId: string | null) => void;
-  accentColor?: string;
 }) {
-  const T = useTheme();
-  const accent = accentColor || T.accent;
-
-  const choose = (sprintId: string | null) => {
-    onSelect(sprintId);
-    onClose();
-  };
-
   return (
-    <BottomSheet visible={visible} onClose={onClose}>
-      <SheetHeader title="Sprint" accentColor={accent} />
-      <ScrollView style={{ maxHeight: 400 }}>
-        <SheetRow
-          title="Backlog"
-          subtitle="Not in any sprint"
-          muted
-          selected={!selectedId}
-          accentColor={accent}
-          onPress={() => choose(null)}
-        />
-
-        {sprints.map((sprint) => {
-          const tint = sprintStatusTint(T, sprint.status);
-          return (
-            <SheetRow
-              key={sprint.id}
-              title={sprint.name}
-              subtitle={`${sprint.completedTaskCount}/${sprint.taskCount} done${
-                sprint.goal ? ` - ${sprint.goal}` : ""
-              }`}
-              selected={selectedId === sprint.id}
-              accentColor={accent}
-              onPress={() => choose(sprint.id)}
-              trailing={
-                <View style={[styles.statusPill, { backgroundColor: tint + "22" }]}>
-                  <Text style={[styles.statusText, { color: tint }]}>
-                    {SPRINT_STATUS_LABEL[sprint.status]}
-                  </Text>
-                </View>
-              }
+    <ChoiceSheet
+      visible={visible}
+      onClose={onClose}
+      title="Sprint"
+      subtitle={sprints.length === 0 ? "This project has no sprints yet." : undefined}
+      choices={[
+        { value: BACKLOG, label: "Backlog", subtitle: "In no sprint", icon: Stack, muted: true },
+        ...sprints.map((sprint) => ({
+          value: sprint.id,
+          label: sprint.name,
+          subtitle: `${sprint.completedTaskCount} of ${sprint.taskCount} done${
+            sprint.goal ? `, ${sprint.goal}` : ""
+          }`,
+          icon: FlagBanner,
+          trailing: (
+            <StatusPill
+              label={SPRINT_STATUS_LABEL[sprint.status]}
+              tone={SPRINT_TONE[sprint.status]}
             />
-          );
-        })}
-
-        {sprints.length === 0 && (
-          <Text style={[styles.empty, { color: T.textDim }]}>This project has no sprints yet.</Text>
-        )}
-      </ScrollView>
-    </BottomSheet>
+          ),
+        })),
+      ]}
+      value={selectedId || BACKLOG}
+      onSelect={(sprintId) => onSelect(sprintId || null)}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  statusPill: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 },
-  statusText: { fontSize: 10, fontFamily: FONT.semibold },
-  empty: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center", padding: 20 },
-});

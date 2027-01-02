@@ -4,7 +4,11 @@ import {
   NotificationSchema,
   NotificationType,
 } from "@uniffy/proto/notifications/v1/notifications_pb";
-import { notificationToPlain, routeFromUrn } from "@features/notifications/notificationSerializer";
+import {
+  liveNotification,
+  notificationToPlain,
+  routeFromUrn,
+} from "@features/notifications/notificationSerializer";
 
 vi.mock("@features/chat/useJoinCallParam", () => ({
   JOIN_CALL_PARAM: "call",
@@ -52,5 +56,41 @@ describe("calendar sync notifications", () => {
   it("route nowhere for a content type mobile cannot open", () => {
     expect(routeFromUrn("urn:uniffy:content:WHITEBOARD:x")).toBeNull();
     expect(routeFromUrn("")).toBeNull();
+  });
+});
+
+it("shows a comment as a sentence of its own", () => {
+  const plain = notificationToPlain(
+    create(NotificationSchema, {
+      notificationType: NotificationType.COMMENT_REPLY,
+      title: "replied to your comment",
+    }),
+  );
+  expect(plain).toMatchObject({ iconKind: "comment", title: "Replied to your comment" });
+});
+
+describe("liveNotification", () => {
+  const NOTE = "urn:uniffy:content:NOTE:n1";
+  const same = (text: string) => text;
+  const named = (type: NotificationType, title: string, body = "") =>
+    notificationToPlain(
+      create(NotificationSchema, { notificationType: type, sourceUrn: NOTE, title, body }),
+    );
+  const edited = named(NotificationType.CONTENT_EDITED, "Edited note: Plan", "Old words");
+
+  it("has the name of now", () => {
+    const shown = liveNotification(edited, { availability: "available", title: "New plan" }, same);
+    expect(shown).toMatchObject({ title: "Edited note: New plan", body: "Old words" });
+    expect(liveNotification(edited, undefined, same).title).toBe("Edited note: Plan");
+  });
+
+  it("says nothing of a deleted item, except that an event is cancelled", () => {
+    const gone = { availability: "deleted" } as const;
+    expect(liveNotification(edited, gone, same)).toMatchObject({
+      title: "Edited note: Deleted note",
+      body: "",
+    });
+    const cancelled = named(NotificationType.CALENDAR_CANCELLED, "Cancelled: Review");
+    expect(liveNotification(cancelled, gone, same).title).toBe("Cancelled: Review");
   });
 });

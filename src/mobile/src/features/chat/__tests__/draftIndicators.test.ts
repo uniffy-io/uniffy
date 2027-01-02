@@ -3,7 +3,7 @@ import { draftChannelIds } from "@features/chat/draftIndicators";
 import type { SerializedDraft } from "@features/chat/chatSerializer";
 
 function draft(channelId: string, rootMessageId: string | null = null): SerializedDraft {
-  return { channelId, rootMessageId, content: "unsent", updatedAt: "2026-09-16T00:00:00Z" };
+  return { channelId, rootMessageId, content: "unsent", updatedAtMs: 0 };
 }
 
 describe("mobile draft indicators", () => {

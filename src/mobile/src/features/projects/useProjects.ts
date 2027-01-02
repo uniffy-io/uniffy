@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FilterLogic,
   SortDirection,
@@ -9,7 +9,6 @@ import {
 import { useAuth } from "@core/providers/AuthContext";
 import { projectQueryKey } from "@features/projects/projectViewsCache";
 import { fetchAllPages } from "@shared/lib/fetchAllPages";
-import { useTheme } from "@shared/hooks/useTheme";
 import { projectsApi } from "@features/projects/projectsApi";
 import { projectShades } from "@features/projects/projectShades";
 import {
@@ -27,11 +26,9 @@ import { fieldRef, pseudoRef } from "@features/projects/viewDefinition";
 // The ListProjects handler clamps larger requests to this size.
 const PROJECT_PAGE_SIZE = 100;
 
-export function useProjectsList() {
-  const { organizationId, user } = useAuth();
-
-  return useQuery({
-    queryKey: ["projects", organizationId, user?.id],
+export function projectsListOptions(organizationId: string | null, userId: string | undefined) {
+  return queryOptions({
+    queryKey: ["projects", organizationId, userId],
     queryFn: async ({ signal }) => {
       const projects = await fetchAllPages(
         async (page) => {
@@ -49,7 +46,14 @@ export function useProjectsList() {
       return projects.map(projectToPlain);
     },
     enabled: !!organizationId,
+    // The server does not tell when one was deleted.
+    refetchOnWindowFocus: "always",
   });
+}
+
+export function useProjectsList() {
+  const { organizationId, user } = useAuth();
+  return useQuery(projectsListOptions(organizationId, user?.id));
 }
 
 /** Icon shade by project id; empty until the list is in. */
@@ -57,13 +61,6 @@ export function useProjectShades(): Record<string, string> {
   const { user } = useAuth();
   const { data: projects } = useProjectsList();
   return useMemo(() => projectShades(projects ?? [], user?.id ?? ""), [projects, user?.id]);
-}
-
-/** One project's shade, the app accent while it is unknown. */
-export function useProjectShade(projectId: string | undefined): string {
-  const T = useTheme();
-  const shades = useProjectShades();
-  return (projectId && shades[projectId]) || T.accent;
 }
 
 export function useProject(projectId: string | undefined) {
@@ -93,7 +90,7 @@ export interface ProjectTasks {
   complete: boolean;
   /** The last read failed. Tasks that were complete before it stay. */
   failed: boolean;
-  retry: () => void;
+  retry: () => unknown;
 }
 
 /** All tasks of a project, loaded once and kept current through its change feed. */
@@ -133,7 +130,7 @@ export function useProjectTasks(projectId: string | undefined): ProjectTasks {
     () => (complete ? shownTasks({ rows, edits }) : NO_TASKS),
     [rows, edits, complete],
   );
-  return { tasks, complete, failed: isError, retry: () => void refetch() };
+  return { tasks, complete, failed: isError, retry: refetch };
 }
 
 const OPEN_TASKS_LIMIT = 200;

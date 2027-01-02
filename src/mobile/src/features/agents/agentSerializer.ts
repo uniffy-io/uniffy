@@ -1,5 +1,4 @@
 import type { AgentInfo } from "@uniffy/proto/agents/v1/agents_pb";
-import { getApiBaseUrl } from "@core/config/serverUrl";
 
 export interface SerializedAgent {
   id: string;
@@ -42,14 +41,4 @@ export function agentToPlain(proto: AgentInfo): SerializedAgent {
     modelParams: proto.modelParams || "",
     imageParams: proto.imageParams || "",
   };
-}
-
-/** Authenticated avatar image URL for an agent, when it has an uploaded image. */
-export function agentAvatarUrl(
-  organizationId: string,
-  agentId: string,
-  avatarKey: string,
-): string | null {
-  if (!avatarKey) return null;
-  return `${getApiBaseUrl()}/agents/avatars/${organizationId}/${agentId}`;
 }

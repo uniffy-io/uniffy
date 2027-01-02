@@ -1,16 +1,20 @@
 import React, { useState } from "react";
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { FormNotice } from "@shared/components/FormNotice";
 import { ownerListNote } from "@features/you/accountDeletionForm";
 import type { DeletionOrganization, OwnerCandidate } from "@features/you/accountDeletionSerializer";
 import { useOwnerCandidates } from "@features/you/useAccountDeletion";
-import { AnnouncedText } from "@shared/components/AnnouncedText";
+import { AppText } from "@shared/components/AppText";
 import { Avatar } from "@shared/components/Avatar";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { EmptyState } from "@shared/components/EmptyState";
+import { ErrorState } from "@shared/components/ErrorState";
+import { LoadingState } from "@shared/components/LoadingState";
 import { SheetHeader } from "@shared/components/SheetHeader";
 import { SheetRow } from "@shared/components/SheetRow";
+import { SheetScroll } from "@shared/components/SheetScroll";
 import { SheetSearchBar } from "@shared/components/SheetSearchBar";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { GUTTER, SPACE } from "@theme/tokens";
 
 /**
  * Picks the member who takes over an organization. Choosing a row only selects it; the header
@@ -32,7 +36,6 @@ export function OwnerPickerSheet({
   onTransfer: (candidate: OwnerCandidate) => void;
   onClose: () => void;
 }) {
-  const T = useTheme();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<OwnerCandidate | null>(null);
   const candidates = useOwnerCandidates({
@@ -53,11 +56,10 @@ export function OwnerPickerSheet({
   };
 
   return (
-    <BottomSheet visible={visible} onClose={handleClose}>
+    <BottomSheet visible={visible} onClose={handleClose} style={styles.sheet}>
       <SheetHeader
         title="Choose a new owner"
         busy={busy}
-        accentColor={T.accent}
         actions={[
           {
             label: "Transfer",
@@ -66,14 +68,14 @@ export function OwnerPickerSheet({
           },
         ]}
       />
-      <Text style={[styles.intro, { color: T.textDim }]}>
-        {selected
-          ? `${selected.name} becomes the owner of ${organizationName}. You stay on as an admin.`
-          : `Pick the person who takes over ${organizationName}.`}
-      </Text>
-      {error ? (
-        <AnnouncedText style={[styles.error, { color: T.red }]}>{error}</AnnouncedText>
-      ) : null}
+      <View style={styles.intro}>
+        <AppText variant="callout" tone="secondary" accessibilityLiveRegion="polite">
+          {selected
+            ? `${selected.name} becomes the owner of ${organizationName}. You stay on as an admin.`
+            : `Pick the person who takes over ${organizationName}.`}
+        </AppText>
+        {error ? <FormNotice>{error}</FormNotice> : null}
+      </View>
 
       <SheetSearchBar
         value={query}
@@ -82,54 +84,40 @@ export function OwnerPickerSheet({
         autoCapitalize="none"
       />
 
-      {note && rows.length > 0 ? (
-        <AnnouncedText style={[styles.intro, { color: T.textDim }]}>{note}</AnnouncedText>
-      ) : null}
-
-      <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+      <SheetScroll>
+        {note && rows.length > 0 ? (
+          <AppText variant="footnote" tone="secondary" style={styles.note}>
+            {note}
+          </AppText>
+        ) : null}
         {rows.map((candidate) => (
           <SheetRow
             key={candidate.userId}
             title={candidate.name}
-            subtitle={`${candidate.roleLabel} - ${candidate.email}`}
-            leading={<Avatar name={candidate.name} avatarUrl={candidate.avatarUrl} size={32} />}
+            subtitle={`${candidate.roleLabel}, ${candidate.email}`}
+            leading={<Avatar name={candidate.name} avatarUrl={candidate.avatarUrl} size={40} />}
             selected={selected?.userId === candidate.userId}
-            accentColor={T.accent}
             onPress={() => setSelected(candidate)}
           />
         ))}
         {candidates.isPending ? (
-          <View style={styles.state}>
-            <ActivityIndicator size="small" color={T.accent} />
-          </View>
+          <LoadingState rows={5} leading="person" />
         ) : candidates.isError ? (
-          <AnnouncedText style={[styles.stateText, { color: T.textDim }]}>
-            The members could not be loaded. Close this and try again.
-          </AnnouncedText>
+          <ErrorState
+            title="Members could not be loaded"
+            onRetry={() => void candidates.refetch()}
+            retrying={candidates.isFetching}
+          />
         ) : note && rows.length === 0 ? (
-          <AnnouncedText style={[styles.stateText, { color: T.textDim }]}>{note}</AnnouncedText>
+          <EmptyState title="Nobody to choose" text={note} />
         ) : null}
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  intro: {
-    fontSize: 13,
-    fontFamily: FONT.regular,
-    lineHeight: 18,
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-  },
-  error: {
-    fontSize: 13,
-    fontFamily: FONT.medium,
-    lineHeight: 18,
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-  },
-  list: { maxHeight: 360 },
-  state: { padding: 16, alignItems: "center" },
-  stateText: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center", padding: 20 },
+  sheet: { height: "80%" },
+  intro: { gap: SPACE.md, paddingHorizontal: GUTTER, paddingBottom: SPACE.md },
+  note: { paddingHorizontal: GUTTER, paddingBottom: SPACE.sm },
 });

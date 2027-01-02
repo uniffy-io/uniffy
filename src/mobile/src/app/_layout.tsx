@@ -1,102 +1,170 @@
-import {
-  Poppins_300Light,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-  useFonts,
-} from "@expo-google-fonts/poppins";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   DarkTheme,
   DefaultTheme,
   Stack,
   ThemeProvider as NavigationThemeProvider,
+  useNavigationContainerRef,
   usePathname,
   useRouter,
   useSegments,
 } from "expo-router";
+import type { Href } from "expo-router";
+import { CommonActions, getFocusedRouteNameFromRoute } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useMemo, useRef } from "react";
+import { loadAsync as loadFont } from "expo-font";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, StyleSheet, BackHandler, ActivityIndicator, Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import * as NavigationBar from "expo-navigation-bar";
+import { NavigationBar } from "expo-navigation-bar";
 import * as SystemUI from "expo-system-ui";
 import { ErrorBoundary } from "@shared/components/ErrorBoundary";
 import { queryClient } from "@core/api/queryClient";
 import { installConnectivityHooks } from "@core/api/connectivity";
-import { UniffyProvider, useUniffy } from "@core/providers/UniffyContext";
-import { AuthProvider, useAuth } from "@core/providers/AuthContext";
+import { UniffyProvider } from "@core/providers/UniffyContext";
+import { AuthProvider, ScreensAuthProvider, useAuth } from "@core/providers/AuthContext";
+import { getServerUrl } from "@core/config/serverUrl";
 import { usePresenceHeartbeat } from "@shared/presence/usePresence";
+import { ServerSilent } from "@features/auth/components/ServerSilent";
 import { CallProvider, useCall } from "@features/calls/CallContext";
 import { ThemeProvider } from "@core/providers/ThemeContext";
 import { useTheme } from "@shared/hooks/useTheme";
-import { BottomNav, bottomBarBlockHeight } from "@shared/components/BottomNav";
-import { useUnreadNotificationCount } from "@features/notifications/useNotifications";
 import { useNotificationStream } from "@features/notifications/useNotificationStream";
-import { KeyboardSpacer } from "@shared/components/KeyboardSpacer";
-import { AtOverlay } from "@features/mentions/AtOverlay";
-import { CallIndicator } from "@features/calls/components/CallIndicator";
+import { MENTION_SEARCH } from "@features/mentions/mentionSearch";
+import { ReferencePicker } from "@features/mentions/ReferencePicker";
+import { useRememberOpened } from "@features/search/recentItems";
+import { CallIndicator, callStripHeight } from "@features/calls/components/CallIndicator";
 import { CallScreen } from "@features/calls/components/CallScreen";
 import { PreJoinScreen } from "@features/calls/components/PreJoinScreen";
 import { IncomingCallBanner } from "@features/calls/components/IncomingCallBanner";
 import { CallEndedNotice } from "@features/calls/components/CallEndedNotice";
 import { CallFeedback } from "@features/calls/components/CallFeedback";
 import { CallRestorePrompt } from "@features/calls/components/CallRestorePrompt";
+import { alertFailure } from "@shared/lib/alertFailure";
+import { HUB_DOMAINS } from "@shared/navigation/domains";
+import { CallStripHeightContext } from "@shared/navigation/keyboardOffset";
+import { bindNavigation } from "@shared/navigation/openRoute";
+import { BARE_SCREENS, TASK_SCREENS } from "@shared/navigation/rootScreens";
+import { headerOptions } from "@shared/navigation/screenOptions";
+import { inOwnTab } from "@shared/navigation/tabRoutes";
+import { opensAfterSignIn, routeBehindSignIn } from "@shared/navigation/wantedRoute";
+import type { WantedRoute } from "@shared/navigation/wantedRoute";
+import { WindowInsetsContext } from "@shared/navigation/windowInsets";
 import { LoginSplash } from "@shared/components/LoginSplash";
+import { WORDMARK_FONT_SOURCE } from "@shared/components/Wordmark";
+import { loadContentIconFont } from "@shared/mentions/contentIconFont";
+import { MentionSearchContext } from "@shared/mentions/mentionSearch";
+import { MentionSheetScope } from "@shared/mentions/MentionSheet";
 import { BRAND } from "@theme/theme";
 import { useRealtimeDrain } from "@shared/realtime/useRealtimeDrain";
 import { takeAccountDeletionResume } from "@features/you/accountDeletionResume";
 
 SplashScreen.preventAutoHideAsync();
+// The word mark is on the first screen a signed out person sees. Nothing waits for it.
+loadFont(WORDMARK_FONT_SOURCE).catch(() => {});
+loadContentIconFont();
 installConnectivityHooks();
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   useRealtimeDrain();
-  const { isAuthenticated, isRehydrating, organizationId, holdNavigation } = useAuth();
+  const auth = useAuth();
+  const { isAuthenticated, isRehydrating, serverSilent, organizationId, holdNavigation } = auth;
+  const userId = auth.user?.id ?? null;
   const segments = useSegments();
   const router = useRouter();
-  // The organization the mounted screens were opened in; undefined until the first decision.
-  const routedOrganizationId = useRef<string | null | undefined>(undefined);
+  const navigation = useNavigationContainerRef();
+  useEffect(() => bindNavigation(navigation), [navigation]);
+  // The session the mounted screens were opened in; null until the first decision.
+  const routed = useRef<{
+    signedIn: boolean;
+    userId: string | null;
+    organizationId: string | null;
+  } | null>(null);
+  // Kept in memory only, since a path can name content.
+  const wanted = useRef<WantedRoute | null>(null);
+  // Signed out before the server said who it is. The start link was for that person.
+  const leftSilentServer = useRef(false);
+
+  // A screen belongs to the person and the organization it was opened in. Until the reset below takes
+  // the screens away they see those, or each of them would ask the next one for its content.
+  const [screensOf, setScreensOf] = useState({ userId, organizationId });
+  const switching =
+    !!screensOf.organizationId &&
+    !!organizationId &&
+    (screensOf.organizationId !== organizationId || screensOf.userId !== userId);
+  const [screensAuth, setScreensAuth] = useState(auth);
+  if (!switching && screensAuth !== auth) setScreensAuth(auth);
 
   useEffect(() => {
-    if (isRehydrating || holdNavigation) return;
+    // A held navigation waits for a session to begin. The screens of an ended one go at once.
+    const sessionEnded = !!routed.current?.signedIn && !isAuthenticated;
+    if (isRehydrating || (holdNavigation && !sessionEnded)) return;
 
-    const currentSegment = segments[0] as string;
+    // The segments are read as plain strings: the generated route types differ between a checkout
+    // that has run the bundler and one that has not. A phone gets its start link late, so they are
+    // still empty in the first run, while the navigator already knows the route.
+    const [currentSegment, secondSegment] = segments.length
+      ? (segments as readonly string[])
+      : ((navigation.getCurrentRoute() as { name: string } | undefined)?.name ?? "").split("/");
     const inAuth = currentSegment === "auth";
+    // An invitation is read and accepted before there is an account.
+    const inAcceptInvite = currentSegment === "accept-invite";
     const inSelectOrg = currentSegment === "select-org";
     // Creating an organization is the other way out of having none.
     const inCreateOrg = currentSegment === "create-organization";
     // An account that no organization lets in can still delete itself.
-    // Read as plain strings: the generated route types differ between a checkout that has run
-    // the bundler and one that has not.
-    const [, secondSegment] = segments as readonly string[];
     const inDeleteAccount = currentSegment === "you" && secondSegment === "delete-account";
-    const organizationChanged =
-      routedOrganizationId.current !== undefined && routedOrganizationId.current !== organizationId;
-    routedOrganizationId.current = organizationId;
+    const previous = routed.current;
+    routed.current = { signedIn: isAuthenticated, userId, organizationId };
+    setScreensOf((of) =>
+      of.userId === userId && of.organizationId === organizationId
+        ? of
+        : { userId, organizationId },
+    );
+    const sessionBegan =
+      !!previous && isAuthenticated && (!previous.signedIn || previous.userId !== userId);
+    const organizationChanged = !!previous && previous.organizationId !== organizationId;
 
-    // A replace swaps only the top screen. Screens below it were opened in the previous session
-    // or organization and must not stay reachable with back, nor reattach their content.
-    const resetTo = (href: string) => {
-      if (router.canDismiss()) router.dismissAll();
-      router.replace(href as any);
+    // The whole stack is built again under new keys. Every open screen, each tab included, was
+    // opened in the previous session or organization and must not stay mounted.
+    const resetTo = (root: "(tabs)" | "auth" | "accept-invite" | "select-org", params?: object) => {
+      if (navigation.isReady()) {
+        navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: root, params }] }));
+      } else {
+        router.replace(root === "(tabs)" ? "/" : `/${root}`);
+      }
     };
 
     if (!isAuthenticated) {
-      if (!inAuth) {
-        resetTo("/auth");
+      if (sessionEnded) {
+        wanted.current = null;
+        // Whoever signs out to accept an invitation goes on with it.
+        const open = navigation.getCurrentRoute() as { params?: object } | undefined;
+        if (inAcceptInvite) resetTo("accept-invite", open?.params);
+        else resetTo("auth");
+      } else if (!inAuth && !inAcceptInvite) {
+        const path = leftSilentServer.current ? null : routeBehindSignIn(navigation.getRootState());
+        leftSilentServer.current = false;
+        if (path) wanted.current = { path, server: getServerUrl() };
+        resetTo("auth");
       }
     } else if (!organizationId) {
       if (!inSelectOrg && !inCreateOrg && !inDeleteAccount) {
-        resetTo("/select-org");
+        resetTo("select-org");
       }
     } else {
-      if (inAuth || inSelectOrg || organizationChanged) {
-        resetTo("/");
+      if (inAuth || inSelectOrg || sessionBegan || organizationChanged) {
+        resetTo("(tabs)");
+        const asked = wanted.current;
+        wanted.current = null;
+        const entry = { server: getServerUrl(), signedInOn: currentSegment };
+        // The tabs are the whole stack now, whether they have drawn yet or not.
+        if (asked && opensAfterSignIn(asked, entry)) {
+          router.navigate(inOwnTab(asked.path) as Href, { withAnchor: true });
+        }
         // The deletion flow switched organizations to choose a new owner there, so it reopens
         // on top of the new organization's home.
         if (organizationChanged && takeAccountDeletionResume(organizationId)) {
@@ -104,9 +172,26 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         }
       }
     }
-  }, [isAuthenticated, isRehydrating, organizationId, holdNavigation, segments, router]);
+  }, [
+    isAuthenticated,
+    isRehydrating,
+    userId,
+    organizationId,
+    holdNavigation,
+    segments,
+    router,
+    navigation,
+  ]);
 
   if (isRehydrating) {
+    if (serverSilent)
+      return (
+        <ServerSilent
+          onLeave={(leaving) => {
+            leftSilentServer.current = leaving;
+          }}
+        />
+      );
     return (
       <View style={styles.loadingScreen}>
         <ActivityIndicator color="#ffffff" size="large" />
@@ -114,18 +199,14 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return <>{children}</>;
-}
-
-function AppBottomNav() {
-  const unread = useUnreadNotificationCount().data ?? 0;
-  return <BottomNav unreadCount={unread} />;
+  return (
+    <ScreensAuthProvider value={switching ? screensAuth : auth}>{children}</ScreensAuthProvider>
+  );
 }
 
 function RootLayoutNav() {
   const T = useTheme();
   const insets = useSafeAreaInsets();
-  const { returnToAt, openAt, atOpen, closeAt } = useUniffy();
   const {
     isAuthenticated,
     organizationId,
@@ -133,8 +214,6 @@ function RootLayoutNav() {
     setLoginSplashVisible,
     setHoldNavigation,
   } = useAuth();
-  const pathname = usePathname();
-  const prevPathnameRef = useRef(pathname);
   const {
     session: callSession,
     minimized: callMinimized,
@@ -147,30 +226,6 @@ function RootLayoutNav() {
   useNotificationStream();
 
   const showAppChrome = isAuthenticated && !!organizationId;
-  // The graph is a canvas with its own controls in the corners, and the
-  // floating bar sits on top of them. A screen that owns the full surface says
-  // so here rather than each one drawing around a bar it cannot see.
-  const immersive = pathname === "/notes/graph";
-
-  // Android runs edge-to-edge, so the system nav bar is transparent with
-  // content drawn behind it and its color/style setters are unsupported and
-  // may be absent on the installed build. Guard so a missing setter cannot
-  // crash startup; only button contrast is adjustable when present.
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    // These setters are dropped from the module types under edge-to-edge but a
-    // build may still expose them, so reach for them through an optional shape.
-    const navBar = NavigationBar as {
-      setButtonStyleAsync?: (style: "light" | "dark") => Promise<void>;
-      setBackgroundColorAsync?: (color: string) => Promise<void>;
-    };
-    try {
-      navBar.setButtonStyleAsync?.(T.isDark ? "light" : "dark")?.catch(() => {});
-      navBar.setBackgroundColorAsync?.(T.isDark ? BRAND.midnight : BRAND.white)?.catch(() => {});
-    } catch {
-      // setter removed under edge-to-edge; leave the system default
-    }
-  }, [T.isDark]);
 
   // Expo Router paints the native stack container with its navigation theme
   // and falls back to the light one when the app provides none. On iOS that
@@ -185,12 +240,13 @@ function RootLayoutNav() {
     () => ({
       ...(T.isDark ? DarkTheme : DefaultTheme),
       colors: {
-        primary: T.accent,
+        // Bar buttons take this color, and header icons are neutral.
+        primary: T.text,
         background: T.pageBg,
         card: T.surface,
         text: T.text,
         border: T.border,
-        notification: T.red,
+        notification: T.badge,
       },
     }),
     [T],
@@ -202,15 +258,15 @@ function RootLayoutNav() {
     SystemUI.setBackgroundColorAsync(T.pageBg).catch(() => {});
   }, [T.pageBg]);
 
-  const callExpanded =
-    !callMinimized &&
-    (callSession.status === "connecting" ||
-      callSession.status === "connected" ||
-      callSession.status === "reconnecting");
-  const showBar = showAppChrome && !callExpanded && !prejoinOpen && !immersive;
+  const callActive =
+    callSession.status === "connecting" ||
+    callSession.status === "connected" ||
+    callSession.status === "reconnecting";
+  const callExpanded = callActive && !callMinimized;
+  const callStrip =
+    showAppChrome && callActive && callMinimized ? callStripHeight(insets.bottom) : 0;
 
-  // Hardware back button: minimize the call overlay, close the pre-join, or
-  // close the @ overlay before letting navigation handle it.
+  // Android back minimizes the call or closes the pre-join before it reaches the navigator.
   useEffect(() => {
     if (Platform.OS === "web") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -222,133 +278,102 @@ function RootLayoutNav() {
         closePrejoin();
         return true;
       }
-      if (atOpen) {
-        closeAt();
-        return true;
-      }
       return false;
     });
     return () => subscription.remove();
-  }, [atOpen, closeAt, callExpanded, setMinimized, prejoinOpen, closePrejoin]);
-
-  useEffect(() => {
-    const prevDepth = prevPathnameRef.current.split("/").filter(Boolean).length;
-    const currDepth = pathname.split("/").filter(Boolean).length;
-    prevPathnameRef.current = pathname;
-    if (currDepth < prevDepth && returnToAt) {
-      openAt();
-    }
-  }, [pathname, returnToAt, openAt]);
+  }, [callExpanded, setMinimized, prejoinOpen, closePrejoin]);
 
   return (
     <NavigationThemeProvider value={navigationTheme}>
       <View style={[styles.root, { backgroundColor: T.pageBg }]}>
-        <StatusBar style={T.isDark ? "light" : "dark"} />
-        {/* The negative margin slides the router content under the flow-laid
-          bar so its glass has real content to refract; screens inset their
-          scrollables (BOTTOM_NAV_HEIGHT + insets.bottom, or
-          bottomBarBlockHeight for exact flushness) to clear the bar. While a
-          call is expanded, or a pre-join is open, the CallScreen or PreJoinScreen
-          flow child replaces this wrapper (display none keeps navigation state
-          mounted); RTCView cannot render in a modal and absolute overlays
-          flow-collapse on iOS 26 Fabric. */}
-        <View
-          style={[
-            styles.content,
-            showAppChrome && !immersive && { marginBottom: -bottomBarBlockHeight(insets.bottom) },
-            (callExpanded || prejoinOpen) && styles.contentHidden,
-          ]}
-        >
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: showAppChrome ? T.pageBg : "transparent" },
-            }}
-          >
-            <Stack.Screen name="auth" options={{ headerShown: false, animation: "fade" }} />
-            <Stack.Screen
-              name="accept-invite"
-              options={{ headerShown: false, animation: "fade" }}
+        <MentionSheetScope>
+          <StatusBar style={T.isDark ? "light" : "dark"} />
+          {/* `hidden` is set while there is a window. The library would set it when the app closes, and fail. */}
+          <NavigationBar style={T.isDark ? "light" : "dark"} hidden={false} />
+          <CallStripHeightContext.Provider value={callStrip}>
+            <WindowInsetsContext.Provider value={insets}>
+              {/* The call screens take the place of the navigator, since video cannot draw inside of a
+                Modal. Hidden and not unmounted, it keeps its screens for the way back. */}
+              <View
+                // Hiding would otherwise move the whole navigator into a new native view.
+                collapsable={false}
+                style={[styles.content, (callExpanded || prejoinOpen) && styles.contentHidden]}
+              >
+                {/* Measures its own frame, so with the call strip below it the bottom inset is 0. */}
+                <SafeAreaProvider>
+                  <Stack
+                    screenOptions={{
+                      ...headerOptions({ isDark: T.isDark }),
+                      title: "",
+                      contentStyle: { backgroundColor: showAppChrome ? T.pageBg : "transparent" },
+                    }}
+                  >
+                    <Stack.Screen
+                      name="(tabs)"
+                      options={({ route }) => ({ headerShown: false, title: tabTitle(route) })}
+                    />
+                    {BARE_SCREENS.map((name) => (
+                      <Stack.Screen
+                        key={name}
+                        name={name}
+                        options={{ headerShown: false, animation: "fade" }}
+                      />
+                    ))}
+                    {Object.entries(TASK_SCREENS).map(([name, title]) => (
+                      <Stack.Screen
+                        key={name}
+                        name={name}
+                        options={{ title, animation: "slide_from_bottom" }}
+                      />
+                    ))}
+                    <Stack.Screen name="+not-found" options={{ title: "Not found" }} />
+                  </Stack>
+                </SafeAreaProvider>
+              </View>
+            </WindowInsetsContext.Provider>
+          </CallStripHeightContext.Provider>
+          {showAppChrome && prejoinOpen && <PreJoinScreen />}
+          {showAppChrome && callExpanded && <CallScreen />}
+          {showAppChrome && !callExpanded && <CallIndicator />}
+          {showAppChrome && <OpenedItems />}
+          {showAppChrome && <ReferencePicker />}
+          {showAppChrome && <IncomingCallBanner />}
+          {showAppChrome && <CallEndedNotice />}
+          {showAppChrome && <CallFeedback />}
+          {showAppChrome && <CallRestorePrompt />}
+          {loginSplashVisible && (
+            <LoginSplash
+              onReveal={() => setHoldNavigation(false)}
+              onFinished={() => setLoginSplashVisible(false)}
             />
-            <Stack.Screen name="enroll-mfa" options={{ headerShown: false, animation: "fade" }} />
-            <Stack.Screen name="select-org" options={{ headerShown: false, animation: "fade" }} />
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="notes/index" />
-            <Stack.Screen name="notes/[id]" />
-            <Stack.Screen name="notes/edit" />
-            <Stack.Screen name="notes/trash" />
-            <Stack.Screen name="files/index" />
-            <Stack.Screen name="files/[id]" />
-            <Stack.Screen name="files/trash" />
-            <Stack.Screen name="chat/index" />
-            <Stack.Screen name="chat/[id]" />
-            <Stack.Screen name="chat/create" />
-            <Stack.Screen name="calendar/index" />
-            <Stack.Screen name="calendar/[id]" />
-            <Stack.Screen name="projects/index" />
-            <Stack.Screen name="projects/[id]" />
-            <Stack.Screen name="projects/task/[id]" />
-            <Stack.Screen name="search/index" />
-            <Stack.Screen name="library/index" />
-            <Stack.Screen name="library/tags/index" />
-            <Stack.Screen name="library/tags/[id]" />
-            <Stack.Screen name="bookmarks/index" />
-            <Stack.Screen name="tags/index" />
-            <Stack.Screen name="tags/[id]" />
-            <Stack.Screen name="notifications/index" />
-            <Stack.Screen name="you/index" />
-            <Stack.Screen name="you/sessions" />
-            <Stack.Screen name="you/appearance" />
-            <Stack.Screen name="you/notifications" />
-            <Stack.Screen name="you/security" />
-            <Stack.Screen name="you/organization" />
-            <Stack.Screen name="you/delete-account" />
-            <Stack.Screen name="create-organization" />
-          </Stack>
-        </View>
-        {/* The bar is a flow child on purpose: iOS 26 Fabric keeps absolutely
-          positioned shell overlays in flow layout (they steal Stack height),
-          so the bar IS the reserved space. The spacer after it lifts the bar
-          above the keyboard. Overlay stacking comes from sibling order, not
-          zIndex - zIndex on a fully inset-positioned sibling triggers the
-          same flow-layout bug. */}
-        {showAppChrome && prejoinOpen && <PreJoinScreen />}
-        {showAppChrome && callExpanded && <CallScreen />}
-        {showAppChrome && !callExpanded && <CallIndicator />}
-        {showBar && <AppBottomNav />}
-        {showBar && <KeyboardSpacer />}
-        {showAppChrome && <AtOverlay />}
-        {showAppChrome && <IncomingCallBanner />}
-        {showAppChrome && <CallEndedNotice />}
-        {showAppChrome && <CallFeedback />}
-        {showAppChrome && <CallRestorePrompt />}
-        {loginSplashVisible && (
-          <LoginSplash
-            onReveal={() => setHoldNavigation(false)}
-            onFinished={() => setLoginSplashVisible(false)}
-          />
-        )}
+          )}
+        </MentionSheetScope>
       </View>
     </NavigationThemeProvider>
   );
 }
 
+/** A component of its own, so a new path does not render the whole layout. */
+function OpenedItems() {
+  useRememberOpened(usePathname());
+  return null;
+}
+
+/** The tabs have no header. Their name stands in the back menu of a form above them. */
+function tabTitle(route: Parameters<typeof getFocusedRouteNameFromRoute>[0]): string {
+  const tab = getFocusedRouteNameFromRoute(route);
+  return HUB_DOMAINS.find((domain) => domain.tab === tab)?.label ?? "Home";
+}
+
+const tellSettingNotSaved = alertFailure(
+  "Could not save the setting",
+  "It stays on this phone until the app starts again.",
+);
+
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    Poppins_300Light,
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
-  });
-
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, fontError]);
-
-  if (!fontsLoaded && !fontError) return null;
+    SplashScreen.hideAsync();
+  }, []);
 
   return (
     <ErrorBoundary>
@@ -358,11 +383,13 @@ export default function RootLayout() {
             <KeyboardProvider>
               <AuthProvider>
                 <CallProvider>
-                  <ThemeProvider>
+                  <ThemeProvider onSaveFailed={tellSettingNotSaved}>
                     <UniffyProvider>
-                      <AuthGate>
-                        <RootLayoutNav />
-                      </AuthGate>
+                      <MentionSearchContext.Provider value={MENTION_SEARCH}>
+                        <AuthGate>
+                          <RootLayoutNav />
+                        </AuthGate>
+                      </MentionSearchContext.Provider>
                     </UniffyProvider>
                   </ThemeProvider>
                 </CallProvider>

@@ -1,23 +1,27 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-} from "react-native";
-import { FolderSimple, Check, CaretDown, CaretRight } from "phosphor-react-native";
+import { StyleSheet, View } from "react-native";
+import { CaretDown, CaretUp, FolderSimple, Notebook } from "phosphor-react-native";
 import { AccessMode } from "@uniffy/proto/common/v1/common_pb";
+import { AppText } from "@shared/components/AppText";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { Button } from "@shared/components/Button";
+import { IconButton } from "@shared/components/IconButton";
+import { ListRow } from "@shared/components/ListRow";
+import { LoadingState } from "@shared/components/LoadingState";
+import { RetryLine } from "@shared/components/RetryLine";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetScroll } from "@shared/components/SheetScroll";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
 import { useFolderPickerBranch } from "@features/notes/useNotesTree";
-import { flattenTreePages } from "@features/notes/noteTree";
+import { accessAfterMove, flattenTreePages } from "@features/notes/noteTree";
 import type { NotePlacement, TreeNode } from "@features/notes/noteTree";
-import { useMoveNote } from "@features/notes/useNoteMutations";
+import { useNoteMove } from "@features/notes/useNoteMove";
 import { SpacePicker, type NoteSpace } from "@features/notes/components/SpacePicker";
-import { confirmOrgMove } from "@features/notes/orgMoveConfirm";
+import { perPlatform } from "@theme/platform";
+import { GUTTER, SPACE } from "@theme/tokens";
+
+const INDENT = 20;
+const FOLDER_ICON = perPlatform({ ios: 22, android: 24 });
 
 export type MoveTarget = {
   note: NotePlacement;
@@ -29,57 +33,51 @@ const spaceOf = (accessMode: number): NoteSpace =>
 
 export function MoveNoteSheet({
   target,
+  visible,
   onClose,
 }: {
   target: MoveTarget | null;
+  visible: boolean;
   onClose: () => void;
 }) {
-  const T = useTheme();
-  const moveNote = useMoveNote();
+  const { move, moving } = useNoteMove();
 
   const [space, setSpace] = useState<NoteSpace>(spaceOf(target?.note.accessMode ?? 0));
   const [folderId, setFolderId] = useState<string | null>(target?.note.parentId ?? null);
 
-  // Reset when a different note opens the sheet.
-  const [lastTargetId, setLastTargetId] = useState(target?.note.id ?? null);
-  if (target && target.note.id !== lastTargetId) {
-    setLastTargetId(target.note.id);
-    setSpace(spaceOf(target.note.accessMode));
-    setFolderId(target.note.parentId);
+  // Every opening starts from the place the note is in now.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible && target) {
+      setSpace(spaceOf(target.note.accessMode));
+      setFolderId(target.note.parentId);
+    }
   }
 
-  const targetAccessMode =
-    space === "organization" ? AccessMode.OPEN_TO_ORG : AccessMode.OWNER_ONLY;
-  const accessModeChanged = target ? targetAccessMode !== target.note.accessMode : false;
+  const targetAccessMode = target
+    ? accessAfterMove(
+        target.note.accessMode,
+        space === "organization" ? AccessMode.OPEN_TO_ORG : AccessMode.OWNER_ONLY,
+      )
+    : undefined;
   const parentChanged = target ? (folderId ?? "") !== (target.note.parentId ?? "") : false;
-  const canMove = accessModeChanged || parentChanged;
-
-  const performMove = () => {
-    if (!target) return;
-    moveNote.mutate({
-      from: target.note,
-      targetAccessMode: accessModeChanged ? targetAccessMode : undefined,
-      parentId: parentChanged ? (folderId ?? "") : undefined,
-    });
-    onClose();
-  };
+  const canMove = targetAccessMode !== undefined || parentChanged;
 
   const handleMove = () => {
-    if (accessModeChanged && targetAccessMode === AccessMode.OPEN_TO_ORG) {
-      confirmOrgMove(performMove);
-      return;
-    }
-    performMove();
+    if (!target) return;
+    const parentId = parentChanged ? (folderId ?? "") : undefined;
+    move({ from: target.note, targetAccessMode, parentId }, onClose);
   };
 
   return (
-    <BottomSheet visible={!!target} onClose={onClose}>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: T.textBright }]} numberOfLines={1}>
-          Move {target?.noteTitle ?? ""}
-        </Text>
-        <Text style={[styles.subtitle, { color: T.textDim }]}>Pick a destination</Text>
-      </View>
+    <BottomSheet visible={visible} onClose={onClose} style={styles.sheet}>
+      <SheetHeader
+        title="Move to"
+        subtitle={target?.noteTitle || "Untitled"}
+        busy={moving}
+        actions={[{ label: "Move", onPress: handleMove, disabled: !canMove || moving }]}
+      />
 
       <SpacePicker
         value={space}
@@ -89,38 +87,27 @@ export function MoveNoteSheet({
         }}
       />
 
-      <ScrollView style={styles.folderList} showsVerticalScrollIndicator={false}>
-        <FolderRow
-          label="No folder"
-          depth={0}
+      <SheetScroll>
+        <ListRow
+          icon={Notebook}
+          title="No folder"
           selected={folderId === null}
           onPress={() => setFolderId(null)}
+          separator={false}
         />
-        {target ? (
+        {visible && target ? (
           <FolderBranch
             // A space switch starts from a collapsed tree.
             key={space}
             space={space}
             parentId={null}
-            depth={1}
+            depth={0}
             excludeId={target.note.id}
             selectedId={folderId}
             onSelect={setFolderId}
           />
         ) : null}
-      </ScrollView>
-
-      <TouchableOpacity
-        style={[
-          styles.moveBtn,
-          { backgroundColor: T.accent, opacity: canMove && !moveNote.isPending ? 1 : 0.4 },
-        ]}
-        onPress={handleMove}
-        disabled={!canMove || moveNote.isPending}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.moveBtnText}>{moveNote.isPending ? "Moving..." : "Move"}</Text>
-      </TouchableOpacity>
+      </SheetScroll>
     </BottomSheet>
   );
 }
@@ -137,9 +124,9 @@ type BranchProps = {
 
 /** One level of folders, loaded when its parent opens. */
 function FolderBranch({ space, parentId, depth, excludeId, selectedId, onSelect }: BranchProps) {
-  const T = useTheme();
   const branch = useFolderPickerBranch(space, parentId);
   const folders = flattenTreePages(branch.data?.pages).filter((f) => f.id !== excludeId);
+  const inset = { paddingLeft: GUTTER + depth * INDENT };
 
   return (
     <>
@@ -154,18 +141,26 @@ function FolderBranch({ space, parentId, depth, excludeId, selectedId, onSelect 
           onSelect={onSelect}
         />
       ))}
-      {branch.isLoading || branch.isFetchingNextPage ? (
-        <View style={[styles.statusRow, { paddingLeft: 16 + depth * 18 }]}>
-          <ActivityIndicator size="small" color={T.accent} />
-        </View>
+      {branch.isPending || branch.isFetchingNextPage ? (
+        <LoadingState rows={2} part />
+      ) : branch.isError ? (
+        <RetryLine
+          text="Folders could not be loaded"
+          onRetry={() => void branch.refetch()}
+          style={inset}
+        />
       ) : branch.hasNextPage ? (
-        <TouchableOpacity
-          style={[styles.statusRow, { paddingLeft: 16 + depth * 18 }]}
-          onPress={() => branch.fetchNextPage()}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.statusText, { color: T.accent }]}>Show more folders</Text>
-        </TouchableOpacity>
+        <Button
+          size="small"
+          kind="plain"
+          label="Show more"
+          onPress={() => void branch.fetchNextPage()}
+          style={[styles.start, { marginLeft: depth * INDENT }]}
+        />
+      ) : folders.length === 0 && depth === 0 ? (
+        <AppText variant="subhead" tone="secondary" style={[styles.note, inset]}>
+          There are no folders here.
+        </AppText>
       ) : null}
     </>
   );
@@ -179,16 +174,40 @@ function FolderNode({
   selectedId,
   onSelect,
 }: Omit<BranchProps, "parentId"> & { folder: TreeNode }) {
+  const T = useTheme();
   const [expanded, setExpanded] = useState(false);
+  const title = folder.title || "Untitled";
+  const selected = selectedId === folder.id;
+  const toggle = folder.hasChildren
+    ? {
+        label: expanded ? `Close ${title}` : `Open ${title}`,
+        onPress: () => setExpanded((open) => !open),
+      }
+    : undefined;
   return (
     <>
-      <FolderRow
-        label={folder.title || "Untitled"}
-        depth={depth}
-        selected={selectedId === folder.id}
+      <ListRow
+        leading={
+          <View style={{ marginLeft: depth * INDENT }}>
+            <FolderSimple size={FOLDER_ICON} color={T.textDim} />
+          </View>
+        }
+        title={title}
+        selected={selected}
         onPress={() => onSelect(folder.id)}
-        expanded={folder.hasChildren ? expanded : undefined}
-        onToggle={() => setExpanded((open) => !open)}
+        spokenActions={toggle && [toggle]}
+        separator={false}
+        trailing={
+          toggle ? (
+            <IconButton
+              icon={expanded ? CaretUp : CaretDown}
+              iconSize={18}
+              tone="secondary"
+              {...toggle}
+              style={styles.caret}
+            />
+          ) : undefined
+        }
       />
       {expanded ? (
         <FolderBranch
@@ -204,76 +223,10 @@ function FolderNode({
   );
 }
 
-function FolderRow({
-  label,
-  depth,
-  selected,
-  onPress,
-  expanded,
-  onToggle,
-}: {
-  label: string;
-  depth: number;
-  selected: boolean;
-  onPress: () => void;
-  /** Undefined when the folder holds no folders to open. */
-  expanded?: boolean;
-  onToggle?: () => void;
-}) {
-  const T = useTheme();
-  const Caret = expanded ? CaretDown : CaretRight;
-  return (
-    <TouchableOpacity
-      style={[
-        styles.folderRow,
-        { paddingLeft: 16 + depth * 18, backgroundColor: selected ? T.accentSoft : "transparent" },
-      ]}
-      onPress={onPress}
-      activeOpacity={0.7}
-    >
-      {expanded !== undefined ? (
-        <TouchableOpacity
-          onPress={onToggle}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel={expanded ? `Collapse ${label}` : `Expand ${label}`}
-        >
-          <Caret size={13} color={T.textDim} weight="bold" />
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.caretSpacer} />
-      )}
-      <FolderSimple size={16} color={selected ? T.accent : T.textDim} weight="duotone" />
-      <Text style={[styles.folderLabel, { color: selected ? T.accent : T.text }]} numberOfLines={1}>
-        {label}
-      </Text>
-      {selected && <Check size={15} color={T.accent} weight="bold" />}
-    </TouchableOpacity>
-  );
-}
-
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12, gap: 2 },
-  title: { fontSize: 17, fontFamily: FONT.semibold },
-  subtitle: { fontSize: 13, fontFamily: FONT.regular },
-  folderList: { maxHeight: 260 },
-  folderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingRight: 16,
-    paddingVertical: 11,
-  },
-  folderLabel: { flex: 1, fontSize: 14, fontFamily: FONT.regular },
-  caretSpacer: { width: 13 },
-  statusRow: { paddingRight: 16, paddingVertical: 11, alignItems: "flex-start" },
-  statusText: { fontSize: 13, fontFamily: FONT.medium },
-  moveBtn: {
-    marginHorizontal: 20,
-    marginTop: 14,
-    paddingVertical: 13,
-    borderRadius: 11,
-    alignItems: "center",
-  },
-  moveBtnText: { fontSize: 15, fontFamily: FONT.semibold, color: "#fff" },
+  // Branches load one by one. A fixed height keeps the sheet from growing under the finger.
+  sheet: { height: "72%" },
+  caret: { marginRight: -SPACE.md, marginVertical: -SPACE.sm },
+  note: { gap: SPACE.sm, paddingRight: GUTTER, paddingVertical: SPACE.md },
+  start: { alignSelf: "flex-start" },
 });

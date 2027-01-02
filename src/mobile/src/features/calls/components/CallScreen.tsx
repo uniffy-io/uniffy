@@ -6,9 +6,10 @@ import { CallChat } from "@features/calls/components/CallChat";
 import { useCallModeration } from "@features/calls/useCallModeration";
 import { useParticipantActions } from "@features/calls/useParticipantActions";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, TouchableOpacity } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MicrophoneSlash, PushPinSlash, Users } from "phosphor-react-native";
+import { Ear, Megaphone, MicrophoneSlash, PushPinSlash, Users } from "phosphor-react-native";
+import type { Icon as PhosphorIcon } from "phosphor-react-native";
 import { loadLivekitClient } from "@features/calls/livekit";
 import { useCall } from "@features/calls/CallContext";
 import { useActiveCall } from "@features/calls/useCallsState";
@@ -21,16 +22,19 @@ import { DraggablePip } from "@features/calls/components/DraggablePip";
 import { CallControls } from "@features/calls/components/CallControls";
 import { CallParticipantsSheet } from "@features/calls/components/CallParticipantsSheet";
 import { ZoomableStage } from "@features/calls/components/ZoomableStage";
-import { DomainHeader } from "@shared/components/DomainHeader";
-import { GlassSurface } from "@shared/components/GlassSurface";
+import { AppText } from "@shared/components/AppText";
+import { TopAppBar } from "@shared/components/TopAppBar";
 import { KeyboardSpacer } from "@shared/components/KeyboardSpacer";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { floatingGap } from "@shared/navigation/barInsets";
+import { RADIUS, SPACE, TOUCH } from "@theme/tokens";
+import { CHROME_MAX_FONT_SCALE } from "@theme/typography";
+import { Touch } from "@shared/components/Touch";
 
 const SOLO_HINT_AFTER_MS = 60 * 1000;
 const PIP_WIDTH = 108;
 const PIP_HEIGHT = 150;
-const GRID_GAP = 10;
+const GRID_GAP = 8;
 // The strip is laid out from these rather than left to size itself: it sits
 // beside a flex:1 stage, and a self-sizing ScrollView splits the leftover
 // space with that stage instead of yielding it, which strands the grid
@@ -50,10 +54,8 @@ function sameTarget(a: FocusTarget | null, b: FocusTarget): boolean {
   return !!a && a.identity === b.identity && a.source === b.source;
 }
 
-// Rendered in the main window as a flow child that replaces the router
-// content while expanded: RTCView paints no frames in native modals or
-// FullWindowOverlay on iOS, and inset-positioned shell overlays get
-// flow-laid on iOS 26 Fabric, so neither presentation works here.
+// Rendered in the main window, in place of the navigator: RTCView paints no
+// frames in native modals or FullWindowOverlay on iOS.
 export function CallScreen() {
   // Reads mutable livekit state (screen-share publications) during render;
   // opt out of React Compiler memoization so roster changes repaint.
@@ -194,67 +196,44 @@ export function CallScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
+      <TopAppBar
         title={channelTitle}
         subtitle={status}
-        color={T.green}
-        icon="chat"
-        onBack={() => setMinimized(true)}
-        rightActions={
-          <TouchableOpacity
+        navigation={{ kind: "back", onPress: () => setMinimized(true) }}
+        accessory={
+          <Touch
             style={styles.rosterButton}
             onPress={() => setRosterOpen(true)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
             accessibilityLabel={`Participants, ${everyone.length}`}
           >
-            <Users size={18} color={T.textDim} weight="bold" />
-            <Text style={[styles.rosterCount, { color: T.textDim }]}>{everyone.length}</Text>
-          </TouchableOpacity>
+            <Users size={24} color={T.text} />
+            <AppText
+              variant="subhead"
+              weight="semibold"
+              maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
+            >
+              {everyone.length}
+            </AppText>
+          </Touch>
         }
       />
 
       {session.status === "reconnecting" ? (
-        <View
-          style={[styles.banner, { backgroundColor: T.surface, borderColor: T.border }]}
-          accessibilityLiveRegion="polite"
-        >
-          <Text style={[styles.bannerText, { color: T.textDim }]}>
-            Connection lost - reconnecting
-          </Text>
-        </View>
+        <CallNote news="The connection dropped. Reconnecting." />
       ) : null}
       {session.secondDeviceMuted ? (
-        <View
-          style={[styles.banner, { backgroundColor: T.surface, borderColor: T.border }]}
-          accessibilityLiveRegion="polite"
-        >
-          <MicrophoneSlash size={13} color={T.textDim} weight="fill" />
-          <Text style={[styles.bannerText, { color: T.textDim }]}>
-            Joined on a second device - mic muted
-          </Text>
-        </View>
+        <CallNote
+          icon={MicrophoneSlash}
+          news="You joined on a second device, so the microphone is off here."
+        />
       ) : null}
       {activeCall?.townHall ? (
-        <View
-          style={[
-            styles.banner,
-            styles.townHall,
-            { backgroundColor: T.surface, borderColor: T.border },
-          ]}
-        >
-          <Text style={[styles.bannerText, { color: T.textDim }]}>
-            Town hall · {audienceCount} listening
-          </Text>
-          {/* Only the role is live: the listener count ticks with every join and
-              would keep interrupting whatever the screen reader is saying. */}
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[styles.bannerText, styles.townHallRole, { color: T.text }]}
-          >
-            {audience ? AUDIENCE_MESSAGE : "Speaker"}
-          </Text>
-        </View>
+        <CallNote
+          icon={audience ? Ear : Megaphone}
+          fact={`Town hall, ${audienceCount} listening`}
+          news={audience ? AUDIENCE_MESSAGE : "You are a speaker."}
+        />
       ) : null}
 
       <View style={styles.stage}>
@@ -265,13 +244,12 @@ export function CallScreen() {
                 <ZoomableStage trackKey={`${focus.identity}:screen`}>
                   <ParticipantTile
                     participant={focusedParticipant}
-                    T={T}
                     source={livekit?.Track.Source.ScreenShare}
                     style={styles.fillTile}
                   />
                 </ZoomableStage>
               ) : (
-                <ParticipantTile participant={focusedParticipant} T={T} style={styles.fillTile} />
+                <ParticipantTile participant={focusedParticipant} style={styles.fillTile} />
               )}
               {pinnedValid ? (
                 <Pressable
@@ -281,8 +259,10 @@ export function CallScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Unpin"
                 >
-                  <PushPinSlash size={12} color="#ffffff" weight="fill" />
-                  <Text style={styles.unpinLabel}>Unpin</Text>
+                  <PushPinSlash size={16} color="#ffffff" weight="fill" />
+                  <AppText variant="footnote" weight="medium" style={styles.unpinLabel}>
+                    Unpin
+                  </AppText>
                 </Pressable>
               ) : null}
             </View>
@@ -304,15 +284,12 @@ export function CallScreen() {
                 >
                   <ParticipantTile
                     participant={participant}
-                    T={T}
                     compact
                     source={
                       target.source === "screen" ? livekit?.Track.Source.ScreenShare : undefined
                     }
-                    style={[
-                      styles.stripTile,
-                      sameTarget(focus, target) && { borderColor: T.accent, borderWidth: 2 },
-                    ]}
+                    selected={sameTarget(focus, target)}
+                    style={styles.stripTile}
                   />
                 </Pressable>
               ))}
@@ -336,7 +313,6 @@ export function CallScreen() {
               >
                 <ParticipantTile
                   participant={heroParticipant}
-                  T={T}
                   style={styles.fillTile}
                   fit={heroParticipant.isLocal ? localFit : undefined}
                 />
@@ -351,7 +327,6 @@ export function CallScreen() {
               >
                 <ParticipantTile
                   participant={localParticipant}
-                  T={T}
                   compact
                   style={styles.fillTile}
                   fit={localFit}
@@ -381,7 +356,6 @@ export function CallScreen() {
               >
                 <ParticipantTile
                   participant={p}
-                  T={T}
                   style={styles.fillTile}
                   fit={p.isLocal ? localFit : undefined}
                 />
@@ -403,28 +377,16 @@ export function CallScreen() {
       )}
 
       {solo ? (
-        <View style={styles.soloWrap}>
-          <Text style={[styles.soloText, { color: T.textDim }]}>
-            You are the only one here - the call ends after 5 minutes alone
-          </Text>
-        </View>
+        <AppText variant="footnote" tone="secondary" style={styles.solo}>
+          You are the only one here. The call ends after 5 minutes alone.
+        </AppText>
       ) : null}
 
-      <View style={[styles.controls, { borderColor: T.border, marginBottom: insets.bottom + 10 }]}>
-        <GlassSurface
-          style={StyleSheet.absoluteFill}
-          tintColor={T.isDark ? "rgba(20,22,34,0.22)" : "rgba(255,255,255,0.35)"}
-          interactive
-          isDark={T.isDark}
-          blurIntensity={48}
-          solidColor={T.surface}
-        />
+      <View style={[styles.controls, { backgroundColor: T.surfaceHover }]}>
         <CallParticipation chatOpen={chatOpen} onToggleChat={() => setChatOpen(!chatOpen)} />
-        <CallControls T={T} canModerate={canModerate} />
+        <CallControls canModerate={canModerate} />
       </View>
-      {/* The shell drops its own spacer while the call is expanded, and with
-          native resize off this is what keeps the chat input above the keyboard. */}
-      <KeyboardSpacer />
+      <KeyboardSpacer rest={floatingGap(insets.bottom) - SPACE.md} />
 
       <CallParticipantsSheet
         visible={rosterOpen}
@@ -436,25 +398,49 @@ export function CallScreen() {
   );
 }
 
+/** The state of the call, under the header. */
+function CallNote({
+  icon: Icon,
+  fact,
+  news,
+}: {
+  icon?: PhosphorIcon;
+  /** Changes too often to be read out loud. */
+  fact?: string;
+  news: string;
+}) {
+  const T = useTheme();
+  return (
+    <View style={[styles.note, { backgroundColor: T.surface }]}>
+      {Icon ? <Icon size={20} color={T.textDim} /> : null}
+      <View style={styles.noteText}>
+        {fact ? (
+          <AppText variant="subhead" weight="semibold">
+            {fact}
+          </AppText>
+        ) : null}
+        <AppText variant="footnote" tone="secondary" accessibilityLiveRegion="polite">
+          {news}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  banner: {
+  note: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    alignSelf: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 8,
+    gap: SPACE.sm,
+    marginHorizontal: SPACE.md,
+    marginBottom: SPACE.sm,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    borderRadius: RADIUS.menu,
   },
-  bannerText: { fontSize: 12, fontFamily: FONT.medium },
-  // Wraps the role onto its own line rather than squeezing both into columns.
-  townHall: { flexWrap: "wrap", marginHorizontal: 14, columnGap: 8, rowGap: 2 },
-  townHallRole: { flexShrink: 1, textAlign: "center" },
-  stage: { flex: 1, paddingHorizontal: 10, paddingTop: 10 },
+  noteText: { flex: 1 },
+  stage: { flex: 1, paddingHorizontal: SPACE.md },
   fillTile: { flex: 1 },
   pipLayout: { flex: 1 },
   // flex:1 so the viewport it reports is the real space available, not the
@@ -463,38 +449,41 @@ const styles = StyleSheet.create({
   gridLayout: { flexDirection: "row", flexWrap: "wrap", gap: GRID_GAP },
   // Holds the shape for the single frame before onLayout reports the stage box.
   gridTilePending: { width: "48%", aspectRatio: 1 },
-  focusLayout: { flex: 1, gap: 10 },
+  focusLayout: { flex: 1, gap: GRID_GAP },
   focusStage: { flex: 1 },
   // flexGrow:0 keeps the strip at its tile height so the stage above claims
   // every remaining pixel.
   strip: { height: STRIP_TILE_HEIGHT, flexGrow: 0 },
-  stripContent: { gap: 8 },
+  stripContent: { gap: GRID_GAP },
   stripTile: { width: STRIP_TILE_WIDTH, height: STRIP_TILE_HEIGHT },
   unpinChip: {
     position: "absolute",
-    right: 8,
-    top: 8,
+    right: SPACE.sm,
+    top: SPACE.sm,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  unpinLabel: { fontSize: 11, fontFamily: FONT.medium, color: "#ffffff" },
-  chat: { flex: 1, minHeight: 180, marginHorizontal: 10, marginTop: 10 },
-  soloWrap: { alignItems: "center", paddingVertical: 6 },
-  soloText: { fontSize: 12, fontFamily: FONT.regular },
-  rosterButton: { flexDirection: "row", alignItems: "center", gap: 4 },
-  rosterCount: { fontSize: 12, fontFamily: FONT.semibold, fontVariant: ["tabular-nums"] },
-  controls: {
     gap: 6,
-    marginHorizontal: 14,
-    marginTop: 10,
-    paddingVertical: 10,
-    borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
+    minHeight: 32,
+    paddingHorizontal: SPACE.md,
+    borderRadius: 16,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  unpinLabel: { color: "#ffffff" },
+  chat: { flex: 1, minHeight: 180, marginHorizontal: SPACE.md, marginTop: GRID_GAP },
+  solo: { textAlign: "center", paddingTop: SPACE.md, paddingHorizontal: SPACE.xxl },
+  rosterButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: TOUCH.android,
+    paddingHorizontal: SPACE.md,
+  },
+  controls: {
+    gap: SPACE.sm,
+    margin: SPACE.md,
+    paddingVertical: SPACE.md,
+    paddingHorizontal: SPACE.sm,
+    borderRadius: 32,
+    borderCurve: "continuous",
   },
 });

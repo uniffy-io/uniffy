@@ -8,7 +8,7 @@ import {
 import type { ContentType } from "@uniffy/proto/common/v1/common_pb";
 import { useAuth } from "@core/providers/AuthContext";
 import { tagsApi } from "@features/tags/tagsApi";
-import { searchApi } from "@features/search/searchApi";
+import { resolveUrns } from "@shared/mentions/mentionApi";
 import {
   tagToPlain,
   taggedItemToPlain,
@@ -68,7 +68,7 @@ export function useTagContent(tagId: string | undefined, contentTypes: ContentTy
       const urns = res.results.map((item) => item.urn);
       const resolved =
         urns.length > 0
-          ? (await searchApi.resolveUrns({ organizationId: organizationId!, urns })).resolved
+          ? (await resolveUrns({ organizationId: organizationId!, urns })).resolved
           : {};
       return {
         items: res.results.map((item) => taggedItemToPlain(item, resolved[item.urn])),

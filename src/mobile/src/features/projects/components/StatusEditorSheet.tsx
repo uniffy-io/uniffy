@@ -1,10 +1,14 @@
 import React, { useState } from "react";
-import { View, TextInput, TouchableOpacity, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { ColorSwatches } from "@shared/components/ColorSwatches";
 import { SheetHeader } from "@shared/components/SheetHeader";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { TextField } from "@shared/components/TextField";
+import { tellIfOffline } from "@shared/lib/alertFailure";
 import { STATUS_PALETTE } from "@theme/theme";
+import { GUTTER, SPACE } from "@theme/tokens";
+
+const COLORS = STATUS_PALETTE.map((value, index) => ({ value, name: `Color ${index + 1}` }));
 
 /** Creates a status when `initialLabel` is empty, edits one otherwise. */
 export function StatusEditorSheet({
@@ -22,7 +26,6 @@ export function StatusEditorSheet({
   initialColor: string;
   onSave: (label: string, color: string) => void;
 }) {
-  const T = useTheme();
   const [label, setLabel] = useState(initialLabel);
   const [color, setColor] = useState(initialColor);
 
@@ -39,59 +42,34 @@ export function StatusEditorSheet({
   const trimmed = label.trim();
 
   const save = () => {
-    if (!trimmed) return;
+    if (!trimmed || tellIfOffline("Could not save")) return;
     onSave(trimmed, color);
     onClose();
   };
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <SheetHeader title={title} actions={[{ label: "Save", onPress: save, disabled: !trimmed }]} />
+      <SheetHeader
+        title={title}
+        actions={[{ label: initialLabel ? "Save" : "Create", onPress: save, disabled: !trimmed }]}
+      />
 
       <View style={styles.body}>
-        <TextInput
-          style={[
-            styles.input,
-            { backgroundColor: T.pageBg, borderColor: T.border, color: T.textBright },
-          ]}
+        <TextField
+          label="Name"
           value={label}
           onChangeText={setLabel}
-          placeholder="Status name"
-          placeholderTextColor={T.textDim}
+          placeholder="In review"
           autoFocus
           returnKeyType="done"
           onSubmitEditing={save}
         />
-
-        <View style={styles.colorRow}>
-          {STATUS_PALETTE.map((c) => (
-            <TouchableOpacity
-              key={c}
-              style={[
-                styles.colorDot,
-                { backgroundColor: c },
-                color === c && { borderWidth: 3, borderColor: T.textBright },
-              ]}
-              onPress={() => setColor(c)}
-              activeOpacity={0.7}
-            />
-          ))}
-        </View>
+        <ColorSwatches colors={COLORS} current={initialColor} value={color} onChange={setColor} />
       </View>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingBottom: 16, gap: 14 },
-  input: {
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    fontFamily: FONT.regular,
-  },
-  colorRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  colorDot: { width: 32, height: 32, borderRadius: 16 },
+  body: { gap: SPACE.lg, paddingHorizontal: GUTTER, paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
 });

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@core/providers/AuthContext";
-import { searchApi } from "@features/search/searchApi";
+import { resolveUrns } from "@shared/mentions/mentionApi";
 import { resolveTaskLabels, type TaskLabel } from "@features/projects/taskLabels";
 
 export { taskUrn, type TaskLabel } from "@features/projects/taskLabels";
@@ -14,7 +14,7 @@ export function useTaskLabels(taskIds: readonly string[]): Record<string, TaskLa
   const ids = [...new Set(taskIds)].sort();
   const query = useQuery({
     queryKey: ["task-labels", organizationId, ids.join(",")],
-    queryFn: ({ signal }) => resolveTaskLabels(organizationId!, ids, searchApi.resolveUrns, signal),
+    queryFn: ({ signal }) => resolveTaskLabels(organizationId!, ids, resolveUrns, signal),
     enabled: !!organizationId && ids.length > 0,
     staleTime: LABEL_STALE_MS,
   });

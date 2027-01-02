@@ -1,8 +1,16 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Switch, StyleSheet } from "react-native";
-import { ArrowCounterClockwise, CaretRight, Minus, Plus } from "phosphor-react-native";
-import type { ThemeColors } from "@theme/theme";
-import { FONT } from "@theme/typography";
+import { StyleSheet, TextInput, View } from "react-native";
+import { Minus, Plus } from "phosphor-react-native";
+import { AppText } from "@shared/components/AppText";
+import { Chip } from "@shared/components/Chip";
+import { IconButton } from "@shared/components/IconButton";
+import { SectionHeader } from "@shared/components/SectionHeader";
+import { useFills } from "@shared/components/surfaceLevel";
+import { Toggle } from "@shared/components/Toggle";
+import { Touch } from "@shared/components/Touch";
+import { useTheme } from "@shared/hooks/useTheme";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { FONT, TYPE } from "@theme/typography";
 import {
   parseModelParamsSchema,
   type BooleanParamSpec,
@@ -12,6 +20,8 @@ import {
   type ParamSpec,
   type ParamValue,
 } from "@features/agents/modelParamsSchema";
+
+const STEPPER = 44;
 
 const PARAM_LABELS: Record<string, string> = {
   temperature: "Temperature",
@@ -81,49 +91,53 @@ function withInherited(spec: ParamSpec, inherited: ParamValue | undefined): Para
   }
 }
 
-function ParamRow({
-  T,
-  label,
-  help,
-  isSet,
-  disabled,
-  onReset,
-  children,
-}: {
-  T: ThemeColors;
+type ParamRowProps = {
   label: string;
   help?: string;
   isSet: boolean;
   disabled: boolean;
   onReset: () => void;
-  children: React.ReactNode;
-}) {
+  /** Sits beside the label, for a control as small as a switch. */
+  inline?: React.ReactNode;
+  children?: React.ReactNode;
+};
+
+function ParamRow({ label, help, isSet, disabled, onReset, inline, children }: ParamRowProps) {
   return (
-    <View style={styles.paramRow}>
+    <View style={styles.param}>
       <View style={styles.paramHead}>
-        <Text style={[styles.paramLabel, { color: T.textDim }]}>{label}</Text>
+        <AppText variant="body" style={styles.paramLabel}>
+          {label}
+        </AppText>
         {isSet ? (
-          <TouchableOpacity
+          <Touch
             onPress={onReset}
             disabled={disabled}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.resetChip}
+            hitSlop={SPACE.md}
+            accessibilityLabel={`Reset ${label}`}
           >
-            <ArrowCounterClockwise size={11} color={T.accent} weight="bold" />
-            <Text style={[styles.resetText, { color: T.accent }]}>Reset</Text>
-          </TouchableOpacity>
+            <AppText variant="footnote" weight="semibold" tone="accent">
+              Reset
+            </AppText>
+          </Touch>
         ) : (
-          <Text style={[styles.inheritTag, { color: T.textDim }]}>Default</Text>
+          <AppText variant="footnote" tone="secondary">
+            Default
+          </AppText>
         )}
+        {inline}
       </View>
       {children}
-      {help ? <Text style={[styles.paramHelp, { color: T.textDim }]}>{help}</Text> : null}
+      {help ? (
+        <AppText variant="footnote" tone="secondary">
+          {help}
+        </AppText>
+      ) : null}
     </View>
   );
 }
 
 function NumberParamControl({
-  T,
   paramKey,
   spec,
   value,
@@ -131,7 +145,6 @@ function NumberParamControl({
   onCommit,
   onReset,
 }: {
-  T: ThemeColors;
   paramKey: string;
   spec: NumberParamSpec;
   value: number | undefined;
@@ -139,6 +152,8 @@ function NumberParamControl({
   onCommit: (value: number) => void;
   onReset: () => void;
 }) {
+  const T = useTheme();
+  const { control } = useFills();
   // Held while the field has focus so a half-typed "0." is not clamped away
   // mid-keystroke; committed on blur.
   const [draft, setDraft] = useState<string | null>(null);
@@ -173,7 +188,6 @@ function NumberParamControl({
 
   return (
     <ParamRow
-      T={T}
       label={paramLabel(paramKey)}
       help={PARAM_HELP[paramKey]}
       isSet={value !== undefined}
@@ -181,43 +195,42 @@ function NumberParamControl({
       onReset={onReset}
     >
       <View style={styles.numberRow}>
-        <TouchableOpacity
-          style={[styles.stepper, { backgroundColor: T.bg, borderColor: T.border }]}
+        <IconButton
+          icon={Minus}
+          label={`Lower ${paramLabel(paramKey)}`}
+          kind="soft"
+          size={STEPPER}
+          iconSize={20}
           onPress={() => nudge(-1)}
           disabled={disabled}
-          activeOpacity={0.7}
-        >
-          <Minus size={14} color={T.text} weight="bold" />
-        </TouchableOpacity>
+        />
         <TextInput
           value={draft ?? (value !== undefined ? String(value) : "")}
           onChangeText={setDraft}
           onBlur={() => commit(draft ?? "")}
           onSubmitEditing={() => commit(draft ?? "")}
           placeholder={spec.default !== undefined ? String(spec.default) : "auto"}
-          placeholderTextColor={T.textDim}
+          placeholderTextColor={T.textFaint}
           keyboardType="numeric"
           editable={!disabled}
-          style={[
-            styles.numberInput,
-            { color: T.textBright, backgroundColor: T.bg, borderColor: T.border },
-          ]}
+          accessibilityLabel={paramLabel(paramKey)}
+          style={[styles.numberInput, { color: T.text, backgroundColor: control }]}
         />
-        <TouchableOpacity
-          style={[styles.stepper, { backgroundColor: T.bg, borderColor: T.border }]}
+        <IconButton
+          icon={Plus}
+          label={`Raise ${paramLabel(paramKey)}`}
+          kind="soft"
+          size={STEPPER}
+          iconSize={20}
           onPress={() => nudge(1)}
           disabled={disabled}
-          activeOpacity={0.7}
-        >
-          <Plus size={14} color={T.text} weight="bold" />
-        </TouchableOpacity>
+        />
       </View>
     </ParamRow>
   );
 }
 
 function EnumParamControl({
-  T,
   paramKey,
   spec,
   value,
@@ -225,7 +238,6 @@ function EnumParamControl({
   onCommit,
   onReset,
 }: {
-  T: ThemeColors;
   paramKey: string;
   spec: EnumParamSpec;
   value: string | undefined;
@@ -235,7 +247,6 @@ function EnumParamControl({
 }) {
   return (
     <ParamRow
-      T={T}
       label={paramLabel(paramKey)}
       help={PARAM_HELP[paramKey]}
       isSet={value !== undefined}
@@ -243,40 +254,21 @@ function EnumParamControl({
       onReset={onReset}
     >
       <View style={styles.chipRow}>
-        {spec.enum.map((member) => {
-          const active = value === member;
-          const inherited = value === undefined && spec.default === member;
-          return (
-            <TouchableOpacity
-              key={member}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: active ? T.accentSoft : T.bg,
-                  borderColor: active ? T.accent : T.border,
-                },
-                inherited ? styles.chipInherited : null,
-              ]}
-              onPress={() => onCommit(member)}
-              disabled={disabled}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[styles.chipText, { color: active ? T.accent : T.text }]}
-                numberOfLines={1}
-              >
-                {enumOptionLabel(paramKey, member, spec.enum)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        {spec.enum.map((member) => (
+          <Chip
+            key={member}
+            label={enumOptionLabel(paramKey, member, spec.enum)}
+            selected={(value ?? spec.default) === member}
+            onPress={() => onCommit(member)}
+            disabled={disabled}
+          />
+        ))}
       </View>
     </ParamRow>
   );
 }
 
 function BooleanParamControl({
-  T,
   paramKey,
   spec,
   value,
@@ -284,7 +276,6 @@ function BooleanParamControl({
   onCommit,
   onReset,
 }: {
-  T: ThemeColors;
   paramKey: string;
   spec: BooleanParamSpec;
   value: boolean | undefined;
@@ -292,27 +283,27 @@ function BooleanParamControl({
   onCommit: (value: boolean) => void;
   onReset: () => void;
 }) {
+  const on = value ?? spec.default ?? false;
   return (
     <ParamRow
-      T={T}
       label={paramLabel(paramKey)}
       help={PARAM_HELP[paramKey]}
       isSet={value !== undefined}
       disabled={disabled}
       onReset={onReset}
-    >
-      <Switch
-        value={value ?? spec.default ?? false}
-        onValueChange={onCommit}
-        disabled={disabled}
-        trackColor={{ false: T.border, true: T.accent }}
-      />
-    </ParamRow>
+      inline={
+        <Toggle
+          value={on}
+          onValueChange={onCommit}
+          disabled={disabled}
+          accessibilityLabel={paramLabel(paramKey)}
+        />
+      }
+    />
   );
 }
 
 function ParamControl({
-  T,
   paramKey,
   spec,
   value,
@@ -320,7 +311,6 @@ function ParamControl({
   onCommit,
   onReset,
 }: {
-  T: ThemeColors;
   paramKey: string;
   spec: ParamSpec;
   value: ParamValue | undefined;
@@ -333,7 +323,6 @@ function ParamControl({
     case "integer":
       return (
         <NumberParamControl
-          T={T}
           paramKey={paramKey}
           spec={spec}
           value={typeof value === "number" ? value : undefined}
@@ -345,7 +334,6 @@ function ParamControl({
     case "enum":
       return (
         <EnumParamControl
-          T={T}
           paramKey={paramKey}
           spec={spec}
           value={typeof value === "string" ? value : undefined}
@@ -357,7 +345,6 @@ function ParamControl({
     case "boolean":
       return (
         <BooleanParamControl
-          T={T}
           paramKey={paramKey}
           spec={spec}
           value={typeof value === "boolean" ? value : undefined}
@@ -374,35 +361,27 @@ function ParamControl({
  * parameter schema, so a new knob needs no change here.
  */
 export function ModelParamsSection({
-  T,
   schemaJson,
   values,
   onChange,
   disabled = false,
-  title = "PARAMETERS",
-  audience = "user",
   inheritedValues,
-  renderRowSuffix,
 }: {
-  T: ThemeColors;
   schemaJson: string;
   values: ModelParamValues;
   onChange: (values: ModelParamValues) => void;
   disabled?: boolean;
-  title?: string;
-  /** "user" hides knobs the catalog reserves for the agent builder. */
-  audience?: "user" | "builder";
   /** What an unset knob falls back to, when that is not the provider default. */
   inheritedValues?: ModelParamValues;
-  renderRowSuffix?: (key: string) => React.ReactNode;
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const schema = useMemo(() => parseModelParamsSchema(schemaJson), [schemaJson]);
 
   if (!schema) return null;
 
+  // The catalog reserves some knobs for the agent builder, which only the web has.
   const paramKeys = Object.keys(schema.params).filter(
-    (key) => audience === "builder" || schema.params[key].audience !== "builder",
+    (key) => schema.params[key].audience !== "builder",
   );
   const orderedKeys = paramKeys.includes("reasoning_effort")
     ? ["reasoning_effort", ...paramKeys.filter((k) => k !== "reasoning_effort")]
@@ -432,58 +411,29 @@ export function ModelParamsSection({
 
   return (
     <View>
-      <View style={styles.sectionHead}>
-        <Text style={[styles.sectionLabel, { color: T.textDim }]}>{title}</Text>
-        {hasAnyValue ? (
-          <TouchableOpacity
-            onPress={() => onChange({})}
-            disabled={disabled}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.resetChip}
-          >
-            <ArrowCounterClockwise size={11} color={T.accent} weight="bold" />
-            <Text style={[styles.resetText, { color: T.accent }]}>Reset all</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
       {orderedKeys.map((key) => (
-        <View key={key}>
-          <ParamControl
-            T={T}
-            paramKey={key}
-            spec={withInherited(schema.params[key], scalarValue(inheritedValues?.[key]))}
-            value={scalarValue(values[key])}
-            disabled={disabled}
-            onCommit={(value) => setParam(key, value)}
-            onReset={() => resetParam(key)}
-          />
-          {renderRowSuffix?.(key)}
-        </View>
+        <ParamControl
+          key={key}
+          paramKey={key}
+          spec={withInherited(schema.params[key], scalarValue(inheritedValues?.[key]))}
+          value={scalarValue(values[key])}
+          disabled={disabled}
+          onCommit={(value) => setParam(key, value)}
+          onReset={() => resetParam(key)}
+        />
       ))}
 
       {providerOptionKeys.length > 0 ? (
-        <View>
-          <TouchableOpacity
-            style={styles.advancedToggle}
-            onPress={() => setAdvancedOpen((open) => !open)}
-            activeOpacity={0.7}
-          >
-            <CaretRight
-              size={12}
-              color={T.textDim}
-              weight="bold"
-              style={advancedOpen ? styles.caretOpen : undefined}
-            />
-            <Text style={[styles.advancedLabel, { color: T.textDim }]}>
-              Advanced (provider-specific)
-            </Text>
-          </TouchableOpacity>
+        <>
+          <SectionHeader
+            title="Advanced, for this provider"
+            collapsed={!advancedOpen}
+            onToggle={() => setAdvancedOpen((open) => !open)}
+          />
           {advancedOpen
             ? providerOptionKeys.map((key) => (
                 <ParamControl
                   key={key}
-                  T={T}
                   paramKey={key}
                   spec={withInherited(
                     schema.providerOptions[key],
@@ -496,68 +446,45 @@ export function ModelParamsSection({
                 />
               ))
             : null}
-        </View>
+        </>
+      ) : null}
+
+      {hasAnyValue ? (
+        <Touch
+          onPress={() => onChange({})}
+          disabled={disabled}
+          style={styles.resetAll}
+          accessibilityLabel="Reset all parameters"
+        >
+          <AppText variant="subhead" weight="semibold" tone="accent">
+            Reset all
+          </AppText>
+        </Touch>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 20,
-    marginBottom: 4,
-  },
-  sectionLabel: { fontSize: 11, fontFamily: FONT.semibold, letterSpacing: 0.8 },
-  resetChip: { flexDirection: "row", alignItems: "center", gap: 4 },
-  resetText: { fontSize: 11, fontFamily: FONT.medium },
-  inheritTag: { fontSize: 11, fontFamily: FONT.regular },
-  paramRow: { paddingTop: 12 },
-  paramHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
-  },
-  paramLabel: { fontSize: 12, fontFamily: FONT.semibold, letterSpacing: 0.4 },
-  paramHelp: { fontSize: 11, fontFamily: FONT.regular, marginTop: 5, lineHeight: 15 },
-  numberRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  stepper: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  param: { paddingHorizontal: GUTTER, paddingVertical: SPACE.md, gap: SPACE.sm },
+  paramHead: { flexDirection: "row", alignItems: "center", gap: SPACE.md },
+  paramLabel: { flex: 1 },
+  numberRow: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },
   numberInput: {
     flex: 1,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
+    height: STEPPER,
+    borderRadius: 12,
+    paddingHorizontal: SPACE.md,
     // Android gives a TextInput its own vertical padding and font padding on
     // top of the fixed height, which clips the glyphs; zero both and let the
     // height centre the line.
     paddingVertical: 0,
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 15,
-    fontFamily: FONT.medium,
+    fontSize: TYPE.body.fontSize,
+    fontWeight: FONT.medium,
     textAlign: "center",
   },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 9,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  chipInherited: { borderStyle: "dashed" },
-  chipText: { fontSize: 12, fontFamily: FONT.medium },
-  advancedToggle: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 16 },
-  advancedLabel: { fontSize: 12, fontFamily: FONT.medium },
-  caretOpen: { transform: [{ rotate: "90deg" }] },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm },
+  resetAll: { minHeight: 48, justifyContent: "center", paddingHorizontal: GUTTER },
 });

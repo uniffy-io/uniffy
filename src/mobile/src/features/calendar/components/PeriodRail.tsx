@@ -1,98 +1,77 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  useWindowDimensions,
-  type ListRenderItemInfo,
-} from "react-native";
+import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
+import type { ListRenderItemInfo } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
 import type { WeekStartDay } from "@core/datetimePrefs";
 import {
   buildRailItems,
+  RAIL_GAP,
   railAccessibilityLabel,
-  railKeyFor,
-  railLeadingItem,
-  railPinnedLabel,
-  railUnitFor,
-  railWidths,
   railAnchorKey,
-  type RailItem,
-  type RailUnit,
+  railKeyFor,
+  railPlace,
+  railStartIndex,
+  railUnitFor,
 } from "@features/calendar/periodRail";
+import type { CalendarView, RailItem, RailUnit } from "@features/calendar/periodRail";
+import { AppText } from "@shared/components/AppText";
+import { useFills } from "@shared/components/surfaceLevel";
+import { Touch } from "@shared/components/Touch";
+import { useTheme } from "@shared/hooks/useTheme";
+import { withAlpha } from "@theme/colorUtils";
+import { SPACE } from "@theme/tokens";
+import { CHROME_MAX_FONT_SCALE } from "@theme/typography";
 
-type ViewMode = "day" | "week" | "month" | "agenda";
+const EDGE = SPACE.sm;
+const FADE_START = { x: 0, y: 0 };
+const FADE_END = { x: 1, y: 0 };
 
+/** The days, weeks or months around the one in view, for a jump to any of them. */
 export function PeriodRail({
-  viewMode,
-  selectedDate,
-  currentMonth,
+  view,
+  date,
   today,
   weekStartsOn,
   onSelect,
 }: {
-  viewMode: ViewMode;
-  selectedDate: Date;
-  currentMonth: Date;
+  view: CalendarView;
+  date: Date;
   today: Date;
   weekStartsOn: WeekStartDay;
   onSelect: (item: RailItem) => void;
 }) {
-  const T = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const listRef = useRef<FlatList<RailItem>>(null);
-  const centredOnce = useRef(false);
-  const listWidth = useRef(0);
-  const [laidOut, setLaidOut] = useState(false);
-  const [leadingLabel, setLeadingLabel] = useState<string | null>(null);
+  const { background } = useFills();
+  const window = useWindowDimensions();
+  const fontScale = Math.min(window.fontScale, CHROME_MAX_FONT_SCALE);
+  const list = useRef<FlatList<RailItem>>(null);
+  const centered = useRef(false);
+  const [width, setWidth] = useState(0);
 
-  const unit = railUnitFor(viewMode);
-  const activeDate = viewMode === "month" ? currentMonth : selectedDate;
-  const activeKey = railKeyFor(unit, activeDate, weekStartsOn);
-
-  const anchorKey = railAnchorKey(unit, activeDate, weekStartsOn);
+  const unit = railUnitFor(view);
+  const activeKey = railKeyFor(unit, date, weekStartsOn);
+  const anchorKey = railAnchorKey(unit, date, weekStartsOn);
+  const place = railPlace(unit, fontScale, width);
   const items = useMemo(
-    () => buildRailItems({ unit, anchorKey, today, weekStartsOn, fontScale }),
-    [unit, anchorKey, today, weekStartsOn, fontScale],
+    () => buildRailItems({ unit, anchorKey, today, weekStartsOn, place }),
+    [unit, anchorKey, today, weekStartsOn, place],
   );
-  const selectedIndex = useMemo(
-    () => items.findIndex((i) => i.key === activeKey),
-    [items, activeKey],
+  const startIndex = useMemo(
+    () =>
+      railStartIndex(
+        items,
+        items.findIndex((item) => item.key === activeKey),
+        width,
+      ),
+    [items, activeKey, width],
   );
+  // The rail always rests on the start of an item, so none is cut at either end.
+  const stops = useMemo(() => items.map((item) => item.offset), [items]);
 
-  // The list width is read here, never depended on: a width change alone must
-  // not re-centre. The pinned box hugs its text, so naming another month
-  // shifts the list edge by a point or two, and re-centring on that nudged the
-  // offset across a pill boundary wherever it already sat on one, which named
-  // the other month, which nudged it back - the rail swung between the two.
-  // A selection is centred for the width at the time; a later label change
-  // drifts it by half the width difference, and the next selection resets it.
   useEffect(() => {
-    if (!laidOut || selectedIndex === -1) return;
-    const item = items[selectedIndex];
-    listRef.current?.scrollToOffset({
-      offset: Math.max(0, item.offset + item.width / 2 - listWidth.current / 2),
-      animated: centredOnce.current,
-    });
-    centredOnce.current = true;
-  }, [items, selectedIndex, laidOut]);
-
-  // The pinned label names the leftmost pill, so scrubbing into another month
-  // or year says so before anything is selected.
-  const onScroll = useCallback(
-    (x: number) => {
-      const leading = railLeadingItem(items, x);
-      if (leading) {
-        const next = railPinnedLabel(unit, leading.date, today.getFullYear());
-        setLeadingLabel((prev) => (prev === next ? prev : next));
-      }
-    },
-    [items, unit, today],
-  );
+    list.current?.scrollToOffset({ offset: stops[startIndex], animated: centered.current });
+    centered.current = width > 0;
+  }, [stops, startIndex, width]);
 
   const press = useCallback(
     (item: RailItem) => {
@@ -101,39 +80,22 @@ export function PeriodRail({
     },
     [onSelect],
   );
-
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<RailItem>) => (
-      <RailPill
-        item={item}
-        unit={unit}
-        selected={item.key === activeKey}
-        fontScale={fontScale}
-        onPress={press}
-      />
+      <RailPill item={item} unit={unit} selected={item.key === activeKey} onPress={press} />
     ),
-    [unit, activeKey, fontScale, press],
+    [unit, activeKey, press],
   );
 
   return (
-    <View style={[styles.rail, { backgroundColor: T.surface, borderBottomColor: T.border }]}>
-      <View style={styles.pinnedBox}>
-        <Text style={[styles.pinnedLabel, { color: T.textDim }]}>
-          {leadingLabel ?? railPinnedLabel(unit, activeDate, today.getFullYear())}
-        </Text>
-      </View>
-      <View style={[styles.pinnedDivider, { backgroundColor: T.textDim }]} />
-      <View
-        style={styles.listBox}
-        onLayout={(e) => {
-          listWidth.current = e.nativeEvent.layout.width;
-          if (listWidth.current > 0) setLaidOut(true);
-        }}
-      >
+    <View style={styles.rail} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {width > 0 ? (
         <FlatList
-          ref={listRef}
+          ref={list}
           data={items}
           horizontal
+          style={styles.list}
+          contentContainerStyle={styles.items}
           showsHorizontalScrollIndicator={false}
           keyExtractor={(item) => item.key}
           renderItem={renderItem}
@@ -142,15 +104,22 @@ export function PeriodRail({
             offset: data?.[index]?.offset ?? 0,
             index,
           })}
-          initialScrollIndex={selectedIndex > 0 ? selectedIndex : undefined}
-          onScroll={(e) => onScroll(e.nativeEvent.contentOffset.x)}
-          scrollEventThrottle={32}
+          snapToOffsets={stops}
+          decelerationRate="fast"
+          initialScrollIndex={startIndex}
           initialNumToRender={16}
           maxToRenderPerBatch={12}
           windowSize={5}
           removeClippedSubviews
         />
-      </View>
+      ) : null}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[background, withAlpha(background, 0)]}
+        start={FADE_START}
+        end={FADE_END}
+        style={styles.fade}
+      />
     </View>
   );
 }
@@ -159,69 +128,75 @@ const RailPill = React.memo(function RailPill({
   item,
   unit,
   selected,
-  fontScale,
   onPress,
 }: {
   item: RailItem;
   unit: RailUnit;
   selected: boolean;
-  fontScale: number;
   onPress: (item: RailItem) => void;
 }) {
   const T = useTheme();
-  const widths = railWidths(unit, fontScale);
-  const accent = selected ? "#fff" : item.isToday ? T.accent : T.textBright;
-
+  const ink = selected ? T.onAccent : item.isToday ? T.accentText : T.text;
+  const quietInk = selected ? T.onAccent : item.isToday ? T.accentText : T.textDim;
   return (
-    <View style={[styles.itemRow, { marginRight: widths.gap }]}>
+    <View style={[styles.item, { width: item.width }]}>
       {item.marker ? (
-        <Text style={[styles.marker, { width: item.markerWidth, color: T.textDim }]}>
+        <AppText
+          variant="caption"
+          tone="secondary"
+          weight="semibold"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
+          style={[styles.marker, { width: item.markerWidth }]}
+        >
           {item.marker}
-        </Text>
+        </AppText>
       ) : null}
-      <TouchableOpacity
-        style={[
-          styles.pill,
-          {
-            width: widths.pill,
-            borderColor: selected || item.isToday ? T.accent : T.border,
-            backgroundColor: selected ? T.accent : "transparent",
-          },
-        ]}
+      <Touch
         onPress={() => onPress(item)}
-        activeOpacity={0.8}
+        hitSlop={{ top: 4, bottom: 4, left: RAIL_GAP / 2, right: RAIL_GAP / 2 }}
         accessibilityRole="button"
         accessibilityState={{ selected }}
         accessibilityLabel={railAccessibilityLabel(unit, item)}
+        style={[styles.pill, selected && { backgroundColor: T.accent }]}
       >
-        <Text style={[styles.primary, { color: accent }]} numberOfLines={1}>
+        <AppText
+          variant="caption"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
+          style={{ color: quietInk }}
+        >
+          {item.caption}
+        </AppText>
+        <AppText
+          // A week is two numbers, and three of them have to fit on a small phone.
+          variant={unit === "week" ? "subhead" : "headline"}
+          weight="semibold"
+          numberOfLines={1}
+          maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
+          style={[styles.primary, { color: ink }]}
+        >
           {item.primary}
-        </Text>
-      </TouchableOpacity>
+        </AppText>
+      </Touch>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  rail: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingLeft: 12,
-    paddingVertical: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  pinnedBox: { justifyContent: "center", paddingRight: 10 },
-  pinnedDivider: { width: 1, alignSelf: "stretch", marginRight: 10, opacity: 0.75 },
-  pinnedLabel: { fontSize: 11, fontFamily: FONT.semibold },
-  listBox: { flex: 1 },
-  itemRow: { flexDirection: "row", alignItems: "center" },
-  marker: { fontSize: 11, fontFamily: FONT.semibold, textAlign: "center" },
+  rail: { flex: 1, minWidth: 0 },
+  // Items fade out in the gap beside the chip, so the first one stands clear of it.
+  list: { marginLeft: -EDGE },
+  items: { paddingLeft: EDGE },
+  item: { flexDirection: "row", alignItems: "center", paddingRight: RAIL_GAP },
+  marker: { textAlign: "center" },
   pill: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 4,
-    borderRadius: 16,
-    borderWidth: 1,
+    minHeight: 44,
+    borderRadius: 14,
   },
-  primary: { fontSize: 13, fontFamily: FONT.semibold },
+  primary: { lineHeight: 20 },
+  fade: { position: "absolute", left: -EDGE, top: 0, bottom: 0, width: EDGE },
 });

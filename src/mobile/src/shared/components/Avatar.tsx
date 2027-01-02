@@ -2,44 +2,14 @@ import React, { useCallback, useRef, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { UsersThree } from "phosphor-react-native";
 import { assetAuthHeaders, assetAuthStale, resolveAssetUrl } from "@core/auth/assetAuth";
 import { refreshSession } from "@core/auth/refresh";
 import { FONT } from "@theme/typography";
 import { PresenceDot } from "@shared/presence/PresenceDot";
-
-// Unity Violet <-> Belonging Pink axis only, mirror of
-// components/subject/utils.ts on web (assets/palette.md).
-const GRADIENT_PAIRS: [string, string][] = [
-  ["#694aff", "#fd7eea"],
-  ["#fd7eea", "#694aff"],
-  ["#694aff", "#b364f4"],
-  ["#b364f4", "#fd7eea"],
-  ["#543bcc", "#d871ef"],
-  ["#8e57fa", "#fd7eea"],
-  ["#694aff", "#d871ef"],
-  ["#8e57fa", "#b364f4"],
-];
-
-// Same axis, darkened stops - agents read as a distinct species next to
-// people. Mirror of AGENT_GRADIENT_PAIRS on web.
-const AGENT_GRADIENT_PAIRS: [string, string][] = [
-  ["#4a34b3", "#b158a4"],
-  ["#b158a4", "#4a34b3"],
-  ["#4a34b3", "#7d46ab"],
-  ["#7d46ab", "#b158a4"],
-  ["#3a298c", "#8c499b"],
-  ["#5d43d6", "#b158a4"],
-  ["#4a34b3", "#8c499b"],
-  ["#5d43d6", "#7d46ab"],
-];
-
-function hashName(name: string): number {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * 31 + name.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash);
-}
+import { useTheme } from "@shared/hooks/useTheme";
+import { softFill } from "@theme/contrast";
+import { avatarGradient } from "@theme/avatarGradients";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -49,43 +19,35 @@ function getInitials(name: string): string {
   return (parts[0]?.[0] ?? "?").toUpperCase();
 }
 
-function getGradient(name: string, isAgent: boolean): [string, string] {
-  const pairs = isAgent ? AGENT_GRADIENT_PAIRS : GRADIENT_PAIRS;
-  return pairs[hashName(name) % pairs.length];
-}
-
 type AvatarProps = {
   name: string;
   avatarUrl?: string;
   size?: number;
-  accentColor?: string;
   /** Emoji fallback (agent avatars) - beats initials when there is no image. */
   emoji?: string;
   /** Presence status string ("online", "away", ...) - renders a corner dot. */
   presence?: string | null;
-  presenceRingColor?: string;
-  /** Agents draw from the darker gradient pool. */
+  /** Agents have darker colors than people. */
   isAgent?: boolean;
-  /** Fully round instead of the default rounded square. */
-  circle?: boolean;
+  /** People and agents are circles, a group of people or an organization is a rounded square. */
+  shape?: "person" | "team" | "org";
 };
 
 export function Avatar({
   name,
   avatarUrl,
   size = 32,
-  accentColor,
   emoji,
   presence,
-  presenceRingColor,
   isAgent = false,
-  circle,
+  shape = "person",
 }: AvatarProps) {
+  const T = useTheme();
   // A dead avatar URL (deleted image, unrecoverable 401) falls through to
-  // the emoji/gradient branches instead of leaving a blank square.
+  // the emoji or the letters instead of leaving a blank square.
   const [imgFailed, setImgFailed] = useState(false);
-  const fontSize = size * 0.35;
-  const borderRadius = circle ? size / 2 : size * 0.25;
+  const fontSize = Math.round(size * 0.38);
+  const borderRadius = shape === "person" ? size / 2 : size * 0.28;
 
   if (presence) {
     return (
@@ -94,16 +56,11 @@ export function Avatar({
           name={name}
           avatarUrl={avatarUrl}
           size={size}
-          accentColor={accentColor}
           emoji={emoji}
           isAgent={isAgent}
-          circle={circle}
+          shape={shape}
         />
-        <PresenceDot
-          status={presence}
-          size={Math.max(10, Math.round(size * 0.3))}
-          ringColor={presenceRingColor}
-        />
+        <PresenceDot status={presence} size={Math.max(10, Math.round(size * 0.3))} />
       </View>
     );
   }
@@ -128,47 +85,44 @@ export function Avatar({
             width: size,
             height: size,
             borderRadius,
-            // Enough tint to read as a tile of its own next to a fully filled
-            // avatar; at half this it sank into the page on a dark theme.
-            backgroundColor: accentColor ? accentColor + "44" : "rgba(128,128,128,0.28)",
+            backgroundColor: isAgent ? T.accentSoft : T.surfaceHigh,
           },
         ]}
       >
-        {/* A real emoji carries its own colour and ignores this, but the slot
-            also accepts plain characters - an agent whose avatar is set to a
-            letter draws in the platform default, which is black and vanishes
-            against the tile. The same white the initials use, so a lettered
-            avatar reads as brightly as an initialled one beside it. */}
-        <Text style={[styles.initials, { fontSize: size * 0.55, lineHeight: size }]}>{emoji}</Text>
+        {/* An emoji has its own colors, but the slot also accepts a plain letter. */}
+        <Text
+          allowFontScaling={false}
+          style={[styles.initials, { color: T.text, fontSize: size * 0.55, lineHeight: size }]}
+        >
+          {emoji}
+        </Text>
       </View>
     );
   }
 
-  const initials = getInitials(name);
-
-  if (accentColor) {
+  if (shape === "team") {
     return (
       <View
         style={[
           styles.container,
-          { width: size, height: size, borderRadius, backgroundColor: accentColor },
+          { width: size, height: size, borderRadius, backgroundColor: softFill(T.group, T) },
         ]}
       >
-        <Text style={[styles.initials, { fontSize, lineHeight: size }]}>{initials}</Text>
+        <UsersThree size={Math.round(size * 0.55)} color={T.group} weight="fill" />
       </View>
     );
   }
 
-  const [start, end] = getGradient(name, isAgent);
-
   return (
     <LinearGradient
-      colors={[start, end]}
+      colors={avatarGradient(name, isAgent)}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.container, { width: size, height: size, borderRadius }]}
     >
-      <Text style={[styles.initials, { fontSize, lineHeight: size }]}>{initials}</Text>
+      <Text allowFontScaling={false} style={[styles.initials, { fontSize, lineHeight: size }]}>
+        {getInitials(name)}
+      </Text>
     </LinearGradient>
   );
 }
@@ -224,7 +178,7 @@ const styles = StyleSheet.create({
   },
   initials: {
     color: "#fff",
-    fontFamily: FONT.semibold,
+    fontWeight: FONT.semibold,
     textAlignVertical: "center",
   },
 });

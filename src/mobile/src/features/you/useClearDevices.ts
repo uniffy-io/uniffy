@@ -2,19 +2,17 @@ import { useCallback, useState } from "react";
 import { Alert } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@core/auth/authApi";
-import { findUnsyncedOrganizations } from "@core/auth/sessionEvents";
+import { findUnsyncedEdits } from "@core/auth/sessionEvents";
 import { clearStorageKeys } from "@core/auth/storageKey";
 import { useAuth } from "@core/providers/AuthContext";
-import {
-  confirmDiscardUnsyncedEdits,
-  type UnsyncedEditsWording,
-} from "@features/auth/unsyncedEditsPrompt";
+import type { UnsyncedEditsWording } from "@features/auth/unsyncedEdits";
+import { confirmDiscardUnsyncedEdits } from "@features/auth/unsyncedEditsPrompt";
 import { discardPendingSends } from "@features/chat/useChatMutations";
 import { userFacingError } from "@shared/lib/userFacingError";
 import { clearChunkedDrafts } from "@shared/realtime/chunkedDrafts";
 
 const CLEAR_WORDING: UnsyncedEditsWording = {
-  consequence: "Clearing your devices deletes them.",
+  action: "Clearing your devices",
   alternative: "clear your devices to delete them",
   discardLabel: "Discard and clear",
 };
@@ -26,7 +24,7 @@ function confirmClear(): Promise<boolean> {
       "Data stored on your phones and browsers is deleted and loads again from the server. Edits a device has not synced yet are lost.",
       [
         { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-        { text: "Clear", style: "destructive", onPress: () => resolve(true) },
+        { text: "Clear devices", style: "destructive", onPress: () => resolve(true) },
       ],
       { onDismiss: () => resolve(false) },
     );
@@ -43,10 +41,10 @@ export function useClearDevices(): { clearDevices: () => Promise<void>; clearing
     if (!userId || !(await confirmClear())) return;
     setClearing(true);
     try {
-      const unsynced = await findUnsyncedOrganizations(userId);
+      const unsynced = await findUnsyncedEdits(userId);
       if (unsynced) {
         const discard = await confirmDiscardUnsyncedEdits({
-          organizationIds: unsynced,
+          edits: unsynced,
           currentOrganizationId: organizationId,
           selectOrganization,
           wording: CLEAR_WORDING,

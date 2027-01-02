@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authApi } from "@core/auth/authApi";
 import { useAuth } from "@core/providers/AuthContext";
 import { userFacingError } from "@shared/lib/userFacingError";
@@ -23,6 +23,8 @@ export function useMyInvitations() {
     queryKey: MY_INVITATIONS_QUERY_KEY,
     queryFn: authApi.listMyInvitations,
     select: toInvitationSummaries,
+    // Opening an organization clears the cache while the list is still on screen.
+    placeholderData: keepPreviousData,
     enabled: isAuthenticated,
   });
 }

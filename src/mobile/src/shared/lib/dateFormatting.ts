@@ -69,8 +69,8 @@ export function formatRelativeSeconds(seconds: number): string {
 }
 
 /**
- * Compact age with no suffix - "now", "5m", "3d" - for list columns too narrow
- * to carry "ago". Falls back to a short date past a week.
+ * Compact age with no suffix, "now", "5m" or "3d", at the end of every row of a list. Falls back to
+ * a short date past a week.
  */
 export function formatCompactAge(seconds: number): string {
   if (!seconds) return "";
@@ -82,4 +82,9 @@ export function formatCompactAge(seconds: number): string {
   const day = Math.floor(hr / 24);
   if (day < 7) return `${day}d`;
   return formatMonthDay(new Date(seconds * 1000));
+}
+
+/** The same for a time that arrives as text. */
+export function compactAgeOf(iso: string | undefined): string {
+  return iso ? formatCompactAge(Date.parse(iso) / 1000) : "";
 }

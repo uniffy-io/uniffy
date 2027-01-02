@@ -31,6 +31,16 @@ export type RealtimeStatus =
   | "token_revoked"
   | "upgrade_required";
 
+/** The server takes no edit of this document any more. */
+export function refusesEdits(status: RealtimeStatus): boolean {
+  return (
+    status === "permission_lost" ||
+    status === "access_lost" ||
+    status === "token_revoked" ||
+    status === "update_rejected"
+  );
+}
+
 export function statusFromCloseCode(code: number): RealtimeStatus | null {
   switch (code) {
     case WS_CLOSE_FORBIDDEN:

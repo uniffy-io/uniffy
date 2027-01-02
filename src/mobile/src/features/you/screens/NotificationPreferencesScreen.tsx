@@ -1,179 +1,114 @@
-import React, { useState, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Platform,
-  ActivityIndicator,
-} from "react-native";
-import { useQuery } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DomainHeader } from "@shared/components/DomainHeader";
-import { ToggleRow } from "@shared/components/ToggleRow";
-import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { useAuth } from "@core/providers/AuthContext";
+import React, { useState } from "react";
+import { Alert, StyleSheet, View } from "react-native";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { settingsApi } from "@core/api/settingsApi";
+import { useAuth } from "@core/providers/AuthContext";
+import { AppText } from "@shared/components/AppText";
+import { ListGroup } from "@shared/components/ListGroup";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
+import { SegmentedControl } from "@shared/components/SegmentedControl";
+import { ToggleRow } from "@shared/components/ToggleRow";
+import { readState } from "@shared/lib/failedRead";
+import { userFacingError } from "@shared/lib/userFacingError";
+import { SPACE } from "@theme/tokens";
 
-interface Prefs {
+type Prefs = {
   toastEnabled: boolean;
   emailEnabled: boolean;
   emailFrequency: string;
-}
+};
 
-const FREQUENCIES: { key: string; label: string }[] = [
-  { key: "instant", label: "Instant" },
-  { key: "hourly", label: "Hourly" },
-  { key: "daily", label: "Daily" },
+const SETTINGS_QUERY_KEY = ["settings", "effective"];
+const SAVE_KEY = ["settings", "notifications"];
+
+const FREQUENCIES = [
+  { value: "instant", label: "Instant" },
+  { value: "hourly", label: "Hourly" },
+  { value: "daily", label: "Daily" },
 ];
 
 export function NotificationPreferencesScreen() {
-  const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
   const { isAuthenticated } = useAuth();
-  const [profileId, setProfileId] = useState<string | null>(null);
-  const [prefs, setPrefs] = useState<Prefs | null>(null);
+  const queryClient = useQueryClient();
+  // What was changed here, on top of what the server knows.
+  const [edits, setEdits] = useState<Partial<Prefs>>({});
 
-  const settingsQuery = useQuery({
-    queryKey: ["settings", "effective"],
+  const settings = useQuery({
+    queryKey: SETTINGS_QUERY_KEY,
     enabled: isAuthenticated,
     queryFn: () => settingsApi.getEffectiveSettings(),
   });
+  const profileId = settings.data?.profile?.id;
+  const saved = settings.data?.effectiveSettings?.notifications;
+  const prefs: Prefs = {
+    toastEnabled: saved?.toastEnabled ?? true,
+    emailEnabled: saved?.emailEnabled ?? false,
+    emailFrequency: saved?.emailFrequency || "instant",
+    ...edits,
+  };
 
-  // Sync editable prefs from the fetched settings whenever the query delivers a
-  // new snapshot. Adjusting state during render (guarded on the data identity)
-  // avoids an effect that would cascade a second render.
-  const data = settingsQuery.data;
-  const [syncedData, setSyncedData] = useState<typeof data>(undefined);
-  if (data && data !== syncedData) {
-    setSyncedData(data);
-    const n = data.effectiveSettings?.notifications;
-    setProfileId(data.profile?.id ?? null);
-    setPrefs({
-      toastEnabled: n?.toastEnabled ?? true,
-      emailEnabled: n?.emailEnabled ?? false,
-      emailFrequency: n?.emailFrequency || "instant",
-    });
-  }
-
-  const persist = useCallback(
-    (next: Prefs) => {
-      if (!profileId) return;
-      settingsApi
-        .updateProfile({
-          profileId,
-          notifications: {
-            toastEnabled: next.toastEnabled,
-            emailEnabled: next.emailEnabled,
-            emailFrequency: next.emailFrequency,
-          },
-        })
-        .catch(() => {});
+  const save = useMutation({
+    mutationKey: SAVE_KEY,
+    mutationFn: async (notifications: Prefs) => {
+      if (profileId) await settingsApi.updateProfile({ profileId, notifications });
     },
-    [profileId],
-  );
-
-  const update = useCallback(
-    (patch: Partial<Prefs>) => {
-      setPrefs((prev) => {
-        if (!prev) return prev;
-        const next = { ...prev, ...patch };
-        persist(next);
-        return next;
-      });
+    onError: (error) => {
+      setEdits({});
+      Alert.alert("Could not save the change", userFacingError(error, "Try again."));
     },
-    [persist],
-  );
+    onSettled: () => {
+      // An answer from between two changes would show the second one as undone.
+      if (queryClient.isMutating({ mutationKey: SAVE_KEY }) > 1) return;
+      void queryClient.invalidateQueries({ queryKey: SETTINGS_QUERY_KEY });
+    },
+  });
+
+  const update = (patch: Partial<Prefs>) => {
+    setEdits((current) => ({ ...current, ...patch }));
+    save.mutate({ ...prefs, ...patch });
+  };
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader title="Notifications" color={T.accent} icon="bell" />
+    <Screen background="grouped" header={<ScreenHeader title="Notifications" />}>
+      <ScreenScroll state={readState(settings)} onRetry={() => void settings.refetch()}>
+        <ListGroup title="In the app">
+          <ToggleRow
+            label="Show alerts"
+            sub="A short message when something new happens"
+            value={prefs.toastEnabled}
+            onValueChange={(toastEnabled) => update({ toastEnabled })}
+            disabled={!profileId}
+          />
+        </ListGroup>
 
-      {settingsQuery.isLoading || !prefs ? (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={T.accent} />
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}>
-          <Text style={[styles.sectionLabel, { color: T.textDim }]}>IN-APP</Text>
-          <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
-            <ToggleRow
-              label="In-app alerts"
-              sub="Show toast banners for new activity"
-              value={prefs.toastEnabled}
-              onValueChange={(v) => update({ toastEnabled: v })}
-            />
-          </View>
-
-          <Text style={[styles.sectionLabel, { color: T.textDim, marginTop: 24 }]}>EMAIL</Text>
-          <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
-            <ToggleRow
-              label="Email notifications"
-              sub="Get a summary by email"
-              value={prefs.emailEnabled}
-              onValueChange={(v) => update({ emailEnabled: v })}
-              border={prefs.emailEnabled}
-            />
-            {prefs.emailEnabled ? (
-              <View style={styles.freqRow}>
-                <Text style={[styles.freqLabel, { color: T.text }]}>Frequency</Text>
-                <View style={styles.freqPills}>
-                  {FREQUENCIES.map((f) => {
-                    const active = prefs.emailFrequency === f.key;
-                    return (
-                      <TouchableOpacity
-                        key={f.key}
-                        style={[
-                          styles.freqPill,
-                          {
-                            backgroundColor: active ? T.accent : T.bg,
-                            borderColor: active ? T.accent : T.border,
-                          },
-                        ]}
-                        onPress={() => update({ emailFrequency: f.key })}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[styles.freqPillText, { color: active ? "#fff" : T.textDim }]}>
-                          {f.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            ) : null}
-          </View>
-
-          <Text style={[styles.note, { color: T.textDim }]}>
-            Push notifications to this device are not yet available in the mobile app.
-          </Text>
-        </ScrollView>
-      )}
-    </View>
+        <ListGroup
+          title="Email"
+          footer="Push notifications are not available in the mobile app yet."
+        >
+          <ToggleRow
+            label="Email notifications"
+            sub="Get your activity by email"
+            value={prefs.emailEnabled}
+            onValueChange={(emailEnabled) => update({ emailEnabled })}
+            disabled={!profileId}
+          />
+          {prefs.emailEnabled ? (
+            <View style={styles.choice}>
+              <AppText>How often</AppText>
+              <SegmentedControl
+                items={FREQUENCIES}
+                value={prefs.emailFrequency}
+                onChange={(emailFrequency) => update({ emailFrequency })}
+                accessibilityLabel="How often"
+              />
+            </View>
+          ) : null}
+        </ListGroup>
+      </ScreenScroll>
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
-  content: { padding: 20 },
-  sectionLabel: { fontSize: 11, fontFamily: FONT.semibold, letterSpacing: 0.8, marginBottom: 8 },
-  card: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  freqRow: { paddingHorizontal: 14, paddingVertical: 13, gap: 10 },
-  freqLabel: { fontSize: 14, fontFamily: FONT.medium },
-  freqPills: { flexDirection: "row", gap: 8 },
-  freqPill: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
-  freqPillText: { fontSize: 13, fontFamily: FONT.medium },
-  note: {
-    fontSize: 12,
-    fontFamily: FONT.regular,
-    marginTop: 20,
-    lineHeight: 18,
-    textAlign: "center",
-  },
-});
+const styles = StyleSheet.create({ choice: { padding: SPACE.lg, gap: SPACE.md } });

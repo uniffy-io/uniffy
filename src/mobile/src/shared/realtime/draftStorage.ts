@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { fromBase64, toBase64 } from "lib0/buffer";
+import { fromBase64, toBase64 } from "@core/base64";
 
 import {
   chunkedDraftKeys,
@@ -125,9 +125,15 @@ export function subscribeDraftSaves(listener: (key: string) => void): () => void
   };
 }
 
-/** Drops a generation's device copy after a session or drain saw every own edit checkpointed. */
-export function discardGeneration(key: string, generation: string): Promise<void> {
+/** Drops a generation's device copy after a session or drain saw every own edit checkpointed. `isSaved`
+ * tells whether that still holds when the queue gets to it. */
+export function discardGeneration(
+  key: string,
+  generation: string,
+  isSaved: () => boolean = () => true,
+): Promise<void> {
   return queue(key, async () => {
+    if (!isSaved()) return;
     // Retained updates still waiting for a checkpoint keep their generation's draft.
     if ((await updateRecords(key)).some((record) => record.generation === generation)) return;
     const records = await readRecords(key);

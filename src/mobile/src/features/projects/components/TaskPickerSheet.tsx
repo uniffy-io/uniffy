@@ -1,14 +1,22 @@
 import React, { useMemo, useState } from "react";
-import { Text, ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { ErrorState } from "@shared/components/ErrorState";
+import { LoadingState } from "@shared/components/LoadingState";
 import { SheetHeader } from "@shared/components/SheetHeader";
 import { SheetSearchBar } from "@shared/components/SheetSearchBar";
 import { SheetRow } from "@shared/components/SheetRow";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { SheetSectionLabel } from "@shared/components/SheetSection";
+import { NoMatches } from "@shared/components/NoMatches";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { StatusGlyph } from "@features/projects/components/StatusGlyph";
 import { getTaskTypeConfig } from "@features/projects/taskTypes";
-import type { SerializedTask } from "@features/projects/projectsSerializer";
+import { getOptionById } from "@features/projects/projectsSerializer";
+import { hasNumber } from "@features/projects/taskFilters";
+import type { PlainSelectOption, SerializedTask } from "@features/projects/projectsSerializer";
 import { rankBlockerCandidates } from "@features/projects/blockerCandidates";
+import type { ProjectTasks } from "@features/projects/useProjects";
 
 /**
  * Picks other tasks in the same project - one for a parent, many for blockers.
@@ -21,39 +29,37 @@ export function TaskPickerSheet({
   visible,
   onClose,
   title,
-  tasks,
+  projectSlug,
+  project,
   excludeIds,
   selectedIds,
+  statusOptions,
   onToggle,
   multi = false,
   allowNone = false,
-  accentColor,
   rankAgainst,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
-  tasks: SerializedTask[];
+  projectSlug: string;
+  project: ProjectTasks;
   excludeIds: string[];
   selectedIds: string[];
+  statusOptions: PlainSelectOption[];
   onToggle: (taskId: string | null) => void;
   multi?: boolean;
   allowNone?: boolean;
-  accentColor?: string;
   rankAgainst?: SerializedTask;
 }) {
-  const T = useTheme();
+  const { tasks, complete, failed, retry } = project;
   const [query, setQuery] = useState("");
-  const accent = accentColor || T.accent;
 
   const results = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
     return tasks
       .filter((t) => !excludeIds.includes(t.id))
-      .filter(
-        (t) =>
-          !trimmed || t.title.toLowerCase().includes(trimmed) || `${t.number}`.includes(trimmed),
-      )
+      .filter((t) => !trimmed || t.title.toLowerCase().includes(trimmed) || hasNumber(t, trimmed))
       .sort((a, b) => {
         const aSel = selectedIds.includes(a.id) ? 0 : 1;
         const bSel = selectedIds.includes(b.id) ? 0 : 1;
@@ -85,43 +91,34 @@ export function TaskPickerSheet({
     <BottomSheet visible={visible} onClose={onClose}>
       <SheetHeader
         title={title}
-        accentColor={accent}
         actions={multi ? [{ label: "Done", onPress: onClose }] : undefined}
       />
 
       <SheetSearchBar value={query} onChangeText={setQuery} placeholder="Search tasks" />
 
-      <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+      <SheetScroll>
         {allowNone && (
           <SheetRow
             title="None"
             muted
             selected={selectedIds.length === 0}
-            accentColor={accent}
             onPress={() => choose(null)}
           />
         )}
 
         {sections.map((section) => (
           <React.Fragment key={section.key}>
-            {section.label && (
-              <Text style={[styles.section, { color: T.textDim }]}>{section.label}</Text>
-            )}
+            {section.label && <SheetSectionLabel title={section.label} style={styles.section} />}
             {section.tasks.map((task) => {
-              const { Icon, label } = getTaskTypeConfig(task.taskType);
+              const { label } = getTaskTypeConfig(task.taskType);
               const parent = rankAgainst && task.parentId ? byId.get(task.parentId) : undefined;
               return (
                 <SheetRow
                   key={task.id}
                   title={task.title}
-                  subtitle={
-                    parent
-                      ? `${label} - #${task.number} - in ${parent.title}`
-                      : `${label} - #${task.number}`
-                  }
-                  leading={<Icon size={16} color={T.textDim} weight="duotone" />}
+                  subtitle={`${projectSlug}-${task.number}, ${parent ? `${label} in ${parent.title}` : label}`}
+                  leading={<StatusGlyph status={getOptionById(statusOptions, task.status)} />}
                   selected={selectedIds.includes(task.id)}
-                  accentColor={accent}
                   onPress={() => choose(task.id)}
                 />
               );
@@ -129,21 +126,18 @@ export function TaskPickerSheet({
           </React.Fragment>
         ))}
 
-        {isEmpty && <Text style={[styles.empty, { color: T.textDim }]}>No matching tasks</Text>}
-      </ScrollView>
+        {!isEmpty ? null : complete ? (
+          <NoMatches />
+        ) : failed ? (
+          <ErrorState title="Tasks could not be loaded" onRetry={retry} />
+        ) : (
+          <LoadingState rows={4} leading="none" />
+        )}
+      </SheetScroll>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  empty: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center", padding: 20 },
-  section: {
-    fontSize: 11,
-    fontFamily: FONT.semibold,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
+  section: { paddingHorizontal: GUTTER, paddingTop: SPACE.md, paddingBottom: SPACE.xs },
 });

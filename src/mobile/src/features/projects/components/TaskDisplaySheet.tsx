@@ -1,7 +1,6 @@
-import React, { useMemo } from "react";
-import { ScrollView, StyleSheet, Text } from "react-native";
+import React, { useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { create } from "@bufbuild/protobuf";
-import { SortAscending, SortDescending } from "phosphor-react-native";
 import {
   FieldType,
   SortDirection,
@@ -10,10 +9,14 @@ import {
 } from "@uniffy/proto/projects/v1/projects_pb";
 import type { TaskFieldRef, ViewDefinition } from "@uniffy/proto/projects/v1/projects_pb";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { ChoiceSheet } from "@shared/components/ChoiceSheet";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { SegmentedControl } from "@shared/components/SegmentedControl";
 import { SheetHeader } from "@shared/components/SheetHeader";
-import { SheetSection, SheetChip } from "@shared/components/SheetSection";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { ToggleRow } from "@shared/components/ToggleRow";
+import { GUTTER, SPACE } from "@theme/tokens";
 import {
   ASSIGNEE_FIELD_ID,
   DUE_DATE_FIELD_ID,
@@ -40,6 +43,13 @@ import {
   withGroupBy,
   withSort,
 } from "@features/projects/viewDefinition";
+
+const DIRECTIONS = [
+  { value: "ascending", label: "Ascending" },
+  { value: "descending", label: "Descending" },
+] as const;
+
+const MANUAL = "manual";
 
 const SORTABLE_CUSTOM_TYPES: ReadonlySet<FieldType> = new Set([
   FieldType.TEXT,
@@ -82,7 +92,6 @@ export function TaskDisplaySheet({
   definition,
   onChange,
   fields,
-  accentColor,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -90,15 +99,17 @@ export function TaskDisplaySheet({
   definition: ViewDefinition;
   onChange: (definition: ViewDefinition) => void;
   fields: SerializedFieldDefinition[];
-  accentColor?: string;
 }) {
-  const T = useTheme();
-  const accent = accentColor || T.accent;
+  const [picking, setPicking] = useState<"group" | "sort" | null>(null);
   const options = useMemo(() => sortFields(fields), [fields]);
   const dimensions = useMemo(() => groupDimensions(fields), [fields]);
 
   const primary = definition.sort[0];
-  const primaryKey = fieldRefKey(primary?.field);
+  const primaryKey = primary ? fieldRefKey(primary.field) : MANUAL;
+  const sortChoices = [
+    { value: MANUAL, label: "Manual order" },
+    ...options.map(({ ref, label }) => ({ value: fieldRefKey(ref), label })),
+  ];
   const extraKeys = Math.max(0, definition.sort.length - 1);
   const descending = primary ? isDescending(primary.direction) : false;
 
@@ -122,109 +133,102 @@ export function TaskDisplaySheet({
   return (
     <BottomSheet visible={visible} onClose={onClose}>
       <SheetHeader
-        title="Display"
-        accentColor={accent}
+        title={layout === "table" ? "Group and sort" : "Sort"}
         actions={[{ label: "Done", onPress: onClose }]}
       />
 
-      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-        {layout === "table" && (
-          <>
-            <SheetSection title="Group by">
-              {dimensions.map(({ dimension, label }) => {
-                const key = dimensionKey(dimension);
-                return (
-                  <SheetChip
-                    key={key}
-                    label={label}
-                    selected={!unsupportedGroup && key === currentKey}
-                    showCheck={false}
-                    onPress={() => {
-                      if (!unsupportedGroup && key === currentKey) return;
-                      onChange(withGroupBy(definition, groupByFor(dimension, groupBy)));
-                    }}
-                  />
-                );
-              })}
-            </SheetSection>
-            {unsupportedGroup && (
-              <Text style={[styles.note, { color: T.textDim }]}>
-                This view is grouped on the web by a field the phone does not group by, so it is
-                shown by status here.
-              </Text>
-            )}
-            <SheetSection title="Groups">
-              <SheetChip
-                label="Hide empty groups"
-                selected={!!groupBy?.hideEmpty}
-                onPress={() => {
-                  const next = groupByFor(current ?? { kind: "status" }, groupBy);
-                  next.hideEmpty = !groupBy?.hideEmpty;
-                  onChange(withGroupBy(definition, next));
-                }}
-              />
-            </SheetSection>
-          </>
-        )}
+      <SheetScroll showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        {layout === "table" ? (
+          <ListGroup
+            footer={
+              unsupportedGroup
+                ? "This view is grouped on the web by a field the phone does not group by, so it is shown by status here."
+                : undefined
+            }
+          >
+            <ListRow
+              title="Group by"
+              value={
+                dimensions.find((option) => dimensionKey(option.dimension) === currentKey)?.label
+              }
+              chevron
+              onPress={() => setPicking("group")}
+            />
+            <ToggleRow
+              label="Hide empty groups"
+              value={!!groupBy?.hideEmpty}
+              onValueChange={(hideEmpty) => {
+                const next = groupByFor(current ?? { kind: "status" }, groupBy);
+                next.hideEmpty = hideEmpty;
+                onChange(withGroupBy(definition, next));
+              }}
+            />
+          </ListGroup>
+        ) : null}
 
-        <SheetSection title="Sort by">
-          <SheetChip
-            label="Manual order"
-            selected={!primary}
-            showCheck={false}
-            onPress={() => setSort(null, SortDirection.ASC)}
+        <ListGroup
+          footer={
+            extraKeys > 0
+              ? `Then ${extraKeys} more sort key${extraKeys === 1 ? "" : "s"} from the web. Picking a field here sorts by that field alone.`
+              : undefined
+          }
+        >
+          <ListRow
+            title="Sort by"
+            value={
+              sortChoices.find((choice) => choice.value === primaryKey)?.label ??
+              "A field from the web"
+            }
+            chevron
+            onPress={() => setPicking("sort")}
           />
-          {options.map((option) => {
-            const key = fieldRefKey(option.ref);
-            return (
-              <SheetChip
-                key={key}
-                label={option.label}
-                selected={key === primaryKey}
-                showCheck={false}
-                onPress={() => setSort(option.ref, primary ? primary.direction : SortDirection.ASC)}
-              />
-            );
-          })}
-        </SheetSection>
-        {extraKeys > 0 && (
-          <Text style={[styles.note, { color: T.textDim }]}>
-            {`Then ${extraKeys} more sort key${extraKeys === 1 ? "" : "s"} from the web. Picking a field here sorts by that field alone.`}
-          </Text>
-        )}
+        </ListGroup>
 
-        {primary && (
-          <SheetSection title="Direction">
-            <SheetChip
-              label="Ascending"
-              selected={!descending}
-              showCheck={false}
-              onPress={() => setDirection(SortDirection.ASC)}
-            >
-              <SortAscending size={14} color={!descending ? accent : T.textDim} weight="bold" />
-            </SheetChip>
-            <SheetChip
-              label="Descending"
-              selected={descending}
-              showCheck={false}
-              onPress={() => setDirection(SortDirection.DESC)}
-            >
-              <SortDescending size={14} color={descending ? accent : T.textDim} weight="bold" />
-            </SheetChip>
-          </SheetSection>
-        )}
-      </ScrollView>
+        {primary ? (
+          <View style={styles.direction}>
+            <SegmentedControl
+              items={DIRECTIONS}
+              value={descending ? "descending" : "ascending"}
+              onChange={(direction) =>
+                setDirection(direction === "descending" ? SortDirection.DESC : SortDirection.ASC)
+              }
+              accessibilityLabel="Direction"
+            />
+          </View>
+        ) : null}
+      </SheetScroll>
+
+      <ChoiceSheet
+        visible={picking === "group"}
+        onClose={() => setPicking(null)}
+        title="Group by"
+        choices={dimensions.map(({ dimension, label }) => ({
+          value: dimensionKey(dimension),
+          label,
+        }))}
+        value={unsupportedGroup ? undefined : currentKey}
+        onSelect={(key) => {
+          const option = dimensions.find(({ dimension }) => dimensionKey(dimension) === key);
+          if (!option || (!unsupportedGroup && key === currentKey)) return;
+          onChange(withGroupBy(definition, groupByFor(option.dimension, groupBy)));
+        }}
+      />
+      <ChoiceSheet
+        visible={picking === "sort"}
+        onClose={() => setPicking(null)}
+        title="Sort by"
+        choices={sortChoices}
+        value={primaryKey}
+        onSelect={(key) => {
+          const option = options.find(({ ref }) => fieldRefKey(ref) === key);
+          setSort(option?.ref ?? null, primary?.direction ?? SortDirection.ASC);
+        }}
+      />
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { maxHeight: 520 },
-  note: {
-    fontSize: 12,
-    fontFamily: FONT.regular,
-    paddingHorizontal: 16,
-    marginTop: -6,
-    marginBottom: 14,
-  },
+  content: { gap: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.lg },
+  direction: { marginHorizontal: GUTTER },
 });

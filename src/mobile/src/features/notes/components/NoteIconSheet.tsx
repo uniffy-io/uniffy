@@ -1,8 +1,16 @@
 import React from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { SheetHeader } from "@shared/components/SheetHeader";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { Touch } from "@shared/components/Touch";
 import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { columnWidth } from "@shared/lib/columnWidth";
+import { perPlatform } from "@theme/platform";
+import { GUTTER, SPACE, TOUCH } from "@theme/tokens";
+
+const COLUMNS = 7;
+const CELL = perPlatform(TOUCH);
 
 // Emoji only. Web additionally offers a curated Phosphor set, but those names
 // resolve through a web-only component registry, so mirroring them here would
@@ -101,65 +109,49 @@ export function NoteIconSheet({
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: T.textBright }]}>Note icon</Text>
-        {current ? (
-          <TouchableOpacity onPress={onClear} activeOpacity={0.7}>
-            <Text style={[styles.clear, { color: T.accent }]}>Remove</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      <SheetHeader
+        title="Icon"
+        actions={current ? [{ label: "Remove", tone: "muted", onPress: onClear }] : undefined}
+      />
 
-      <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
+      <SheetScroll contentContainerStyle={styles.grid}>
         {EMOJIS.map((emoji) => {
           const active = current === emoji;
           return (
-            <TouchableOpacity
-              key={emoji}
-              style={[
-                styles.cell,
-                {
-                  backgroundColor: active ? T.accentSoft : T.surface,
-                  borderColor: active ? T.accent : T.border,
-                },
-              ]}
-              onPress={() => onSelect(emoji)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.emoji}>{emoji}</Text>
-            </TouchableOpacity>
+            <View key={emoji} style={styles.slot}>
+              <Touch
+                onPress={() => onSelect(emoji)}
+                accessibilityLabel={emoji}
+                accessibilityState={{ selected: active }}
+                style={[styles.cell, active && { backgroundColor: T.accentSoft }]}
+              >
+                <Text allowFontScaling={false} style={styles.emoji}>
+                  {emoji}
+                </Text>
+              </Touch>
+            </View>
           );
         })}
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 4,
-    paddingBottom: 12,
-  },
-  title: { fontSize: 17, fontFamily: FONT.semibold },
-  clear: { fontSize: 14, fontFamily: FONT.medium },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    rowGap: SPACE.xs,
+    paddingHorizontal: GUTTER - SPACE.xs,
+    paddingBottom: SPACE.sm,
   },
+  slot: { width: columnWidth(COLUMNS), alignItems: "center" },
   cell: {
-    width: 52,
-    height: 52,
-    borderRadius: 13,
-    borderWidth: StyleSheet.hairlineWidth,
+    width: CELL,
+    height: CELL,
+    borderRadius: CELL / 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  emoji: { fontSize: 24 },
+  emoji: { fontSize: 28 },
 });

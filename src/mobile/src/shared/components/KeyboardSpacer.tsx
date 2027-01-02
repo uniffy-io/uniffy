@@ -1,16 +1,16 @@
-import React from "react";
+import React, { useContext } from "react";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import { CallStripHeightContext } from "@shared/navigation/keyboardOffset";
 
-// Flow spacer reserving minHeight plus the live keyboard height. The bottom
-// bar collapses while the keyboard is up, so this reserves the keyboard alone
-// and content lands flush on it. KeyboardProvider disables native window
-// resizing on Android, so this spacer is the only thing lifting content
-// above the keyboard.
-export function KeyboardSpacer({ minHeight = 0 }: { minHeight?: number }) {
+/**
+ * Last child of a screen that keeps what is above it over the keyboard, for content that has to
+ * end there. `rest` is the space it takes while the keyboard is down. On Android nothing else
+ * makes room: `KeyboardProvider` turns the resizing of the window off.
+ */
+export function KeyboardSpacer({ rest = 0 }: { rest?: number }) {
   const { height } = useReanimatedKeyboardAnimation();
-  const style = useAnimatedStyle(() => ({
-    height: minHeight + Math.max(0, -height.value),
-  }));
+  const strip = useContext(CallStripHeightContext);
+  const style = useAnimatedStyle(() => ({ height: Math.max(rest, -height.value - strip) }));
   return <Animated.View style={style} pointerEvents="none" />;
 }

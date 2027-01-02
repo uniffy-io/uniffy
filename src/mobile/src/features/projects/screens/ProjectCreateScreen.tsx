@@ -1,31 +1,41 @@
-import React, { useState, useRef, useEffect } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
-  Platform,
-  ActivityIndicator,
-} from "react-native";
-import { MentionTextInput } from "@shared/mentions/MentionTextInput";
-import { Lock, Buildings } from "phosphor-react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { Buildings, Lock } from "phosphor-react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DomainHeader } from "@shared/components/DomainHeader";
+import { NotOpened } from "@shared/components/ErrorState";
+import { ListGroup } from "@shared/components/ListGroup";
+import { ListRow } from "@shared/components/ListRow";
+import { Screen } from "@shared/components/Screen";
+import { ScreenHeader } from "@shared/components/ScreenHeader";
+import { ScreenScroll } from "@shared/components/ScreenScroll";
+import { Touch } from "@shared/components/Touch";
+import { EditorField, EditorFieldTools } from "@shared/editor/EditorField";
+import { useEditorField } from "@shared/editor/useEditorField";
 import { useTheme } from "@shared/hooks/useTheme";
-import { BOTTOM_NAV_HEIGHT } from "@theme/theme";
-import { FONT } from "@theme/typography";
-import { useProject } from "@features/projects/useProjects";
-import { useCreateProject, useUpdateProject } from "@features/projects/useProjectMutations";
+import { columnWidth } from "@shared/lib/columnWidth";
+import { useAuth } from "@core/providers/AuthContext";
+import { SPACE } from "@theme/tokens";
+import { FormTitleInput } from "@shared/components/FormTitleInput";
+import { readState } from "@shared/lib/failedRead";
 import { PROJECT_ICONS } from "@features/projects/components/ProjectIcon";
+import { useCreateProject, useUpdateProject } from "@features/projects/useProjectMutations";
+import { useProject } from "@features/projects/useProjects";
+
+const ICON_CELL = 48;
+
+const VISIBILITY = [
+  { value: "PRIVATE", label: "Private", text: "Only you and the people you add", Icon: Lock },
+  {
+    value: "ORGANIZATION",
+    label: "Organization",
+    text: "Everyone in your organization",
+    Icon: Buildings,
+  },
+] as const;
 
 export function CreateProjectScreen() {
   const T = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomPad =
-    Platform.OS === "web" ? BOTTOM_NAV_HEIGHT + 34 : BOTTOM_NAV_HEIGHT + insets.bottom;
+  const { organizationId } = useAuth();
   const { projectId } = useLocalSearchParams<{ projectId?: string }>();
   const isEditing = !!projectId;
   const projectQuery = useProject(projectId);
@@ -33,8 +43,8 @@ export function CreateProjectScreen() {
   const updateProject = useUpdateProject();
 
   const [name, setName] = useState("");
-  const descriptionRef = useRef("");
-  const [initialDescription, setInitialDescription] = useState<string | undefined>(undefined);
+  const description = useEditorField(organizationId);
+  const { open: openDescription } = description.editor;
   const [selectedIcon, setSelectedIcon] = useState("kanban");
   const [visibility, setVisibility] = useState<"PRIVATE" | "ORGANIZATION">("PRIVATE");
 
@@ -46,32 +56,30 @@ export function CreateProjectScreen() {
   if (project && !prefilled) {
     setPrefilled(true);
     setName(project.name);
-    setInitialDescription(project.description || undefined);
     if (project.icon) setSelectedIcon(project.icon);
     setVisibility(project.visibility);
   }
 
-  // The description is an uncontrolled ref; seed it once off the render path so
-  // an unedited save keeps the loaded text.
-  const descSeededRef = useRef(false);
+  // What the form began with, so a save without a change keeps what others wrote meanwhile.
+  const openedDescription = useRef<string | null>(null);
   useEffect(() => {
-    if (project && !descSeededRef.current) {
-      descSeededRef.current = true;
-      descriptionRef.current = project.description ?? "";
-    }
-  }, [project]);
+    if (!project || openedDescription.current !== null) return;
+    openedDescription.current = project.description;
+    openDescription(project.description);
+  }, [project, openDescription]);
 
   const isSaving = createProject.isPending || updateProject.isPending;
   const canSave = name.trim().length > 0 && !isSaving;
 
   function handleSave() {
     if (!canSave) return;
+    const text = description.editor.getSource();
     if (isEditing && projectId) {
       updateProject.mutate(
         {
           projectId,
           name: name.trim(),
-          description: descriptionRef.current.trim(),
+          description: text === openedDescription.current ? undefined : text.trim(),
           icon: selectedIcon,
           visibility,
         },
@@ -81,7 +89,7 @@ export function CreateProjectScreen() {
       createProject.mutate(
         {
           name: name.trim(),
-          description: descriptionRef.current.trim() || undefined,
+          description: text.trim() || undefined,
           icon: selectedIcon,
           visibility,
         },
@@ -91,178 +99,99 @@ export function CreateProjectScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: T.pageBg }]}>
-      <DomainHeader
-        title={isEditing ? "Edit Project" : "New Project"}
-        color={T.accent}
-        icon="projects"
-        rightActions={
-          <TouchableOpacity
-            onPress={handleSave}
-            disabled={!canSave}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={T.accent} />
-            ) : (
-              <Text style={[styles.saveBtn, { color: canSave ? T.accent : T.textDim }]}>Save</Text>
-            )}
-          </TouchableOpacity>
+    <Screen
+      background="grouped"
+      header={
+        <ScreenHeader
+          title={isEditing ? "Edit project" : "New project"}
+          primary={{
+            label: isEditing ? "Save" : "Create",
+            onPress: handleSave,
+            disabled: !canSave,
+            busy: isSaving,
+          }}
+        />
+      }
+    >
+      <ScreenScroll
+        keyboard
+        toolsHeight={description.toolsHeight}
+        state={isEditing ? readState(projectQuery) : "ready"}
+        error={
+          <NotOpened
+            what="project"
+            error={projectQuery.error}
+            retrying={projectQuery.isFetching}
+            onRetry={() => void projectQuery.refetch()}
+          />
         }
-      />
-
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: bottomPad }]}
-        showsVerticalScrollIndicator={false}
       >
-        <View style={{ gap: 6 }}>
-          <Text style={[styles.label, { color: T.textDim }]}>Name</Text>
-          <TextInput
-            style={[
-              styles.input,
-              { backgroundColor: T.surface, borderColor: T.border, color: T.textBright },
-            ]}
-            value={name}
-            onChangeText={setName}
-            placeholder="Project name"
-            placeholderTextColor={T.textDim}
-            autoFocus={!isEditing}
-          />
-        </View>
+        <FormTitleInput
+          value={name}
+          onChangeText={setName}
+          placeholder="Project name"
+          autoFocus={!isEditing}
+          next={description.editor.input.ref}
+        />
 
-        <View style={{ gap: 6 }}>
-          <Text style={[styles.label, { color: T.textDim }]}>Description</Text>
-          <MentionTextInput
-            style={[
-              styles.input,
-              styles.textArea,
-              { backgroundColor: T.surface, borderColor: T.border, color: T.textBright },
-            ]}
-            initialContent={initialDescription}
-            onCanonicalChange={(c) => {
-              descriptionRef.current = c;
-            }}
-            placeholder="Optional description"
-            placeholderTextColor={T.textDim}
-            numberOfLines={3}
-          />
-        </View>
+        <ListGroup title="Description">
+          <EditorField text={description} placeholder="What this project is about" />
+        </ListGroup>
 
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.label, { color: T.textDim }]}>Icon</Text>
-          <View style={styles.iconGrid}>
-            {PROJECT_ICONS.map(({ name: iconName, Component }) => {
-              const isActive = selectedIcon === iconName;
+        <ListGroup title="Icon">
+          <View style={styles.icons} accessibilityRole="radiogroup">
+            {PROJECT_ICONS.map(({ name: iconName, label, Icon }) => {
+              const selected = selectedIcon === iconName;
               return (
-                <TouchableOpacity
-                  key={iconName}
-                  style={[
-                    styles.iconBtn,
-                    {
-                      backgroundColor: T.surface,
-                      borderColor: isActive ? T.accent : T.border,
-                    },
-                    isActive && { borderWidth: 2 },
-                  ]}
-                  onPress={() => setSelectedIcon(iconName)}
-                  activeOpacity={0.7}
-                >
-                  <Component size={18} color={isActive ? T.accent : T.textDim} weight="duotone" />
-                </TouchableOpacity>
+                <View key={iconName} style={styles.iconSlot}>
+                  <Touch
+                    style={[styles.icon, selected && { backgroundColor: T.accentSoft }]}
+                    onPress={() => setSelectedIcon(iconName)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    accessibilityLabel={label}
+                  >
+                    <Icon
+                      key={selected ? "on" : "off"}
+                      size={26}
+                      color={selected ? T.accentText : T.textDim}
+                      weight={selected ? "fill" : "regular"}
+                    />
+                  </Touch>
+                </View>
               );
             })}
           </View>
-        </View>
+        </ListGroup>
 
-        <View style={{ gap: 8 }}>
-          <Text style={[styles.label, { color: T.textDim }]}>Visibility</Text>
-          <View style={styles.visibilityRow}>
-            <TouchableOpacity
-              style={[
-                styles.visibilityBtn,
-                {
-                  backgroundColor: visibility === "PRIVATE" ? T.accent : T.surface,
-                  borderColor: visibility === "PRIVATE" ? T.accent : T.border,
-                },
-              ]}
-              onPress={() => setVisibility("PRIVATE")}
-              activeOpacity={0.7}
-            >
-              <Lock size={14} color={visibility === "PRIVATE" ? "#fff" : T.textDim} weight="fill" />
-              <Text
-                style={[
-                  styles.visibilityText,
-                  { color: visibility === "PRIVATE" ? "#fff" : T.textDim },
-                ]}
-              >
-                Private
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.visibilityBtn,
-                {
-                  backgroundColor: visibility === "ORGANIZATION" ? T.accent : T.surface,
-                  borderColor: visibility === "ORGANIZATION" ? T.accent : T.border,
-                },
-              ]}
-              onPress={() => setVisibility("ORGANIZATION")}
-              activeOpacity={0.7}
-            >
-              <Buildings
-                size={14}
-                color={visibility === "ORGANIZATION" ? "#fff" : T.textDim}
-                weight="fill"
-              />
-              <Text
-                style={[
-                  styles.visibilityText,
-                  { color: visibility === "ORGANIZATION" ? "#fff" : T.textDim },
-                ]}
-              >
-                Organization
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </ScrollView>
-    </View>
+        <ListGroup title="Who can see it">
+          {VISIBILITY.map(({ value, label, text, Icon }) => (
+            <ListRow
+              key={value}
+              icon={Icon}
+              title={label}
+              subtitle={text}
+              selected={visibility === value}
+              onPress={() => setVisibility(value)}
+              accessibilityRole="radio"
+              checked={visibility === value}
+            />
+          ))}
+        </ListGroup>
+      </ScreenScroll>
+      <EditorFieldTools text={description} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { padding: 20, gap: 20 },
-  label: { fontSize: 12, fontFamily: FONT.semibold, letterSpacing: 0.5 },
-  input: {
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    fontFamily: FONT.regular,
-  },
-  textArea: { minHeight: 80 },
-  saveBtn: { fontSize: 15, fontFamily: FONT.semibold },
-  iconGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+  icons: { flexDirection: "row", flexWrap: "wrap", padding: SPACE.sm, rowGap: SPACE.xs },
+  iconSlot: { width: columnWidth(5), alignItems: "center" },
+  icon: {
+    width: ICON_CELL,
+    height: ICON_CELL,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
   },
-  visibilityRow: { flexDirection: "row", gap: 10 },
-  visibilityBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 11,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  visibilityText: { fontSize: 14, fontFamily: FONT.medium },
 });

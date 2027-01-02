@@ -1,7 +1,5 @@
 import { Alert } from "react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { create } from "@bufbuild/protobuf";
-import { TimestampSchema } from "@bufbuild/protobuf/wkt";
 import {
   AttendeeRole,
   DayOfWeek,
@@ -12,7 +10,9 @@ import {
   RecurrencePattern,
 } from "@uniffy/proto/cal/v1/calendar_pb";
 import { useAuth } from "@core/providers/AuthContext";
+import { isoToTimestamp, timestampToIso } from "@shared/lib/timestamps";
 import { calendarApi } from "@features/calendar/calendarApi";
+import type { RulePreview } from "@features/calendar/ruleQuestion";
 import { calendarsQueryKey } from "@features/calendar/useCalendar";
 import { userFacingError } from "@shared/lib/userFacingError";
 import type {
@@ -23,14 +23,6 @@ import type {
   EventVisibilityValue,
   SerializedRecurrence,
 } from "@features/calendar/calendarSerializer";
-
-function isoToTimestamp(iso: string) {
-  const date = new Date(iso);
-  return create(TimestampSchema, {
-    seconds: BigInt(Math.floor(date.getTime() / 1000)),
-    nanos: 0,
-  });
-}
 
 const PATTERN_TO_PROTO: Record<string, RecurrencePattern> = {
   NONE: RecurrencePattern.NONE,
@@ -225,6 +217,29 @@ export function useUpdateEvent() {
       // synthetic `{masterId}__occurrence__{date}` id while the mutation was
       // given the master id the server resolved it to.
       queryClient.invalidateQueries({ queryKey: ["event", organizationId] });
+      queryClient.invalidateQueries({ queryKey: ["event-activities", organizationId] });
+    },
+  });
+}
+
+/** What another rule would do to the days of a whole series. Nothing is saved. */
+export function usePreviewRecurrence() {
+  const { organizationId } = useAuth();
+
+  return useMutation({
+    mutationFn: async (args: {
+      eventId: string;
+      recurrence: SerializedRecurrence;
+    }): Promise<RulePreview> => {
+      const { firstStartTime, removedStartTimes } = await calendarApi.previewRecurrence({
+        organizationId: organizationId!,
+        eventId: args.eventId,
+        recurrence: recurrenceToProto(args.recurrence),
+      });
+      return {
+        firstStart: timestampToIso(firstStartTime),
+        removedStarts: removedStartTimes.map(timestampToIso),
+      };
     },
   });
 }

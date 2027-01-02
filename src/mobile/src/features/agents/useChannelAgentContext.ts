@@ -5,6 +5,7 @@ import { useAuth } from "@core/providers/AuthContext";
 import { chatApi } from "@features/chat/chatApi";
 import { useRunningAgents } from "@features/chat/useChatStream";
 import { messagesKey } from "@features/chat/useChatMutations";
+import { alertFailure } from "@shared/lib/alertFailure";
 
 export interface SerializedContextStats {
   totalMessages: number;
@@ -102,6 +103,7 @@ export function useCompactAgentContext(channelId: string, agentId: string) {
       // Compaction writes a kind="summary" row into the channel.
       queryClient.invalidateQueries({ queryKey: messagesKey(organizationId, channelId) });
     },
+    onError: alertFailure("Could not summarize", "The conversation is still the same."),
   });
 }
 
@@ -123,5 +125,6 @@ export function useResetAgentContext(channelId: string, agentId: string) {
       // Reset writes a kind="context_reset" divider into the channel.
       queryClient.invalidateQueries({ queryKey: messagesKey(organizationId, channelId) });
     },
+    onError: alertFailure("Could not reset", "The agent still remembers the conversation."),
   });
 }

@@ -1,12 +1,19 @@
 import React, { useState } from "react";
-import { Text, ScrollView, StyleSheet, ActivityIndicator, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { MagnifyingGlass } from "phosphor-react-native";
 import { BottomSheet } from "@shared/components/BottomSheet";
+import { EmptyState } from "@shared/components/EmptyState";
+import { ErrorState } from "@shared/components/ErrorState";
+import { LoadingState } from "@shared/components/LoadingState";
+import { NoMatches } from "@shared/components/NoMatches";
 import { SheetHeader } from "@shared/components/SheetHeader";
 import { SheetSearchBar } from "@shared/components/SheetSearchBar";
 import { SheetRow } from "@shared/components/SheetRow";
+import { SheetScroll } from "@shared/components/SheetScroll";
+import { SheetSectionLabel } from "@shared/components/SheetSection";
 import { useDebouncedValue } from "@shared/hooks/useDebouncedValue";
-import { useTheme } from "@shared/hooks/useTheme";
-import { FONT } from "@theme/typography";
+import { GUTTER, SPACE } from "@theme/tokens";
+import { startsTaskKey } from "@features/projects/taskKey";
 import { getTaskTypeConfig } from "@features/projects/taskTypes";
 import { useTaskSearch, type TaskHit } from "@features/projects/useMyTime";
 
@@ -17,14 +24,14 @@ export interface PickedTask {
   title: string;
   /** Unknown for a search hit; the entry the server returns names it. */
   projectId: string | null;
-  subtitle?: string;
+  /** "MOB-26" */
+  code?: string;
 }
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  const T = useTheme();
   return (
     <View>
-      <Text style={[styles.group, { color: T.textDim }]}>{title}</Text>
+      <SheetSectionLabel title={title} style={styles.group} />
       {children}
     </View>
   );
@@ -37,21 +44,25 @@ export function WeekTaskPickerSheet({
   weekTasks,
   internalTasks,
   onPick,
-  accentColor,
 }: {
   visible: boolean;
   onClose: () => void;
   weekTasks: PickedTask[];
   internalTasks: PickedTask[];
   onPick: (task: PickedTask) => void;
-  accentColor?: string;
 }) {
-  const T = useTheme();
-  const accent = accentColor || T.accent;
   const [query, setQuery] = useState("");
   const debounced = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
   const search = useTaskSearch(debounced);
   const searching = query.trim().length > 0;
+  const loaded = [...weekTasks, ...internalTasks];
+  const byKey = loaded.filter(
+    (task, index) =>
+      task.code &&
+      startsTaskKey(query, task.code) &&
+      loaded.findIndex(({ id }) => id === task.id) === index,
+  );
+  const hits = (search.data ?? []).filter((hit) => !byKey.some((task) => task.id === hit.id));
 
   // The sheet resets its search on the way in so a reopened picker starts clean.
   const [open, setOpen] = useState(false);
@@ -66,70 +77,60 @@ export function WeekTaskPickerSheet({
   // The code, type and project tell apart tasks that share a title.
   const hitRow = (hit: TaskHit) => {
     const type = getTaskTypeConfig(hit.type);
-    const subtitle = [hit.code, type.label, hit.projectName].filter(Boolean).join(" · ");
+    const subtitle = [hit.code, type.label, hit.projectName].filter(Boolean).join(", ");
     return (
       <SheetRow
         key={hit.id}
-        leading={<type.Icon size={18} color={T.textDim} />}
+        icon={type.Icon}
         title={hit.title}
         subtitle={subtitle}
-        accentColor={accent}
         onPress={() =>
-          choose({ id: hit.id, title: hit.title, projectId: null, subtitle: hit.code ?? undefined })
+          choose({ id: hit.id, title: hit.title, projectId: null, code: hit.code ?? undefined })
         }
       />
     );
   };
 
   const row = (task: PickedTask) => (
-    <SheetRow
-      key={task.id}
-      title={task.title}
-      subtitle={task.subtitle}
-      accentColor={accent}
-      onPress={() => choose(task)}
-    />
+    <SheetRow key={task.id} title={task.title} subtitle={task.code} onPress={() => choose(task)} />
   );
 
   return (
     <BottomSheet visible={visible} onClose={onClose}>
-      <SheetHeader title="Pick a task" accentColor={accent} />
+      <SheetHeader title="Pick a task" />
       <SheetSearchBar value={query} onChangeText={setQuery} placeholder="Search tasks" />
-      <ScrollView style={{ maxHeight: 400 }} keyboardShouldPersistTaps="handled">
+      <SheetScroll>
         {searching ? (
-          search.isLoading ? (
-            <ActivityIndicator style={styles.spinner} color={accent} />
-          ) : (search.data ?? []).length === 0 ? (
-            <Text style={[styles.empty, { color: T.textDim }]}>No matching tasks</Text>
-          ) : (
-            (search.data ?? []).map(hitRow)
-          )
+          <>
+            {byKey.map(row)}
+            {hits.length > 0 ? (
+              hits.map(hitRow)
+            ) : byKey.length > 0 ? null : search.isPending ? (
+              <LoadingState rows={4} leading="none" />
+            ) : search.isError ? (
+              <ErrorState onRetry={() => void search.refetch()} />
+            ) : (
+              <NoMatches />
+            )}
+          </>
         ) : (
           <>
             {weekTasks.length > 0 && <Group title="This week">{weekTasks.map(row)}</Group>}
             {internalTasks.length > 0 && <Group title="Internal">{internalTasks.map(row)}</Group>}
             {weekTasks.length === 0 && internalTasks.length === 0 && (
-              <Text style={[styles.empty, { color: T.textDim }]}>
-                Search for a task to log time on.
-              </Text>
+              <EmptyState
+                icon={MagnifyingGlass}
+                title="Which task?"
+                text="Search for the one you worked on."
+              />
             )}
           </>
         )}
-      </ScrollView>
+      </SheetScroll>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  group: {
-    fontSize: 11,
-    fontFamily: FONT.medium,
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
-  },
-  spinner: { padding: 20 },
-  empty: { fontSize: 14, fontFamily: FONT.regular, textAlign: "center", padding: 20 },
+  group: { paddingHorizontal: GUTTER, paddingTop: SPACE.md, paddingBottom: SPACE.xs },
 });
