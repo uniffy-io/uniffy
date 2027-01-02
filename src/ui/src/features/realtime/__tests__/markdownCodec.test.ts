@@ -3,7 +3,7 @@ import type { EditorView } from "@milkdown/prose/view";
 import { EditorState, TextSelection } from "@milkdown/prose/state";
 import { recoveredMarkdown, applyRecoveredMarkdown } from "@/features/realtime/recoveredMarkdown";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Clock, Container, Ctx, type SliceType } from "@milkdown/ctx";
+import { Clock, Container, Ctx } from "@milkdown/ctx";
 import {
   Editor,
   config,
@@ -377,9 +377,9 @@ describe("mentions and tags in tables", () => {
 
   it("recognizes a document that holds the text with its mentions split over cells", () => {
     const readSplit = (markdown: string) => {
-      ctx.set("wholeMentions" as SliceType<boolean>, false);
+      ctx.set("wholeMentions", false);
       const doc = parse(markdown);
-      ctx.set("wholeMentions" as SliceType<boolean>, true);
+      ctx.set("wholeMentions", true);
       return doc;
     };
     const inRow = table(["Who", "What"], ["---", "---"], [`[[[Anna|${anna}]]]`, "Done"]);
